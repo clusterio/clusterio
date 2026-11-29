@@ -721,17 +721,18 @@ export interface FactorioServerOptions {
 	shutdownTimeoutMs?: number,
 }
 
-export type FactorioServerState = "stopped" | "creating_save" | "running" | "stopping";
+export type FactorioServerState = "new" | "creating_save" | "running" | "stopping" | "killing" | "stopped";
 
-/** Allowed FactorioServer._state transitions */
+/** Allowed FactorioServer._state transitions, a server runs at most once */
 export const factorioServerStateTransitions = {
-	stopped: ["creating_save", "running"],
-	// stopping when killed
-	creating_save: ["stopped", "stopping"],
+	new: ["creating_save", "running"],
+	creating_save: ["new", "killing"],
 	// stopped when the process exits or fails to spawn
-	running: ["stopping", "stopped"],
-	// stopping when killed while stopping
-	stopping: ["stopping", "stopped"],
+	running: ["stopping", "killing", "stopped"],
+	stopping: ["killing", "stopped"],
+	// new when a save creation was killed
+	killing: ["new", "stopped"],
+	stopped: [],
 } as const satisfies lib.StateTransitions<FactorioServerState>;
 
 type FactorioServerEvents = {
@@ -818,7 +819,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	_whitelist = new Set<string>();
 
 	_logger: lib.Logger;
-	_state: FactorioServerState = "stopped";
+	_state: FactorioServerState = "new";
 	_server: child_process.ChildProcessWithoutNullStreams | null = null;
 	_rconClient: Rcon | null= null;
 	_rconReady = false;
@@ -1265,8 +1266,8 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._server!.stderr.pipe(stderr);
 	}
 
-	_resetState() {
-		this._setState("stopped");
+	_resetState(next: "new" | "stopped") {
+		this._setState(next);
 		this._server = null;
 		this._rconClient = null;
 		this._rconReady = false;
@@ -1279,7 +1280,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 
 	_watchExit() {
 		this._server!.on("exit", (code, signal) => {
-			if (this._state !== "stopping") {
+			if (this._state === "running") {
 				if (signal === "SIGKILL") {
 					if (this._killed) {
 						this.emit("error", new lib.EnvironmentError("Factorio server was killed"));
@@ -1309,7 +1310,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 					));
 				}
 
-			} else { // if state === "stopping"
+			} else {
 				this._clearStopTimeout();
 			}
 
@@ -1322,7 +1323,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				this._whitelistWatcher.close();
 			}
 
-			this._resetState();
+			this._resetState("stopped");
 			this.emit("exit");
 		});
 		this._server!.on("error", (err: any) => {
@@ -1346,7 +1347,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				this._whitelistWatcher.close();
 			}
 
-			this._resetState();
+			this._resetState("stopped");
 			this.emit("exit");
 		});
 	}
@@ -1406,7 +1407,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			this._server.once("exit", () => this.emit("exit"));
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
-			this._resetState();
+			this._resetState("new");
 			throw new lib.EnvironmentError(`Unexpected error:\n${err.stack}`);
 		}
 
@@ -1424,7 +1425,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			}
 			throw err;
 		} finally {
-			this._setState("stopped");
+			this._setState("new");
 		}
 	}
 
@@ -1470,7 +1471,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
 			this.emit("error", new lib.EnvironmentError(`Unexpected error:\n${err.stack}`));
-			this._resetState();
+			this._resetState("stopped");
 		}
 
 		await this._waitForReady();
@@ -1529,7 +1530,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
 			this.emit("error", new lib.EnvironmentError(`Unexpected error:\n${err.stack}`));
-			this._resetState();
+			this._resetState("stopped");
 		}
 
 		await this._waitForReady();
@@ -1653,6 +1654,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		if (this._whitelistWatcher) {
 			this._whitelistWatcher.close();
 		}
+		this._setState("killing");
 		this._server!.kill("SIGKILL");
 	}
 
@@ -1663,7 +1665,6 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 * down.
 	 */
 	async stop() {
-		this._check(["running"]);
 		this._setState("stopping");
 
 		// It's possible the server doesn't stop if it's stuck in an infinite
@@ -1725,10 +1726,11 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	async kill(unexpected = false) {
 		if (unexpected) {
 			// Keeps the state so the exit is reported as a crash
-			this._check(["running", "stopping", "creating_save"]);
+			this._check(["running", "stopping", "killing", "creating_save"]);
 		} else {
-			this._setState("stopping");
+			this._setState("killing");
 		}
+		this._clearStopTimeout();
 		this._killed = true;
 		this._server!.kill("SIGKILL");
 		await new Promise(resolve => this._server!.once("exit", resolve));

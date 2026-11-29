@@ -1377,7 +1377,7 @@ end`.replace(/\r?\n/g, " ");
 			|| this.server._state === "creating_save"
 		) {
 			await this.server.kill();
-		} else if (this.server._state === "stopped") {
+		} else if (this.server._state === "new" || this.server._state === "stopped") {
 			// Start failed before Factorio was spawned, no exit event will follow
 			this.notifyExit();
 		}

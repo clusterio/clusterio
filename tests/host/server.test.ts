@@ -12,15 +12,14 @@ function testServer(t1: Test) {
 }
 
 t.test("factorioServerStateTransitions", async t1 => {
-	testTransitionMap(t1, transitions, { initial: "stopped" });
+	testTransitionMap(t1, transitions, { initial: "new", terminal: ["stopped"] });
 	t1.test("allows the paths the server takes", async t2 => {
 		// Instance.prepareSave creates a save and then starts it on the same server
-		assertTransitionPath(t2, transitions, [
-			"stopped", "creating_save", "stopped", "running", "stopping", "stopped",
-		]);
-		assertTransitionPath(t2, transitions, ["stopped", "running", "stopped"]);
-		assertTransitionPath(t2, transitions, ["stopped", "creating_save", "stopping", "stopped"]);
-		assertTransitionPath(t2, transitions, ["running", "stopping", "stopping", "stopped"]);
+		assertTransitionPath(t2, transitions, ["new", "creating_save", "new", "running", "stopping", "stopped"]);
+		assertTransitionPath(t2, transitions, ["new", "running", "stopped"]);
+		assertTransitionPath(t2, transitions, ["new", "creating_save", "killing", "new"]);
+		assertTransitionPath(t2, transitions, ["running", "stopping", "killing", "stopped"]);
+		assertTransitionPath(t2, transitions, ["running", "killing", "stopped"]);
 	});
 });
 
@@ -42,10 +41,10 @@ t.test("FactorioServer", async t1 => {
 		});
 	});
 	t1.test("_resetState()", async t2 => {
-		t2.test("returns to init", async t3 => {
+		t2.test("changes to the given state", async t3 => {
 			const server = testServer(t3);
 			server._state = "running";
-			server._resetState();
+			server._resetState("stopped");
 			t3.equal(server._state, "stopped");
 		});
 	});
@@ -74,27 +73,61 @@ t.test("FactorioServer", async t1 => {
 			process.emit("exit", null, "SIGKILL");
 			t3.equal(server._state, "stopped");
 		});
+		t2.test("does not report an error when killed", async t3 => {
+			const server = testServer(t3);
+			const process = new events.EventEmitter() as any;
+			server._server = process;
+			server._state = "killing";
+			server._watchExit();
+			const emitted = t3.capture(server, "emit");
+			process.emit("exit", null, "SIGKILL");
+			t3.equal(server._state, "stopped");
+			t3.same(emitted().map(c => c.args[0]), ["exit"]);
+		});
 	});
 	t1.test("start()", async t2 => {
-		t2.test("throws unless stopped", async t3 => {
+		t2.test("throws unless new", async t3 => {
 			const server = testServer(t3);
-			server._state = "running";
+			server._state = "stopped";
 			await t3.rejects(
 				server.start("save.zip"),
-				new lib.InvalidStateTransitionError("server state", "running", "running"),
+				new lib.InvalidStateTransitionError("server state", "stopped", "running"),
 			);
+		});
+	});
+	t1.test("stop()", async t2 => {
+		t2.test("throws when already stopping", async t3 => {
+			const server = testServer(t3);
+			server._state = "stopping";
+			await t3.rejects(
+				server.stop(),
+				new lib.InvalidStateTransitionError("server state", "stopping", "stopping"),
+			);
+		});
+	});
+	t1.test("onStopTimeout()", async t2 => {
+		t2.test("kills the server", async t3 => {
+			const server = testServer(t3);
+			const signals: string[] = [];
+			server._server = { kill: (signal: string) => { signals.push(signal); } } as any;
+			server._state = "stopping";
+			t3.capture(server._logger, "error");
+			server.onStopTimeout();
+			t3.equal(server._state, "killing");
+			t3.same(signals, ["SIGKILL"]);
 		});
 	});
 	t1.test("kill()", async t2 => {
 		t2.test("throws when stopped", async t3 => {
 			const server = testServer(t3);
+			server._state = "stopped";
 			await t3.rejects(
 				server.kill(),
-				new lib.InvalidStateTransitionError("server state", "stopped", "stopping"),
+				new lib.InvalidStateTransitionError("server state", "stopped", "killing"),
 			);
 			await t3.rejects(
 				server.kill(true),
-				new Error("Expected state running,stopping,creating_save but state is stopped"),
+				new Error("Expected state running,stopping,killing,creating_save but state is stopped"),
 			);
 		});
 		t2.test("keeps the state on an unexpected kill", async t3 => {
@@ -107,14 +140,17 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(server._state, "running");
 			t3.equal(server._killed, true);
 		});
-		t2.test("stays stopping when killed while stopping", async t3 => {
+		t2.test("kills a stopping server and clears the stop timeout", async t3 => {
 			const server = testServer(t3);
 			const process = new events.EventEmitter() as any;
 			process.kill = () => { setImmediate(() => process.emit("exit")); };
 			server._server = process;
 			server._state = "stopping";
+			// Arms the stop timeout as the server is stopping
+			server.shutdownTimeoutMs = 10_000;
 			await server.kill();
-			t3.equal(server._state, "stopping");
+			t3.equal(server._state, "killing");
+			t3.equal(server._stopTimeoutId, undefined);
 		});
 	});
 });

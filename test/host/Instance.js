@@ -312,7 +312,7 @@ describe("class Instance", function() {
 
 	describe("._startSave()", function() {
 		it("should end up stopped if the server fails to start before spawning Factorio", async function() {
-			instance.server._state = "stopped";
+			instance.server._state = "new";
 			instance.server.start = async () => { throw new Error("start failed"); };
 			instance.prepare = async () => {};
 			instance.prepareSave = async () => "save.zip";

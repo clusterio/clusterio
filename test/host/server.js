@@ -302,7 +302,7 @@ describe("host/server", function() {
 				);
 				assert.equal(found.version, "0.1.1");
 				assert.equal(found.dataPath(), path.join("test", "file", "factorio", "0.1.1", "data"));
-				assert.equal(found._state, "stopped");
+				assert.equal(found._state, "new");
 			});
 			it("should generate an RCON password if none is given", async function() {
 				assert.equal(typeof server.rconPassword, "string");
@@ -469,7 +469,7 @@ describe("host/server", function() {
 			});
 			afterEach(function() {
 				server._stopUdp();
-				server._state = "stopped";
+				server._state = "new";
 			});
 			function sendFromGame(message) {
 				udpServer.send(Buffer.from(message), server.hostUdpPort, "127.0.0.1");
@@ -489,7 +489,7 @@ describe("host/server", function() {
 					const error = new Error("Lua UDP requires Factorio 2.1.10 or later");
 					await assert.rejects(server.start("save.zip"), error);
 					await assert.rejects(server.startScenario("test"), error);
-					assert.equal(server._state, "stopped");
+					assert.equal(server._state, "new");
 				} finally {
 					server._version = version;
 					server.enableLuaUdp = false;
@@ -648,6 +648,7 @@ describe("host/server", function() {
 				await server._startUdp();
 				let killed = false;
 				server._server = { kill: () => { killed = true; } };
+				server._state = "stopping";
 				const { restore } = captureLogger("error");
 				try {
 					server.onStopTimeout();
@@ -656,17 +657,18 @@ describe("host/server", function() {
 					server._server = null;
 				}
 				assert(killed, "server was not killed");
+				assert.equal(server._state, "killing");
 				assert.equal(server._udpSocket, null);
 			});
 		});
 
 		describe("._setState()", function() {
 			afterEach(function() {
-				server._state = "stopped";
+				server._state = "new";
 				server._server = null;
 			});
 			it("should change to an allowed state", function() {
-				server._state = "stopped";
+				server._state = "new";
 				server._setState("running");
 				assert.equal(server._state, "running");
 			});
@@ -707,12 +709,21 @@ describe("host/server", function() {
 					server.off("error", onError);
 				}
 			});
-			it("should stay stopping when killed while stopping", async function() {
+			it("should kill a stopping server and clear the stop timeout", async function() {
 				server._state = "stopping";
+				server._stopTimeoutId = setTimeout(() => assert.fail("stop timeout fired"), 10);
 				server._server = new events.EventEmitter();
 				server._server.kill = () => { process.nextTick(() => server._server.emit("exit")); };
 				await server.kill();
-				assert.equal(server._state, "stopping");
+				assert.equal(server._state, "killing");
+				assert.equal(server._stopTimeoutId, undefined);
+			});
+			it("should not stop a server that is already stopping", async function() {
+				server._state = "stopping";
+				await assert.rejects(
+					server.stop(),
+					new InvalidStateTransitionError("server state", "stopping", "stopping"),
+				);
 			});
 			it("should keep the state on an unexpected kill", async function() {
 				server._state = "running";
@@ -726,7 +737,7 @@ describe("host/server", function() {
 				server._state = "stopped";
 				await assert.rejects(
 					server.kill(true),
-					new Error("Expected state running,stopping,creating_save but state is stopped"),
+					new Error("Expected state running,stopping,killing,creating_save but state is stopped"),
 				);
 			});
 		});
