@@ -690,8 +690,8 @@ describe("host/server", function() {
 			});
 			it("should change to an allowed state", function() {
 				server._state = "new";
-				server._setState("running");
-				assert.equal(server._state, "running");
+				server._setState("starting");
+				assert.equal(server._state, "starting");
 			});
 			it("should throw on a transition the map does not allow", function() {
 				server._state = "stopping";

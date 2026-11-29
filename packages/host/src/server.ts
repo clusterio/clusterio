@@ -721,13 +721,16 @@ export interface FactorioServerOptions {
 	shutdownTimeoutMs?: number,
 }
 
-export type FactorioServerState = "new" | "creating_save" | "running" | "stopping" | "killing" | "stopped";
+export type FactorioServerState =
+	"new" | "creating_save" | "starting" | "running" | "stopping" | "killing" | "stopped";
 
 /** Allowed FactorioServer._state transitions, a server runs at most once */
 export const factorioServerStateTransitions = {
-	new: ["creating_save", "running"],
+	new: ["creating_save", "starting"],
 	creating_save: ["new", "killing"],
-	// stopped when the process exits or fails to spawn
+	// stopped when spawning throws
+	starting: ["running", "stopped"],
+	// stopped when the process exits on its own or is killed unexpectedly
 	running: ["stopping", "killing", "stopped"],
 	stopping: ["killing", "stopped"],
 	// new when a save creation was killed
@@ -1439,7 +1442,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 */
 	async start(save: string) {
 		this._checkLuaUdpVersion();
-		this._setState("running");
+		this._setState("starting");
 
 		try {
 			// Everything between _setState and _watchExit must be sync and call _resetState on error
@@ -1468,6 +1471,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			this._watchWhitelist();
 			this._attachStdio();
 			this._watchExit();
+			this._setState("running");
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
 			this._resetState("stopped");
@@ -1492,7 +1496,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 */
 	async startScenario(scenario: string, seed?: number, mapGenSettings?: object, mapSettings?: object) {
 		this._checkLuaUdpVersion();
-		this._setState("running");
+		this._setState("starting");
 
 		try {
 			// Everything between _setState and _watchExit must be sync and call _resetState on error
@@ -1527,6 +1531,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			this._watchWhitelist();
 			this._attachStdio();
 			this._watchExit();
+			this._setState("running");
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
 			this._resetState("stopped");

@@ -15,8 +15,11 @@ t.test("factorioServerStateTransitions", async t1 => {
 	testTransitionMap(t1, transitions, { initial: "new", terminal: ["stopped"] });
 	t1.test("allows the paths the server takes", async t2 => {
 		// Instance.prepareSave creates a save and then starts it on the same server
-		assertTransitionPath(t2, transitions, ["new", "creating_save", "new", "running", "stopping", "stopped"]);
-		assertTransitionPath(t2, transitions, ["new", "running", "stopped"]);
+		assertTransitionPath(t2, transitions, [
+			"new", "creating_save", "new", "starting", "running", "stopping", "stopped",
+		]);
+		assertTransitionPath(t2, transitions, ["new", "starting", "stopped"]);
+		assertTransitionPath(t2, transitions, ["new", "starting", "running", "stopped"]);
 		assertTransitionPath(t2, transitions, ["new", "creating_save", "killing", "new"]);
 		assertTransitionPath(t2, transitions, ["running", "stopping", "killing", "stopped"]);
 		assertTransitionPath(t2, transitions, ["running", "killing", "stopped"]);
@@ -101,7 +104,7 @@ t.test("FactorioServer", async t1 => {
 			server._state = "stopped";
 			await t3.rejects(
 				server.start("save.zip"),
-				new lib.InvalidStateTransitionError("server state", "stopped", "running"),
+				new lib.InvalidStateTransitionError("server state", "stopped", "starting"),
 			);
 		});
 	});
