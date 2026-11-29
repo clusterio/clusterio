@@ -85,6 +85,16 @@ t.test("FactorioServer", async t1 => {
 			t3.same(emitted().map(c => c.args[0]), ["exit"]);
 		});
 	});
+	for (const method of ["start", "startScenario"] as const) {
+		t1.test(`${method}()`, async t2 => {
+			t2.test("rejects when Factorio fails to spawn synchronously", async t3 => {
+				const server = testServer(t3);
+				t3.intercept(server, "_writeConfigIniSync", { value: () => { throw new Error("disk full"); } });
+				await t3.rejects(server[method]("save.zip"), { name: "EnvironmentError", message: /disk full/ });
+				t3.equal(server._state, "stopped");
+			});
+		});
+	}
 	t1.test("start()", async t2 => {
 		t2.test("throws unless new", async t3 => {
 			const server = testServer(t3);

@@ -662,6 +662,27 @@ describe("host/server", function() {
 			});
 		});
 
+		describe(".start()", function() {
+			async function failSpawn(method) {
+				const write = server._writeConfigIniSync;
+				server._writeConfigIniSync = () => { throw new Error("disk full"); };
+				try {
+					const error = { name: "EnvironmentError", message: /disk full/ };
+					await assert.rejects(server[method]("save.zip"), error);
+					assert.equal(server._state, "stopped");
+				} finally {
+					server._writeConfigIniSync = write;
+					server._state = "new";
+				}
+			}
+			it("should reject when Factorio fails to spawn synchronously", async function() {
+				await failSpawn("start");
+			});
+			it("should reject from startScenario() when Factorio fails to spawn synchronously", async function() {
+				await failSpawn("startScenario");
+			});
+		});
+
 		describe("._setState()", function() {
 			afterEach(function() {
 				server._state = "new";

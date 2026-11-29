@@ -1470,8 +1470,8 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			this._watchExit();
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
-			this.emit("error", new lib.EnvironmentError(`Unexpected error:\n${err.stack}`));
 			this._resetState("stopped");
+			throw new lib.EnvironmentError(`Unexpected error:\n${err.stack}`);
 		}
 
 		await this._waitForReady();
@@ -1529,8 +1529,8 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			this._watchExit();
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
-			this.emit("error", new lib.EnvironmentError(`Unexpected error:\n${err.stack}`));
 			this._resetState("stopped");
+			throw new lib.EnvironmentError(`Unexpected error:\n${err.stack}`);
 		}
 
 		await this._waitForReady();
