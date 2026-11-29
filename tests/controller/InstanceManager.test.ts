@@ -1,6 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { Controller, InstanceRecord } from "@clusterio/controller";
+import { nullLogger } from "../shared/logger.ts";
 
 /** Controller with instance 1 and a recorder on the instanceStatusChanged hook */
 function setup(status: lib.InstanceStatus = "unassigned", assignedHost: number | null = null) {
@@ -12,7 +13,7 @@ function setup(status: lib.InstanceStatus = "unassigned", assignedHost: number |
 	const records = new lib.SubscribableDatastore<InstanceRecord>();
 	records.set(new InstanceRecord(config, status));
 	const controller = new Controller(
-		lib.logger as any, [], new lib.ControllerConfig("controller"),
+		nullLogger(), {} as any, [], new lib.ControllerConfig("controller"),
 		undefined, undefined, undefined, undefined, records,
 	);
 	const calls: [lib.InstanceStatus, lib.InstanceStatus | undefined][] = [];

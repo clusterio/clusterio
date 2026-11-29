@@ -159,7 +159,8 @@ export class MockInstance extends lib.Link {
 export class MockHost extends lib.Link {
 	constructor() {
 		super(new MockConnector(addr({ hostId: 1 }), addr("controller")));
-		this.hooks = new HostHooks(new MockLogger());
+		this.logger = new MockLogger();
+		this.hooks = new HostHooks(this.logger);
 		this.loadedPlugins = new Set();
 	}
 }
@@ -212,7 +213,8 @@ export class MockController {
 
 		this.hosts = new HostManager(new lib.SubscribableDatastore(), this);
 		this.handles = new Map();
-		this.hooks = new ControllerHooks(new MockLogger());
+		this.logger = new MockLogger();
+		this.hooks = new ControllerHooks(this.logger);
 		this.loadedPlugins = new Set();
 		this.wsServer = { hostConnections: new Map() };
 	}

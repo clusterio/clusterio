@@ -204,7 +204,7 @@ t.test("Host", async t1 => {
 			const stopOther = stubStart(t3, other);
 			await other.instance._startSave();
 			t3.intercept(failing.server, "stop", { value: async () => { throw new Error("stop failed"); } });
-			const errors = t3.capture(lib.logger, "error");
+			const errors = t3.capture(host.logger, "error");
 			await host.shutdown();
 			t3.match(errors.args(), [[/^Unexpected error stopping instance:\nError: stop failed/, { instance_id: 7 }]]);
 			t3.equal(stopOther().length, 1);

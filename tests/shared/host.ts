@@ -5,6 +5,7 @@ import Host from "@clusterio/host/dist/node/src/Host.js";
 import Instance from "@clusterio/host/dist/node/src/Instance.js";
 import { HostConnector } from "@clusterio/host/dist/node/host.js";
 import { testInstance } from "./instance.ts";
+import { nullLogger } from "./logger.ts";
 
 /**
  * Host that is not connected to a controller.
@@ -18,7 +19,7 @@ import { testInstance } from "./instance.ts";
 export function testHost(t: Test) {
 	const dir = t.testdir();
 	const config = new lib.HostConfig("host", { "host.instances_directory": dir });
-	const host = new Host(new HostConnector(config, []), config, []);
+	const host = new Host(nullLogger(), new HostConnector(config, []), config, []);
 	t.intercept(host, "send", { value: () => {} });
 	t.intercept(host.connector, "forward", { value: () => {} });
 

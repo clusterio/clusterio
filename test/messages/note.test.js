@@ -19,7 +19,7 @@ describe("messages/note", function() {
 			lib.Address.fromShorthand("controller"),
 			lib.Address.fromShorthand({ controlId: 1 }),
 		);
-		controller = new Controller(lib.logger, [], controllerConfig);
+		controller = new Controller(lib.logger, lib.logger, [], controllerConfig);
 		broadcasts = [];
 		controller.subscriptions.broadcast = event => {
 			if (event instanceof lib.NoteUpdatesEvent) {

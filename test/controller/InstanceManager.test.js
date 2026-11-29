@@ -23,7 +23,7 @@ describe("controller/InstanceManager", function () {
 		const datastoreInstances = new lib.SubscribableDatastore();
 		datastoreInstances.set(new InstanceRecord(instanceConfig, "unassigned"));
 
-		controller = new Controller(lib.logger, [], controllerConfig,
+		controller = new Controller(lib.logger, lib.logger, [], controllerConfig,
 			undefined, undefined, undefined, undefined, datastoreInstances);
 		instances = controller.instances;
 		instance = instances.getMutable(1);

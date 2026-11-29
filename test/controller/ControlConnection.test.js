@@ -18,7 +18,7 @@ describe("controller/src/ControlConnection", function() {
 				lib.Address.fromShorthand({ controlId: 1 }),
 			);
 			connector._socket = {};
-			const controller = new Controller(lib.logger, [], controllerConfig);
+			const controller = new Controller(lib.logger, lib.logger, [], controllerConfig);
 			const user = controller.users.getOrCreateUser("test");
 			return new ControlConnection({ version: "2.0.0" }, connector, controller, user, 1);
 		}
@@ -460,7 +460,7 @@ describe("controller/src/ControlConnection", function() {
 		beforeEach(function() {
 			const config = new lib.ControllerConfig("controller");
 			config.set("controller.auth_secret", Buffer.from("TestSecretDoNotUse").toString("base64"));
-			controller = new Controller(lib.logger, [], config);
+			controller = new Controller(lib.logger, lib.logger, [], config);
 			const connector = new lib.VirtualConnector(addr("controller"), addr({ controlId: 1 }));
 			const user = controller.users.getOrCreateUser("admin");
 			connection = new ControlConnection({ version: "2.0.0" }, connector, controller, user, 1);

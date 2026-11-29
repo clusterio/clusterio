@@ -35,7 +35,7 @@ describe("controller/src/WsServer", function() {
 		before(function() {
 			let config = new ControllerConfig("controller");
 			config.set("controller.trusted_proxies", "127.0.0.0/8, ::1");
-			let controller = new Controller({}, [], config);
+			let controller = new Controller(lib.logger, {}, [], config);
 			wsServer = controller.wsServer;
 		});
 		describe(".remoteAddr()", function() {
@@ -133,7 +133,7 @@ describe("controller/src/WsServer", function() {
 		before(function() {
 			const config = new ControllerConfig("controller");
 			config.set("controller.auth_secret", Buffer.from("TestSecretDoNotUse").toString("base64"));
-			wsServer = new Controller(lib.logger, [], config).wsServer;
+			wsServer = new Controller(lib.logger, lib.logger, [], config).wsServer;
 		});
 
 		function counter(name) {
@@ -189,7 +189,7 @@ describe("controller/src/WsServer", function() {
 		beforeEach(function() {
 			const config = new ControllerConfig("controller");
 			config.set("controller.auth_secret", secret.toString("base64"));
-			controller = new Controller(lib.logger, [], config);
+			controller = new Controller(lib.logger, lib.logger, [], config);
 			wsServer = controller.wsServer;
 			socket = new MockWebSocket();
 		});

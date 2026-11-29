@@ -265,6 +265,7 @@ async function startHost() {
 	const { default: Host } = await import("./src/Host.js");
 	let hostConnector = new HostConnector(hostConfig, pluginInfos);
 	host = await Host.fromConfig(
+		logger,
 		hostConfig,
 		pluginInfos,
 		hostConnector,

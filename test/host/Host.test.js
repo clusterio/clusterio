@@ -18,7 +18,7 @@ describe("host/src/Host", function() {
 	describe("discoverInstances()", function() {
 		it("should discover test instance", async function() {
 			const instancePath = path.join("test", "file", "instances");
-			const instances = await _discoverInstances(instancePath);
+			const instances = await _discoverInstances(lib.logger, instancePath);
 
 			const configPath = path.join(instancePath, "test", "instance.json");
 			const referenceConfig = new lib.InstanceConfig("host", {
@@ -41,7 +41,9 @@ describe("host/src/Host", function() {
 			it("should log the message of a start error that has no stack", async function() {
 				const err = new lib.ConflictError("No available port left to assign from host.factorio_port_range");
 				err.stack = undefined;
+				const logged = [];
 				const mockHost = {
+					logger: { error: text => { logged.push(text); } },
 					_shuttingDown: false,
 					_connectInstance: async () => { throw err; },
 					instanceLogMeta: () => ({}),
@@ -49,15 +51,8 @@ describe("host/src/Host", function() {
 				const responses = [];
 				const origin = { connector: { sendResponseError: response => responses.push(response) } };
 				const message = { dst: lib.Address.fromShorthand({ instanceId: 1 }) };
-				const logged = [];
-				const originalError = lib.logger.error;
-				lib.logger.error = text => { logged.push(text); };
-				try {
-					new HostRouter(mockHost).wakeInstance(origin, message);
-					await new Promise(resolve => setImmediate(resolve));
-				} finally {
-					lib.logger.error = originalError;
-				}
+				new HostRouter(mockHost).wakeInstance(origin, message);
+				await new Promise(resolve => setImmediate(resolve));
 				assert.equal(responses.length, 1);
 				assert.equal(responses[0].code, "ConflictError");
 				assert.equal(logged.length, 1);
@@ -73,7 +68,9 @@ describe("host/src/Host", function() {
 			});
 			it("should create the mods directory and load the mod store", async function() {
 				const hostConfig = new lib.HostConfig("host", { "host.mods_directory": modsDirectory });
-				const host = await Host.fromConfig(hostConfig, [], new HostConnector(hostConfig, []), true, false);
+				const host = await Host.fromConfig(
+					lib.logger, hostConfig, [], new HostConnector(hostConfig, []), true, false
+				);
 				assert(host instanceof Host);
 				assert.equal(host.canRestart, true);
 				assert.equal(host.recoveryMode, false);
@@ -88,7 +85,7 @@ describe("host/src/Host", function() {
 			});
 			it("should reject a second start while the instance is starting", async function() {
 				const hostConfig = new lib.HostConfig("host");
-				const host = new Host(new HostConnector(hostConfig, []), hostConfig, []);
+				const host = new Host(lib.logger, new HostConnector(hostConfig, []), hostConfig, []);
 				const instanceConfig = new lib.InstanceConfig("host", { "instance.id": 7 });
 				host.assignedInstances.set(7, { path: "dir", config: instanceConfig });
 				let fail;
@@ -105,7 +102,7 @@ describe("host/src/Host", function() {
 			});
 			it("should reject while the host is shutting down", async function() {
 				const hostConfig = new lib.HostConfig("host");
-				const host = new Host(new HostConnector(hostConfig, []), hostConfig, []);
+				const host = new Host(lib.logger, new HostConnector(hostConfig, []), hostConfig, []);
 				host.assignedInstances.set(7, { path: "dir", config: new lib.InstanceConfig("host") });
 				host._shuttingDown = true;
 				await assert.rejects(host._connectInstance(7), /Host is shutting down/);
@@ -121,7 +118,7 @@ describe("host/src/Host", function() {
 			beforeEach(async function() {
 				await fs.mkdir(instanceDir, { recursive: true });
 				const hostConfig = new lib.HostConfig("host");
-				host = new Host(new HostConnector(hostConfig, []), hostConfig, []);
+				host = new Host(lib.logger, new HostConnector(hostConfig, []), hostConfig, []);
 				host.send = () => {};
 				host.connector.forward = () => {};
 				for (const id of [7, 8]) {
@@ -289,7 +286,7 @@ describe("host/src/Host", function() {
 				await fs.rm(instancesDirectory, { recursive: true, force: true });
 				await fs.mkdir(instancesDirectory, { recursive: true });
 				const hostConfig = new lib.HostConfig("host", { "host.instances_directory": instancesDirectory });
-				host = new Host(new HostConnector(hostConfig, []), hostConfig, []);
+				host = new Host(lib.logger, new HostConnector(hostConfig, []), hostConfig, []);
 				calls = [];
 				host.send = async message => { calls.push(message.constructor.name); };
 				host.hooks.ready.attach("test", () => { calls.push("ready"); });
@@ -440,7 +437,7 @@ describe("host/src/Host", function() {
 				}];
 				const hostConfig = new lib.HostConfig("host", { "host.version": hostVersion });
 				const hostConnector = new HostConnector(hostConfig, pluginInfos);
-				host = new Host(hostConnector, hostConfig, pluginInfos);
+				host = new Host(lib.logger, hostConnector, hostConfig, pluginInfos);
 			});
 			it("returns false when no changes are present", async function() {
 				host.pluginInfos[0].hostEntrypoint = true;
@@ -514,7 +511,7 @@ describe("host/src/Host", function() {
 					})
 				);
 				const hostConfig = new lib.HostConfig("host");
-				const host = new Host(new HostConnector(hostConfig, pluginInfos), hostConfig, pluginInfos);
+				const host = new Host(lib.logger, new HostConnector(hostConfig, pluginInfos), hostConfig, pluginInfos);
 				await host.loadPlugins();
 				assert.deepEqual(host.lateApi, { late: true });
 				assert.deepEqual([...host.loadedPlugins].map(p => p.name), ["host_wait_early", "host_wait_late"]);
@@ -526,7 +523,7 @@ describe("host/src/Host", function() {
 			let instanceConfig;
 			beforeEach(async function() {
 				const hostConfig = new lib.HostConfig("host");
-				host = new Host(new HostConnector(hostConfig, []), hostConfig, []);
+				host = new Host(lib.logger, new HostConnector(hostConfig, []), hostConfig, []);
 				instanceConfig = new lib.InstanceConfig("host", { "instance.id": 1 });
 				host.assignedInstances.set(1, { config: instanceConfig, path: "" });
 				held = dgram.createSocket("udp4");
@@ -568,7 +565,9 @@ describe("host/src/Host", function() {
 				// Listed the same before and after a restart, as the host never loads it
 				for (let restart = 0; restart < 2; restart++) {
 					const hostConfig = new lib.HostConfig("host");
-					const host = new Host(new HostConnector(hostConfig, pluginInfos), hostConfig, pluginInfos);
+					const host = new Host(
+						lib.logger, new HostConnector(hostConfig, pluginInfos), hostConfig, pluginInfos
+					);
 					await host.loadPlugins();
 					const plugins = await host.handlePluginListRequest(new lib.PluginListRequest());
 					const plugin = plugins.find(candidate => candidate.name === "controller_only");
@@ -588,7 +587,7 @@ describe("host/src/Host", function() {
 				const pluginInfos = [{ name: "restart_test", npmPackage: "restart_test", version: "1.0.0" }];
 				const hostConfig = new lib.HostConfig("host", { "host.allow_plugin_install": true });
 				const hostConnector = new HostConnector(hostConfig, pluginInfos);
-				host = new Host(hostConnector, hostConfig, pluginInfos);
+				host = new Host(lib.logger, hostConnector, hostConfig, pluginInfos);
 				_fetch = global.fetch;
 				global.fetch = async () => ({ ok: true });
 			});
@@ -625,7 +624,7 @@ describe("host/src/Host", function() {
 			beforeEach(function() {
 				const hostConfig = new lib.HostConfig("host", { "host.version": hostVersion });
 				const hostConnector = new HostConnector(hostConfig, []);
-				host = new Host(hostConnector, hostConfig, []);
+				host = new Host(lib.logger, hostConnector, hostConfig, []);
 			});
 			it("returns null when the installed version matches", async function() {
 				assert.equal(await host.checkRestartDowngrade(), null);
@@ -650,7 +649,7 @@ describe("host/src/Host", function() {
 				await fs.mkdir(instancesDir, { recursive: true });
 				const hostConfig = new lib.HostConfig("host", { "host.instances_directory": instancesDir });
 				const hostConnector = new HostConnector(hostConfig, []);
-				host = new Host(hostConnector, hostConfig, []);
+				host = new Host(lib.logger, hostConnector, hostConfig, []);
 				host.send = () => {};
 			});
 			function assignRequest(id, name) {
