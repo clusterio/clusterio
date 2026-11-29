@@ -51,6 +51,8 @@ If your webpack config exposed other paths, move the code so it is reachable fro
 
 The web interface provides `@clusterio/lib`, `@clusterio/web_ui`, `@sinclair/typebox`, `antd`, `react`, `react-dom`, `react-router` and `react-router-dom` to plugins.
 These are left as imports in the plugin bundle and resolved by the browser, there is no need to list them as shared.
+A `require()` of one of them in a bundled CommonJS dependency becomes an import as well.
+That needs the plugin to be built by the copy of Vite `@clusterio/web_ui` depends on, otherwise the build warns and the `require()` fails in the browser.
 Everything else is bundled into the plugin, including `@ant-design/icons`.
 Import `react-dom/client` and `react/jsx-runtime` by those names, other subpaths of the shared packages are bundled as a separate copy.
 
