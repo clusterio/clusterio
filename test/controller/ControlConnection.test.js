@@ -148,7 +148,7 @@ describe("controller/src/ControlConnection", function() {
 
 		async function getAll(request) {
 			return await ControlConnection.prototype.handleModPortalGetAllRequest.call(
-				{ _controller: mockController }, request,
+				{ logger: lib.logger, _controller: mockController }, request,
 			);
 		}
 

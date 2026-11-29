@@ -11,7 +11,6 @@ import nodeStream from "stream";
 import util from "util";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 const finished = util.promisify(nodeStream.finished);
 
@@ -64,7 +63,7 @@ async function gatherMetrics(controller: Controller) {
 		requests.push(lib.timeout(
 			hostConnection.send(new lib.HostMetricsRequest()).catch((err: any) => {
 				if (!(err instanceof lib.SessionLost)) {
-					logger.error(`Unexpected error gathering metrics from host:\n${err.stack}`);
+					controller.logger.error(`Unexpected error gathering metrics from host:\n${err.stack}`);
 				}
 				return null;
 			}),
@@ -260,14 +259,14 @@ function createHostPairing(req: Request, res: Response) {
 			try {
 				user.checkPermission("core.host.approve");
 			} catch (err) {
-				logger.audit(
+				controller.logger.audit(
 					`User ${user.name} tried to approve host ${name} from ${remoteAddress} without permission`
 				);
 				res.status(403).json({ error: `User ${user.name} is not allowed to approve hosts` });
 				return;
 			}
 			const host = controller.hosts.createHost(name);
-			logger.audit(
+			controller.logger.audit(
 				`User ${user.name} approved host ${host.name} (${host.id}) from ${remoteAddress} with their token`
 			);
 			res.status(200).json({ hostId: host.id, token: controller.hosts.signHostToken(host.id), name: host.name });
@@ -368,7 +367,7 @@ async function uploadExport(req: Request, res: Response) {
 	}
 
 	modPack.exportManifest = new lib.ExportManifest(assets, new Date().toISOString());
-	modPack.fillDefaultSettings(settingPrototypes, logger);
+	modPack.fillDefaultSettings(settingPrototypes, res.app.locals.controller.logger);
 	res.app.locals.controller.modPacks.set(modPack);
 
 	res.sendStatus(200);
@@ -526,7 +525,7 @@ function guardRequest(checkIntervalMs: number, burstAllowanceBytes: number) {
 			// At least 1 so a transfer that moved nothing is closed at any speed setting.
 			const requiredBytes = Math.max(minSpeedKiBps * 1024 * intervalS - burstAllowanceBytes, 1);
 			if (bytes - lastBytes < requiredBytes) {
-				logger.warn(
+				req.app.locals.controller.logger.warn(
 					`Closing ${req.method} ${req.path}, it moved ${bytes - lastBytes} bytes in ${intervalS} seconds, ` +
 					`less than the ${requiredBytes} required for ${minSpeedKiBps} KiB/s`
 				);
@@ -659,7 +658,7 @@ async function receiveZipUpload(
 			res.status(err.status).json({ request_errors: [err.message] });
 			return;
 		}
-		logger.error(`Error uploading ${kind}: ${err.message}`);
+		req.app.locals.controller.logger.error(`Error uploading ${kind}: ${err.message}`);
 		res.status(500).json({ errors: [err.message], request_errors: [] });
 	}
 
@@ -848,7 +847,7 @@ async function uploadMod(req: Request, res: Response) {
 				await fs.unlink(tempFilePath);
 			} catch (unlinkErr: any) {
 				if (unlinkErr.code !== "ENOENT") {
-					logger.error(`Error removing ${tempFilePath}: ${unlinkErr.message}`);
+					req.app.locals.controller.logger.error(`Error removing ${tempFilePath}: ${unlinkErr.message}`);
 				}
 			}
 			throw err;

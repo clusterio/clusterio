@@ -6,7 +6,6 @@ import { pipeline } from "node:stream/promises";
 import yazl from "yazl";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 import { loadModules, patch, SaveModule } from "./patch.js";
 import { findVersion } from "./server.js";
@@ -19,17 +18,20 @@ import { findVersion } from "./server.js";
  * result to outputPath.  The scenario can be a directory, a zipped
  * scenario or a save.
  *
- * @param scenarioPath - Path to the scenario to patch.
- * @param outputPath - Path to write the patched scenario to.
- * @param modules - Description of the modules to patch.
- * @param zip - Write a zip file instead of a directory.
+ * @param options - Options.
+ * @param options.logger - Logger to report on.
+ * @param options.scenarioPath - Path to the scenario to patch.
+ * @param options.outputPath - Path to write the patched scenario to.
+ * @param options.modules - Description of the modules to patch.
+ * @param options.zip - Write a zip file instead of a directory.
  */
-export async function createScenario(
+export async function createScenario({ logger, scenarioPath, outputPath, modules, zip = false }: {
+	logger: lib.Logger,
 	scenarioPath: string,
 	outputPath: string,
 	modules: SaveModule[],
-	zip = false,
-) {
+	zip?: boolean,
+}) {
 	try {
 		await fs.stat(outputPath);
 		throw new Error(`${outputPath} already exists`);
@@ -48,7 +50,7 @@ export async function createScenario(
 			await fs.copyFile(scenarioPath, tempPath);
 		}
 
-		await patch(tempPath, modules);
+		await patch(logger, tempPath, modules);
 		if (zip) {
 			await fs.mkdir(path.dirname(outputPath), { recursive: true });
 			await fs.copyFile(tempPath, outputPath);
@@ -147,11 +149,13 @@ export function createScenarioCommand(yargs: any) {
 /**
  * Handle yargs create-scenario command
  *
+ * @param logger - Logger to report on.
  * @param args - yargs args object.
  * @param hostConfig - Host config.
  * @param pluginInfos - Plugins available to the host.
  */
 export async function handleCreateScenarioCommand(
+	logger: lib.Logger,
 	args: Record<string, unknown>,
 	hostConfig: lib.HostConfig,
 	pluginInfos: lib.PluginNodeEnvInfo[],
@@ -184,6 +188,12 @@ export async function handleCreateScenarioCommand(
 
 	const modules = await loadModules(selected);
 	logger.info(`Patching ${scenarioPath} with modules ${[...modules.keys()].join(", ")}`);
-	await createScenario(scenarioPath, args.output as string, [...modules.values()], Boolean(args.zip));
+	await createScenario({
+		logger,
+		scenarioPath,
+		outputPath: args.output as string,
+		modules: [...modules.values()],
+		zip: Boolean(args.zip),
+	});
 	logger.info(`Created scenario ${args.output}`);
 }

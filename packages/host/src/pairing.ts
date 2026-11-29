@@ -1,7 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 /** Time to wait for a response from the controller */
 const requestTimeoutMs = 30e3;
@@ -254,8 +253,9 @@ export async function checkHostToken(controllerUrl: string, token: string, signa
  */
 export async function ensurePaired(
 	config: lib.HostConfig,
-	options: { version: string, userToken?: string, signal?: AbortSignal },
+	options: { logger: lib.Logger, version: string, userToken?: string, signal?: AbortSignal },
 ) {
+	const { logger } = options;
 	const controllerUrl = config.get("host.controller_url");
 	const token = config.get("host.controller_token");
 	if (token && token !== unpairedToken) {

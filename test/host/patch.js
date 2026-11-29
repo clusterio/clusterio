@@ -268,7 +268,7 @@ describe("host/patch", function() {
 			await fs.writeFile(zipPath, await createZipBuffer([["world/control.lua", "-- unknown\n"]]));
 
 			await assert.rejects(
-				patch.patch(zipPath, []),
+				patch.patch(lib.logger, zipPath, []),
 				new Error("Unable to patch save, unknown scenario (3acc3be3861144e55604f5ac2f2555071885ebc4)")
 			);
 		});
@@ -297,7 +297,7 @@ describe("host/patch", function() {
 
 		it("should leave saves that are not patched untouched", async function() {
 			await fs.writeFile(zipPath, await createZipBuffer([["world/control.lua", freeplayControl]]));
-			assert.equal(await patch.unpatch(zipPath), false);
+			assert.equal(await patch.unpatch(lib.logger, zipPath), false);
 			assert.deepEqual([...(await readSave()).keys()], ["world/control.lua"]);
 		});
 		it("should restore control.lua and remove module files", async function() {
@@ -305,8 +305,8 @@ describe("host/patch", function() {
 				["world/control.lua", freeplayControl],
 				["world/level.dat0", "level"],
 			]));
-			await patch.patch(zipPath, [testModule]);
-			assert.equal(await patch.unpatch(zipPath), true);
+			await patch.patch(lib.logger, zipPath, [testModule]);
+			assert.equal(await patch.unpatch(lib.logger, zipPath), true);
 
 			const files = await readSave();
 			assert.deepEqual(
@@ -318,7 +318,7 @@ describe("host/patch", function() {
 			assert.equal(patchInfo.patch_number, 1);
 			assert.deepEqual(patchInfo.modules, []);
 
-			assert.equal(await patch.unpatch(zipPath), false, "unpatched twice");
+			assert.equal(await patch.unpatch(lib.logger, zipPath), false, "unpatched twice");
 		});
 		it("should throw on a newer patch version", async function() {
 			const scenario = new lib.ModuleInfo("freeplay", "2.0.29", [], ["scenario"]);
@@ -327,14 +327,14 @@ describe("host/patch", function() {
 				["world/control.lua", freeplayControl],
 				["world/clusterio.json", JSON.stringify(patchInfo)],
 			]));
-			await assert.rejects(patch.unpatch(zipPath), /Save patch version 2 is newer/);
-			await assert.rejects(patch.patch(zipPath, []), /Save patch version 2 is newer/);
+			await assert.rejects(patch.unpatch(lib.logger, zipPath), /Save patch version 2 is newer/);
+			await assert.rejects(patch.patch(lib.logger, zipPath, []), /Save patch version 2 is newer/);
 		});
 		it("should keep counting the patch number when patched again", async function() {
 			await fs.writeFile(zipPath, await createZipBuffer([["world/control.lua", freeplayControl]]));
-			await patch.patch(zipPath, [testModule]);
-			await patch.unpatch(zipPath);
-			await patch.patch(zipPath, [testModule]);
+			await patch.patch(lib.logger, zipPath, [testModule]);
+			await patch.unpatch(lib.logger, zipPath);
+			await patch.patch(lib.logger, zipPath, [testModule]);
 
 			const files = await readSave();
 			assert.equal(JSON.parse(files.get("world/clusterio.json")).patch_number, 2);
@@ -351,7 +351,7 @@ describe("host/patch", function() {
 				["world/custom.lua", "-- custom\n"],
 				...[...testModule.files].map(([name, content]) => [`world/${name}`, content]),
 			]));
-			assert.equal(await patch.unpatch(zipPath), true);
+			assert.equal(await patch.unpatch(lib.logger, zipPath), true);
 
 			const files = await readSave();
 			assert.deepEqual(

@@ -19,7 +19,7 @@ describe("Integration of lib/factorio/patch", function() {
 			let subdirModule = new SaveModule(new lib.ModuleInfo("subdir", "1.0.0"));
 			await testModule.loadFiles("test/file/modules/test");
 			await subdirModule.loadFiles("test/file/modules/subdir");
-			await patch(savePath, [testModule, subdirModule]);
+			await patch(lib.logger, savePath, [testModule, subdirModule]);
 
 			let zip = await lib.ZipArchive.fromFile(savePath);
 			try {
@@ -39,7 +39,7 @@ describe("Integration of lib/factorio/patch", function() {
 		});
 		it("should remove old modules in a save", async function() {
 			slowTest(this);
-			await patch(savePath, []);
+			await patch(lib.logger, savePath, []);
 			let zip = await lib.ZipArchive.fromFile(savePath);
 			try {
 				assert.equal(zip.file("test/modules/test/test.lua"), null);

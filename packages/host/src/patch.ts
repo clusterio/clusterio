@@ -71,12 +71,17 @@ export class SaveModule {
 		};
 	}
 
-	static async fromSave(json: Static<typeof SaveModule.jsonSchema>, zip: lib.ZipArchive, root: string) {
+	static async fromSave(
+		logger: lib.Logger,
+		json: Static<typeof SaveModule.jsonSchema>,
+		zip: lib.ZipArchive,
+		root: string,
+	) {
 		const module = new this(lib.ModuleInfo.fromJSON(json));
 		for (const filename of json.files) {
 			const content = await zip.readFile(path.posix.join(root, filename));
 			if (content === null) {
-				lib.logger.warn(`Missing file ${filename} in save`);
+				logger.warn(`Missing file ${filename} in save`);
 				continue;
 			}
 			module.files.set(filename, content);
@@ -202,7 +207,12 @@ export class PatchInfo {
 		};
 	}
 
-	static async fromSave(json: Static<typeof PatchInfo.jsonSchema>, zip: lib.ZipArchive, root: string) {
+	static async fromSave(
+		logger: lib.Logger,
+		json: Static<typeof PatchInfo.jsonSchema>,
+		zip: lib.ZipArchive,
+		root: string,
+	) {
 		if (json.version === undefined) {
 			interface ScenarioInfoV0 {
 				name: string;
@@ -226,7 +236,7 @@ export class PatchInfo {
 		return new this(
 			json.patch_number,
 			lib.ModuleInfo.fromJSON(json.scenario),
-			await Promise.all(json.modules.map(m => SaveModule.fromSave(m, zip, root))),
+			await Promise.all(json.modules.map(m => SaveModule.fromSave(logger, m, zip, root))),
 			json.version,
 		);
 	}
@@ -456,10 +466,11 @@ async function rewriteSave(
  * modules that were added.  Will also remove any previous module
  * located in the save.
  *
+ * @param logger - Logger to report missing module files on.
  * @param savePath - Path to the Factorio save to patch.
  * @param modules - Description of the modules to patch.
  */
-export async function patch(savePath: string, modules: SaveModule[]) {
+export async function patch(logger: lib.Logger, savePath: string, modules: SaveModule[]) {
 	const zip = await lib.ZipArchive.fromFile(savePath);
 	let tempSavePath: string;
 	try {
@@ -471,7 +482,7 @@ export async function patch(savePath: string, modules: SaveModule[]) {
 		let patchInfo: PatchInfo;
 		const patchInfoContent = await zip.readFile(rootPath("clusterio.json"));
 		if (patchInfoContent !== null) {
-			patchInfo = await PatchInfo.fromSave(JSON.parse(patchInfoContent.toString("utf8")), zip, root);
+			patchInfo = await PatchInfo.fromSave(logger, JSON.parse(patchInfoContent.toString("utf8")), zip, root);
 			if (patchInfo.version > PatchInfo.currentVersion) {
 				throw new Error(
 					`Save patch version ${patchInfo.version} is newer than the patch version this ` +
@@ -541,10 +552,11 @@ export async function patch(savePath: string, modules: SaveModule[]) {
  * and removes the module files.  The patch info is kept with no modules so that
  * the patch number keeps counting if the save is patched again.
  *
+ * @param logger - Logger to report missing module files on.
  * @param savePath - Path to the Factorio save to unpatch.
  * @returns true if the save was changed.
  */
-export async function unpatch(savePath: string) {
+export async function unpatch(logger: lib.Logger, savePath: string) {
 	const zip = await lib.ZipArchive.fromFile(savePath);
 	let tempSavePath: string;
 	try {
@@ -554,7 +566,7 @@ export async function unpatch(savePath: string) {
 		if (patchInfoContent === null) {
 			return false;
 		}
-		const patchInfo = await PatchInfo.fromSave(JSON.parse(patchInfoContent.toString("utf8")), zip, root);
+		const patchInfo = await PatchInfo.fromSave(logger, JSON.parse(patchInfoContent.toString("utf8")), zip, root);
 		if (patchInfo.version > PatchInfo.currentVersion) {
 			throw new Error(
 				`Save patch version ${patchInfo.version} is newer than the patch version this ` +

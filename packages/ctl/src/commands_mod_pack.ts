@@ -1,5 +1,4 @@
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { pickFields, print } from "./command_ops.js";
 
@@ -275,7 +274,7 @@ modPackCommands.add(new lib.Command({
 			if (modPack.mods.has(name)) {
 				modPack.mods.delete(name);
 			} else {
-				logger.warn(`Mod ${name} did not exist on ${modPack.name}`);
+				ctl.logger.warn(`Mod ${name} did not exist on ${modPack.name}`);
 			}
 		}
 		setModPackModsEnabled(modPack, args.disableMods, false);
@@ -294,7 +293,7 @@ modPackCommands.add(new lib.Command({
 				if (modPack.settings[checkedScope].has(name)) {
 					modPack.settings[checkedScope].delete(name);
 				} else {
-					logger.warn(`Mod setting ${scope} ${name} did not exist on ${modPack.name}`);
+					ctl.logger.warn(`Mod setting ${scope} ${name} did not exist on ${modPack.name}`);
 				}
 			}
 		}

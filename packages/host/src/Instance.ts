@@ -1148,7 +1148,7 @@ end`.replace(/\r?\n/g, " ");
 		}
 
 		if (!this.config.get("factorio.enable_save_patching")) {
-			if (await unpatch(this.path("saves", saveName))) {
+			if (await unpatch(this.logger, this.path("saves", saveName))) {
 				this.logger.info("Removed Clusterio modules from save as save patching is disabled");
 			}
 			return saveName;
@@ -1158,7 +1158,7 @@ end`.replace(/\r?\n/g, " ");
 		this.logger.verbose("Patching save");
 
 		let modules = await loadModules(this.loadedPlugins);
-		await patch(this.path("saves", saveName), [...modules.values()]);
+		await patch(this.logger, this.path("saves", saveName), [...modules.values()]);
 		return saveName;
 	}
 

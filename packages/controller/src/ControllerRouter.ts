@@ -2,7 +2,6 @@ import type Controller from "./Controller.js";
 import type BaseConnection from "./BaseConnection.js";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 import HostConnection from "./HostConnection.js";
 import ControlConnection from "./ControlConnection.js";
 
@@ -127,6 +126,6 @@ export default class ControllerRouter {
 	) {
 		let dst = message.dst;
 		let baseMsg = `No destination for ${message.constructor.name} routed from ${message.src} to ${dst}`;
-		logger.warn(msg ? `${baseMsg}: ${msg}.` : `${baseMsg}.`);
+		this.controller.logger.warn(msg ? `${baseMsg}: ${msg}.` : `${baseMsg}.`);
 	}
 }

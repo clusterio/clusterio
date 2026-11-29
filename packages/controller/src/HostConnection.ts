@@ -2,7 +2,6 @@ import type Controller from "./Controller.js";
 import type WsServerConnector from "./WsServerConnector.js";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 import BaseConnection from "./BaseConnection.js";
 import InstanceRecord from "./InstanceRecord.js";
@@ -111,7 +110,7 @@ export default class HostConnection extends BaseConnection {
 		for (let [name, version] of this.plugins) {
 			let info = pluginInfos.get(name);
 			if (!info) {
-				logger.warn(
+				this.logger.warn(
 					`Host ${this.info.name} (${this.id}) has plugin ${name} ${version} which the ` +
 					"controller does not have",
 				);
@@ -119,7 +118,7 @@ export default class HostConnection extends BaseConnection {
 			}
 
 			if (info.version !== version) {
-				logger.warn(
+				this.logger.warn(
 					`Host ${this.info.name} (${this.id}) has plugin ${name} ${version} which does not match ` +
 					`the version of this plugin on the controller (${info.version})`
 				);
@@ -128,7 +127,7 @@ export default class HostConnection extends BaseConnection {
 
 		for (let [name, info] of pluginInfos) {
 			if (!this.plugins.has(name)) {
-				logger.warn(`Host ${this.info.name} (${this.id}) is missing plugin ${name} ${info.version}`);
+				this.logger.warn(`Host ${this.info.name} (${this.id}) is missing plugin ${name} ${info.version}`);
 			}
 		}
 	}
@@ -187,7 +186,7 @@ export default class HostConnection extends BaseConnection {
 		// reassigned or deleted while the connection to the host it was
 		// originally on was down at the time.
 		if (!instance || instance.config.get("instance.assigned_host") !== this.id) {
-			logger.warn(`Got bogus update for instance id ${request.instanceId}`);
+			this.logger.warn(`Got bogus update for instance id ${request.instanceId}`);
 			return;
 		}
 
@@ -301,18 +300,18 @@ export default class HostConnection extends BaseConnection {
 			return;
 		}
 		this._lastLogMessageWarnMs = now;
-		logger.warn(message);
+		this.logger.warn(message);
 	}
 
 	async handleInstanceSaveDetailsUpdatesEvent(event: lib.InstanceSaveDetailsUpdatesEvent) {
 		// Otherwise any host could inject save records for, or wipe the save
 		// list of, an instance on a different host.
 		if (event.instanceId !== undefined && !this._assignedInstance(event.instanceId)) {
-			logger.warn(`Got bogus save updates for instance id ${event.instanceId}`);
+			this.logger.warn(`Got bogus save updates for instance id ${event.instanceId}`);
 			return;
 		}
 		if (event.updates.some(save => !this._assignedInstance(save.instanceId))) {
-			logger.warn(`Got bogus save updates from host id ${this.id}`);
+			this.logger.warn(`Got bogus save updates from host id ${this.id}`);
 			return;
 		}
 
