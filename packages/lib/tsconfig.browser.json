@@ -29,6 +29,7 @@
 		"./src/import_plugin.browser.ts",
 		"./src/plugin.ts",
 		"./src/schema.ts",
+		"./src/state_machine.ts",
 		"./src/subscriptions.ts",
 		"./src/zip_ops.ts",
 		"./src/file_ops.ts",

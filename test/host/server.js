@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import * as hostServer from "@clusterio/host/dist/node/src/server.js";
-import { Link, wait } from "@clusterio/lib";
+import { InvalidStateTransitionError, Link, wait } from "@clusterio/lib";
 import { testLines } from "../lib/factorio/lines.js";
 import { slowTest, externalTest } from "../common.js";
 import "../setup_logging.js";
@@ -657,6 +657,38 @@ describe("host/server", function() {
 				}
 				assert(killed, "server was not killed");
 				assert.equal(server._udpSocket, null);
+			});
+		});
+
+		describe("._setState()", function() {
+			afterEach(function() {
+				server._state = "init";
+				server._server = null;
+			});
+			it("should change to an allowed state", function() {
+				server._state = "init";
+				server._setState("running");
+				assert.equal(server._state, "running");
+			});
+			it("should throw on a transition the map does not allow", function() {
+				server._state = "stopping";
+				assert.throws(
+					() => server._setState("running"),
+					new InvalidStateTransitionError("server state", "stopping", "running"),
+				);
+				assert.equal(server._state, "stopping");
+			});
+			it("should allow _resetState() in init", function() {
+				server._state = "init";
+				server._resetState();
+				assert.equal(server._state, "init");
+			});
+			it("should stay stopping when killed while stopping", async function() {
+				server._state = "stopping";
+				server._server = new events.EventEmitter();
+				server._server.kill = () => { process.nextTick(() => server._server.emit("exit")); };
+				await server.kill();
+				assert.equal(server._state, "stopping");
 			});
 		});
 

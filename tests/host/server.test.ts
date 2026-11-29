@@ -1,0 +1,65 @@
+import t, { type Test } from "tap";
+import events from "node:events";
+import * as lib from "@clusterio/lib";
+import {
+	FactorioServer, factorioServerStateTransitions as transitions,
+} from "@clusterio/host/dist/node/src/server.js";
+import { assertTransitionPath, testTransitionMap } from "../shared/state_machine.ts";
+
+function testServer(t1: Test) {
+	const dir = t1.testdir();
+	return new FactorioServer(dir, dir, dir, "2.0.0", { rconPassword: "test" });
+}
+
+t.test("factorioServerStateTransitions", async t1 => {
+	testTransitionMap(t1, transitions, { initial: "init" });
+	t1.test("allows the paths the server takes", async t2 => {
+		assertTransitionPath(t2, transitions, ["init", "running", "stopping", "init"]);
+		assertTransitionPath(t2, transitions, ["init", "running", "init"]);
+		assertTransitionPath(t2, transitions, ["init", "create", "init"]);
+		assertTransitionPath(t2, transitions, ["init", "create", "stopping", "init"]);
+	});
+});
+
+t.test("FactorioServer", async t1 => {
+	t1.test("_setState()", async t2 => {
+		t2.test("changes to an allowed state", async t3 => {
+			const server = testServer(t3);
+			server._setState("create");
+			t3.equal(server._state, "create");
+		});
+		t2.test("throws on a transition the map does not allow", async t3 => {
+			const server = testServer(t3);
+			server._state = "stopping";
+			t3.throws(
+				() => server._setState("running"),
+				new lib.InvalidStateTransitionError("server state", "stopping", "running"),
+			);
+			t3.equal(server._state, "stopping");
+		});
+	});
+	t1.test("_resetState()", async t2 => {
+		t2.test("does nothing to the state in init", async t3 => {
+			const server = testServer(t3);
+			server._resetState();
+			t3.equal(server._state, "init");
+		});
+		t2.test("returns to init", async t3 => {
+			const server = testServer(t3);
+			server._state = "running";
+			server._resetState();
+			t3.equal(server._state, "init");
+		});
+	});
+	t1.test("kill()", async t2 => {
+		t2.test("stays stopping when killed while stopping", async t3 => {
+			const server = testServer(t3);
+			const process = new events.EventEmitter() as any;
+			process.kill = () => { setImmediate(() => process.emit("exit")); };
+			server._server = process;
+			server._state = "stopping";
+			await server.kill();
+			t3.equal(server._state, "stopping");
+		});
+	});
+});

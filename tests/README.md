@@ -82,6 +82,11 @@ Schemas the generator cannot satisfy, such as strings that must parse as a mod d
 The server methods that spawn or talk to Factorio throw until the test intercepts them, so these tests never start a process.
 `shared/host.ts` makes a `Host` without a controller whose instances come from `shared/instance.ts`.
 
+`shared/state_machine.ts` checks a `lib.StateTransitions` map.
+`testTransitionMap(t, map, { initial, terminal })` checks that every state is reachable from `initial`, that terminal states have no exits and that every other state can reach a terminal state.
+Leave out `terminal` for a machine that cycles, then every state must lead back to `initial`.
+`assertTransitionPath(t, map, states)` asserts that the map allows each step of a path, such as the states a class goes through on start and stop.
+
 
 ## Running
 
