@@ -12,14 +12,6 @@ function recordingLogger() {
 
 t.test("AsyncHook", async t1 => {
 	t1.test("constructor", async t2 => {
-		t2.test("logs to the lib logger by default", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const hook = new lib.AsyncHook();
-			hook.attach("alpha", () => { throw new Error("test"); });
-			await hook.invoke();
-			t3.equal(errors.calls.length, 1);
-			t3.match(errors.calls[0].args[0], /^Ignoring error in hook "alpha":\nError: test/);
-		});
 		t2.test("times out handlers after 15 seconds by default", async t3 => {
 			const clock = fakeClock(t3);
 			const { logger, errors } = recordingLogger();
@@ -203,7 +195,7 @@ t.test("AsyncHookCollection", async t1 => {
 		first = this.newHook<[], number>();
 		second = this.newHook();
 		custom: lib.AsyncHook<[]>;
-		constructor(logger?: lib.Logger, customLogger?: lib.Logger) {
+		constructor(logger: lib.Logger, customLogger?: lib.Logger) {
 			super(logger);
 			this.custom = this.newHook(customLogger);
 		}
@@ -225,13 +217,6 @@ t.test("AsyncHookCollection", async t1 => {
 			await hooks.custom.invoke();
 			t3.equal(collection.errors.length, 0);
 			t3.equal(custom.errors.length, 1);
-		});
-		t2.test("uses the lib logger by default", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const hooks = new TestHooks();
-			hooks.first.attach("alpha", () => { throw new Error("test"); });
-			await hooks.first.invoke();
-			t3.equal(errors.calls.length, 1);
 		});
 	});
 

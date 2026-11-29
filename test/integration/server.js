@@ -45,7 +45,7 @@ describe("Integration of host/src/server", function() {
 
 		// A server runs Factorio once, tests after a stop need a new one
 		async function newServer() {
-			server = await FactorioServer.fromOptions(factorioDir, writePath, {});
+			server = await FactorioServer.fromOptions(factorioDir, writePath, { logger });
 			// Let Factorio bind an OS-assigned UDP port instead of guessing a free one.
 			server.gamePort = 0;
 			server.on("output", function(output) {

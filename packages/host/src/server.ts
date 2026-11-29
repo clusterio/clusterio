@@ -208,7 +208,7 @@ export async function checkForUpdates(
 	factorioDir: string,
 	targetVersion: lib.TargetVersion,
 	availableVersions: lib.ExternalFactorioVersion[],
-	logger: lib.Logger = lib.logger,
+	logger: lib.Logger,
 ) {
 
 	const matchesTarget = (version: string) => (
@@ -681,7 +681,7 @@ const outputHeuristics: Heuristic[] = [
 
 export interface FactorioServerOptions {
 	/** Logger to use for reporting errors. */
-	logger?: lib.Logger,
+	logger: lib.Logger,
 	/**
 	 * Version of Factorio to use.  Can also be the string "latest" to use
 	 * the latest version found in `factorioDir`.
@@ -860,7 +860,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._dataDir = dataDir;
 		this._version = version;
 
-		this._logger = options.logger || lib.logger;
+		this._logger = options.logger;
 		this.executablePath = options.executablePath;
 		/** UDP port used for hosting the Factorio game server on */
 		this.gamePort = options.gamePort || randomDynamicPort();
