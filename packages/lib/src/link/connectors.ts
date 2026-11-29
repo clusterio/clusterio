@@ -6,6 +6,7 @@ import * as libData from "../data/index.js";
 import * as libErrors from "../errors.js";
 import { logger } from "../logging.js";
 import ExponentialBackoff from "../ExponentialBackoff.js";
+import { checkStateTransition, type StateTransitions } from "../state_machine.js";
 import { assert } from "./assert.js";
 import type { Request, Event } from "./link.js";
 
@@ -140,7 +141,7 @@ export abstract class BaseConnector<
 	}
 }
 
-type ConnectorState = "closed" | "connecting" | "connected" | "resuming";
+export type ConnectorState = "closed" | "connecting" | "connected" | "resuming";
 
 type WebSocketBaseConnectorEvents = {
 	"disconnectReady": [],
@@ -165,6 +166,7 @@ export abstract class WebSocketBaseConnector<
 > extends BaseConnector<E | WebSocketBaseConnectorEvents> {
 	// One of closed, connecting (client only), connected and resuming.
 	_state: ConnectorState = "closed";
+	abstract _stateTransitions: StateTransitions<ConnectorState>;
 	_closing = false;
 	_socket: WebSocketClusterio | null = null;
 	_lastHeartbeatMs: number | null = null;
@@ -179,7 +181,7 @@ export abstract class WebSocketBaseConnector<
 	maxSendBufferSize = 0;
 
 	_reset() {
-		this._state = "closed";
+		this._setState("closed");
 		this._closing = false;
 		assert(this._socket === null);
 		this._lastHeartbeatMs = null;
@@ -192,7 +194,7 @@ export abstract class WebSocketBaseConnector<
 	}
 
 	_invalidate() {
-		this._state = "connecting";
+		this._setState("connecting");
 		assert(this._closing === false);
 		// We do not care about the socket state
 		this._lastHeartbeatMs = null;
@@ -207,6 +209,11 @@ export abstract class WebSocketBaseConnector<
 	_close() {
 		this._reset();
 		this.emit("close");
+	}
+
+	_setState(next: ConnectorState) {
+		checkStateTransition(this._stateTransitions, "connector state", this._state, next);
+		this._state = next;
 	}
 
 	_check(...expectedStates: ConnectorState[]) {
@@ -445,6 +452,15 @@ export abstract class WebSocketBaseConnector<
 	}
 }
 
+/** Allowed WebSocketClientConnector._state transitions */
+export const webSocketClientConnectorStateTransitions = {
+	closed: ["connecting"],
+	connecting: ["connected", "closed"],
+	connected: ["resuming", "closed"],
+	// connecting when the session is invalidated
+	resuming: ["connected", "connecting", "closed"],
+} as const satisfies StateTransitions<ConnectorState>;
+
 type WebSocketClientConnectorEvents = {
 	"hello": [ data: any ],
 };
@@ -466,6 +482,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 	 * browser, where the browser decides.
 	 */
 	_closeTimeoutMs = 2000;
+	_stateTransitions = webSocketClientConnectorStateTransitions;
 
 	constructor(
 		protected _url: string,
@@ -566,7 +583,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 	 */
 	async connect() {
 		this._check("closed");
-		this._state = "connecting";
+		this._setState("connecting");
 
 		this._doConnect();
 
@@ -656,7 +673,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 					this.emit("close");
 
 				} else {
-					this._state = "resuming";
+					this._setState("resuming");
 					this._startedResumingMs = Date.now();
 					this.reconnect();
 					this.emit("drop");
@@ -745,7 +762,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 
 		} else if (type === "ready") {
 			logger.verbose("Connector | received ready from controller");
-			this._state = "connected";
+			this._setState("connected");
 			this.src = data.src;
 			this._sessionToken = data.sessionToken;
 			this._sessionTimeout = data.sessionTimeout;
@@ -757,7 +774,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 			this.emit("connect", data);
 
 		} else if (type === "continue") {
-			this._state = "connected";
+			this._setState("connected");
 			this._heartbeatInterval = data.heartbeatInterval;
 			this._sessionTimeout = data.sessionTimeout;
 			this.startHeartbeat();

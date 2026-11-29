@@ -130,6 +130,7 @@ describe("lib/link/connectors", function() {
 				connector._socket = new mock.MockSocket();
 				clearBuffer(connector);
 				connector.send(textEvent(1, "\u20ac"));
+				connector._state = "resuming";
 				connector._invalidate();
 				assert.equal(connector._sendBuffer.length, 0);
 				assert.equal(connector._sendBufferSize, 0);
@@ -234,6 +235,7 @@ describe("lib/link/connectors", function() {
 				assert(called, "register was not called");
 			});
 			it("should emit connect on ready", async function() {
+				testConnector._state = "connecting";
 				let result = events.once(testConnector, "connect");
 				testConnector._processHandshake(
 					new lib.MessageReady(
