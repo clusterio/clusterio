@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import react from "@vitejs/plugin-react";
-import { normalizePath } from "vite";
+import { esmExternalRequirePlugin, normalizePath } from "vite";
 
 /**
  * Modules the web interface provides to plugins at runtime. Plugins must not
@@ -225,6 +225,29 @@ function browserCompat() {
 	};
 }
 
+// esmExternalRequirePlugin only works in the copy of Rolldown it comes from. When a plugin is built
+// by another copy of Vite it does nothing, this keeps the shared modules external in that case.
+function sharedExternal() {
+	let warned = false;
+	return {
+		name: "clusterio:shared-external",
+		enforce: "pre",
+		resolveId(id) {
+			if (!sharedModules.includes(id)) {
+				return null;
+			}
+			if (!warned) {
+				warned = true;
+				this.warn(
+					"The build is not using the copy of Vite @clusterio/web_ui depends on, require() of modules " +
+					"shared by the web interface in bundled CommonJS code will fail in the browser."
+				);
+			}
+			return { id, external: true };
+		},
+	};
+}
+
 function writeManifest(manifest) {
 	return {
 		type: "asset",
@@ -342,13 +365,17 @@ export function clusterioDevPlugins(pluginDirs) {
  *
  * The bundle exposes index, package.json and web/index from the plugin
  * directory. Modules in sharedModules are left as bare imports and resolved
- * by the web interface's import map at runtime.
+ * by the web interface's import map at runtime. require() calls for them in
+ * bundled CommonJS modules become imports as well, the browser has no require.
  */
 export function clusterioPlugin({ root = process.cwd() } = {}) {
 	const entryId = "\0clusterio:plugin-entry";
 	return [
 		browserCompat(),
 		react(),
+		// Marks sharedModules as external itself, they must not also be in rolldownOptions.external.
+		esmExternalRequirePlugin({ external: sharedModules }),
+		sharedExternal(),
 		{
 			name: "clusterio:plugin",
 			async config() {
@@ -360,7 +387,6 @@ export function clusterioPlugin({ root = process.cwd() } = {}) {
 						emptyOutDir: true,
 						rolldownOptions: {
 							input: { [name]: entryId },
-							external: sharedModules,
 							preserveEntrySignatures: "strict",
 						},
 					},
