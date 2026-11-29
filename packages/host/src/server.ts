@@ -1360,10 +1360,33 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this.emit("game-ready");
 	}
 
+	// Rejects if the process exits first, with the error emitted with the exit if there was one.
 	async _waitForReady() {
-		if (!this._gameReady) {
-			await events.once(this, "game-ready");
+		if (this._gameReady) {
+			return;
 		}
+		await new Promise<void>((resolve, reject) => {
+			let exitError: Error | undefined;
+			const cleanup = () => {
+				this.off("error", onError);
+				this.off("game-ready", onReady);
+				this.off("exit", onExit);
+			};
+			const onError = (err: Error) => {
+				exitError = err;
+			};
+			const onReady = () => {
+				cleanup();
+				resolve();
+			};
+			const onExit = () => {
+				cleanup();
+				reject(exitError ?? new Error("Factorio server exited before it was ready"));
+			};
+			this.on("error", onError);
+			this.once("game-ready", onReady);
+			this.once("exit", onExit);
+		});
 	}
 
 	/**

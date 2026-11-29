@@ -662,6 +662,25 @@ describe("host/server", function() {
 			});
 		});
 
+		describe("._waitForReady()", function() {
+			it("should resolve when the game is ready", async function() {
+				const ready = server._waitForReady();
+				server.emit("game-ready");
+				await ready;
+			});
+			it("should reject when the process exits before the game is ready", async function() {
+				const ready = server._waitForReady();
+				server.emit("exit");
+				await assert.rejects(ready, new Error("Factorio server exited before it was ready"));
+			});
+			it("should reject with the error emitted with the exit", async function() {
+				const ready = server._waitForReady();
+				server.emit("error", new Error("crashed"));
+				server.emit("exit");
+				await assert.rejects(ready, new Error("crashed"));
+			});
+		});
+
 		describe(".start()", function() {
 			async function failSpawn(method) {
 				const write = server._writeConfigIniSync;

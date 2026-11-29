@@ -98,6 +98,29 @@ t.test("FactorioServer", async t1 => {
 			});
 		});
 	}
+	t1.test("_waitForReady()", async t2 => {
+		t2.test("resolves when the game is ready", async t3 => {
+			const server = testServer(t3);
+			const ready = server._waitForReady();
+			server.emit("game-ready");
+			await ready;
+			t3.equal(server.listenerCount("exit"), 0);
+		});
+		t2.test("rejects when stopped or killed before the game is ready", async t3 => {
+			const server = testServer(t3);
+			const ready = server._waitForReady();
+			server.emit("exit");
+			await t3.rejects(ready, new Error("Factorio server exited before it was ready"));
+		});
+		t2.test("rejects with the error emitted with the exit", async t3 => {
+			const server = testServer(t3);
+			const ready = server._waitForReady();
+			server.emit("error", new Error("crashed"));
+			server.emit("exit");
+			await t3.rejects(ready, new Error("crashed"));
+			t3.equal(server.listenerCount("error"), 0);
+		});
+	});
 	t1.test("start()", async t2 => {
 		t2.test("throws unless new", async t3 => {
 			const server = testServer(t3);
