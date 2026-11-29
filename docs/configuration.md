@@ -882,3 +882,14 @@ The actual delay on each reconnect will be a random number between 0 and this co
 Must be 0 or greater.
 
 Defaults to 60.
+
+
+### ctl.connect_timeout
+
+Time in seconds clusterioctl waits for the connection to the controller before it gives up and exits with an error naming the URL.
+Without a limit, an unreachable or unresponsive controller makes it keep retrying without printing anything at the default log level.
+Set to 0 for no limit.
+It waits at most 2147483.647 seconds, about 24.8 days, larger values wait that long.
+If the DNS lookup of the controller has not returned when the time is up, the error is printed but the process only exits once the lookup gives up, as Node.js cannot stop it.
+
+Defaults to 0.

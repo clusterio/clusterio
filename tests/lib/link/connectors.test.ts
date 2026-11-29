@@ -4,7 +4,7 @@ import http from "node:http";
 import type net from "node:net";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { TestWebSocketConnector, addr } from "../../shared/link.ts";
+import { FakeSocket, TestClientConnector, TestWebSocketConnector, addr } from "../../shared/link.ts";
 
 const control = addr({ controlId: 1 });
 const controller = addr("controller");
@@ -47,26 +47,6 @@ class PluginDataEvent {
 }
 
 type State = lib.WebSocketClientConnector["_state"];
-
-/** Stands in for a ws WebSocket, the connector assigns the on* handlers */
-class FakeSocket {
-	sent: string[] = [];
-	closed: [number, string][] = [];
-	terminated = false;
-	onclose: any = null;
-	onerror: any = null;
-	onopen: any = null;
-	onmessage: any = null;
-	send(text: string) { this.sent.push(text); }
-	close(code: number, reason: string) { this.closed.push([code, reason]); }
-	terminate() { this.terminated = true; }
-	sentJson() { return this.sent.map(text => JSON.parse(text)); }
-}
-
-class TestClientConnector extends lib.WebSocketClientConnector {
-	registered = 0;
-	register() { this.registered += 1; }
-}
 
 // Client connector with a fake socket attached, in the given state
 function client(state: State = "connecting") {

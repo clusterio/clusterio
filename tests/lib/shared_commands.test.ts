@@ -550,6 +550,7 @@ t.test("handleConfigCommand()", async t1 => {
 			"ctl.controller_url \"http://x/\"",
 			"ctl.controller_token null",
 			"ctl.max_reconnect_delay 60",
+			"ctl.connect_timeout 0",
 		]);
 	});
 
