@@ -39,15 +39,36 @@ t.test("FactorioServer", async t1 => {
 		});
 	});
 	t1.test("_resetState()", async t2 => {
-		t2.test("does nothing to the state in init", async t3 => {
-			const server = testServer(t3);
-			server._resetState();
-			t3.equal(server._state, "init");
-		});
 		t2.test("returns to init", async t3 => {
 			const server = testServer(t3);
 			server._state = "running";
 			server._resetState();
+			t3.equal(server._state, "init");
+		});
+	});
+	t1.test("_watchExit()", async t2 => {
+		t2.test("resets when Factorio fails to spawn", async t3 => {
+			const server = testServer(t3);
+			server._server = new events.EventEmitter() as any;
+			server._state = "running";
+			server._watchExit();
+			const errors = t3.capture(server, "emit");
+			server._server!.emit("error", Object.assign(new Error("spawn failed"), { code: "ENOENT" }));
+			t3.equal(server._state, "init");
+			t3.same(errors().map(c => c.args[0]), ["error", "exit"]);
+		});
+		t2.test("leaves a spawned process to the exit handler on error", async t3 => {
+			const server = testServer(t3);
+			const process = new events.EventEmitter() as any;
+			process.pid = 1;
+			server._server = process;
+			server._state = "running";
+			server._watchExit();
+			const emitted = t3.capture(server, "emit");
+			process.emit("error", new Error("kill failed"));
+			t3.equal(server._state, "running");
+			t3.same(emitted().map(c => c.args[0]), ["error"]);
+			process.emit("exit", null, "SIGKILL");
 			t3.equal(server._state, "init");
 		});
 	});

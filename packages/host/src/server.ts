@@ -1265,10 +1265,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	}
 
 	_resetState() {
-		// Both error and exit may fire for one process
-		if (this._state !== "init") {
-			this._setState("init");
-		}
+		this._setState("init");
 		this._server = null;
 		this._rconClient = null;
 		this._rconReady = false;
@@ -1332,6 +1329,11 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				this.emit("error", new lib.EnvironmentError("Unable to run server: Permission denied"));
 			} else {
 				this.emit("error", new lib.EnvironmentError(`Unexpected error:\n${err.stack}`));
+			}
+
+			// A process that spawned, e.g. one that failed to be killed, is cleaned up on exit
+			if (this._server!.pid !== undefined) {
+				return;
 			}
 
 			if (this._rconClient) {

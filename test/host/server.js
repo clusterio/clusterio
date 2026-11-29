@@ -678,10 +678,34 @@ describe("host/server", function() {
 				);
 				assert.equal(server._state, "stopping");
 			});
-			it("should allow _resetState() in init", function() {
-				server._state = "init";
-				server._resetState();
+			it("should reset when Factorio fails to spawn", function() {
+				server._state = "running";
+				server._server = new events.EventEmitter();
+				server._watchExit();
+				let emitted = [];
+				server.once("error", () => emitted.push("error"));
+				server.once("exit", () => emitted.push("exit"));
+				server._server.emit("error", Object.assign(new Error("spawn failed"), { code: "ENOENT" }));
+				assert.deepEqual(emitted, ["error", "exit"]);
 				assert.equal(server._state, "init");
+			});
+			it("should leave a spawned process to the exit handler on error", function() {
+				server._state = "running";
+				server._server = new events.EventEmitter();
+				server._server.pid = 1;
+				server._watchExit();
+				const errors = [];
+				const onError = err => errors.push(err.message);
+				server.on("error", onError);
+				try {
+					server._server.emit("error", new Error("kill failed"));
+					assert.equal(errors.length, 1);
+					assert.equal(server._state, "running");
+					server._server.emit("exit", null, "SIGKILL");
+					assert.equal(server._state, "init");
+				} finally {
+					server.off("error", onError);
+				}
 			});
 			it("should stay stopping when killed while stopping", async function() {
 				server._state = "stopping";
