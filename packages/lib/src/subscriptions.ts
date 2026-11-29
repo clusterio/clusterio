@@ -4,7 +4,6 @@ import { Address, MessageRequest, IUser, JsonBoolean, StringEnum } from "./data/
 import isDeepStrictEqual from "#is_deep_strict_equal";
 import type { PermissionName } from "./permissions.js";
 import { SessionLost, ValidationError } from "./errors.js";
-import { logger } from "./logging.js";
 
 export type SubscriptionRequestHandler<T> = RequestHandler<SubscriptionRequest, Event<T> | null>;
 export type EventSubscriberCallback<T> = (event: T | null, synced: boolean) => void;
@@ -722,7 +721,7 @@ export class EventSubscriber<E, S = null> {
 			}
 		} catch (err: any) {
 			if (!(err instanceof SessionLost)) {
-				logger.error(`Unexpected error updating ${entry.name} subscription:\n${err.stack}`);
+				this.control.logger.error(`Unexpected error updating ${entry.name} subscription:\n${err.stack}`);
 			}
 			if (err instanceof Error) {
 				this.error = err;
@@ -786,7 +785,7 @@ export class MapSubscriber<
 			// Warn about updates which changes content but don't update updatedAtMs
 			const existing = this.values.get(value.id as K);
 			if (existing && existing.updatedAtMs === value.updatedAtMs && !isDeepStrictEqual(existing, value)) {
-				logger.warn(
+				this.control.logger.warn(
 					`${this.Event.name} contains update for value with id ${value.id} that has an identical ` +
 					"updatedAtMs timestamp but differing content"
 				);

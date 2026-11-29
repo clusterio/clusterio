@@ -233,6 +233,7 @@ describe("host/patch", function() {
 		});
 		it("should load modules from plugins", async function() {
 			const pluginInfos = await lib.loadPluginInfos(
+				lib.logger,
 				new Map([["research_sync", path.resolve("plugins/research_sync")]])
 			);
 			const modules = await patch.loadModules(pluginInfos);
@@ -241,6 +242,7 @@ describe("host/patch", function() {
 		});
 		it("should skip plugins without a module", async function() {
 			const pluginInfos = await lib.loadPluginInfos(
+				lib.logger,
 				new Map([["test_plugin_no_module", path.resolve("test/file/test_plugin_no_module")]])
 			);
 			const modules = await patch.loadModules(pluginInfos);

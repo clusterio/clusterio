@@ -1,6 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { TestWebSocketConnector, addr, linkPair, recordedLink, settle } from "../shared/link.ts";
+import { nullLogger } from "../shared/logger.ts";
 
 const controller = addr("controller");
 const control1 = addr({ controlId: 1 });
@@ -417,7 +418,7 @@ t.test("SubscriptionController", async t1 => {
 		t2.test("drops subscribers whose connector is closing", async t3 => {
 			const subscriptions = new lib.SubscriptionController();
 			subscriptions.handle(TestEvent);
-			const closed = new lib.Link(new TestWebSocketConnector(controller, control1));
+			const closed = new lib.Link(nullLogger(), new TestWebSocketConnector(controller, control1));
 			const request = new lib.SubscriptionRequest("TestEvent", "subscribe", 0);
 			await subscriptions.handleRequest(closed, request, control1, controller);
 			t3.equal(subscriptions._events.get("TestEvent")!.subscriptions.size, 1);
@@ -1106,8 +1107,8 @@ t.test("EventSubscriber", async t1 => {
 		});
 
 		t2.test("logs unexpected errors and stores them", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
 			const { control } = recorded();
+			const errors = t3.capture(control.logger, "error");
 			t3.capture(control, "sendTo", async () => { throw new Error("boom"); });
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			const calls: unknown[] = [];
@@ -1119,8 +1120,8 @@ t.test("EventSubscriber", async t1 => {
 		});
 
 		t2.test("does not log SessionLost", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
 			const { control, connector } = recorded();
+			const errors = t3.capture(control.logger, "error");
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			subscriber.subscribe(() => {});
 			connector.emit("close");
@@ -1130,7 +1131,6 @@ t.test("EventSubscriber", async t1 => {
 		});
 
 		t2.test("ignores thrown values that are not errors", async t3 => {
-			t3.capture(lib.logger, "error");
 			const { control } = recorded();
 			// eslint-disable-next-line prefer-promise-reject-errors
 			t3.capture(control, "sendTo", () => Promise.reject("not an error"));
@@ -1142,7 +1142,6 @@ t.test("EventSubscriber", async t1 => {
 		});
 
 		t2.test("unsyncs on a permission error from the controller", async t3 => {
-			t3.capture(lib.logger, "error");
 			const { control, controllerLink, subscriptions } = connected();
 			subscriptions.handle(StringPermissionEvent);
 			let denied = false;
@@ -1273,7 +1272,7 @@ t.test("MapSubscriber", async t1 => {
 		const receive = (...updates: Item[]) => {
 			connector.emit("message", new lib.MessageEvent(1, controller, control1, "MapEvent", { updates }));
 		};
-		return { subscriber, receive, connector, requests };
+		return { subscriber, receive, connector, requests, logger: control.logger };
 	}
 
 	t1.test("_handleEvent()", async t2 => {
@@ -1294,8 +1293,8 @@ t.test("MapSubscriber", async t1 => {
 		});
 
 		t2.test("warns about changed content with the same timestamp", async t3 => {
-			const warnings = t3.capture(lib.logger, "warn");
-			const { receive } = mapSetup();
+			const { receive, logger } = mapSetup();
+			const warnings = t3.capture(logger, "warn");
 			receive(item(1, 10, { foo: "a" }));
 			receive(item(1, 10, { foo: "a" }));
 			t3.strictSame(warnings.args(), [], "identical updates are fine");

@@ -17,7 +17,7 @@ import { LEVEL, MESSAGE } from "triple-beam";
 import * as libData from "./data/index.js";
 import * as libErrors from "./errors.js";
 import * as libFileOps from "./file_ops.js";
-import { type LogFilter, levels, logFilter, logger } from "./logging.js";
+import { type LogFilter, type Logger, levels, logFilter } from "./logging.js";
 import * as libStream from "./stream.js";
 import type { Link } from "./link/index.js";
 
@@ -339,10 +339,11 @@ export class LogIndex {
 	 * data about previously indexed files saved with {@link
 	 * module:lib.LogIndex#save}.
 	 *
+	 * @param logger - Logger to report a corrupt index on.
 	 * @param logDirectory - Path to directory to load from.
 	 * @returns loaded or created log index.
 	 */
-	static async load(logDirectory: string) {
+	static async load(logger: Logger, logDirectory: string) {
 		try {
 			let content = await fs.readFile(path.join(logDirectory, "index.json"));
 			return new LogIndex(logDirectory, JSON.parse(content.toString()));
@@ -517,11 +518,12 @@ export async function deleteOldLogs(logDirectory: string, retentionDays: number,
 /**
  * Delete old logs now and then every hour
  *
+ * @param logger - Logger to report deleted files and errors on.
  * @param logDirectories - Directories to delete old log files from.
  * @param getRetentionDays - Called before each run to get the retention.
  * @returns the interval timer, which does not keep the process alive.
  */
-export function startLogRetention(logDirectories: string[], getRetentionDays: () => number) {
+export function startLogRetention(logger: Logger, logDirectories: string[], getRetentionDays: () => number) {
 	async function run() {
 		const retentionDays = getRetentionDays();
 		for (const logDirectory of logDirectories) {
@@ -651,7 +653,7 @@ export async function queryLog(logDirectory: string, filter: QueryLogFilter, ind
 	return log;
 }
 
-export function handleUnhandledErrors() {
+export function handleUnhandledErrors(logger: Logger) {
 
 	process.on("uncaughtException", err => {
 		logger.fatal(`Uncaught exception:\n${err.stack}`);

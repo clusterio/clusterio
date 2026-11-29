@@ -12,8 +12,8 @@ describe("lib/command", function() {
 	let [controlConnector, controllerConnector] = lib.VirtualConnector.makePair(
 		addr({ controlId: 1}), addr("controller")
 	);
-	let testControl = new mock.MockControl(controlConnector);
-	let testController = new lib.Link(controllerConnector);
+	let testControl = new mock.MockControl(lib.logger, controlConnector);
+	let testController = new lib.Link(lib.logger, controllerConnector);
 	testController.handle(
 		lib.HostListRequest, () => [
 			new lib.HostDetails("0.1", "Test Host", 11, false),

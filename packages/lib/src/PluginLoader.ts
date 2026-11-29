@@ -4,7 +4,7 @@ import { Config } from "./config/classes.js";
 import { ControllerConfig, HostConfig, InstanceConfig } from "./config/definitions.js";
 import Role from "./data/Role.js";
 import { PluginError } from "./errors.js";
-import { logger, type Logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import type {
 	MigrationHooks, PluginClass, PluginDeclaration, PluginLoadContext, PluginNodeEnvInfo, PluginRegistry, PluginType,
 } from "./plugin.js";
@@ -241,9 +241,10 @@ async function loadPluginClass(
  * load_plugin. Also registers the plugin versions written to each config
  * after the migrations run.
  *
+ * @param logger - Logger to report on.
  * @param pluginInfos - Plugins to load migrations for.
  */
-export async function loadPluginMigrations(pluginInfos: PluginNodeEnvInfo[]) {
+export async function loadPluginMigrations(logger: Logger, pluginInfos: PluginNodeEnvInfo[]) {
 	const hooks: MigrationHooks = {
 		controllerConfig: ControllerConfig.pluginMigrations,
 		hostConfig: HostConfig.pluginMigrations,

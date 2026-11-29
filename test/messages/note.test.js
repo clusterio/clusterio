@@ -144,6 +144,7 @@ describe("messages/note", function() {
 			let lastRequest;
 			const link = { sendTo: (address, event) => { deliver(event); } };
 			const control = {
+				logger: lib.logger,
 				connector: Object.assign(new events.EventEmitter(), { valid: true }),
 				handle(Event, handler) { deliver = handler; },
 				sendTo: (target, request) => {

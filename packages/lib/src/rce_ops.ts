@@ -1,7 +1,7 @@
 import util from "util";
 import path from "path";
 import { exec } from "child_process";
-import { logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import { ConflictError, NotFoundError, UnavailableError } from "./errors.js";
 import type { PluginNodeEnvInfo } from "./plugin.js";
 import { isNonRegistryPackage } from "./load_plugin_list.js";
@@ -20,10 +20,11 @@ let operationInProgress = false;
  * from other processes and other copies of lib. The flag makes concurrent calls through this copy
  * reject without racing a release of the lock.
  *
+ * @param logger - Logger to audit the command on
  * @param cmd - Command to run
  * @param check - Called while holding the lock before running the command, may throw to cancel it
  */
-async function logExec(cmd: string, check?: () => Promise<void>) {
+async function logExec(logger: Logger, cmd: string, check?: () => Promise<void>) {
 	// Checked and set before the first await so concurrent calls in this process can't interleave
 	if (operationInProgress) {
 		throw new ConflictError(operationInProgressMessage);
@@ -62,12 +63,12 @@ async function logExec(cmd: string, check?: () => Promise<void>) {
 	}
 }
 
-export async function updatePackage(...names: string[]) {
-	return logExec(`npm update --save ${names.join(" ")}`);
+export async function updatePackage(logger: Logger, ...names: string[]) {
+	return logExec(logger, `npm update --save ${names.join(" ")}`);
 }
 
-export async function installPackage(name: string, check?: () => Promise<void>) {
-	return logExec(`npm install --save ${name}`, check);
+export async function installPackage(logger: Logger, name: string, check?: () => Promise<void>) {
+	return logExec(logger, `npm install --save ${name}`, check);
 }
 
 /** Whether an npm operation is running in this installation, from this or another process */
@@ -75,11 +76,11 @@ export async function packageOperationRunning() {
 	return operationInProgress || !await new LockFile(path.resolve("npm-operation.lock")).isStale();
 }
 
-export async function handleUpdateAll(corePackage: string, pluginInfos: PluginNodeEnvInfo[]) {
+export async function handleUpdateAll(logger: Logger, corePackage: string, pluginInfos: PluginNodeEnvInfo[]) {
 	const pluginPackages = pluginInfos
 		.map(plugin => plugin.npmPackage)
 		.filter((name): name is string => name !== undefined);
-	return await updatePackage(corePackage, ...pluginPackages);
+	return await updatePackage(logger, corePackage, ...pluginPackages);
 }
 
 /** Throws if the dependency by this name is a path, git, url or alias that installing by name would replace */
@@ -89,7 +90,7 @@ async function checkNotLocalDependency(name: string) {
 	}
 }
 
-export async function handlePluginUpdate(pluginName: string, pluginInfos: PluginNodeEnvInfo[]) {
+export async function handlePluginUpdate(logger: Logger, pluginName: string, pluginInfos: PluginNodeEnvInfo[]) {
 	// Optionally pinned to a version as name@version to update past the range in package.json
 	const { name, version } = parsePackageSpec(pluginName);
 	if (!pluginInfos.some(plugin => plugin.npmPackage === name)) {
@@ -97,15 +98,15 @@ export async function handlePluginUpdate(pluginName: string, pluginInfos: Plugin
 	}
 
 	if (version === undefined) {
-		return await updatePackage(name);
+		return await updatePackage(logger, name);
 	}
 	// Checked under the lock as another operation may change where it's installed from
-	return await installPackage(await checkRegistry(name, version), () => checkNotLocalDependency(name));
+	return await installPackage(logger, await checkRegistry(name, version), () => checkNotLocalDependency(name));
 }
 
 /** Install a plugin, optionally pinned to a version as name@version, returns the package name */
-export async function handlePluginInstall(pluginName: string) {
+export async function handlePluginInstall(logger: Logger, pluginName: string) {
 	const { name, version } = parsePackageSpec(pluginName);
-	await installPackage(await checkRegistry(name, version), () => checkNotLocalDependency(name));
+	await installPackage(logger, await checkRegistry(name, version), () => checkNotLocalDependency(name));
 	return name;
 }

@@ -10,7 +10,7 @@ import { loadPluginList } from "./load_plugin_list.js";
 import * as libConfig from "./config/index.js";
 import * as libFileOps from "./file_ops.js";
 import { InvalidFieldError, InvalidValueError } from "./errors.js";
-import { logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import * as libHelpers from "./helpers.js";
 import { LockFile } from "./LockFile.js";
 import { LineSplitter } from "./stream.js";
@@ -85,7 +85,7 @@ async function packageNameFromSpec(packageSpec: string) {
 	return packageSpec.replace(/(?!^)@.*$/, "");
 }
 
-function npmInstall(packageSpec: string) {
+function npmInstall(logger: Logger, packageSpec: string) {
 	const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 	return new Promise<void>((resolve, reject) => {
 		const child = spawn(npm, ["install", "--save", "--no-audit", "--no-fund", packageSpec], {
@@ -118,11 +118,13 @@ function npmInstall(packageSpec: string) {
  *
  * Handle the actions that are made available by pluginCommand.
  *
+ * @param logger - Logger to report on.
  * @param args - yargs args object.
  * @param pluginList - Current list of plugins.
  * @param pluginListPath - Path to plugin list config file.
  */
 export async function handlePluginCommand(
+	logger: Logger,
 	args: Record<string, unknown>,
 	pluginList: Map<string, string>,
 	pluginListPath: string
@@ -141,7 +143,7 @@ export async function handlePluginCommand(
 		const packageSpec = args.package as string;
 		const depsBefore = await readDependencies();
 		try {
-			await npmInstall(packageSpec);
+			await npmInstall(logger, packageSpec);
 		} catch (err: any) {
 			logger.error(`Failed to install ${packageSpec}: ${err.message}`);
 			process.exitCode = 1;
@@ -149,7 +151,7 @@ export async function handlePluginCommand(
 		}
 		const depsAfter = await readDependencies();
 
-		const newPluginList = await loadPluginList(pluginListPath);
+		const newPluginList = await loadPluginList({ logger, pluginListPath });
 		const added = [...newPluginList.keys()].filter(name => !pluginList.has(name));
 		for (const name of added) {
 			pluginList.set(name, newPluginList.get(name)!);
@@ -260,11 +262,13 @@ export function configCommand(yargs: any) {
  *
  * Handle the actions that are made available by configCommand.
  *
+ * @param logger - Logger to report on.
  * @param args - yargs args object.
  * @param instance - Config instance.
  * @param lockFile - Lockfile required if attempting to write
  */
 export async function handleConfigCommand(
+	logger: Logger,
 	args: Record<string, unknown>,
 	instance: libConfig.Config<any>,
 	lockFile: LockFile,

@@ -102,42 +102,42 @@ describe("lib/datastore", function() {
 
 		beforeEach(async function() {
 			await fs.copyFile(path.join(testFiles, "json", "load_map.json"), dataPath);
-			datastoreProvider = new lib.JsonDatastoreProvider(dataPath);
+			datastoreProvider = new lib.JsonDatastoreProvider({ logger: lib.logger, filePath: dataPath });
 		});
 
 		describe("constructor", function() {
 			it("has default values", async function() {
-				datastoreProvider = new lib.JsonDatastoreProvider(dataPath);
+				datastoreProvider = new lib.JsonDatastoreProvider({ logger: lib.logger, filePath: dataPath });
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map(initialData));
 			});
 			it("can accept a fromJson method", async function() {
-				datastoreProvider = new lib.JsonDatastoreProvider(
-					dataPath,
-					json => [json]
-				);
+				datastoreProvider = new lib.JsonDatastoreProvider({
+					logger: lib.logger,
+					filePath: dataPath,
+					fromJson: json => [json],
+				});
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map(initialData.map(([k, v]) => [k, [v]])));
 			});
 			it("can accept a migration method", async function() {
-				datastoreProvider = new lib.JsonDatastoreProvider(
-					dataPath,
-					json => json, // Nop
-					rawJson => ({ c: "foo", ...rawJson })
-				);
+				datastoreProvider = new lib.JsonDatastoreProvider({
+					logger: lib.logger,
+					filePath: dataPath,
+					migrations: rawJson => ({ c: "foo", ...rawJson }),
+				});
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map([...initialData, ["c", "foo"]]));
 			});
 			it("can accept a finalise method", async function() {
-				datastoreProvider = new lib.JsonDatastoreProvider(
-					dataPath,
-					json => json, // Nop
-					rawJson => rawJson, // Nop
-					obj => [obj]
-				);
+				datastoreProvider = new lib.JsonDatastoreProvider({
+					logger: lib.logger,
+					filePath: dataPath,
+					finalise: obj => [obj],
+				});
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map(initialData.map(([k, v]) => [k, [v]])));
@@ -159,7 +159,10 @@ describe("lib/datastore", function() {
 				assert.deepEqual(loadedData, new Map(initialData));
 			});
 			it("has a default value", async function() {
-				datastoreProvider = new lib.JsonDatastoreProvider(path.join(baseDir, "not_exists.json"));
+				datastoreProvider = new lib.JsonDatastoreProvider({
+					logger: lib.logger,
+					filePath: path.join(baseDir, "not_exists.json"),
+				});
 				const loadedData = await datastoreProvider.load();
 				assert.equal(loadedData.size, 0);
 			});
@@ -168,12 +171,11 @@ describe("lib/datastore", function() {
 				await assert.rejects(() => datastoreProvider.load(dataPath));
 			});
 			it("writes a backup if size changes after load", async function() {
-				datastoreProvider = new lib.JsonDatastoreProvider(
-					dataPath,
-					json => json, // Nop
-					rawJson => rawJson, // Nop
-					() => undefined, // Throw away all data
-				);
+				datastoreProvider = new lib.JsonDatastoreProvider({
+					logger: lib.logger,
+					filePath: dataPath,
+					finalise: () => undefined, // Throw away all data
+				});
 
 				const entriesBefore = await fs.readdir(baseDir);
 				const loadedData = await datastoreProvider.load();
@@ -196,42 +198,42 @@ describe("lib/datastore", function() {
 
 		beforeEach(async function() {
 			await fs.copyFile(path.join(testFiles, "json", "load_array_map.json"), dataPath);
-			datastoreProvider = new lib.JsonIdDatastoreProvider(dataPath);
+			datastoreProvider = new lib.JsonIdDatastoreProvider({ logger: lib.logger, filePath: dataPath });
 		});
 
 		describe("constructor", function() {
 			it("has default values", async function() {
-				datastoreProvider = new lib.JsonIdDatastoreProvider(dataPath);
+				datastoreProvider = new lib.JsonIdDatastoreProvider({ logger: lib.logger, filePath: dataPath });
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map(initialData));
 			});
 			it("can accept a fromJson method", async function() {
-				datastoreProvider = new lib.JsonIdDatastoreProvider(
-					dataPath,
-					json => ({...json, foo: true})
-				);
+				datastoreProvider = new lib.JsonIdDatastoreProvider({
+					logger: lib.logger,
+					filePath: dataPath,
+					fromJson: json => ({...json, foo: true}),
+				});
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map(initialData.map(v => ([v[0], {...v[1], foo: true}]))));
 			});
 			it("can accept a migration method", async function() {
-				datastoreProvider = new lib.JsonIdDatastoreProvider(
-					dataPath,
-					json => json, // Nop
-					rawJson => ([{ id: "c" }, ...rawJson])
-				);
+				datastoreProvider = new lib.JsonIdDatastoreProvider({
+					logger: lib.logger,
+					filePath: dataPath,
+					migrations: rawJson => ([{ id: "c" }, ...rawJson]),
+				});
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map([...initialData, ["c", { id: "c" }]]));
 			});
 			it("can accept a finalise method", async function() {
-				datastoreProvider = new lib.JsonIdDatastoreProvider(
-					dataPath,
-					json => json, // Nop
-					rawJson => rawJson, // Nop
-					obj => ({...obj, foo: true})
-				);
+				datastoreProvider = new lib.JsonIdDatastoreProvider({
+					logger: lib.logger,
+					filePath: dataPath,
+					finalise: obj => ({...obj, foo: true}),
+				});
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map(initialData.map(v => ([v[0], {...v[1], foo: true}]))));
@@ -254,7 +256,10 @@ describe("lib/datastore", function() {
 				assert.deepEqual(loadedData, new Map(initialData));
 			});
 			it("has a default value", async function() {
-				datastoreProvider = new lib.JsonIdDatastoreProvider(path.join(baseDir, "not_exists.json"));
+				datastoreProvider = new lib.JsonIdDatastoreProvider({
+					logger: lib.logger,
+					filePath: path.join(baseDir, "not_exists.json"),
+				});
 				const loadedData = await datastoreProvider.load();
 				assert.equal(loadedData.size, 0);
 			});
@@ -263,12 +268,11 @@ describe("lib/datastore", function() {
 				await assert.rejects(() => datastoreProvider.load(dataPath));
 			});
 			it("writes a backup if size changes after load", async function() {
-				datastoreProvider = new lib.JsonIdDatastoreProvider(
-					dataPath,
-					json => json, // Nop
-					rawJson => rawJson, // Nop
-					() => undefined, // Throw away all data
-				);
+				datastoreProvider = new lib.JsonIdDatastoreProvider({
+					logger: lib.logger,
+					filePath: dataPath,
+					finalise: () => undefined, // Throw away all data
+				});
 
 				const entriesBefore = await fs.readdir(baseDir);
 				const loadedData = await datastoreProvider.load();

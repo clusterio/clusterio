@@ -190,23 +190,28 @@ export default class Controller {
 			path.join(databaseDirectory, "roles.json"),
 		);
 
-		const systems = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-			path.join(databaseDirectory, "systems.json"),
-			lib.SystemInfo.fromJSON.bind(lib.SystemInfo),
-			this.migrateSystems,
-		));
+		const systems = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+			logger,
+			filePath: path.join(databaseDirectory, "systems.json"),
+			fromJson: lib.SystemInfo.fromJSON.bind(lib.SystemInfo),
+			migrations: this.migrateSystems,
+		}));
 
-		const hosts = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-			path.join(databaseDirectory, "hosts.json"),
-			HostRecord.fromJSON.bind(HostRecord),
-			this.migrateHosts, this.finaliseHosts,
-		));
+		const hosts = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+			logger,
+			filePath: path.join(databaseDirectory, "hosts.json"),
+			fromJson: HostRecord.fromJSON.bind(HostRecord),
+			migrations: this.migrateHosts,
+			finalise: this.finaliseHosts,
+		}));
 
-		const instances = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-			path.join(databaseDirectory, "instances.json"),
-			InstanceRecord.fromJSON.bind(InstanceRecord),
-			this.migrateInstances, this.finaliseInstances,
-		));
+		const instances = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+			logger,
+			filePath: path.join(databaseDirectory, "instances.json"),
+			fromJson: InstanceRecord.fromJSON.bind(InstanceRecord),
+			migrations: this.migrateInstances,
+			finalise: this.finaliseInstances,
+		}));
 		// Save plugin versions written while loading
 		for (const instance of instances.values()) {
 			if (instance.config.dirty) {
@@ -214,37 +219,42 @@ export default class Controller {
 			}
 		}
 
-		const saves = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-			path.join(databaseDirectory, "saves.json"),
-			lib.SaveDetails.fromJSON.bind(lib.SaveDetails)
-		));
+		const saves = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+			logger,
+			filePath: path.join(databaseDirectory, "saves.json"),
+			fromJson: lib.SaveDetails.fromJSON.bind(lib.SaveDetails),
+		}));
 
-		const modPacks = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-			path.join(databaseDirectory, "mod-packs.json"),
-			lib.ModPack.fromJSON.bind(lib.ModPack),
-			this.migrateModPacks,
-		));
+		const modPacks = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+			logger,
+			filePath: path.join(databaseDirectory, "mod-packs.json"),
+			fromJson: lib.ModPack.fromJSON.bind(lib.ModPack),
+			migrations: this.migrateModPacks,
+		}));
 
-		const roles = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-			path.join(databaseDirectory, "roles.json"),
-			lib.Role.fromJSON.bind(lib.Role),
-			this.migrateRoles,
-		));
+		const roles = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+			logger,
+			filePath: path.join(databaseDirectory, "roles.json"),
+			fromJson: lib.Role.fromJSON.bind(lib.Role),
+			migrations: this.migrateRoles,
+		}));
 
-		const users = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-			path.join(databaseDirectory, "users.json"),
-			UserRecord.fromJSON.bind(UserRecord),
-			undefined, this.finaliseUsers,
-		));
+		const users = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+			logger,
+			filePath: path.join(databaseDirectory, "users.json"),
+			fromJson: UserRecord.fromJSON.bind(UserRecord),
+			finalise: this.finaliseUsers,
+		}));
 
-		const notes = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-			path.join(databaseDirectory, "notes.json"),
-			lib.Note.fromJSON.bind(lib.Note),
-		));
+		const notes = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+			logger,
+			filePath: path.join(databaseDirectory, "notes.json"),
+			fromJson: lib.Note.fromJSON.bind(lib.Note),
+		}));
 
 		let modsDirectory = config.get("controller.mods_directory");
 		await fs.mkdir(modsDirectory, { recursive: true });
-		const modStore = await lib.ModStore.fromDirectory(modsDirectory);
+		const modStore = await lib.ModStore.fromDirectory(logger, modsDirectory);
 
 		await this.validateExports(logger, modPacks, "static");
 
@@ -308,7 +318,7 @@ export default class Controller {
 		/** Mapping of mod pack id to mod pack */
 		public modPacks = new lib.SubscribableDatastore<lib.ModPack>(),
 		/** Mods stored on the controller */
-		public modStore = new lib.ModStore(config.get("controller.mods_directory"), new Map()),
+		public modStore = new lib.ModStore(logger, config.get("controller.mods_directory"), new Map()),
 		/** Mapping of mod pack id to mod pack */
 		public roles = new lib.SubscribableDatastore<lib.Role>(),
 		/** Mapping of user id to user record */
@@ -407,7 +417,7 @@ export default class Controller {
 
 	async _startInternal(args: ControllerArgs) {
 		this.logDirectory = args.logDirectory;
-		this.clusterLogIndex = await lib.LogIndex.load(path.join(this.logDirectory, "cluster"));
+		this.clusterLogIndex = await lib.LogIndex.load(this.logger, path.join(this.logDirectory, "cluster"));
 
 		this.clusterLogBuildInterval = setInterval(() => {
 			if (this.clusterLogIndex) {

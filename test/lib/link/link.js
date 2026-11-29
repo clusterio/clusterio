@@ -66,7 +66,7 @@ describe("lib/link/link", function() {
 
 		beforeEach(function() {
 			testConnector = new mock.MockConnector(src, dst);
-			testLink = new lib.Link(testConnector);
+			testLink = new lib.Link(lib.logger, testConnector);
 		});
 
 		it("should handle unknown message", async function() {
@@ -545,7 +545,7 @@ describe("lib/link/link", function() {
 				// what gates permission checking, see link.js _processMessage.
 				function controlSetup() {
 					const connector = new mock.MockConnector(dst, src);
-					const link = new lib.Link(connector);
+					const link = new lib.Link(lib.logger, connector);
 					const message = new lib.MessageRequest(1, src, dst, "SimpleRequest");
 					return { connector, link, message };
 				}
@@ -649,9 +649,9 @@ describe("lib/link/link", function() {
 			// leaving it recorded has it answered twice, see #650.
 			function forwardingSetup() {
 				const originConnector = new mock.MockConnector(dst, src);
-				const origin = new lib.Link(originConnector);
+				const origin = new lib.Link(lib.logger, originConnector);
 				const nextHopConnector = new mock.MockConnector(src, dst);
-				const nextHop = new lib.Link(nextHopConnector);
+				const nextHop = new lib.Link(lib.logger, nextHopConnector);
 				const message = new lib.MessageRequest(1, src, dst, "SimpleRequest");
 				return { origin, originConnector, nextHop, nextHopConnector, message };
 			}
@@ -706,10 +706,10 @@ describe("lib/link/link", function() {
 				const [hostSideConnector, hostConnector] = lib.VirtualConnector.makePair(
 					addr("controller"), addr({ hostId: 1 })
 				);
-				const client = new lib.Link(clientConnector);
-				const controlSide = new lib.Link(controlConnector);
-				const hostSide = new lib.Link(hostSideConnector);
-				const host = new lib.Link(hostConnector);
+				const client = new lib.Link(lib.logger, clientConnector);
+				const controlSide = new lib.Link(lib.logger, controlConnector);
+				const hostSide = new lib.Link(lib.logger, hostSideConnector);
+				const host = new lib.Link(lib.logger, hostConnector);
 				controlSide.router = { forwardMessage(origin, message) {
 					hostSide.forwardRequest(message, origin);
 					return true;

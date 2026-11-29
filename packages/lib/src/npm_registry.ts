@@ -1,4 +1,4 @@
-import { logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import { NotFoundError, UnavailableError, ValidationError } from "./errors.js";
 import { PluginSearchRequest, PluginSearchResult } from "./data/messages_plugin.js";
 
@@ -53,7 +53,7 @@ export type LatestVersionCache = Map<string, { version?: string, fetchedAt: numb
  * Look up the latest published version of each package on npm, packages that can't be
  * found are left out. Lookups are kept in the given cache for a few minutes.
  */
-export async function fetchLatestVersions(packages: string[], cache: LatestVersionCache) {
+export async function fetchLatestVersions(logger: Logger, packages: string[], cache: LatestVersionCache) {
 	if (packages.length > 500) {
 		throw new ValidationError("Too many packages");
 	}

@@ -28,7 +28,7 @@ class CtlConnector extends lib.WebSocketClientConnector {
 	private _token: string;
 
 	constructor(url: string, maxReconnectDelay: number, token: string) {
-		super(url, maxReconnectDelay);
+		super(logger, url, maxReconnectDelay);
 		this._token = token;
 	}
 
@@ -63,7 +63,7 @@ export class Ctl extends lib.Link {
 		connector: CtlConnector,
 		ctlConfig: lib.CtlConfig,
 	) {
-		super(connector);
+		super(logger, connector);
 		this.config = ctlConfig;
 
 		this.handle(lib.LogMessageEvent, this.handleLogMessageEvent.bind(this));
@@ -113,7 +113,7 @@ export class Ctl extends lib.Link {
 }
 
 async function loadPlugins(pluginList: Map<string, string>, hooks: CtlHooks) {
-	let pluginInfos = await lib.loadPluginInfos(pluginList);
+	let pluginInfos = await lib.loadPluginInfos(logger, pluginList);
 	lib.registerPluginMessages(pluginInfos);
 	lib.registerPluginPermissions(pluginInfos);
 	lib.addPluginConfigFields(pluginInfos);
@@ -221,17 +221,17 @@ export async function initialize(
 				format: new lib.TerminalFormat(),
 			})
 		);
-		lib.handleUnhandledErrors();
+		lib.handleUnhandledErrors(logger);
 	}
 
 	// Discover and load plugins. ctlHooks.size check exists to allow tests to inject plugins.
 	if (ctlHooks.addCommands.size === 0 || args._[0] === "plugin") {
 		logger.verbose(`Loading available plugins from ${args.pluginList}`);
-		const pluginList = await lib.loadPluginList(args.pluginList);
+		const pluginList = await lib.loadPluginList({ logger, pluginListPath: args.pluginList });
 
 		// If the command is plugin management we don't try to load plugins
 		if (args._[0] === "plugin") {
-			await lib.handlePluginCommand(args, pluginList, args.pluginList);
+			await lib.handlePluginCommand(logger, args, pluginList, args.pluginList);
 			return { args, ctlHooks, shouldRun: false };
 		}
 
@@ -248,6 +248,7 @@ export async function initialize(
 	;
 
 	const [ctlConfig, ctlConfigLock] = await lib.loadConfigFromArgs(
+		logger,
 		args,
 		lib.CtlConfig,
 		"control",
@@ -260,7 +261,7 @@ export async function initialize(
 
 	// Handle the config command before trying to connect.
 	if (args._[0] === "config") {
-		await lib.handleConfigCommand(args, ctlConfig, ctlConfigLock);
+		await lib.handleConfigCommand(logger, args, ctlConfig, ctlConfigLock);
 		return { args, ctlConfig, ctlHooks, rootCommands, shouldRun: false };
 	}
 

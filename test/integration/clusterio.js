@@ -222,7 +222,7 @@ describe("Integration of Clusterio", function() {
 		describe("run", function() {
 			it("should handle resume of an active connection", async function() {
 				slowTest(this);
-				let connectorA = new TestControlConnector(url, 2);
+				let connectorA = new TestControlConnector(lib.logger, url, 2);
 				connectorA.token = controlToken;
 				let controlA = new TestControl(connectorA);
 				await connectorA.connect();
@@ -230,7 +230,7 @@ describe("Integration of Clusterio", function() {
 				connectorA.stopHeartbeat();
 				connectorA.on("error", () => {});
 
-				let connectorB = new TestControlConnector(url, 2);
+				let connectorB = new TestControlConnector(lib.logger, url, 2);
 				connectorB.token = controlToken;
 				connectorB.src = connectorA.src;
 				let controlB = new TestControl(connectorB);
@@ -854,10 +854,10 @@ describe("Integration of Clusterio", function() {
 			it("should unassign the instances of the host", async function() {
 				const pairing = await pairTestHost("assigned-host");
 				// Instances can only be assigned to connected hosts, a link that accepts the assignment is enough.
-				const connector = new TestHostConnector(url, 0.2);
+				const connector = new TestHostConnector(lib.logger, url, 0.2);
 				connector.token = pairing.token;
 				connector.hostId = pairing.hostId;
-				const link = new lib.Link(connector);
+				const link = new lib.Link(lib.logger, connector);
 				link.handle(lib.InstanceAssignInternalRequest, async () => {});
 				await connector.connect();
 				await execCtl("instance create revoke-assigned --id 45");
@@ -2465,7 +2465,7 @@ describe("Integration of Clusterio", function() {
 			it("should kick existing sessions for the user", async function() {
 				slowTest(this);
 				await getControl().send(new lib.UserCreateRequest("revokee"));
-				let connector = new TestControlConnector(url, 2);
+				let connector = new TestControlConnector(lib.logger, url, 2);
 				connector.token = jwt.sign(
 					{ aud: "user", user: "revokee" }, Buffer.from("TestSecretDoNotUse", "base64")
 				);
@@ -2494,7 +2494,7 @@ describe("Integration of Clusterio", function() {
 				await execCtl("user set-roles temp Player");
 				let tempControl;
 				try {
-					let connector = new TestControlConnector(url, 2);
+					let connector = new TestControlConnector(lib.logger, url, 2);
 					connector.token = jwt.sign(
 						{ aud: "user", user: "temp" }, Buffer.from("TestSecretDoNotUse", "base64")
 					);

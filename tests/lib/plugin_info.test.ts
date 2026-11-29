@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { nullLogger } from "../shared/logger.ts";
 
 type Fixture = Record<string, any>;
 
@@ -39,9 +40,9 @@ function cwdFixture(t1: any, fixture: Fixture) {
 }
 
 function captureLogs(t1: any) {
-	const logs = { errors: [] as string[], warnings: [] as string[] };
-	t1.intercept(lib.logger, "error", { value: (msg: string) => { logs.errors.push(msg); } });
-	t1.intercept(lib.logger, "warn", { value: (msg: string) => { logs.warnings.push(msg); } });
+	const logs = { logger: nullLogger(), errors: [] as string[], warnings: [] as string[] };
+	t1.intercept(logs.logger, "error", { value: (msg: string) => { logs.errors.push(msg); } });
+	t1.intercept(logs.logger, "warn", { value: (msg: string) => { logs.warnings.push(msg); } });
 	return logs;
 }
 
@@ -64,7 +65,7 @@ t.test("loadPluginInfos()", async t1 => {
 	t1.test("loads a plugin from a path", async t2 => {
 		const dir = cwdFixture(t2, { test_plugin: pluginPackage("test") });
 		const pluginDir = path.join(dir, "test_plugin");
-		t2.strictSame(await lib.loadPluginInfos(new Map([["test", pluginDir]])), [{
+		t2.strictSame(await lib.loadPluginInfos(nullLogger(), new Map([["test", pluginDir]])), [{
 			name: "test",
 			version: "0.0.1",
 			npmPackage: undefined,
@@ -81,13 +82,14 @@ t.test("loadPluginInfos()", async t1 => {
 				dist: { "index.js": "export const plugin = { name: \"deep\" };" },
 			},
 		});
-		const [info] = await lib.loadPluginInfos(new Map([["deep", path.join(dir, "deep")]]));
+		const [info] = await lib.loadPluginInfos(nullLogger(), new Map([["deep", path.join(dir, "deep")]]));
 		t2.equal(info.name, "deep");
 		t2.equal(info.version, "1.0.0");
 	});
 	t1.test("records the npm package skipped for a plugin", async t2 => {
 		const dir = cwdFixture(t2, { test_plugin: pluginPackage("test") });
 		const [info] = await lib.loadPluginInfos(
+			nullLogger(),
 			new Map([["test", path.join(dir, "test_plugin")]]),
 			new Map([["test", "/skipped"], ["other", "/other"]]),
 		);
@@ -103,7 +105,7 @@ t.test("loadPluginInfos()", async t1 => {
 			["missing", missing], ["no_package", noPackage], ["unknown", "clusterio-test-unknown-package"],
 			["test", testPlugin],
 		]);
-		const infos = await lib.loadPluginInfos(list);
+		const infos = await lib.loadPluginInfos(logs.logger, list);
 		t2.strictSame(infos.map(info => info.name), ["test"]);
 		t2.strictSame([...list], [["test", testPlugin]]);
 		t2.strictSame(logs.errors, [
@@ -119,7 +121,7 @@ t.test("loadPluginInfos()", async t1 => {
 			bad_json: { "package.json": '{ "version": ', "index.js": "" },
 		});
 		for (const name of ["broken", "no_main", "bad_json"]) {
-			const err = await lib.loadPluginInfos(new Map([[name, path.join(dir, name)]])).catch(e => e);
+			const err = await lib.loadPluginInfos(nullLogger(), new Map([[name, path.join(dir, name)]])).catch(e => e);
 			t2.ok(err instanceof lib.PluginError, name);
 			t2.equal(err.pluginName, name);
 			t2.equal(err.message, `PluginError: ${err.original.message}`);
@@ -134,7 +136,7 @@ t.test("loadPluginInfos()", async t1 => {
 			},
 		});
 		await t2.rejects(
-			lib.loadPluginInfos(new Map([["plugin", path.join(dir, "plugin")]])),
+			lib.loadPluginInfos(nullLogger(), new Map([["plugin", path.join(dir, "plugin")]])),
 			new lib.InstallationError("run npm install"),
 		);
 	});
@@ -147,7 +149,7 @@ t.test("loadPluginInfos()", async t1 => {
 		});
 		const pluginDir = path.join(dir, "plugin");
 		await t2.rejects(
-			lib.loadPluginInfos(new Map([["plugin", pluginDir]])),
+			lib.loadPluginInfos(nullLogger(), new Map([["plugin", pluginDir]])),
 			new lib.EnvironmentError(
 				`Expected plugin at ${pluginDir} to export an object named 'plugin' but got undefined`,
 			),
@@ -157,7 +159,7 @@ t.test("loadPluginInfos()", async t1 => {
 		const dir = cwdFixture(t2, { invalid: pluginPackage("wrong") });
 		const pluginDir = path.join(dir, "invalid");
 		await t2.rejects(
-			lib.loadPluginInfos(new Map([["invalid", pluginDir]])),
+			lib.loadPluginInfos(nullLogger(), new Map([["invalid", pluginDir]])),
 			new lib.EnvironmentError(`Expected plugin at ${pluginDir} to be named invalid but got wrong`),
 		);
 	});
@@ -166,12 +168,12 @@ t.test("loadPluginInfos()", async t1 => {
 			prefixed: pluginPackage("prefixed", {}, "{ requiredMods: [\"? optional_mod\"] }"),
 			valid: pluginPackage("valid", {}, "{ requiredMods: [\"base >= 2.0.0\", \"clusterio_lib\"] }"),
 		});
-		await t2.rejects(lib.loadPluginInfos(new Map([["prefixed", path.join(dir, "prefixed")]])), {
+		await t2.rejects(lib.loadPluginInfos(nullLogger(), new Map([["prefixed", path.join(dir, "prefixed")]])), {
 			name: "PluginError",
 			pluginName: "prefixed",
 			message: "PluginError: requiredMods entry \"? optional_mod\" can not have a dependency prefix",
 		});
-		const [info] = await lib.loadPluginInfos(new Map([["valid", path.join(dir, "valid")]]));
+		const [info] = await lib.loadPluginInfos(nullLogger(), new Map([["valid", path.join(dir, "valid")]]));
 		t2.strictSame(info.requiredMods, ["base >= 2.0.0", "clusterio_lib"]);
 	});
 	t1.test("ignores plugins from before alpha 14", async t2 => {
@@ -181,7 +183,7 @@ t.test("loadPluginInfos()", async t1 => {
 		});
 		const logs = captureLogs(t2);
 		const list = new Map([["old", path.join(dir, "old")], ["current", path.join(dir, "current")]]);
-		const infos = await lib.loadPluginInfos(list);
+		const infos = await lib.loadPluginInfos(logs.logger, list);
 		t2.strictSame(infos.map(info => info.name), ["current"]);
 		t2.strictSame(logs.warnings, ["Ignoring incompatible pre alpha.14 plugin old"]);
 		t2.equal(list.size, 2, "stays in the plugin list");
@@ -193,7 +195,7 @@ t.test("loadPluginInfos()", async t1 => {
 		const spec = specFor(path.join(dir, "plugin"));
 		await fs.writeFile(path.join(dir, "plugin", "package.json"), JSON.stringify({ name: spec, version: "2.0.0" }));
 		await fs.writeFile(path.join(dir, "plugin", "index.js"), "export const plugin = { name: \"npm\" };");
-		const [info] = await lib.loadPluginInfos(new Map([["npm", spec]]));
+		const [info] = await lib.loadPluginInfos(nullLogger(), new Map([["npm", spec]]));
 		t2.equal(info.npmPackage, spec);
 		t2.equal(info.requirePath, spec);
 		t2.equal(info.packagePath, path.join(dir, "plugin", "package.json"));
@@ -206,12 +208,12 @@ t.test("loadPluginInfos()", async t1 => {
 			JSON.stringify({ name: spec, version: "2.0.0", private: true }),
 		);
 		await fs.writeFile(path.join(dir, "plugin", "index.js"), "export const plugin = { name: \"npm\" };");
-		const [info] = await lib.loadPluginInfos(new Map([["npm", spec]]));
+		const [info] = await lib.loadPluginInfos(nullLogger(), new Map([["npm", spec]]));
 		t2.equal(info.npmPackage, undefined);
 	});
 	t1.test("leaves out npmPackage for a different package name", async t2 => {
 		const dir = cwdFixture(t2, { plugin: pluginPackage("npm", { name: "plugin-npm" }) });
-		const [info] = await lib.loadPluginInfos(new Map([["npm", specFor(path.join(dir, "plugin"))]]));
+		const [info] = await lib.loadPluginInfos(nullLogger(), new Map([["npm", specFor(path.join(dir, "plugin"))]]));
 		t2.equal(info.npmPackage, undefined);
 	});
 	t1.test("leaves out npmPackage for packages installed from a path, git or url", async t2 => {
@@ -227,7 +229,7 @@ t.test("loadPluginInfos()", async t1 => {
 		await fs.writeFile(path.join(dir, "plugin", "index.js"), "export const plugin = { name: \"npm\" };");
 		await fs.mkdir(path.join(dir, "node_modules"));
 		await fs.symlink(path.join(dir, "plugin"), path.join(dir, "node_modules", "plugin-linked"), "junction");
-		const [info] = await lib.loadPluginInfos(new Map([["npm", spec]]));
+		const [info] = await lib.loadPluginInfos(nullLogger(), new Map([["npm", spec]]));
 		t2.equal(info.npmPackage, undefined);
 	});
 });

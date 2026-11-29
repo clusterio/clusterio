@@ -643,6 +643,7 @@ export default class ControlConnection extends BaseConnection {
 		try {
 			logger.info(`Fetching mod portal data for ${cacheKey}`);
 			const mods = await lib.ModStore.fetchAllModsFromPortal(
+				this._controller.logger,
 				request.factorioVersion,
 				this._controller.config.get("controller.mod_portal_page_size"),
 				hideDeprecated
@@ -1156,21 +1157,23 @@ export default class ControlConnection extends BaseConnection {
 		if (!this._controller.config.get("controller.allow_remote_updates")) {
 			throw new lib.ForbiddenError("Remote updates are disabled on this machine");
 		}
-		return await lib.updatePackage("@clusterio/controller");
+		return await lib.updatePackage(this._controller.logger, "@clusterio/controller");
 	}
 
 	async handlePluginUpdateRequest(request: lib.PluginUpdateRequest) {
 		if (!this._controller.config.get("controller.allow_plugin_updates")) {
 			throw new lib.ForbiddenError("Plugin updates are disabled on this machine");
 		}
-		return await lib.handlePluginUpdate(request.pluginPackage, this._controller.pluginInfos);
+		return await lib.handlePluginUpdate(
+			this._controller.logger, request.pluginPackage, this._controller.pluginInfos
+		);
 	}
 
 	async handlePluginInstallRequest(request: lib.PluginInstallRequest) {
 		if (!this._controller.config.get("controller.allow_plugin_install")) {
 			throw new lib.ForbiddenError("Plugin installs are disabled on this machine");
 		}
-		const npmPackage = await lib.handlePluginInstall(request.pluginPackage);
+		const npmPackage = await lib.handlePluginInstall(this._controller.logger, request.pluginPackage);
 		// A new plugin is not in pluginInfos, so checkRestartRequired cannot notice it. Version
 		// changes to loaded plugins are noticed there.
 		if (!this._controller.pluginInfos.some(pluginInfo => pluginInfo.npmPackage === npmPackage)) {
@@ -1185,7 +1188,9 @@ export default class ControlConnection extends BaseConnection {
 		if (!this._controller.config.get("controller.allow_plugin_updates")) {
 			throw new lib.ForbiddenError("Plugin updates are disabled on this machine");
 		}
-		return await lib.handleUpdateAll("@clusterio/controller", this._controller.pluginInfos);
+		return await lib.handleUpdateAll(
+			this._controller.logger, "@clusterio/controller", this._controller.pluginInfos
+		);
 	}
 
 	async handlePluginSearchRequest(request: lib.PluginSearchRequest) {
@@ -1194,6 +1199,7 @@ export default class ControlConnection extends BaseConnection {
 
 	async handlePluginLatestVersionsRequest(request: lib.PluginLatestVersionsRequest) {
 		return new lib.PluginLatestVersionsRequest.Response(await lib.fetchLatestVersions(
+			this._controller.logger,
 			request.packages, this._controller.pluginLatestVersionCache,
 		));
 	}

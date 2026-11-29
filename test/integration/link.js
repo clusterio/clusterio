@@ -27,14 +27,14 @@ describe("Integration of lib/link", function() {
 		}
 	});
 	beforeEach(async function() {
-		controlConnector = new TestControlConnector(url, 0.2);
+		controlConnector = new TestControlConnector(lib.logger, url, 0.2);
 		controlConnector.token = controlToken;
 		control = new TestControl(controlConnector, false);
-		hostConnector = new TestHostConnector(url, 0.2);
+		hostConnector = new TestHostConnector(lib.logger, url, 0.2);
 		hostConnector.token = linkHost.token;
 		hostConnector.hostId = linkHost.hostId;
 		// The controller requests system info on connect and waits for it before disconnecting
-		const hostLink = new lib.Link(hostConnector);
+		const hostLink = new lib.Link(lib.logger, hostConnector);
 		hostLink.handle(lib.SystemInfoRequest, () => lib.gatherSystemInfo(linkHost.hostId, false, false, 0));
 	});
 	afterEach(async function() {
@@ -173,7 +173,7 @@ describe("Integration of lib/link", function() {
 	it("should close old connections from the same address", async function() {
 		slowTest(this);
 		// Without a link the disconnect prepare goes unanswered and the controller waits 10 s for it
-		const hostLinkFirst = new lib.Link(new TestHostConnector(url, 0.2));
+		const hostLinkFirst = new lib.Link(lib.logger, new TestHostConnector(lib.logger, url, 0.2));
 		const hostConnectorFirst = hostLinkFirst.connector;
 		hostConnectorFirst.token = hostConnector.token;
 		hostConnectorFirst.hostId = hostConnector.hostId;

@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "path";
 import events from "events";
 import { Static } from "@sinclair/typebox";
-import { logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import { downloadFile, atomicOverwriteFile } from "./file_ops.js";
 import { hashFile } from "./hash.js";
 import { ZipArchive, findRoot } from "./zip_ops.js";
@@ -40,6 +40,7 @@ interface ModPortalResponse {
 
 export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 	constructor(
+		public logger: Logger,
 		public modsDirectory: string,
 		public files: Map<string, ModInfo>,
 	) {
@@ -132,7 +133,7 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 		return await this.deleteFile(ModInfo.filename(name, version));
 	}
 
-	static async fromDirectory(modsDirectory: string) {
+	static async fromDirectory(logger: Logger, modsDirectory: string) {
 		type ModInfoCache = Static<typeof ModInfo.jsonSchema>[];
 		const cacheFilename = path.join(modsDirectory, "mod-info-cache.json");
 		let cache = new Map<string, ModInfo>();
@@ -189,7 +190,7 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 			await atomicOverwriteFile(cacheFilename, JSON.stringify(content));
 		}
 
-		return new this(modsDirectory, files);
+		return new this(logger, modsDirectory, files);
 	}
 
 	/**
@@ -207,7 +208,7 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 		const selectedRelease = releases.find(release => version.testVersion(release.version));
 
 		if (selectedRelease === undefined) {
-			logger.warn(`Mod release matching version ${version} not found.`);
+			this.logger.warn(`Mod release matching version ${version} not found.`);
 			return;
 		}
 
@@ -221,7 +222,9 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 			await this.loadFile(selectedRelease.file_name);
 
 		} catch (err: any) {
-			logger.error(`Failed to download or load mod ${selectedRelease.file_name} (${version}): ${err.message}`);
+			this.logger.error(
+				`Failed to download or load mod ${selectedRelease.file_name} (${version}): ${err.message}`
+			);
 		}
 	}
 
@@ -320,12 +323,14 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 	 *
 	 * Handles pagination automatically to retrieve the complete list.
 	 *
+	 * @param logger - Logger to report progress on.
 	 * @param factorioVersion - The Factorio version to fetch mods for (e.g., "1.1").
 	 * @param pageSize - The page size for fetching mods.
 	 * @param hide_deprecated - Whether to exclude deprecated mods.
 	 * @returns An array of mod details.
 	 */
 	static async fetchAllModsFromPortal(
+		logger: Logger,
 		factorioVersion: string,
 		pageSize: number,
 		hide_deprecated: boolean = false

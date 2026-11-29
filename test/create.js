@@ -10,6 +10,7 @@ import { escapeArg } from "../packages/create/escape_arg.js";
 const execFileAsync = promisify(execFile);
 const installer = path.resolve(import.meta.dirname, "../packages/create/create.js");
 const discoveryUrl = new URL("../packages/lib/dist/node/src/load_plugin_list.js", import.meta.url).href;
+const loggingUrl = new URL("../packages/lib/dist/node/src/logging.js", import.meta.url).href;
 
 describe("create installer CLI", function() {
 	this.timeout(10000);
@@ -96,7 +97,8 @@ describe("create installer CLI", function() {
 				await execFileAsync(process.execPath, [
 					"--input-type=module", "--eval",
 					`import { loadPluginList } from ${JSON.stringify(discoveryUrl)};
-					await loadPluginList("plugin-list.json");`,
+					import { logger } from ${JSON.stringify(loggingUrl)};
+					await loadPluginList({ logger, pluginListPath: "plugin-list.json" });`,
 				], { cwd: directory });
 				assert.deepEqual(JSON.parse(await fs.readFile(listPath)), [
 					...previousEntries,

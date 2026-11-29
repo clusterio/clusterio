@@ -147,15 +147,17 @@ async function handleBootstrapCommand(
 		path.join(databaseDirectory, "roles.json"),
 	);
 
-	const roles = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-		path.join(databaseDirectory, "roles.json"),
-		lib.Role.fromJSON.bind(lib.Role),
-	));
+	const roles = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+		logger,
+		filePath: path.join(databaseDirectory, "roles.json"),
+		fromJson: lib.Role.fromJSON.bind(lib.Role),
+	}));
 
-	const users = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider(
-		path.join(databaseDirectory, "users.json"),
-		UserRecord.fromJSON.bind(UserRecord),
-	));
+	const users = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+		logger,
+		filePath: path.join(databaseDirectory, "users.json"),
+		fromJson: UserRecord.fromJSON.bind(UserRecord),
+	}));
 
 	const userManager = new UserManager(users, roles, controllerConfig);
 
@@ -375,7 +377,7 @@ async function initialize(): Promise<InitializeParameters> {
 			format: new lib.TerminalFormat(),
 		}));
 	}
-	lib.handleUnhandledErrors();
+	lib.handleUnhandledErrors(logger);
 
 	let command = args._[0];
 	let shouldRun = false;
@@ -389,11 +391,11 @@ async function initialize(): Promise<InitializeParameters> {
 
 	logger.info(`Loading available plugins from ${args.pluginList}`);
 	const skippedNpmPlugins = new Map<string, string>();
-	let pluginList = await lib.loadPluginList(args.pluginList, true, skippedNpmPlugins);
+	let pluginList = await lib.loadPluginList({ logger, pluginListPath: args.pluginList, skippedNpmPlugins });
 
 	// If the command is plugin management we don't try to load plugins
 	if (command === "plugin") {
-		await lib.handlePluginCommand(args, pluginList, args.pluginList);
+		await lib.handlePluginCommand(logger, args, pluginList, args.pluginList);
 		return {
 			args,
 			shouldRun,
@@ -404,15 +406,16 @@ async function initialize(): Promise<InitializeParameters> {
 	}
 
 	logger.info("Loading Plugin info");
-	const pluginInfos = await lib.loadPluginInfos(pluginList, skippedNpmPlugins);
+	const pluginInfos = await lib.loadPluginInfos(logger, pluginList, skippedNpmPlugins);
 	lib.registerPluginMessages(pluginInfos);
 	lib.registerPluginPermissions(pluginInfos);
 	lib.addPluginConfigFields(pluginInfos);
 	if (!args.recovery) {
-		await lib.loadPluginMigrations(pluginInfos);
+		await lib.loadPluginMigrations(logger, pluginInfos);
 	}
 
 	const [controllerConfig, controllerConfigLock] = await lib.loadConfigFromArgs(
+		logger,
 		args,
 		lib.ControllerConfig,
 		"controller",
@@ -429,7 +432,7 @@ async function initialize(): Promise<InitializeParameters> {
 	}
 
 	if (command === "config") {
-		await lib.handleConfigCommand(args, controllerConfig, controllerConfigLock);
+		await lib.handleConfigCommand(logger, args, controllerConfig, controllerConfigLock);
 	} else if (command === "bootstrap") {
 		await handleBootstrapCommand(args, controllerConfig, controllerConfigLock);
 	} else if (command === "copy-static") {
@@ -491,6 +494,7 @@ async function startup() {
 	});
 
 	lib.startLogRetention(
+		logger,
 		[path.join(args.logDirectory, "cluster"), path.join(args.logDirectory, "controller")],
 		() => controllerConfig.get("controller.log_retention_days"),
 	);

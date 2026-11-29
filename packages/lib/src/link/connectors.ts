@@ -4,7 +4,7 @@ import events from "events";
 import { WebSocket } from "#WebSocket";
 import * as libData from "../data/index.js";
 import * as libErrors from "../errors.js";
-import { logger } from "../logging.js";
+import type { Logger } from "../logging.js";
 import ExponentialBackoff from "../ExponentialBackoff.js";
 import { checkStateTransition, type StateTransitions } from "../state_machine.js";
 import { assert } from "./assert.js";
@@ -180,6 +180,14 @@ export abstract class WebSocketBaseConnector<
 	/** Session is ended if the unacknowledged messages exceed this many bytes, 0 for no limit */
 	maxSendBufferSize = 0;
 
+	constructor(
+		public logger: Logger,
+		src: libData.Address,
+		dst: libData.Address,
+	) {
+		super(src, dst);
+	}
+
 	_reset() {
 		this._setState("closed");
 		this._closing = false;
@@ -250,8 +258,8 @@ export abstract class WebSocketBaseConnector<
 			return undefined;
 		}
 		if (!libData.Message.validate(json)) {
-			logger.error(`Received malformed message: ${text}`);
-			// logger.error(JSON.stringify(libData.Message.validate.errors, null, "\t"));
+			this.logger.error(`Received malformed message: ${text}`);
+			// this.logger.error(JSON.stringify(libData.Message.validate.errors, null, "\t"));
 			this.close(ConnectionClosed.MalformedMessage, "Malformed message");
 			return undefined;
 		}
@@ -285,7 +293,7 @@ export abstract class WebSocketBaseConnector<
 	_doHeartbeat() {
 		this._check("connected");
 		if (Date.now() - this._lastHeartbeatMs! > 2000 * this._heartbeatInterval!) {
-			logger.verbose("Connector | closing after heartbeat timed out");
+			this.logger.verbose("Connector | closing after heartbeat timed out");
 
 			if (process.env.APP_ENV === "browser") {
 				this._socket!.close(ConnectionClosed.Timeout, "Heartbeat timeout");
@@ -355,7 +363,7 @@ export abstract class WebSocketBaseConnector<
 	}
 
 	_sendBufferOverflow() {
-		logger.warn(
+		this.logger.warn(
 			`Connector | closing connection to ${this.dst} after ${this._sendBuffer.length} messages ` +
 			"were left unacknowledged"
 		);
@@ -365,7 +373,7 @@ export abstract class WebSocketBaseConnector<
 		this._sendBufferSize = 0;
 		if (!this._closing) {
 			this.close(ConnectionClosed.TryAgainLater, "Send buffer limit exceeded").catch(err => {
-				logger.error(`Connector | error closing connection:\n${err.stack}`);
+				this.logger.error(`Connector | error closing connection:\n${err.stack}`);
 			});
 		}
 	}
@@ -485,10 +493,11 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 	_stateTransitions = webSocketClientConnectorStateTransitions;
 
 	constructor(
+		logger: Logger,
 		protected _url: string,
 		maxReconnectDelay: number,
 	) {
-		super(undefined as any, new libData.Address(libData.Address.controller, 0));
+		super(logger, undefined as any, new libData.Address(libData.Address.controller, 0));
 		this._backoff = new ExponentialBackoff({ max: maxReconnectDelay });
 
 		// The following states are used in the client connector
@@ -596,7 +605,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 		url.protocol = url.protocol.replace("http", "ws");
 
 		// Open WebSocket to controller
-		logger.verbose(`Connector | connecting to ${url}`);
+		this.logger.verbose(`Connector | connecting to ${url}`);
 		if (process.env.APP_ENV === "browser") {
 			this._socket = new WebSocket(url) as WebSocketClusterio;
 		} else {
@@ -615,7 +624,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 		}
 
 		if (this._reconnectId !== undefined) {
-			logger.error("Unexpected double call to reconnect");
+			this.logger.error("Unexpected double call to reconnect");
 			clearTimeout(this._reconnectId);
 			this._reconnectId = undefined;
 		}
@@ -625,14 +634,14 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 			this._state === "resuming"
 			&& this._startedResumingMs! + this._sessionTimeout! * 1000 < Date.now() + delayMs
 		) {
-			logger.error("Connector | Session timed out trying to resume");
+			this.logger.error("Connector | Session timed out trying to resume");
 			if (this._closing) {
 				this._close();
 				return;
 			}
 			this._invalidate();
 		}
-		logger.verbose(
+		this.logger.verbose(
 			`Connector | waiting ${(Math.round(delayMs / 10) / 100)} seconds for reconnect`
 		);
 		this._reconnectId = setTimeout(() => {
@@ -691,9 +700,9 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 			// Log must be sent after state change is complete
 			let message = `Connector | Close (code: ${event.code}, reason: ${event.reason})`;
 			if (previousState === "connected" && event.code !== ConnectionClosed.NormalClosure) {
-				logger.info(message);
+				this.logger.info(message);
 			} else {
-				logger.verbose(message);
+				this.logger.verbose(message);
 			}
 		};
 
@@ -702,11 +711,11 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 			let code = !event.error ? "" : `, code: ${event.error.code}`;
 			let message = `Connector | Socket error: ${event.message || "unknown error"}${code}`;
 			if (this._state === "connected") {
-				logger.error(message);
+				this.logger.error(message);
 			} else {
 				// Don't log as error if not actually connected, prevents
 				// log spam during reconnecting attempts.
-				logger.verbose(message);
+				this.logger.verbose(message);
 			}
 			if (event.error) {
 				// Abort connection if certificate validation failed
@@ -723,7 +732,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 		}) as any;
 
 		this._socket!.onopen = () => {
-			logger.verbose("Connector | Open");
+			this.logger.verbose("Connector | Open");
 		};
 
 		// Handle messages
@@ -748,10 +757,10 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 		// TODO infer data from Message type.
 		let { type, data } = message as libData.Message & { data: any };
 		if (type === "hello") {
-			logger.verbose(`Connector | received hello from controller version ${data.version}`);
+			this.logger.verbose(`Connector | received hello from controller version ${data.version}`);
 			this.emit("hello", data);
 			if (this._sessionToken) {
-				logger.verbose("Connector | Attempting resume");
+				this.logger.verbose("Connector | Attempting resume");
 				this.sendHandshake(new libData.MessageResume(
 					new libData.ResumeData(this._sessionToken, this._lastReceivedSeq)
 				));
@@ -760,7 +769,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 			}
 
 		} else if (type === "ready") {
-			logger.verbose("Connector | received ready from controller");
+			this.logger.verbose("Connector | received ready from controller");
 			this._setState("connected");
 			this.src = data.src;
 			this._sessionToken = data.sessionToken;
@@ -778,7 +787,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 			this._sessionTimeout = data.sessionTimeout;
 			this.startHeartbeat();
 			this._dropSendBufferSeq(data.lastSeq);
-			logger.info(
+			this.logger.info(
 				`Connector | resuming existing session, resending ${this._sendBuffer.length} buffered messages`
 			);
 			for (let bufferedMessage of this._sendBuffer) {
@@ -788,7 +797,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 			this.emit("resume");
 
 		} else if (type === "invalidate") {
-			logger.warn("Connector | session invalidated by controller");
+			this.logger.warn("Connector | session invalidated by controller");
 			if (this._closing) {
 				this._close();
 			} else {

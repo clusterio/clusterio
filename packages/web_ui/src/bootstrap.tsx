@@ -196,7 +196,7 @@ export default async function bootstrap() {
 	lib.addPluginConfigFields(pluginInfos);
 
 	let wsUrl = new URL(webRoot, document.location.href);
-	let controlConnector = new ControlConnector(wsUrl.href, 120);
+	let controlConnector = new ControlConnector(logger, wsUrl.href, 120);
 	let control = new Control(controlConnector, new Map(pluginInfoEntries), pluginSetKey);
 	control.plugins = await loadPlugins(pluginInfos, control);
 	control.loadedPlugins = new Map(pluginInfoEntries.filter(

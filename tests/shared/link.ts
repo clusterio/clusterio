@@ -1,5 +1,6 @@
 import events from "node:events";
 import * as lib from "@clusterio/lib";
+import { nullLogger } from "./logger.ts";
 
 export const addr = lib.Address.fromShorthand;
 
@@ -9,12 +10,13 @@ export const addr = lib.Address.fromShorthand;
  *
  * @param src - Address of the link.
  * @param dst - Address of the other end.
+ * @param logger - Logger for the link.
  * @returns the link, its connector, the peer connector and the messages
  *     that arrived at the peer.
  */
-export function recordedLink(src: lib.Address, dst: lib.Address) {
+export function recordedLink(src: lib.Address, dst: lib.Address, logger = nullLogger()) {
 	const [connector, peer] = lib.VirtualConnector.makePair(src, dst);
-	const link = new lib.Link(connector);
+	const link = new lib.Link(logger, connector);
 	const sent: any[] = [];
 	peer.on("message", message => { sent.push(message); });
 	return { link, connector, peer, sent };
@@ -32,11 +34,12 @@ export class JsonVirtualConnector extends lib.VirtualConnector {
  *
  * @param src - Address of the first link.
  * @param dst - Address of the second link.
+ * @param logger - Logger for both links.
  * @returns both links.
  */
-export function linkPair(src: lib.Address, dst: lib.Address) {
+export function linkPair(src: lib.Address, dst: lib.Address, logger = nullLogger()) {
 	const [connector, peerConnector] = JsonVirtualConnector.makePair(src, dst);
-	return { link: new lib.Link(connector), peer: new lib.Link(peerConnector) };
+	return { link: new lib.Link(logger, connector), peer: new lib.Link(logger, peerConnector) };
 }
 
 /**
@@ -47,8 +50,8 @@ export class TestWebSocketConnector extends lib.WebSocketBaseConnector {
 	_stateTransitions = lib.webSocketClientConnectorStateTransitions;
 	sentText: string[] = [];
 
-	constructor(src: lib.Address, dst: lib.Address) {
-		super(src, dst);
+	constructor(src: lib.Address, dst: lib.Address, logger = nullLogger()) {
+		super(logger, src, dst);
 		this._socket = { send: (text: string) => { this.sentText.push(text); } } as any;
 	}
 

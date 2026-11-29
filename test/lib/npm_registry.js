@@ -31,31 +31,32 @@ describe("lib/npm_registry", function() {
 
 		it("returns the latest version of found packages", async function() {
 			const versions = await lib.fetchLatestVersions(
-				["latest-a", "@scope/latest-b", "missing-a", "broken-a"], cache,
+				lib.logger, ["latest-a", "@scope/latest-b", "missing-a", "broken-a"], cache,
 			);
 			assert.deepEqual(versions, { "latest-a": "1.2.3", "@scope/latest-b": "1.2.3" });
 			assert.ok(calls.includes("https://registry.npmjs.com/@scope/latest-b/latest"));
 		});
 		it("caches lookups", async function() {
-			await lib.fetchLatestVersions(["cached-a", "missing-b"], cache);
+			await lib.fetchLatestVersions(lib.logger, ["cached-a", "missing-b"], cache);
 			calls = [];
-			assert.deepEqual(await lib.fetchLatestVersions(["cached-a", "missing-b"], cache), { "cached-a": "1.2.3" });
+			const versions = await lib.fetchLatestVersions(lib.logger, ["cached-a", "missing-b"], cache);
+			assert.deepEqual(versions, { "cached-a": "1.2.3" });
 			assert.deepEqual(calls, []);
 		});
 		it("retries packages the registry couldn't be reached for or refused", async function() {
-			await lib.fetchLatestVersions(["broken-b", "limited-a"], cache);
+			await lib.fetchLatestVersions(lib.logger, ["broken-b", "limited-a"], cache);
 			calls = [];
-			await lib.fetchLatestVersions(["broken-b", "limited-a"], cache);
+			await lib.fetchLatestVersions(lib.logger, ["broken-b", "limited-a"], cache);
 			assert.equal(calls.length, 2);
 		});
 		it("drops expired lookups and keeps the cache bounded", async function() {
 			cache.set("expired", { version: "0.0.1", fetchedAt: Date.now() - 10 * 60e3 });
-			await lib.fetchLatestVersions(["fresh"], cache);
+			await lib.fetchLatestVersions(lib.logger, ["fresh"], cache);
 			assert.equal(cache.has("expired"), false);
 			for (let i = 0; i < 1000; i++) {
 				cache.set(`filler-${i}`, { version: "1.0.0", fetchedAt: Date.now() });
 			}
-			await lib.fetchLatestVersions(["newest"], cache);
+			await lib.fetchLatestVersions(lib.logger, ["newest"], cache);
 			assert.equal(cache.size, 1000);
 			assert.equal(cache.get("newest").version, "1.2.3");
 		});
@@ -70,12 +71,12 @@ describe("lib/npm_registry", function() {
 				return { ok: true, json: async () => ({ version: "1.0.0" }) };
 			};
 			const names = Array.from({ length: 50 }, (_, i) => `package-${i}`);
-			assert.equal(Object.keys(await lib.fetchLatestVersions(names, cache)).length, 50);
+			assert.equal(Object.keys(await lib.fetchLatestVersions(lib.logger, names, cache)).length, 50);
 			assert.ok(maxActive <= 8, `${maxActive} concurrent lookups`);
 		});
 		it("rejects invalid names", async function() {
-			await assert.rejects(lib.fetchLatestVersions(["foo@1.0.0"], cache), /Invalid plugin name/);
-			await assert.rejects(lib.fetchLatestVersions(["foo bar"], cache), /Invalid plugin name/);
+			await assert.rejects(lib.fetchLatestVersions(lib.logger, ["foo@1.0.0"], cache), /Invalid plugin name/);
+			await assert.rejects(lib.fetchLatestVersions(lib.logger, ["foo bar"], cache), /Invalid plugin name/);
 		});
 	});
 

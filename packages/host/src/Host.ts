@@ -329,7 +329,6 @@ export default class Host extends lib.Link {
 	declare "connector": HostConnector;
 
 	router = new HostRouter(this);
-	logger: lib.Logger;
 	pluginInfos: lib.PluginNodeEnvInfo[];
 	config: lib.HostConfig;
 
@@ -377,7 +376,7 @@ export default class Host extends lib.Link {
 	) {
 		const modsDirectory = hostConfig.get("host.mods_directory");
 		await fs.mkdir(modsDirectory, { recursive: true });
-		const modStore = await lib.ModStore.fromDirectory(modsDirectory);
+		const modStore = await lib.ModStore.fromDirectory(logger, modsDirectory);
 		return new this(logger, connector, hostConfig, pluginInfos, canRestart, recoveryMode, modStore);
 	}
 
@@ -396,11 +395,10 @@ export default class Host extends lib.Link {
 		 * disable certain actions such as loading plugins or instance autostart
 		 */
 		public recoveryMode = false,
-		public modStore = new lib.ModStore(hostConfig.get("host.mods_directory"), new Map()),
+		public modStore = new lib.ModStore(logger, hostConfig.get("host.mods_directory"), new Map()),
 	) {
-		super(connector);
+		super(logger, connector);
 
-		this.logger = logger;
 		this.hooks = new HostHooks(logger);
 		this.pluginInfos = pluginInfos;
 		this.config = hostConfig;
@@ -1276,21 +1274,21 @@ export default class Host extends lib.Link {
 		if (!this.config.get("host.allow_remote_updates")) {
 			throw new lib.ForbiddenError("Remote updates are disabled on this machine");
 		}
-		return await lib.updatePackage("@clusterio/host");
+		return await lib.updatePackage(this.logger, "@clusterio/host");
 	}
 
 	async handlePluginUpdateRequest(request: lib.PluginUpdateRequest) {
 		if (!this.config.get("host.allow_plugin_updates")) {
 			throw new lib.ForbiddenError("Plugin updates are disabled on this machine");
 		}
-		return await lib.handlePluginUpdate(request.pluginPackage, this.pluginInfos);
+		return await lib.handlePluginUpdate(this.logger, request.pluginPackage, this.pluginInfos);
 	}
 
 	async handlePluginInstallRequest(request: lib.PluginInstallRequest) {
 		if (!this.config.get("host.allow_plugin_install")) {
 			throw new lib.ForbiddenError("Plugin installs are disabled on this machine");
 		}
-		const npmPackage = await lib.handlePluginInstall(request.pluginPackage);
+		const npmPackage = await lib.handlePluginInstall(this.logger, request.pluginPackage);
 		// A new plugin is not in pluginInfos, so checkRestartRequired cannot notice it. Version
 		// changes to loaded plugins are noticed there.
 		if (!this.pluginInfos.some(pluginInfo => pluginInfo.npmPackage === npmPackage)) {
@@ -1305,7 +1303,7 @@ export default class Host extends lib.Link {
 		if (!this.config.get("host.allow_plugin_updates")) {
 			throw new lib.ForbiddenError("Plugin updates are disabled on this machine");
 		}
-		return await lib.handleUpdateAll("@clusterio/host", this.pluginInfos);
+		return await lib.handleUpdateAll(this.logger, "@clusterio/host", this.pluginInfos);
 	}
 
 	async handlePluginListRequest(request: lib.PluginListRequest) {

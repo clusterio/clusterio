@@ -8,7 +8,7 @@ import fs from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as libErrors from "./errors.js";
 import * as libPlugin from "./plugin.js";
-import { logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import { PluginDetails } from "./data/messages_plugin.js";
 import {
 	discoverNpmPluginPackages, findNonRegistryDirs, installedDependencies, readPackageJson, realDir, resolvePackagePath,
@@ -22,13 +22,18 @@ import {
  * loaded the info modules will not be reloaded should this function be
  * called again.
  *
+ * @param logger - Logger to report on.
  * @param pluginList -
  *     Mapping of plugin name to require path for the plugins to load.
  * @param skippedNpmPlugins -
  *     Directory of the npm package skipped by plugin name, from loadPluginList.
  * @returns Array of plugin info modules.
  */
-export async function loadPluginInfos(pluginList: Map<string, string>, skippedNpmPlugins?: Map<string, string>) {
+export async function loadPluginInfos(
+	logger: Logger,
+	pluginList: Map<string, string>,
+	skippedNpmPlugins?: Map<string, string>,
+) {
 	let plugins: libPlugin.PluginNodeEnvInfo[] = [];
 	const nonRegistryDirs = await findNonRegistryDirs();
 	for (let [pluginName, pluginPath] of pluginList) {

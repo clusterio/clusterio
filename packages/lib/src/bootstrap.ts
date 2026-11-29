@@ -1,11 +1,12 @@
 import fs from "node:fs/promises";
 
-import { logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import { LockFile } from "./LockFile.js";
 import type { Config, ConfigLocation } from "./config/classes.js";
 import { StartupError } from "./errors.js";
 
 export async function loadConfigFromArgs<T extends typeof Config<any>>(
+	logger: Logger,
 	args: {
 		config: string,
 		bypassLockFile: boolean,

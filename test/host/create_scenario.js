@@ -152,7 +152,7 @@ describe("host/create_scenario", function() {
 			await fs.cp(path.join("test", "file", "factorio", "0.1.2"), factorioDir, { recursive: true });
 			const freeplay = path.join(factorioDir, "data", "base", "scenarios", "freeplay");
 			await fs.cp(scenario, freeplay, { recursive: true });
-			pluginInfos = await lib.loadPluginInfos(new Map([
+			pluginInfos = await lib.loadPluginInfos(lib.logger, new Map([
 				["research_sync", path.resolve("plugins/research_sync")],
 				["test_plugin_no_module", path.resolve("test/file/test_plugin_no_module")],
 			]));

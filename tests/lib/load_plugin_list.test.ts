@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { nullLogger } from "../shared/logger.ts";
 
 type Fixture = Record<string, any>;
 
@@ -43,9 +44,9 @@ function cwdFixture(t1: any, fixture: Fixture) {
 
 /** Record logger info and warn messages for the test */
 function captureLogs(t1: any) {
-	const logs = { infos: [] as string[], warnings: [] as string[] };
-	t1.intercept(lib.logger, "info", { value: (msg: string) => { logs.infos.push(msg); } });
-	t1.intercept(lib.logger, "warn", { value: (msg: string) => { logs.warnings.push(msg); } });
+	const logs = { logger: nullLogger(), infos: [] as string[], warnings: [] as string[] };
+	t1.intercept(logs.logger, "info", { value: (msg: string) => { logs.infos.push(msg); } });
+	t1.intercept(logs.logger, "warn", { value: (msg: string) => { logs.warnings.push(msg); } });
 	return logs;
 }
 
@@ -272,7 +273,7 @@ t.test("loadPluginList()", async t1 => {
 			});
 			const logs = captureLogs(t3);
 			const listPath = path.join(dir, "plugin-list.json");
-			const list = await lib.loadPluginList(listPath);
+			const list = await lib.loadPluginList({ logger: logs.logger, pluginListPath: listPath });
 			t3.strictSame([...list], [
 				["local_plugin", path.join(dir, "plugins", "local_plugin")],
 				["external_plugin", path.join(dir, "external_plugins", "external_plugin")],
@@ -298,7 +299,7 @@ t.test("loadPluginList()", async t1 => {
 				},
 			});
 			const logs = captureLogs(t3);
-			const list = await lib.loadPluginList(path.join(dir, "list.json"));
+			const list = await lib.loadPluginList({ logger: logs.logger, pluginListPath: path.join(dir, "list.json") });
 			t3.strictSame([...list], [["inner", path.join(dir, "external_plugins", "monorepo", "inner")]]);
 			t3.strictSame(logs.warnings, [
 				"Possible monorepo detected, scanning " +
@@ -314,7 +315,7 @@ t.test("loadPluginList()", async t1 => {
 			const entries = [["same", path.join(dir, "plugins", "same")], ["other", "/elsewhere/other"]];
 			await fs.writeFile(listPath, JSON.stringify(entries));
 			const logs = captureLogs(t3);
-			const list = await lib.loadPluginList(listPath);
+			const list = await lib.loadPluginList({ logger: logs.logger, pluginListPath: listPath });
 			t3.strictSame([...list], entries);
 			t3.strictSame(logs.warnings, [
 				"other is already in the plugin list, but with a different path - using /elsewhere/other",
@@ -323,15 +324,17 @@ t.test("loadPluginList()", async t1 => {
 		});
 		t2.test("are not searched with findLocal false", async t3 => {
 			const dir = cwdFixture(t3, { plugins: { local: pkg("local") } });
-			captureLogs(t3);
 			const listPath = path.join(dir, "list.json");
-			t3.strictSame([...await lib.loadPluginList(listPath, false)], []);
+			const list = await lib.loadPluginList({ logger: nullLogger(), pluginListPath: listPath, findLocal: false });
+			t3.strictSame([...list], []);
 			await t3.rejects(fs.access(listPath), { code: "ENOENT" });
 		});
 		t2.test("rejects when plugins is not a directory", async t3 => {
 			const dir = cwdFixture(t3, { plugins: "file" });
-			captureLogs(t3);
-			await t3.rejects(lib.loadPluginList(path.join(dir, "list.json")), { code: "ENOTDIR" });
+			await t3.rejects(
+				lib.loadPluginList({ logger: nullLogger(), pluginListPath: path.join(dir, "list.json") }),
+				{ code: "ENOTDIR" },
+			);
 		});
 	});
 
@@ -365,7 +368,7 @@ t.test("loadPluginList()", async t1 => {
 			const dir = cwdFixture(t3, npmFixture());
 			const logs = captureLogs(t3);
 			const listPath = path.join(dir, "list.json");
-			const list = await lib.loadPluginList(listPath, false);
+			const list = await lib.loadPluginList({ logger: logs.logger, pluginListPath: listPath, findLocal: false });
 			t3.strictSame([...list], [
 				["npm", "plugin-npm"],
 				["aliased", "plugin-aliased"],
@@ -392,7 +395,10 @@ t.test("loadPluginList()", async t1 => {
 			await fs.writeFile(listPath, JSON.stringify(entries));
 			const logs = captureLogs(t3);
 			const skipped = new Map<string, string>();
-			t3.strictSame([...await lib.loadPluginList(listPath, false, skipped)], entries);
+			const list = await lib.loadPluginList({
+				logger: logs.logger, pluginListPath: listPath, findLocal: false, skippedNpmPlugins: skipped,
+			});
+			t3.strictSame([...list], entries);
 			t3.equal(skipped.size, 0);
 			t3.equal(await fs.readFile(listPath, "utf8"), JSON.stringify(entries));
 			t3.strictSame(logs.infos, [`Loaded 4 plugins from ${listPath}`]);
@@ -404,7 +410,9 @@ t.test("loadPluginList()", async t1 => {
 			await fs.writeFile(listPath, JSON.stringify([["npm", localPath], ["deep", "plugin-transitive"]]));
 			const logs = captureLogs(t3);
 			const skipped = new Map<string, string>();
-			const list = await lib.loadPluginList(listPath, false, skipped);
+			const list = await lib.loadPluginList({
+				logger: logs.logger, pluginListPath: listPath, findLocal: false, skippedNpmPlugins: skipped,
+			});
 			t3.equal(list.get("npm"), localPath);
 			t3.equal(list.get("deep"), "plugin-transitive", "a listed package name that exists is kept");
 			const real = await fs.realpath(path.join(dir, "node_modules"));
@@ -424,7 +432,9 @@ t.test("loadPluginList()", async t1 => {
 			await fs.writeFile(listPath, JSON.stringify([["npm", gone], ["aliased", "plugin-gone"]]));
 			const logs = captureLogs(t3);
 			const skipped = new Map<string, string>();
-			const list = await lib.loadPluginList(listPath, false, skipped);
+			const list = await lib.loadPluginList({
+				logger: logs.logger, pluginListPath: listPath, findLocal: false, skippedNpmPlugins: skipped,
+			});
 			t3.equal(list.get("npm"), "plugin-npm");
 			t3.equal(list.get("aliased"), "plugin-aliased");
 			t3.equal(skipped.size, 0);
@@ -437,26 +447,30 @@ t.test("loadPluginList()", async t1 => {
 		});
 		t2.test("does nothing without a root package.json", async t3 => {
 			const dir = cwdFixture(t3, { node_modules: { "plugin-a": pkg("plugin-a") } });
-			captureLogs(t3);
-			t3.strictSame([...await lib.loadPluginList(path.join(dir, "list.json"), false)], []);
+			const pluginListPath = path.join(dir, "list.json");
+			const list = await lib.loadPluginList({ logger: nullLogger(), pluginListPath, findLocal: false });
+			t3.strictSame([...list], []);
 		});
 		t2.test("handles a root package.json without dependencies", async t3 => {
 			const dir = cwdFixture(t3, { "package.json": '{ "name": "root" }' });
-			captureLogs(t3);
-			t3.strictSame([...await lib.loadPluginList(path.join(dir, "list.json"), false)], []);
+			const pluginListPath = path.join(dir, "list.json");
+			const list = await lib.loadPluginList({ logger: nullLogger(), pluginListPath, findLocal: false });
+			t3.strictSame([...list], []);
 		});
 		t2.test("rejects a malformed root package.json", async t3 => {
 			const dir = cwdFixture(t3, { "package.json": '{ "name": "ro' });
-			captureLogs(t3);
-			await t3.rejects(lib.loadPluginList(path.join(dir, "list.json"), false), { name: "SyntaxError" });
+			const pluginListPath = path.join(dir, "list.json");
+			const loading = lib.loadPluginList({ logger: nullLogger(), pluginListPath, findLocal: false });
+			await t3.rejects(loading, { name: "SyntaxError" });
 		});
 		t2.test("rejects a plugin package that does not export a plugin", async t3 => {
 			const dir = cwdFixture(t3, {
 				"package.json": rootPackage({ "plugin-a": "^1.0.0" }),
 				node_modules: { "plugin-a": { ...pkg("plugin-a"), "index.js": "export const other = 1;" } },
 			});
-			captureLogs(t3);
-			await t3.rejects(lib.loadPluginList(path.join(dir, "list.json"), false), { name: "TypeError" });
+			const pluginListPath = path.join(dir, "list.json");
+			const loading = lib.loadPluginList({ logger: nullLogger(), pluginListPath, findLocal: false });
+			await t3.rejects(loading, { name: "TypeError" });
 		});
 	});
 
@@ -465,18 +479,21 @@ t.test("loadPluginList()", async t1 => {
 			const dir = cwdFixture(t3, { "list.json": JSON.stringify([["test", "/test/path"]]) });
 			const logs = captureLogs(t3);
 			const listPath = path.join(dir, "list.json");
-			t3.strictSame([...await lib.loadPluginList(listPath, false)], [["test", "/test/path"]]);
+			const list = await lib.loadPluginList({ logger: logs.logger, pluginListPath: listPath, findLocal: false });
+			t3.strictSame([...list], [["test", "/test/path"]]);
 			t3.strictSame(logs.infos, [`Loaded 1 plugins from ${listPath}`]);
 		});
 		t2.test("rejects an invalid list", async t3 => {
 			const dir = cwdFixture(t3, { "list.json": "[[" });
-			captureLogs(t3);
-			await t3.rejects(lib.loadPluginList(path.join(dir, "list.json"), false), { name: "SyntaxError" });
+			const pluginListPath = path.join(dir, "list.json");
+			const loading = lib.loadPluginList({ logger: nullLogger(), pluginListPath, findLocal: false });
+			await t3.rejects(loading, { name: "SyntaxError" });
 		});
 		t2.test("rejects a list that can't be read", async t3 => {
 			const dir = cwdFixture(t3, { "list.json": {} });
-			captureLogs(t3);
-			await t3.rejects(lib.loadPluginList(path.join(dir, "list.json"), false), { code: "EISDIR" });
+			const pluginListPath = path.join(dir, "list.json");
+			const loading = lib.loadPluginList({ logger: nullLogger(), pluginListPath, findLocal: false });
+			await t3.rejects(loading, { code: "EISDIR" });
 		});
 	});
 });

@@ -56,6 +56,7 @@ export class HostConnector extends lib.WebSocketClientConnector {
 		public pluginInfos: lib.PluginNodeEnvInfo[]
 	) {
 		super(
+			logger,
 			hostConfig.get("host.controller_url"),
 			hostConfig.get("host.max_reconnect_delay"),
 		);
@@ -158,7 +159,7 @@ async function startHost() {
 			filter: (info: any) => info.instance_id === undefined,
 		}));
 	}
-	lib.handleUnhandledErrors();
+	lib.handleUnhandledErrors(logger);
 
 	let command = args._[0];
 	if (command === "run") {
@@ -170,24 +171,25 @@ async function startHost() {
 
 	logger.info(`Loading available plugins from ${args.pluginList}`);
 	const skippedNpmPlugins = new Map<string, string>();
-	let pluginList = await lib.loadPluginList(args.pluginList, true, skippedNpmPlugins);
+	let pluginList = await lib.loadPluginList({ logger, pluginListPath: args.pluginList, skippedNpmPlugins });
 
 	// If the command is plugin management we don't try to load plugins
 	if (command === "plugin") {
-		await lib.handlePluginCommand(args, pluginList, args.pluginList);
+		await lib.handlePluginCommand(logger, args, pluginList, args.pluginList);
 		return;
 	}
 
 	logger.info("Loading Plugin info");
-	let pluginInfos = await lib.loadPluginInfos(pluginList, skippedNpmPlugins);
+	let pluginInfos = await lib.loadPluginInfos(logger, pluginList, skippedNpmPlugins);
 	lib.registerPluginMessages(pluginInfos);
 	lib.registerPluginPermissions(pluginInfos);
 	lib.addPluginConfigFields(pluginInfos);
 	if (!args.recovery) {
-		await lib.loadPluginMigrations(pluginInfos);
+		await lib.loadPluginMigrations(logger, pluginInfos);
 	}
 
 	const [hostConfig, hostConfigLock] = await lib.loadConfigFromArgs(
+		logger,
 		args,
 		lib.HostConfig,
 		"host",
@@ -196,7 +198,7 @@ async function startHost() {
 	hostConfig.set("host.version", packageConfig.version); // Allows tracking last loaded version
 
 	if (command === "config") {
-		await lib.handleConfigCommand(args, hostConfig, hostConfigLock);
+		await lib.handleConfigCommand(logger, args, hostConfig, hostConfigLock);
 		return;
 	}
 
@@ -209,6 +211,7 @@ async function startHost() {
 	await hostConfigLock.acquire();
 
 	lib.startLogRetention(
+		logger,
 		[path.join(args.logDirectory, "host")],
 		() => hostConfig.get("host.log_retention_days"),
 	);

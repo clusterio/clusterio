@@ -9,7 +9,7 @@ describe("player_sync migrations", function() {
 	before(async function() {
 		lib.addPluginConfigFields([info]);
 		const packagePath = fileURLToPath(new URL("../package.json", import.meta.url));
-		await lib.loadPluginMigrations([{ ...info, packagePath }]);
+		await lib.loadPluginMigrations(lib.logger, [{ ...info, packagePath }]);
 	});
 	after(function() {
 		for (const hook of [

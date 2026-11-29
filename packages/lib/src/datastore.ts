@@ -4,7 +4,7 @@ import { EventEmitter } from "events";
 
 import { atomicOverwriteFile } from "./file_ops.js";
 import { SubscribableValue } from "./subscriptions.js";
-import { logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import { ControllerConfig } from "./config/index.js";
 
 type DatastoreKey = string | number;
@@ -44,18 +44,30 @@ export class JsonDatastoreProvider<
 	V extends DatastoreValue,
 	J, // Intermediate type returned from migrations
 > extends DatastoreProvider<string, V> {
-	constructor(
-		private filePath: string,
-		private fromJson: (json: J) => V = v => v as any as V,
-		private migrations: (rawJson: Record<string, unknown>) => Record<string, J> = v => v as Record<string, J>,
-		private finalise: (obj: V, map: Map<string, V>) => V | undefined = v => v,
-	) {
+	private logger: Logger;
+	private filePath: string;
+	private fromJson: (json: J) => V;
+	private migrations: (rawJson: Record<string, unknown>) => Record<string, J>;
+	private finalise: (obj: V, map: Map<string, V>) => V | undefined;
+
+	constructor(options: {
+		logger: Logger,
+		filePath: string,
+		fromJson?: (json: J) => V,
+		migrations?: (rawJson: Record<string, unknown>) => Record<string, J>,
+		finalise?: (obj: V, map: Map<string, V>) => V | undefined,
+	}) {
 		super();
+		this.logger = options.logger;
+		this.filePath = options.filePath;
+		this.fromJson = options.fromJson ?? (v => v as any as V);
+		this.migrations = options.migrations ?? (v => v as Record<string, J>);
+		this.finalise = options.finalise ?? (v => v);
 	}
 
 	// Save the data to the json file
 	async save(data: Map<string, V>) {
-		logger.verbose(`Saving ${this.filePath}`);
+		this.logger.verbose(`Saving ${this.filePath}`);
 		await atomicOverwriteFile(this.filePath, JSON.stringify(Object.fromEntries(data), null, "\t"));
 	}
 
@@ -64,7 +76,7 @@ export class JsonDatastoreProvider<
 		// Read the raw json from the file
 		let rawJson;
 		try {
-			logger.verbose(`Loading ${this.filePath}`);
+			this.logger.verbose(`Loading ${this.filePath}`);
 			rawJson = JSON.parse(await fs.readFile(this.filePath, { encoding: "utf8" }));
 		} catch (err: any) {
 			if (err.code !== "ENOENT") {
@@ -88,7 +100,7 @@ export class JsonDatastoreProvider<
 		// Save a backup if the map does not contain all values (happens where there are duplicates)
 		if (result.size < serializedCount) {
 			const backupPath = `${this.filePath}.${Date.now()}.bak`;
-			logger.warn(
+			this.logger.warn(
 				`Duplicates detected in ${this.filePath}, a backup was written to: ${backupPath}`
 			);
 			await atomicOverwriteFile(backupPath, JSON.stringify(rawJson, null, "\t"));
@@ -103,18 +115,30 @@ export class JsonIdDatastoreProvider<
 	V extends DatastoreValue & { id: DatastoreKey },
 	J, // Intermediate type returned from migrations
 > extends DatastoreProvider<V["id"], V> {
-	constructor(
-		private filePath: string,
-		private fromJson: (json: J) => V = v => v as any as V,
-		private migrations: (rawJson: Array<unknown>) => Array<J> = v => v as Array<J>,
-		private finalise: (obj: V, map: Map<V["id"], V>) => V | undefined = v => v,
-	) {
+	private logger: Logger;
+	private filePath: string;
+	private fromJson: (json: J) => V;
+	private migrations: (rawJson: Array<unknown>) => Array<J>;
+	private finalise: (obj: V, map: Map<V["id"], V>) => V | undefined;
+
+	constructor(options: {
+		logger: Logger,
+		filePath: string,
+		fromJson?: (json: J) => V,
+		migrations?: (rawJson: Array<unknown>) => Array<J>,
+		finalise?: (obj: V, map: Map<V["id"], V>) => V | undefined,
+	}) {
 		super();
+		this.logger = options.logger;
+		this.filePath = options.filePath;
+		this.fromJson = options.fromJson ?? (v => v as any as V);
+		this.migrations = options.migrations ?? (v => v as Array<J>);
+		this.finalise = options.finalise ?? (v => v);
 	}
 
 	// Save the data to the json file
 	async save(data: Map<V["id"], V>) {
-		logger.verbose(`Saving ${this.filePath}`);
+		this.logger.verbose(`Saving ${this.filePath}`);
 		await atomicOverwriteFile(this.filePath, JSON.stringify([...data.values()], null, "\t"));
 	}
 
@@ -123,7 +147,7 @@ export class JsonIdDatastoreProvider<
 		// Read the raw json from the file
 		let rawJson;
 		try {
-			logger.verbose(`Loading ${this.filePath}`);
+			this.logger.verbose(`Loading ${this.filePath}`);
 			rawJson = JSON.parse(await fs.readFile(this.filePath, { encoding: "utf8" }));
 		} catch (err: any) {
 			if (err.code !== "ENOENT") {
@@ -147,7 +171,7 @@ export class JsonIdDatastoreProvider<
 		// Save a backup if the map does not contain all values (happens where there are duplicates)
 		if (result.size < serializedCount) {
 			const backupPath = `${this.filePath}.${Date.now()}.bak`;
-			logger.warn(
+			this.logger.warn(
 				`Duplicates detected in ${this.filePath}, a backup was written to: ${backupPath}`
 			);
 			await atomicOverwriteFile(backupPath, JSON.stringify(rawJson, null, "\t"));

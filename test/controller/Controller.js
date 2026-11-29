@@ -391,7 +391,8 @@ describe("controller/src/Controller", function() {
 			});
 
 			it("should skip mods already in the mod store", async function() {
-				ctrl.modStore = new lib.ModStore("mods", new Map(resolved.map(info => [info.filename, info])));
+				const files = new Map(resolved.map(info => [info.filename, info]));
+				ctrl.modStore = new lib.ModStore(lib.logger, "mods", files);
 				await ctrl.downloadRequiredMods();
 				assert.deepEqual(downloadCalls, []);
 			});

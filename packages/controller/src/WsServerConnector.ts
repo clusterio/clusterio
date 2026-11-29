@@ -4,7 +4,6 @@ import events from "events";
 import assert from "assert/strict";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 
 /** Allowed WsServerConnector._state transitions */
@@ -30,13 +29,14 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 	_stateTransitions = wsServerConnectorStateTransitions;
 
 	constructor(
+		logger: lib.Logger,
 		dst: lib.Address,
 		private _sessionId: number,
 		private _sessionTimeout: number,
 		public _heartbeatInterval: number,
 		maxSendBufferSize = 0,
 	) {
-		super(new lib.Address(lib.Address.controller, 0), dst);
+		super(logger, new lib.Address(lib.Address.controller, 0), dst);
 		this.maxSendBufferSize = maxSendBufferSize;
 
 		// The following states are used in the server connector
@@ -121,7 +121,7 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 		this._setState("connected");
 		this._attachSocketHandlers();
 		this._dropSendBufferSeq(lastSeq);
-		logger.verbose(
+		this.logger.verbose(
 			`Connector | resuming session with ${this.dst}, resending ${this._sendBuffer.length} buffered messages`
 		);
 		for (let message of this._sendBuffer) {
@@ -131,7 +131,7 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 	}
 
 	_timedOut() {
-		logger.verbose(`Connector | Connection to ${this.dst} timed out`);
+		this.logger.verbose(`Connector | Connection to ${this.dst} timed out`);
 		this.emit("timeout");
 		this._close();
 	}
@@ -144,7 +144,7 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 		this.startHeartbeat();
 
 		this._socket.on("close", (code: number, reason: string) => {
-			logger.verbose(`Connector | Close (code: ${code}, reason: ${reason})`);
+			this.logger.verbose(`Connector | Close (code: ${code}, reason: ${reason})`);
 			this.stopHeartbeat();
 			this._socket = null;
 
@@ -159,13 +159,13 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 		});
 
 		this._socket.on("open", () => {
-			logger.verbose("Connector | Open");
+			this.logger.verbose("Connector | Open");
 		});
 		this._socket.on("ping", (data: string) => {
-			logger.verbose(`Connector | Ping (data: ${data}`);
+			this.logger.verbose(`Connector | Ping (data: ${data}`);
 		});
 		this._socket.on("pong", (data: string) => {
-			logger.verbose(`Connector | Pong (data: ${data}`);
+			this.logger.verbose(`Connector | Pong (data: ${data}`);
 		});
 
 		// Handle messages

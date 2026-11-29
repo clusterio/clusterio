@@ -22,7 +22,7 @@ export default class BaseConnection extends lib.Link {
 		connector: lib.WebSocketBaseConnector,
 		public _controller: Controller
 	) {
-		super(connector);
+		super(_controller.logger, connector);
 		this.router = _controller.router;
 		for (let [Request, handler] of this._controller._registeredRequests) { this.handle(Request, handler); }
 		for (let [Request, handler] of this._controller._fallbackedRequests) { this.fallbackRequest(Request, handler); }
