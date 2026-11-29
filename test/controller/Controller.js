@@ -402,6 +402,44 @@ describe("controller/src/Controller", function() {
 				assert.deepEqual(resolveCalls, []);
 			});
 		});
+		describe(".stop()", function() {
+			function runningController() {
+				const ctrl = new Controller({}, [], new ControllerConfig("controller"));
+				let finishStop;
+				ctrl._stopInternal = () => {
+					ctrl._state = "stopping";
+					return new Promise(resolve => { finishStop = resolve; });
+				};
+				ctrl._state = "running";
+				return { ctrl, finishStop: () => finishStop() };
+			}
+			it("should wait for a stop in progress", async function() {
+				const { ctrl, finishStop } = runningController();
+				let order = [];
+				const first = ctrl.stop().then(() => order.push("first"));
+				const second = ctrl.stop().then(() => order.push("second"));
+				await new Promise(resolve => setImmediate(resolve));
+				assert.deepEqual(order, []);
+				assert.equal(ctrl._state, "stopping");
+				finishStop();
+				await Promise.all([first, second]);
+				assert.equal(ctrl._state, "stopped");
+			});
+			it("should do nothing when stopped", async function() {
+				const ctrl = new Controller({}, [], new ControllerConfig("controller"));
+				ctrl._state = "stopped";
+				let emitted = false;
+				ctrl._events.on("stop", () => { emitted = true; });
+				await ctrl.stop();
+				assert.equal(emitted, false);
+			});
+			it("should stop from new", async function() {
+				const ctrl = new Controller({}, [], new ControllerConfig("controller"));
+				await ctrl.stop();
+				assert.equal(ctrl._state, "stopped");
+			});
+		});
+
 		describe(".loggableHeaders()", function() {
 			it("should redact credentials and keep other headers", function() {
 				const headers = {

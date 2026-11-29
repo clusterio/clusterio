@@ -578,6 +578,13 @@ export default class Controller {
 			await events.once(this._events, "stop");
 			return;
 
+		} else if (this._state === "stopping") {
+			await events.once(this._events, "stop");
+			return;
+
+		} else if (this._state === "stopped") {
+			return;
+
 		} else if (this._state === "running") {
 			await this._stopInternal();
 		}
