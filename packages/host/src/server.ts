@@ -721,16 +721,17 @@ export interface FactorioServerOptions {
 	shutdownTimeoutMs?: number,
 }
 
-export type FactorioServerState = "init" | "create" | "running" | "stopping";
+export type FactorioServerState = "stopped" | "creating_save" | "running" | "stopping";
 
 /** Allowed FactorioServer._state transitions */
 export const factorioServerStateTransitions = {
-	init: ["create", "running"],
+	stopped: ["creating_save", "running"],
 	// stopping when killed
-	create: ["init", "stopping"],
-	// init when the process exits or fails to spawn
-	running: ["stopping", "init"],
-	stopping: ["init"],
+	creating_save: ["stopped", "stopping"],
+	// stopped when the process exits or fails to spawn
+	running: ["stopping", "stopped"],
+	// stopping when killed while stopping
+	stopping: ["stopping", "stopped"],
 } as const satisfies lib.StateTransitions<FactorioServerState>;
 
 type FactorioServerEvents = {
@@ -817,7 +818,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	_whitelist = new Set<string>();
 
 	_logger: lib.Logger;
-	_state: FactorioServerState = "init";
+	_state: FactorioServerState = "stopped";
 	_server: child_process.ChildProcessWithoutNullStreams | null = null;
 	_rconClient: Rcon | null= null;
 	_rconReady = false;
@@ -1265,7 +1266,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	}
 
 	_resetState() {
-		this._setState("init");
+		this._setState("stopped");
 		this._server = null;
 		this._rconClient = null;
 		this._rconReady = false;
@@ -1376,8 +1377,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 *     Map setting to pass via --map-settings.
 	 */
 	async create(name: string, seed?: number, mapGenSettings?: object, mapSettings?: object) {
-		this._check(["init"]);
-		this._setState("create");
+		this._setState("creating_save");
 
 		try {
 			// Everything between _setState and once exit must be sync and call _resetState on error
@@ -1424,7 +1424,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			}
 			throw err;
 		} finally {
-			this._setState("init");
+			this._setState("stopped");
 		}
 	}
 
@@ -1437,7 +1437,6 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 * @param {string} save - Name of the save to run.
 	 */
 	async start(save: string) {
-		this._check(["init"]);
 		this._checkLuaUdpVersion();
 		this._setState("running");
 
@@ -1491,7 +1490,6 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 *     Map setting to pass via --map-settings.
 	 */
 	async startScenario(scenario: string, seed?: number, mapGenSettings?: object, mapSettings?: object) {
-		this._check(["init"]);
 		this._checkLuaUdpVersion();
 		this._setState("running");
 
@@ -1725,11 +1723,13 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 *     process.
 	 */
 	async kill(unexpected = false) {
-		this._check(["running", "stopping", "create"]);
-		this._killed = true;
-		if (!unexpected && this._state !== "stopping") {
+		if (unexpected) {
+			// Keeps the state so the exit is reported as a crash
+			this._check(["running", "stopping", "creating_save"]);
+		} else {
 			this._setState("stopping");
 		}
+		this._killed = true;
 		this._server!.kill("SIGKILL");
 		await new Promise(resolve => this._server!.once("exit", resolve));
 	}

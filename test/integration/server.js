@@ -305,7 +305,7 @@ describe("Integration of host/src/server", function() {
 					await server.stop();
 
 				} finally {
-					if (server._state !== "init") {
+					if (server._state !== "stopped") {
 						await server.kill();
 						assert.fail("Server did not stop");
 					}
@@ -329,7 +329,7 @@ describe("Integration of host/src/server", function() {
 					await server.stop();
 
 				} finally {
-					if (server._state !== "init") {
+					if (server._state !== "stopped") {
 						await server.kill();
 						assert.fail("Server did not stop");
 					}
@@ -347,7 +347,7 @@ describe("Integration of host/src/server", function() {
 					await server.stop();
 
 				} finally {
-					if (server._state !== "init") {
+					if (server._state !== "stopped") {
 						await server.kill();
 						assert.fail("Server did not stop");
 					}

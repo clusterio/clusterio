@@ -822,7 +822,10 @@ t.test("WebSocketClientConnector", async t1 => {
 	t1.test("connect()", async t2 => {
 		t2.test("throws unless closed", async t3 => {
 			const { connector } = client("connected");
-			await t3.rejects(connector.connect(), new Error("Expected state closed but state is connected"));
+			await t3.rejects(
+				connector.connect(),
+				new lib.InvalidStateTransitionError("connector state", "connected", "connecting"),
+			);
 		});
 		t2.test("connects to the api/socket path and completes the handshake", async t3 => {
 			const server = await wsServer(t3, [JSON.stringify(hello()), JSON.stringify(ready(600))]);

@@ -582,7 +582,6 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 	 * Connect to the controller
 	 */
 	async connect() {
-		this._check("closed");
 		this._setState("connecting");
 
 		this._doConnect();

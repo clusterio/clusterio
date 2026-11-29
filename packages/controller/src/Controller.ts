@@ -370,10 +370,6 @@ export default class Controller {
 	}
 
 	async start(args: ControllerArgs) {
-		if (this._state !== "new") {
-			throw new Error(`Cannot start in state ${this._state}`);
-		}
-
 		this._setState("starting");
 		try {
 			await this._startInternal(args);

@@ -48,7 +48,7 @@ describe("host/src/server", function() {
 			const stopped = server.stop();
 			server._server.emit("exit", 1, null);
 			await withTimeout(stopped, "stop() did not resolve");
-			assert.equal(server._state, "init");
+			assert.equal(server._state, "stopped");
 			assert.equal(server.listenerCount("rcon-ready"), 0);
 			assert.equal(server.listenerCount("error"), 1);
 		});
@@ -59,7 +59,7 @@ describe("host/src/server", function() {
 			// Failing to spawn emits an error event followed by exit.
 			server._server.emit("error", Object.assign(new Error("spawn failed"), { code: "EACCES" }));
 			await withTimeout(stopped, "stop() did not resolve");
-			assert.equal(server._state, "init");
+			assert.equal(server._state, "stopped");
 			assert.equal(server.listenerCount("rcon-ready"), 0);
 			assert.equal(server.listenerCount("error"), 1);
 		});
@@ -71,7 +71,7 @@ describe("host/src/server", function() {
 			server.emit("error", new lib.EnvironmentError("Factorio server was killed"));
 			server._server.emit("exit", null, "SIGKILL");
 			await assert.doesNotReject(withTimeout(stopped, "stop() did not resolve"));
-			assert.equal(server._state, "init");
+			assert.equal(server._state, "stopped");
 			assert.equal(server.listenerCount("rcon-ready"), 0);
 			assert.equal(server.listenerCount("exit"), 0);
 			assert.equal(server.listenerCount("error"), 1);

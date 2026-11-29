@@ -302,7 +302,7 @@ describe("host/server", function() {
 				);
 				assert.equal(found.version, "0.1.1");
 				assert.equal(found.dataPath(), path.join("test", "file", "factorio", "0.1.1", "data"));
-				assert.equal(found._state, "init");
+				assert.equal(found._state, "stopped");
 			});
 			it("should generate an RCON password if none is given", async function() {
 				assert.equal(typeof server.rconPassword, "string");
@@ -469,7 +469,7 @@ describe("host/server", function() {
 			});
 			afterEach(function() {
 				server._stopUdp();
-				server._state = "init";
+				server._state = "stopped";
 			});
 			function sendFromGame(message) {
 				udpServer.send(Buffer.from(message), server.hostUdpPort, "127.0.0.1");
@@ -489,7 +489,7 @@ describe("host/server", function() {
 					const error = new Error("Lua UDP requires Factorio 2.1.10 or later");
 					await assert.rejects(server.start("save.zip"), error);
 					await assert.rejects(server.startScenario("test"), error);
-					assert.equal(server._state, "init");
+					assert.equal(server._state, "stopped");
 				} finally {
 					server._version = version;
 					server.enableLuaUdp = false;
@@ -642,7 +642,7 @@ describe("host/server", function() {
 				server._watchExit();
 				server._server.emit("exit", 0, null);
 				assert.equal(server._udpSocket, null);
-				assert.equal(server._state, "init");
+				assert.equal(server._state, "stopped");
 			});
 			it("should close the socket when the server is killed for hanging", async function() {
 				await server._startUdp();
@@ -662,11 +662,11 @@ describe("host/server", function() {
 
 		describe("._setState()", function() {
 			afterEach(function() {
-				server._state = "init";
+				server._state = "stopped";
 				server._server = null;
 			});
 			it("should change to an allowed state", function() {
-				server._state = "init";
+				server._state = "stopped";
 				server._setState("running");
 				assert.equal(server._state, "running");
 			});
@@ -687,7 +687,7 @@ describe("host/server", function() {
 				server.once("exit", () => emitted.push("exit"));
 				server._server.emit("error", Object.assign(new Error("spawn failed"), { code: "ENOENT" }));
 				assert.deepEqual(emitted, ["error", "exit"]);
-				assert.equal(server._state, "init");
+				assert.equal(server._state, "stopped");
 			});
 			it("should leave a spawned process to the exit handler on error", function() {
 				server._state = "running";
@@ -702,7 +702,7 @@ describe("host/server", function() {
 					assert.equal(errors.length, 1);
 					assert.equal(server._state, "running");
 					server._server.emit("exit", null, "SIGKILL");
-					assert.equal(server._state, "init");
+					assert.equal(server._state, "stopped");
 				} finally {
 					server.off("error", onError);
 				}
@@ -713,6 +713,21 @@ describe("host/server", function() {
 				server._server.kill = () => { process.nextTick(() => server._server.emit("exit")); };
 				await server.kill();
 				assert.equal(server._state, "stopping");
+			});
+			it("should keep the state on an unexpected kill", async function() {
+				server._state = "running";
+				server._server = new events.EventEmitter();
+				server._server.kill = () => { process.nextTick(() => server._server.emit("exit")); };
+				await server.kill(true);
+				assert.equal(server._state, "running");
+				server._killed = false;
+			});
+			it("should throw on an unexpected kill when stopped", async function() {
+				server._state = "stopped";
+				await assert.rejects(
+					server.kill(true),
+					new Error("Expected state running,stopping,creating_save but state is stopped"),
+				);
 			});
 		});
 
