@@ -237,7 +237,7 @@ function SearchModsButton() {
 	}, [open, factorioVersion, control]);
 
 
-	// Memoize the filtered, sorted, and paginated mods (logic remains the same)
+	// Memoize the filtered, sorted, and paginated mods
 	const displayedMods = useMemo(() => {
 		let filtered = allMods;
 
@@ -274,7 +274,7 @@ function SearchModsButton() {
 
 	}, [allMods, searchText, sort, sortOrder, page, pageSize]);
 
-	// Calculate total results based on the filtered list *before* pagination (logic remains the same)
+	// Calculate total results based on the filtered list *before* pagination
 	const totalResults = useMemo(() => {
 		let filtered = allMods;
 		if (searchText) {
@@ -304,7 +304,7 @@ function SearchModsButton() {
 		}
 	};
 
-	// Update pagination and sorting state when table changes (logic remains the same)
+	// Update pagination and sorting state when table changes
 	const handleTableChange = (
 		pagination: any,
 		filters: any,
@@ -331,7 +331,7 @@ function SearchModsButton() {
 		}
 	};
 
-	// Helper to get antd sort order format (logic remains the same)
+	// Helper to get antd sort order format
 	const getColumnSortOrder = (columnKey: string): "ascend" | "descend" | undefined => {
 		if (sort === columnKey) {
 			return sortOrder === "asc" ? "ascend" : "descend";
@@ -438,7 +438,6 @@ function SearchModsButton() {
 					),
 				}}
 				columns={[
-					// Columns remain largely the same
 					{
 						title: "Name",
 						dataIndex: "name",

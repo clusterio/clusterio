@@ -65,7 +65,7 @@ export interface PluginPage {
 	 */
 	content?: React.ReactElement;
 	/**
-	 * Permission to access page. function are expected to throw an error if access is deny.
+	 * Permission to access page. A function returns false or null to deny access.
 	 */
 	permission?: lib.PermissionName | ((account: UserAccount) => (boolean|null));
 };
