@@ -160,6 +160,32 @@ describe("controller/UserManager", function () {
 		});
 	});
 
+	describe(".setPlayersOnline()", function () {
+		it("should mark listed players online and others offline on the instance", function () {
+			const alice = userManager.createUser("Alice");
+			alice.notifyJoin(1);
+			alice.notifyJoin(2);
+			const bob = userManager.createUser("Bob");
+			bob.notifyJoin(1);
+
+			userManager.setPlayersOnline(1, ["alice", "Carol"]);
+
+			assert.deepEqual([...alice.instances], [1, 2]);
+			assert.deepEqual([...bob.instances], []);
+			assert.deepEqual([...userManager.getByName("Carol").instances], [1]);
+		});
+
+		it("should mark everyone offline on the instance when given no players", function () {
+			const alice = userManager.createUser("Alice");
+			alice.notifyJoin(1);
+			alice.notifyJoin(2);
+
+			userManager.setPlayersOnline(1, []);
+
+			assert.deepEqual([...alice.instances], [2]);
+		});
+	});
+
 	describe(".clearStatsOfInstance()", function () {
 		it("should clear instance stats for all users", function () {
 			const instanceId = 42;

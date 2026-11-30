@@ -1339,6 +1339,8 @@ export default class Host extends lib.Link {
 				this.instanceStatus(instanceId),
 				instanceConnection ? instanceConnection.instance.server.gamePort : this.gamePort(instanceId),
 				instanceConnection ? instanceConnection.instance.server.version : undefined,
+				// Leave and join events sent while disconnected were lost, so the controller resyncs from this.
+				instanceConnection ? [...instanceConnection.instance.playersOnline] : [],
 			));
 		}
 		await this.send(new lib.InstancesUpdateRequest(list));

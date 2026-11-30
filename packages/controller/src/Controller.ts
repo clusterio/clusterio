@@ -962,17 +962,24 @@ export default class Controller {
 	}
 
 	static finaliseUsers(user: UserRecord, users: Map<UserRecord["id"], UserRecord>): UserRecord {
+		let result = user;
 		const existingUser = users.get(user.id);
 		if (existingUser) {
 			// All lowercase ids in 2.0.0.alpha.19
 			if (user.playerStats.onlineTimeMs <= existingUser.playerStats.onlineTimeMs) {
 				// We assume the user with the lower online time is the duplicate
 				existingUser.merge(user);
-				return existingUser;
+				result = existingUser;
+			} else {
+				user.merge(existingUser);
 			}
-			user.merge(existingUser);
 		}
-		return user;
+		// Instances start out as unknown, hosts resend their online players when they connect.
+		if (result.instances.size) {
+			result.instances.clear();
+			result.updatedAtMs = Date.now();
+		}
+		return result;
 	}
 
 	static async loadJsonObject(filePath: string, throwOnMissing: boolean = false): Promise<any> {

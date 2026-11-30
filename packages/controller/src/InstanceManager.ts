@@ -9,6 +9,9 @@ import InstanceRecord from "./InstanceRecord.js";
 type InheritedFields = lib.InstanceConfigFields["instance.inherited_fields"];
 type InheritableField = keyof lib.InstanceConfigFields & string;
 
+/** Statuses where no players can be online on the instance */
+const offlineStatuses = new Set<lib.InstanceStatus>(["unknown", "unassigned", "stopped"]);
+
 export default class InstanceManager {
 	private static readonly DefaultFactorioSettings = {
 		tags: ["clusterio"],
@@ -108,6 +111,11 @@ export default class InstanceManager {
 			instance.startedAtMs = Date.now();
 		}
 		this.records.set(instance);
+		if (offlineStatuses.has(status)) {
+			// Leave events never arrive if the host crashed or was disconnected
+			// when the player left. Hosts resend the online players on reconnect.
+			this._controller.users.setPlayersOnline(instance.id, []);
+		}
 		logger.verbose(`Instance ${instance.config.get("instance.name")} State: ${status}`);
 		await this._notifyStatusChanged(instance, prev);
 	}

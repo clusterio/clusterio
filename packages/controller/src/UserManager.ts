@@ -181,6 +181,32 @@ export default class UserManager {
 		return Buffer.from(this._controllerConfig.get("controller.auth_secret")!, "base64");
 	}
 
+	/**
+	 * Set which players are online on an instance
+	 *
+	 * Corrects the online state when join or leave events were lost, for
+	 * example while the host was disconnected or after it crashed.
+	 * Does not invoke the playerEvent hook or change player stats.
+	 *
+	 * @param instanceId - Instance to set the online players of.
+	 * @param names - Names of the players online on the instance.
+	 */
+	setPlayersOnline(instanceId: number, names: Iterable<string>) {
+		const online = [...names];
+		const onlineIds = new Set(online.map(name => name.toLowerCase()));
+		for (const user of this.valuesMutable()) {
+			if (user.instances.has(instanceId) && !onlineIds.has(user.id)) {
+				user.notifyLeave(instanceId);
+			}
+		}
+		for (const name of online) {
+			const user = this.getOrCreateUser(name);
+			if (!user.instances.has(instanceId)) {
+				user.notifyJoin(instanceId);
+			}
+		}
+	}
+
 	/** Clear all player stats for specific instance */
 	clearStatsOfInstance(instanceId: number) {
 		for (const user of this.values()) {
