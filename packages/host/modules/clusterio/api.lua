@@ -1,4 +1,4 @@
--- Important: Keep this API in sync with mod/api.lua
+-- Important: Keep this API in sync with lua/clusterio_lib/api.lua
 local compat = require("modules/clusterio/compat")
 local api = {}
 
