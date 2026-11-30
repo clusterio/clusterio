@@ -230,7 +230,6 @@ function SearchModsButton() {
 			setLoading(false);
 		});
 
-		// eslint-disable-next-line consistent-return
 		return () => {
 			canceled = true;
 		};

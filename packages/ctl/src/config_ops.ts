@@ -3,10 +3,7 @@ import type { Ctl } from "../ctl.js";
 import { print } from "./command_ops.js";
 
 export async function getEditor(argsEditor: string) {
-	// eslint-disable-next-line
 	return argsEditor || process.env.EDITOR || process.env.VISUAL || undefined;
-	// needed for the process.env statements to not be flagged by eslint
-	// priority for editors is CLI argument > env.EDITOR > env.VISUAL
 }
 
 export async function configToKeyVal(data: string) {

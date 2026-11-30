@@ -136,7 +136,6 @@ export function PluginBrowserButton(props: BrowserProps) {
 		}).catch(notifyErrorHandler("Error searching for plugins")).finally(() => {
 			if (!canceled) { setLoading(false); }
 		});
-		// eslint-disable-next-line consistent-return
 		return () => { canceled = true; };
 	}, [open, query, page, pageSize]);
 
