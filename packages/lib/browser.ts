@@ -6,6 +6,7 @@ export * from "./src/config";
 export * from "./src/data";
 export * from "./src/errors";
 export * from "./src/export";
+export * from "./src/external";
 export * from "./src/factorio/exchange_string";
 export * from "./src/helpers";
 export * from "./src/ini";
