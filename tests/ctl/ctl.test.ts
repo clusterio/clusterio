@@ -40,20 +40,18 @@ t.test("connectToController()", async t1 => {
 		const connector = new AttemptConnector(url, 1);
 		t2.capture(lib.logger, "verbose");
 		t2.capture(connector._backoff, "delay", () => 60000);
-		let returned = false;
-		const connected = t2.resolves(connectToController(connector, config(0)).then(() => { returned = true; }));
+		const connecting = connectToController(connector, config(0));
 		t2.equal(clock.timers.size, 0);
 		connector.sockets[0].onclose({ code: 1006, reason: "" });
 		clock.advance(60000);
 		connector.sockets[1].onclose({ code: 1006, reason: "" });
 		clock.advance(10 ** 9);
-		await settle();
-		t2.equal(returned, false);
+		t2.equal(await Promise.race([connecting.then(() => "returned"), settle().then(() => "pending")]), "pending");
 		t2.equal(connector._state, "connecting");
 		t2.equal(connector._closing, false);
 		t2.equal(connector.sockets.length, 3);
 		connector.markConnected();
-		await connected;
+		await t2.resolves(connecting);
 	});
 
 	t1.test("clears the timer once connected", async t2 => {

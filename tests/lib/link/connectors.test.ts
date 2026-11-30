@@ -439,11 +439,7 @@ t.test("WebSocketBaseConnector", async t1 => {
 			const { connector, socket } = beating();
 			t3.capture(Date, "now", () => 1000 + 20001);
 			t3.capture(lib.logger, "verbose");
-			const previous = process.env.APP_ENV;
-			process.env.APP_ENV = "browser";
-			t3.teardown(() => {
-				if (previous === undefined) { delete process.env.APP_ENV; } else { process.env.APP_ENV = previous; }
-			});
+			browser(t3);
 			connector._doHeartbeat();
 			t3.equal(socket.terminated, false);
 			t3.strictSame(socket.closed, [[lib.ConnectionClosed.Timeout, "Heartbeat timeout"]]);
@@ -742,7 +738,7 @@ t.test("WebSocketClientConnector", async t1 => {
 				const done = connector.close(4000, "Done");
 				t3.equal(connector._closing, true, state);
 				t3.strictSame(socket.closed, [[4000, "Done"]], state);
-				t3.equal(socket.terminated, true, state);
+				t3.strictSame(socket.calls, ["close", "terminate"], state);
 				t3.strictSame(seen, [], state);
 				socket.onclose({ code: 1006, reason: "" });
 				await done;
@@ -801,7 +797,7 @@ t.test("WebSocketClientConnector", async t1 => {
 				const seen = emitted(connector, "close");
 				connector.setClosing();
 				t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Connector closing"]], state);
-				t3.equal(socket.terminated, true, state);
+				t3.strictSame(socket.calls, ["close", "terminate"], state);
 				socket.onclose({ code: 1006, reason: "" });
 				t3.equal(connector._state, "closed", state);
 				t3.strictSame(seen, [["close"]], state);
@@ -814,19 +810,6 @@ t.test("WebSocketClientConnector", async t1 => {
 			t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Connector closing"]]);
 			t3.equal(socket.terminated, false);
 		});
-	});
-
-	t1.test("disconnect()", async t2 => {
-		t2.test("closes and terminates the socket while connecting", async t3 => {
-			const { connector, socket } = client("connecting");
-			t3.capture(lib.logger, "verbose");
-			const done = connector.disconnect();
-			t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Disconnect"]]);
-			t3.equal(socket.terminated, true);
-			socket.onclose({ code: 1006, reason: "" });
-			await done;
-			t3.equal(connector._state, "closed");
-		});
 		t2.test("closes right away without a socket", async t3 => {
 			const { connector } = client("resuming");
 			connector._socket = null;
@@ -834,6 +817,21 @@ t.test("WebSocketClientConnector", async t1 => {
 			connector.setClosing();
 			t3.equal(connector._state, "closed");
 			t3.strictSame(seen, [["close"]]);
+		});
+	});
+
+	t1.test("disconnect()", async t2 => {
+		t2.test("closes and terminates the socket while connecting or resuming", async t3 => {
+			t3.capture(lib.logger, "verbose");
+			for (const state of ["connecting", "resuming"] as const) {
+				const { connector, socket } = client(state);
+				const done = connector.disconnect();
+				t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Disconnect"]], state);
+				t3.strictSame(socket.calls, ["close", "terminate"], state);
+				socket.onclose({ code: 1006, reason: "" });
+				await done;
+				t3.equal(connector._state, "closed", state);
+			}
 		});
 	});
 

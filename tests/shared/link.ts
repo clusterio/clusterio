@@ -65,13 +65,15 @@ export class FakeSocket {
 	sent: string[] = [];
 	closed: [number, string][] = [];
 	terminated = false;
+	/** Names of the close and terminate calls in the order they were made */
+	calls: string[] = [];
 	onclose: any = null;
 	onerror: any = null;
 	onopen: any = null;
 	onmessage: any = null;
 	send(text: string) { this.sent.push(text); }
-	close(code: number, reason: string) { this.closed.push([code, reason]); }
-	terminate() { this.terminated = true; }
+	close(code: number, reason: string) { this.closed.push([code, reason]); this.calls.push("close"); }
+	terminate() { this.terminated = true; this.calls.push("terminate"); }
 	sentJson() { return this.sent.map(text => JSON.parse(text)); }
 }
 
