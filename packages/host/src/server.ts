@@ -1420,7 +1420,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._state = "running";
 
 		try {
-			// Everything between _state and _watchExist must be sync and call _resetState on error
+			// Everything between _state and _watchExit must be sync and call _resetState on error
 			// If this this thread yields then the server will be left in an invalid transient state
 			/* eslint-disable node/no-sync */
 			this._writeConfigIniSync();
@@ -1474,7 +1474,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._state = "running";
 
 		try {
-			// Everything between _state and _watchExist must be sync and call _resetState on error
+			// Everything between _state and _watchExit must be sync and call _resetState on error
 			// If this this thread yields then the server will be left in an invalid transient state
 			/* eslint-disable node/no-sync */
 			this._writeConfigIniSync();
