@@ -103,9 +103,9 @@ function hello() {
 
 /**
  * Minimal WebSocket server, sends the given text frames on connect and
- * answers close frames. Refuses paths under /refuse/.
+ * answers close frames unless answerClose is false. Refuses paths under /refuse/.
  */
-async function wsServer(t1: any, frames: string[]) {
+async function wsServer(t1: any, frames: string[], answerClose = true) {
 	const urls: string[] = [];
 	const sockets = new Set<net.Socket>();
 	const server = http.createServer((req, res) => { res.statusCode = 404; res.end(); });
@@ -131,7 +131,7 @@ async function wsServer(t1: any, frames: string[]) {
 		}
 		socket.on("data", data => {
 			// Client frames are masked, the first byte is still FIN + opcode
-			if (data[0] === 0x88) {
+			if (data[0] === 0x88 && answerClose) {
 				socket.end(Buffer.from([0x88, 0]));
 			}
 		});
@@ -723,14 +723,13 @@ t.test("WebSocketClientConnector", async t1 => {
 			const done = connector.close(4000, "Done");
 			t3.equal(connector._closing, true);
 			t3.strictSame(socket.closed, [[4000, "Done"]]);
-			t3.equal(socket.terminated, false);
 			socket.onclose({ code: 4000, reason: "Done" });
 			await done;
 			t3.equal(connector._state, "closed");
 			t3.equal(connector._socket, null);
 			t3.strictSame(seen, [["close"]]);
 		});
-		t2.test("closes and terminates the socket before the handshake completes", async t3 => {
+		t2.test("closes the socket and waits for it before the handshake completes", async t3 => {
 			t3.capture(lib.logger, "verbose");
 			for (const state of ["connecting", "resuming"] as const) {
 				const { connector, socket } = client(state);
@@ -738,7 +737,6 @@ t.test("WebSocketClientConnector", async t1 => {
 				const done = connector.close(4000, "Done");
 				t3.equal(connector._closing, true, state);
 				t3.strictSame(socket.closed, [[4000, "Done"]], state);
-				t3.strictSame(socket.calls, ["close", "terminate"], state);
 				t3.strictSame(seen, [], state);
 				socket.onclose({ code: 1006, reason: "" });
 				await done;
@@ -746,24 +744,6 @@ t.test("WebSocketClientConnector", async t1 => {
 				t3.equal(connector._socket, null, state);
 				t3.strictSame(seen, [["close"]], state);
 			}
-		});
-		t2.test("sees a close event the socket fires while terminating", async t3 => {
-			const { connector, socket } = client("connecting");
-			t3.capture(lib.logger, "verbose");
-			socket.terminate = () => { socket.onclose({ code: 1006, reason: "" }); };
-			await connector.close(4000, "Done");
-			t3.equal(connector._state, "closed");
-		});
-		t2.test("only closes the socket in the browser", async t3 => {
-			const { connector, socket } = client("connecting");
-			t3.capture(lib.logger, "verbose");
-			browser(t3);
-			const done = connector.close(4000, "Done");
-			t3.strictSame(socket.closed, [[4000, "Done"]]);
-			t3.equal(socket.terminated, false);
-			socket.onclose({ code: 4000, reason: "Done" });
-			await done;
-			t3.equal(connector._state, "closed");
 		});
 		t2.test("closes right away while waiting to reconnect", async t3 => {
 			const { connector } = client("resuming");
@@ -788,27 +768,18 @@ t.test("WebSocketClientConnector", async t1 => {
 			connector.setClosing();
 			t3.equal(connector._closing, true);
 			t3.strictSame(socket.closed, []);
-			t3.equal(socket.terminated, false);
 		});
-		t2.test("closes and terminates the socket while connecting or resuming", async t3 => {
+		t2.test("closes the socket while connecting or resuming", async t3 => {
 			t3.capture(lib.logger, "verbose");
 			for (const state of ["connecting", "resuming"] as const) {
 				const { connector, socket } = client(state);
 				const seen = emitted(connector, "close");
 				connector.setClosing();
 				t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Connector closing"]], state);
-				t3.strictSame(socket.calls, ["close", "terminate"], state);
 				socket.onclose({ code: 1006, reason: "" });
 				t3.equal(connector._state, "closed", state);
 				t3.strictSame(seen, [["close"]], state);
 			}
-		});
-		t2.test("only closes the socket in the browser", async t3 => {
-			const { connector, socket } = client("connecting");
-			browser(t3);
-			connector.setClosing();
-			t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Connector closing"]]);
-			t3.equal(socket.terminated, false);
 		});
 		t2.test("closes right away without a socket", async t3 => {
 			const { connector } = client("resuming");
@@ -817,21 +788,6 @@ t.test("WebSocketClientConnector", async t1 => {
 			connector.setClosing();
 			t3.equal(connector._state, "closed");
 			t3.strictSame(seen, [["close"]]);
-		});
-	});
-
-	t1.test("disconnect()", async t2 => {
-		t2.test("closes and terminates the socket while connecting or resuming", async t3 => {
-			t3.capture(lib.logger, "verbose");
-			for (const state of ["connecting", "resuming"] as const) {
-				const { connector, socket } = client(state);
-				const done = connector.disconnect();
-				t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Disconnect"]], state);
-				t3.strictSame(socket.calls, ["close", "terminate"], state);
-				socket.onclose({ code: 1006, reason: "" });
-				await done;
-				t3.equal(connector._state, "closed", state);
-			}
 		});
 	});
 
@@ -871,6 +827,35 @@ t.test("WebSocketClientConnector", async t1 => {
 			t3.ok(messages.some(message => message.startsWith("Connector | Socket error: ")));
 			connector.setClosing();
 			t3.equal(connector._state, "closed");
+		});
+	});
+
+	t1.test("_doConnect()", async t2 => {
+		// Closes a socket to a server that never answers close frames and
+		// returns the delays of the timers set meanwhile, then lets them run
+		async function closeTimerDelays(t3: any) {
+			const server = await wsServer(t3, [], false);
+			const connector = new TestClientConnector(server.url, 1);
+			connector._state = "connecting";
+			connector._doConnect();
+			await events.once(connector._socket as any, "open");
+			const clock = fakeClock(t3);
+			const closed = events.once(connector, "close");
+			connector.setClosing();
+			const delays = [...clock.timers.values()].map(timer => timer.at - clock.now);
+			clock.advance(Math.max(0, ...delays));
+			await closed;
+			t3.equal(connector._state, "closed");
+			return delays;
+		}
+		t2.test("ends a close the other side does not answer after 2 seconds", async t3 => {
+			t3.capture(lib.logger, "verbose");
+			t3.strictSame(await closeTimerDelays(t3), [2000]);
+		});
+		t2.test("leaves the close timeout to the WebSocket in the browser", async t3 => {
+			t3.capture(lib.logger, "verbose");
+			browser(t3);
+			t3.strictSame(await closeTimerDelays(t3), [30000]);
 		});
 	});
 
@@ -1048,7 +1033,6 @@ t.test("WebSocketClientConnector", async t1 => {
 			socket.onmessage({ data: "{" });
 			t3.equal(handshake.calls.length, 0);
 			t3.strictSame(socket.closed, [[lib.ConnectionClosed.MalformedMessage, "Malformed JSON"]]);
-			t3.equal(socket.terminated, true);
 		});
 		t2.test("handles the handshake while connecting or resuming", async t3 => {
 			for (const state of ["connecting", "resuming"] as const) {

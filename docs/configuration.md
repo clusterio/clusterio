@@ -891,5 +891,6 @@ Without a limit, an unreachable or unresponsive controller makes it keep retryin
 Set to 0 for no limit.
 It waits at most 2147483.647 seconds, about 24.8 days, larger values wait that long.
 If the DNS lookup of the controller has not returned when the time is up, the error is printed but the process only exits once the lookup gives up, as Node.js cannot stop it.
+If the WebSocket connection was established and the other side then stops answering, the process exits up to 2 seconds after the error.
 
 Defaults to 0.
