@@ -521,12 +521,34 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 		}
 
 		this._closing = true;
-		if (this._state === "connected" || this._socket) {
+		if (this._state === "connected") {
 			this._socket!.close(code, reason);
 			await events.once(this, "close");
 
+		} else if (this._socket) {
+			const closed = events.once(this, "close");
+			this._abortSocket(code, reason);
+			await closed;
+
 		} else {
 			this._close();
+		}
+	}
+
+	/**
+	 * Close a socket that has not finished the handshake
+	 *
+	 * Sends the close frame and, outside the browser, ends the socket right
+	 * away instead of waiting for the other side to answer the close frame.
+	 *
+	 * @param code - WebSocket close code.
+	 * @param reason - WebSocket close reason.
+	 */
+	_abortSocket(code: number, reason: string) {
+		this._socket!.close(code, reason);
+		if (process.env.APP_ENV !== "browser") {
+			// This is only available in node, see _doHeartbeat.
+			(this._socket! as any).terminate();
 		}
 	}
 
@@ -548,7 +570,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 		}
 
 		if (this._socket) {
-			this._socket!.close(ConnectionClosed.NormalClosure, "Connector closing");
+			this._abortSocket(ConnectionClosed.NormalClosure, "Connector closing");
 
 		} else {
 			this._close();

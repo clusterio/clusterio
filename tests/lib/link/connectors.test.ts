@@ -4,7 +4,8 @@ import http from "node:http";
 import type net from "node:net";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { FakeSocket, TestClientConnector, TestWebSocketConnector, addr } from "../../shared/link.ts";
+import { fakeClock } from "../../shared/clock.ts";
+import { FakeSocket, TestClientConnector, TestWebSocketConnector, addr, settle } from "../../shared/link.ts";
 
 const control = addr({ controlId: 1 });
 const controller = addr("controller");
@@ -56,6 +57,15 @@ function client(state: State = "connecting") {
 	connector._attachSocketHandlers();
 	connector._state = state;
 	return { connector, socket };
+}
+
+// Run the rest of the test as the browser build
+function browser(t1: any) {
+	const previous = process.env.APP_ENV;
+	process.env.APP_ENV = "browser";
+	t1.teardown(() => {
+		if (previous === undefined) { delete process.env.APP_ENV; } else { process.env.APP_ENV = previous; }
+	});
 }
 
 // Base connector with a fake socket, in the given state
@@ -590,11 +600,13 @@ t.test("WebSocketBaseConnector", async t1 => {
 		t2.test("closes after 10 seconds without an answer", async t3 => {
 			const { connector } = base();
 			const close = t3.capture(connector, "close", async () => {});
-			const realSetTimeout = setTimeout;
-			const timers = t3.capture(globalThis, "setTimeout", ((fn: () => void) => realSetTimeout(fn, 0)) as any);
+			const clock = fakeClock(t3);
 			const done = connector.disconnect();
-			timers.restore();
-			t3.equal(timers.args()[0][1], 10000);
+			t3.strictSame([...clock.timers.values()].map(timer => timer.at - clock.now), [10000]);
+			clock.advance(9999);
+			await settle();
+			t3.equal(close.calls.length, 0);
+			clock.advance(1);
 			await done;
 			t3.equal(close.calls.length, 1);
 		});
@@ -715,11 +727,47 @@ t.test("WebSocketClientConnector", async t1 => {
 			const done = connector.close(4000, "Done");
 			t3.equal(connector._closing, true);
 			t3.strictSame(socket.closed, [[4000, "Done"]]);
+			t3.equal(socket.terminated, false);
 			socket.onclose({ code: 4000, reason: "Done" });
 			await done;
 			t3.equal(connector._state, "closed");
 			t3.equal(connector._socket, null);
 			t3.strictSame(seen, [["close"]]);
+		});
+		t2.test("closes and terminates the socket before the handshake completes", async t3 => {
+			t3.capture(lib.logger, "verbose");
+			for (const state of ["connecting", "resuming"] as const) {
+				const { connector, socket } = client(state);
+				const seen = emitted(connector, "close");
+				const done = connector.close(4000, "Done");
+				t3.equal(connector._closing, true, state);
+				t3.strictSame(socket.closed, [[4000, "Done"]], state);
+				t3.equal(socket.terminated, true, state);
+				t3.strictSame(seen, [], state);
+				socket.onclose({ code: 1006, reason: "" });
+				await done;
+				t3.equal(connector._state, "closed", state);
+				t3.equal(connector._socket, null, state);
+				t3.strictSame(seen, [["close"]], state);
+			}
+		});
+		t2.test("sees a close event the socket fires while terminating", async t3 => {
+			const { connector, socket } = client("connecting");
+			t3.capture(lib.logger, "verbose");
+			socket.terminate = () => { socket.onclose({ code: 1006, reason: "" }); };
+			await connector.close(4000, "Done");
+			t3.equal(connector._state, "closed");
+		});
+		t2.test("only closes the socket in the browser", async t3 => {
+			const { connector, socket } = client("connecting");
+			t3.capture(lib.logger, "verbose");
+			browser(t3);
+			const done = connector.close(4000, "Done");
+			t3.strictSame(socket.closed, [[4000, "Done"]]);
+			t3.equal(socket.terminated, false);
+			socket.onclose({ code: 4000, reason: "Done" });
+			await done;
+			t3.equal(connector._state, "closed");
 		});
 		t2.test("closes right away while waiting to reconnect", async t3 => {
 			const { connector } = client("resuming");
@@ -744,11 +792,40 @@ t.test("WebSocketClientConnector", async t1 => {
 			connector.setClosing();
 			t3.equal(connector._closing, true);
 			t3.strictSame(socket.closed, []);
+			t3.equal(socket.terminated, false);
 		});
-		t2.test("closes the socket while connecting", async t3 => {
+		t2.test("closes and terminates the socket while connecting or resuming", async t3 => {
+			t3.capture(lib.logger, "verbose");
+			for (const state of ["connecting", "resuming"] as const) {
+				const { connector, socket } = client(state);
+				const seen = emitted(connector, "close");
+				connector.setClosing();
+				t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Connector closing"]], state);
+				t3.equal(socket.terminated, true, state);
+				socket.onclose({ code: 1006, reason: "" });
+				t3.equal(connector._state, "closed", state);
+				t3.strictSame(seen, [["close"]], state);
+			}
+		});
+		t2.test("only closes the socket in the browser", async t3 => {
 			const { connector, socket } = client("connecting");
+			browser(t3);
 			connector.setClosing();
 			t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Connector closing"]]);
+			t3.equal(socket.terminated, false);
+		});
+	});
+
+	t1.test("disconnect()", async t2 => {
+		t2.test("closes and terminates the socket while connecting", async t3 => {
+			const { connector, socket } = client("connecting");
+			t3.capture(lib.logger, "verbose");
+			const done = connector.disconnect();
+			t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Disconnect"]]);
+			t3.equal(socket.terminated, true);
+			socket.onclose({ code: 1006, reason: "" });
+			await done;
+			t3.equal(connector._state, "closed");
 		});
 		t2.test("closes right away without a socket", async t3 => {
 			const { connector } = client("resuming");
@@ -973,6 +1050,7 @@ t.test("WebSocketClientConnector", async t1 => {
 			socket.onmessage({ data: "{" });
 			t3.equal(handshake.calls.length, 0);
 			t3.strictSame(socket.closed, [[lib.ConnectionClosed.MalformedMessage, "Malformed JSON"]]);
+			t3.equal(socket.terminated, true);
 		});
 		t2.test("handles the handshake while connecting or resuming", async t3 => {
 			for (const state of ["connecting", "resuming"] as const) {

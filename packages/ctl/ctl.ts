@@ -331,9 +331,6 @@ export async function connectToController(connector: lib.WebSocketClientConnecto
 			: await connecting;
 		if (!connected) {
 			connector.setClosing();
-			// Without this a peer that accepted the WebSocket but never answers the close frame
-			// would keep the process running for the 30 seconds ws waits for it.
-			connector._socket?.terminate();
 			const url = ctlConfig.get("ctl.controller_url");
 			const waitedSeconds = Math.min(connectTimeout, maxTimeoutMs / 1000);
 			throw new lib.StartupError(`No connection to the controller at ${url} after ${waitedSeconds} seconds`);
