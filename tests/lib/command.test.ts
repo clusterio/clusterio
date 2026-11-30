@@ -1,6 +1,4 @@
 import t from "tap";
-// @types/yargs is only a dev dependency of lib
-// @ts-ignore
 import yargs from "yargs";
 import * as lib from "@clusterio/lib";
 import { addr, linkPair } from "../shared/link.ts";

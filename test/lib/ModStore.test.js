@@ -172,11 +172,6 @@ describe("lib/ModStore", function () {
 			assert(modStore.files.has(validFilename));
 			assert(!modStore.files.has(invalidFilename));
 		});
-
-		// TODO: Tests for loading mods from directory
-		// - Directory with cache file
-		// - Cache invalidation
-		// - Error handling for corrupt zips
 	});
 
 	describe("downloadMods", function () {

@@ -79,17 +79,6 @@ describe("lib/prometheus", function() {
 					);
 				}
 			});
-			it("should allow default collectors to be unregistered", function() {
-				this.skip(); // XXX Doesn't work in Clusterio's shared testing env
-				let collectors = Object.values(prometheus.defaultCollectors);
-				for (let collector of collectors) {
-					prometheus.defaultRegistry.unregister(collector);
-				}
-				assert(
-					prometheus.defaultRegistry.collectors.length === 0,
-					"Collectors left over after removing the default ones"
-				);
-			});
 		});
 	});
 
@@ -702,93 +691,6 @@ describe("lib/prometheus", function() {
 		});
 	});
 
-	describe("defaultCollectors", function() {
-		describe("processStartTimeSeconds", function() {
-			it("should give a close point in time", async function() {
-				this.skip(); // XXX Doesn't work in Clusterio's shared testing env
-				let results = [];
-				let collector = prometheus.defaultCollectors.processStartTimeSeconds;
-				for await (let result of collector.collect()) {
-					results.push(result);
-				}
-
-				assert(
-					results.length === 1,
-					"collector did not give exactly one result"
-				);
-
-				let value = results[0].samples.get("").get("");
-				assert(
-					Math.abs(value - Date.now() / 1000) < 1,
-					"value set is not close to the current unix time"
-				);
-			});
-		});
-		describe("processCpuSecondsTotal", function() {
-			it("should give a low value", async function() {
-				this.skip(); // XXX Doesn't work in Clusterio's shared testing env
-				let results = [];
-				let collector = prometheus.defaultCollectors.processCpuSecondsTotal;
-				for await (let result of collector.collect()) {
-					results.push(result);
-				}
-
-				assert(
-					results.length === 1,
-					"collector did not give exactly one result"
-				);
-
-				let value = results[0].samples.get("").get("");
-				assert(
-					value < 5 && value > 0,
-					`process time is not between 0 and 5 seconds (${value})`
-				);
-			});
-		});
-		describe("processResidentMemoryBytes", function() {
-			it("should give a low value", async function() {
-				this.skip(); // XXX Doesn't work in Clusterio's shared testing env
-				let results = [];
-				let collector = prometheus.defaultCollectors.processResidentMemoryBytes;
-				for await (let result of collector.collect()) {
-					results.push(result);
-				}
-
-				assert(
-					results.length === 1,
-					"collector did not give exactly one result"
-				);
-
-				let value = results[0].samples.get("").get("");
-				assert(
-					value < 200e6 && value > 0,
-					`resident memory is not between 0 and 200 MB (${value})`
-				);
-			});
-		});
-		describe("processHeapBytes", function() {
-			it("should give a low value", async function() {
-				this.skip(); // XXX Doesn't work in Clusterio's shared testing env
-				let results = [];
-				let collector = prometheus.defaultCollectors.processHeapBytes;
-				for await (let result of collector.collect()) {
-					results.push(result);
-				}
-
-				assert(
-					results.length === 1,
-					"collector did not give exactly one result"
-				);
-
-				let value = results[0].samples.get("").get("");
-				assert(
-					value < 200e6 && value > 0,
-					`heap is not between 0 and 200 MB (${value})`
-				);
-			});
-		});
-	});
-
 	describe("exposition()", function() {
 		it("should format simple metrics", async function() {
 			let registry = new prometheus.CollectorRegistry();
@@ -1046,16 +948,6 @@ describe("lib/prometheus", function() {
 			let deserialized = jsonRoundtrip.map(res => prometheus.deserializeResult(res));
 			assert.deepEqual(deserialized, results);
 			assert.equal(await prometheus.exposition(deserialized), await prometheus.exposition(results));
-		});
-	});
-
-	describe("post test checks", function() {
-		it("should not have any collectors in the default registry", function() {
-			this.skip(); // XXX Doesn't work in Clusterio's shared testing env
-			assert(
-				prometheus.defaultRegistry.collectors.length === 0,
-				"Collectors left over by test code"
-			);
 		});
 	});
 });
