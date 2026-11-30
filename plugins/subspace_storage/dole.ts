@@ -66,7 +66,6 @@ export class NeuralDole {
 				}
 
 				this.dole[name+quality] = magicData[0];
-				// DONE handle magicData[1] for graphing for our users
 				prometheusNNDoleGauge.labels(name+quality).set(magicData[1] || 0);
 			}
 		}
@@ -146,7 +145,7 @@ export function doleDivider(
 		);
 	}
 
-	// Update existing items if item name already exists
+	// Enough in stock, serve the request
 	if (itemCount > object.count) {
 		// If successful, increase dole
 		const key = object.name + object.quality;
@@ -166,5 +165,4 @@ export function doleDivider(
 		.labels(object.name, object.quality)
 		.set(_doleDivisionFactor[key] || 0);
 	return 0;
-	// console.log(`failure out of ${object.name}/${object.count} from ${object.instanceID} (${object.instanceName})`);
 }

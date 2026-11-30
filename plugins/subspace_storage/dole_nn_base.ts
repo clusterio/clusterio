@@ -30,9 +30,7 @@ function sigmoid3(x: number) {
 // dole - Current dole for item X
 // carry - carry for item X instance Y
 // prev_req - Numreq for previous request for item X instance Y
-// * doleinfo_last -
-//     Object with 2 values for last "tick period": numreq - total number or
-//     requests for item, numinstance - number of instances requesting that item
+// numreq_total_adj - average total requests for item X over recent tick periods, at least 0.1
 // debt - debt for item X instance Y
 
 // Returns: Array of 4 elements
@@ -106,18 +104,12 @@ export function dose(
 
 // TICK -
 //     Updates values for item X, should be called once for each item for
-//     each round of all instances requesting that item Instore - number of
-//     items for item X in controller gauge (currently)
+//     each round of all instances requesting that item
+// Instore - number of items for item X in controller gauge (currently)
 // dole - Current dole for item X
 // store_last_tick -
 //     Number of items for item X in controller gauge at time of last tick (not this one)
-// * doleinfo_last -
-//     Object with 2 values for last "tick period": numreq - total number or
-//     requests for item, numinstance - number of instances requesting that item
-//
-// * doleinfo_new -
-//     Object with 2 values for new "tick period": numreq - total number or
-//     requests for item, numinstance - number of instances requesting that item
+// numreq_total_adj - average total requests for item X over recent tick periods, at least 0.1
 
 
 // Returns: Array of 2 elements
