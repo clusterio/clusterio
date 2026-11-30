@@ -1,5 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { fakeClock } from "../shared/clock.ts";
+import { settle } from "../shared/link.ts";
 
 // Logger stand-in that records error messages
 function recordingLogger() {
@@ -19,17 +21,17 @@ t.test("AsyncHook", async t1 => {
 			t3.match(errors.calls[0].args[0], /^Ignoring error in hook "alpha":\nError: test/);
 		});
 		t2.test("times out handlers after 15 seconds by default", async t3 => {
-			const timeouts: number[] = [];
-			t3.capture(globalThis, "setTimeout", ((fn: () => void, ms: number) => {
-				timeouts.push(ms);
-				fn();
-				return 0;
-			}) as any);
+			const clock = fakeClock(t3);
 			const { logger, errors } = recordingLogger();
 			const hook = new lib.AsyncHook(logger);
 			hook.attach("stuck", () => new Promise(() => {}));
-			await hook.invoke();
-			t3.strictSame(timeouts, [15_000]);
+			const invoked = hook.invoke();
+			t3.strictSame([...clock.timers.values()].map(timer => timer.at - clock.now), [15_000]);
+			clock.advance(14_999);
+			await settle();
+			t3.strictSame(errors, []);
+			clock.advance(1);
+			await invoked;
 			t3.match(errors[0], "Hook stuck timed out after 15000ms");
 		});
 	});
