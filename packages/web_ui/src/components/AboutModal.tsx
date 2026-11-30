@@ -100,7 +100,7 @@ export default function AboutModal({ open, onClose, onOpenChangelog }: any) {
 			lines.push(`  Version: ${plugin.version ?? "unknown"}`);
 			lines.push(`  Loaded: ${plugin.loaded ? "yes" : "no"}`);
 			lines.push(`  Controller: ${plugin.enabled ? "enabled" : "disabled"}`);
-			lines.push(`  Web: ${control.plugins.get(plugin.name) ? "enabled" : "disabled"}`);
+			lines.push(`  Web: ${control.loadedPlugins.has(plugin.name) ? "enabled" : "disabled"}`);
 			if (plugin.npmPackage) {
 				lines.push(`  Package: ${plugin.npmPackage}`);
 			}
