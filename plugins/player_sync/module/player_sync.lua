@@ -152,10 +152,10 @@ end
 
 
 player_sync = {}
--- This function is called by instance.js as /sc player_sync.download_inventory("danielv", Escaped JSON string, package_number, total_packages_count) with data from the controller
+-- Called by instance.ts as /sc player_sync.download_inventory("danielv", Escaped JSON string, package_number, total_packages_count, components) with data from the controller, components only on the first package
 player_sync.download_inventory = download_inventory
 
--- This function is called by instance.js with the components synced on this instance
+-- Called by instance.ts with the components synced on this instance
 function player_sync.set_components(data)
 	get_script_data().components = assert(compat.json_to_table(data))
 end
