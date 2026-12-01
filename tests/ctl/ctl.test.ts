@@ -127,4 +127,14 @@ t.test("connectToController()", async t1 => {
 		t2.equal(clock.timers.size, 0);
 		t2.equal(setClosing.calls.length, 0);
 	});
+
+	t1.test("passes other errors on unchanged", async t2 => {
+		const clock = fakeClock(t2);
+		const connector = new AttemptConnector(url, 1);
+		const error = new Error("Unexpected");
+		const connecting = connectToController(connector, config(5));
+		connector.emit("error", error);
+		t2.equal(await connecting.catch(err => err), error);
+		t2.equal(clock.timers.size, 0);
+	});
 });
