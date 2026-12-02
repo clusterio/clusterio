@@ -20,6 +20,8 @@ Use the detailed guides for the affected area:
   Update affected documentation in the same change.
 - Before disabling, patching or working around a dependency, check its documented options and source for a supported setting.
   If a workaround needs another workaround, revisit the first decision instead of patching the next symptom.
+- Comment why, not what the code already says.
+  When editing, copying or moving a comment, check its claims still hold; fix or remove it if not.
 - Follow nearby code and `.oxlintrc.json`: tabs, double quotes, semicolons, and `.js` extensions in relative TypeScript imports.
   Import shared public APIs through `@clusterio/lib` and check Node/browser exports when changing them.
 - Run commands from the root using the pinned pnpm version and the [documented Node requirements](CONTRIBUTING.md#supported-nodejs-and-factorio-versions).
