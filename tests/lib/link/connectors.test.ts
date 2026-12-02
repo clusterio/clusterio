@@ -6,6 +6,7 @@ import t from "tap";
 import * as lib from "@clusterio/lib";
 import { fakeClock } from "../../shared/clock.ts";
 import { FakeSocket, TestClientConnector, TestWebSocketConnector, addr, settle } from "../../shared/link.ts";
+import { assertTransitionPath, testTransitionMap } from "../../shared/state_machine.ts";
 
 const control = addr({ controlId: 1 });
 const controller = addr("controller");
@@ -293,7 +294,34 @@ t.test("VirtualConnector", async t1 => {
 	});
 });
 
+t.test("webSocketClientConnectorStateTransitions", async t1 => {
+	const transitions = lib.webSocketClientConnectorStateTransitions;
+	testTransitionMap(t1, transitions, { initial: "closed" });
+	t1.test("allows the paths the connector takes", async t2 => {
+		assertTransitionPath(t2, transitions, ["closed", "connecting", "connected", "closed"]);
+		assertTransitionPath(t2, transitions, ["connected", "resuming", "connected"]);
+		assertTransitionPath(t2, transitions, ["connected", "resuming", "connecting", "connected"]);
+		assertTransitionPath(t2, transitions, ["resuming", "closed"]);
+		assertTransitionPath(t2, transitions, ["connecting", "closed"]);
+	});
+});
+
 t.test("WebSocketBaseConnector", async t1 => {
+	t1.test("_setState()", async t2 => {
+		t2.test("changes to an allowed state", async t3 => {
+			const { connector } = base("closed");
+			connector._setState("connecting");
+			t3.equal(connector._state, "connecting");
+		});
+		t2.test("throws on a transition the map does not allow", async t3 => {
+			const { connector } = base("connected");
+			t3.throws(
+				() => connector._setState("connecting"),
+				new lib.InvalidStateTransitionError("connector state", "connected", "connecting"),
+			);
+			t3.equal(connector._state, "connected");
+		});
+	});
 	t1.test("_check()", async t2 => {
 		t2.test("throws when not in an expected state", async t3 => {
 			const { connector } = base("closed");
@@ -794,7 +822,10 @@ t.test("WebSocketClientConnector", async t1 => {
 	t1.test("connect()", async t2 => {
 		t2.test("throws unless closed", async t3 => {
 			const { connector } = client("connected");
-			await t3.rejects(connector.connect(), new Error("Expected state closed but state is connected"));
+			await t3.rejects(
+				connector.connect(),
+				new lib.InvalidStateTransitionError("connector state", "connected", "connecting"),
+			);
 		});
 		t2.test("connects to the api/socket path and completes the handshake", async t3 => {
 			const server = await wsServer(t3, [JSON.stringify(hello()), JSON.stringify(ready(600))]);

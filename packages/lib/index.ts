@@ -28,6 +28,7 @@ export * from "./src/PluginLoader.js";
 export * from "./src/prometheus.js";
 export * from "./src/schema.js";
 export * from "./src/shared_commands.js";
+export * from "./src/state_machine.js";
 export * from "./src/stream.js";
 export * from "./src/system_collectors.js";
 export * from "./src/zip_ops.js";

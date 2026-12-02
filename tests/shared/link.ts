@@ -44,6 +44,7 @@ export function linkPair(src: lib.Address, dst: lib.Address) {
  * Starts out closed, set `_state` to "connected" to give it a session.
  */
 export class TestWebSocketConnector extends lib.WebSocketBaseConnector {
+	_stateTransitions = lib.webSocketClientConnectorStateTransitions;
 	sentText: string[] = [];
 
 	constructor(src: lib.Address, dst: lib.Address) {

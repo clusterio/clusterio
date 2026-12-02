@@ -22,7 +22,7 @@ function stubStart(tt: Test, { instance, server }: ReturnType<typeof testInstanc
 	tt.intercept(server, "sendRcon", { value: async () => "" });
 	return tt.intercept(server, "stop", {
 		value: async () => {
-			server._state = "init";
+			server._state = "stopped";
 			server.emit("exit");
 		},
 	});

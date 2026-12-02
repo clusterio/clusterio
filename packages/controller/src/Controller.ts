@@ -61,6 +61,17 @@ type ControllerEvents = {
 	"stop": [],
 };
 
+export type ControllerState = "new" | "starting" | "running" | "stopping" | "stopped";
+
+/** Allowed Controller._state transitions */
+export const controllerStateTransitions = {
+	new: ["starting", "stopped"],
+	starting: ["running", "stopping"],
+	running: ["stopping"],
+	stopping: ["stopped"],
+	stopped: [],
+} as const satisfies lib.StateTransitions<ControllerState>;
+
 /**
  * Manages all controller related operations
  * @alias module:controller/src/Controller
@@ -103,8 +114,7 @@ export default class Controller {
 	/** Pending requests from hosts to join the cluster */
 	hostPairing: HostPairingManager;
 
-	// Possible states are new, starting, running, stopping, stopped
-	private _state: string = "new";
+	private _state: ControllerState = "new";
 	private _shouldStop: boolean = false;
 	/**
 	 * Set to true before calling stop to have the controller restart
@@ -349,23 +359,24 @@ export default class Controller {
 		this.notes.on("update", this.notesUpdated.bind(this));
 	}
 
+	private _setState(next: ControllerState) {
+		lib.checkStateTransition(controllerStateTransitions, "controller state", this._state, next);
+		this._state = next;
+	}
+
 	get authSecret() {
 		// Auth secret is never null after startup
 		return Buffer.from(this.config.get("controller.auth_secret")!, "base64");
 	}
 
 	async start(args: ControllerArgs) {
-		if (this._state !== "new") {
-			throw new Error(`Cannot start in state ${this._state}`);
-		}
-
-		this._state = "starting";
+		this._setState("starting");
 		try {
 			await this._startInternal(args);
 
 		} catch (err) {
 			await this._stopInternal();
-			this._state = "stopped";
+			this._setState("stopped");
 			this._events.emit("stop");
 			throw err;
 		}
@@ -522,7 +533,7 @@ export default class Controller {
 		);
 		this.onAutosaveIntervalChanged();
 		this.onSystemMetricsIntervalChanged();
-		this._state = "running";
+		this._setState("running");
 	}
 
 	async _startDevServer(args: ControllerArgs) {
@@ -578,17 +589,24 @@ export default class Controller {
 			await events.once(this._events, "stop");
 			return;
 
+		} else if (this._state === "stopping") {
+			await events.once(this._events, "stop");
+			return;
+
+		} else if (this._state === "stopped") {
+			return;
+
 		} else if (this._state === "running") {
 			await this._stopInternal();
 		}
 
-		this._state = "stopped";
+		this._setState("stopped");
 		this._events.emit("stop");
 	}
 
 	async _stopInternal() {
 		// This function should never throw.
-		this._state = "stopping";
+		this._setState("stopping");
 		if (this.shouldRestart) {
 			logger.info("Restarting controller");
 			process.exitCode = 1;

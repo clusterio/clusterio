@@ -43,16 +43,11 @@ describe("Integration of host/src/server", function() {
 		let server;
 		let logFile;
 
-		before(async function() {
+		// A server runs Factorio once, tests after a stop need a new one
+		async function newServer() {
 			server = await FactorioServer.fromOptions(factorioDir, writePath, {});
 			// Let Factorio bind an OS-assigned UDP port instead of guessing a free one.
 			server.gamePort = 0;
-
-			// Delete result from previous run of these tests
-			await fs.rm(writePath, { force: true, recursive: true, maxRetries: 10 });
-
-			await fs.mkdir(writePath, { recursive: true });
-			logFile = (await fs.open(path.join(writePath, "log.txt"), "w")).createWriteStream({ encoding: "utf8" });
 			server.on("output", function(output) {
 				if (output.source === "stderr") {
 					// Factorio doesn't print on stderr but sometimes on
@@ -65,6 +60,15 @@ describe("Integration of host/src/server", function() {
 				}
 				logFile.write(`${JSON.stringify(output)}\n`);
 			});
+		}
+
+		before(async function() {
+			// Delete result from previous run of these tests
+			await fs.rm(writePath, { force: true, recursive: true, maxRetries: 10 });
+
+			await fs.mkdir(writePath, { recursive: true });
+			logFile = (await fs.open(path.join(writePath, "log.txt"), "w")).createWriteStream({ encoding: "utf8" });
+			await newServer();
 		});
 
 		after(function() {
@@ -72,6 +76,9 @@ describe("Integration of host/src/server", function() {
 		});
 
 		beforeEach(async function() {
+			if (server._state === "stopped") {
+				await newServer();
+			}
 			if (server.pid === null) {
 				server.rconPort = await getTestRconPort();
 			}
@@ -305,7 +312,7 @@ describe("Integration of host/src/server", function() {
 					await server.stop();
 
 				} finally {
-					if (server._state !== "init") {
+					if (server._state !== "stopped") {
 						await server.kill();
 						assert.fail("Server did not stop");
 					}
@@ -329,7 +336,7 @@ describe("Integration of host/src/server", function() {
 					await server.stop();
 
 				} finally {
-					if (server._state !== "init") {
+					if (server._state !== "stopped") {
 						await server.kill();
 						assert.fail("Server did not stop");
 					}
@@ -347,7 +354,7 @@ describe("Integration of host/src/server", function() {
 					await server.stop();
 
 				} finally {
-					if (server._state !== "init") {
+					if (server._state !== "stopped") {
 						await server.kill();
 						assert.fail("Server did not stop");
 					}

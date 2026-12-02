@@ -721,6 +721,23 @@ export interface FactorioServerOptions {
 	shutdownTimeoutMs?: number,
 }
 
+export type FactorioServerState =
+	"new" | "creating_save" | "starting" | "running" | "stopping" | "killing" | "stopped";
+
+/** Allowed FactorioServer._state transitions, a server runs at most once */
+export const factorioServerStateTransitions = {
+	new: ["creating_save", "starting"],
+	creating_save: ["new", "killing"],
+	// stopped when spawning throws
+	starting: ["running", "stopped"],
+	// stopped when the process exits on its own or is killed unexpectedly
+	running: ["stopping", "killing", "stopped"],
+	stopping: ["killing", "stopped"],
+	// new when a save creation was killed
+	killing: ["new", "stopped"],
+	stopped: [],
+} as const satisfies lib.StateTransitions<FactorioServerState>;
+
 type FactorioServerEvents = {
 	// Public Events
 	"stdout": [ rawLine: Buffer ],
@@ -805,7 +822,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	_whitelist = new Set<string>();
 
 	_logger: lib.Logger;
-	_state: "init" | "create" | "running" | "stopping" = "init";
+	_state: FactorioServerState = "new";
 	_server: child_process.ChildProcessWithoutNullStreams | null = null;
 	_rconClient: Rcon | null= null;
 	_rconReady = false;
@@ -902,7 +919,12 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		});
 	}
 
-	_check(expectedStates: FactorioServer["_state"][]) {
+	_setState(next: FactorioServerState) {
+		lib.checkStateTransition(factorioServerStateTransitions, "server state", this._state, next);
+		this._state = next;
+	}
+
+	_check(expectedStates: FactorioServerState[]) {
 		if (!expectedStates.includes(this._state)) {
 			throw new Error(
 				`Expected state ${expectedStates} but state is ${this._state}`
@@ -1247,8 +1269,8 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._server!.stderr.pipe(stderr);
 	}
 
-	_resetState() {
-		this._state = "init";
+	_resetState(next: "new" | "stopped") {
+		this._setState(next);
 		this._server = null;
 		this._rconClient = null;
 		this._rconReady = false;
@@ -1261,7 +1283,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 
 	_watchExit() {
 		this._server!.on("exit", (code, signal) => {
-			if (this._state !== "stopping") {
+			if (this._state === "running") {
 				if (signal === "SIGKILL") {
 					if (this._killed) {
 						this.emit("error", new lib.EnvironmentError("Factorio server was killed"));
@@ -1291,7 +1313,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 					));
 				}
 
-			} else { // if state === "stopping"
+			} else {
 				this._clearStopTimeout();
 			}
 
@@ -1304,7 +1326,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				this._whitelistWatcher.close();
 			}
 
-			this._resetState();
+			this._resetState("stopped");
 			this.emit("exit");
 		});
 		this._server!.on("error", (err: any) => {
@@ -1312,6 +1334,11 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				this.emit("error", new lib.EnvironmentError("Unable to run server: Permission denied"));
 			} else {
 				this.emit("error", new lib.EnvironmentError(`Unexpected error:\n${err.stack}`));
+			}
+
+			// A process that spawned, e.g. one that failed to be killed, is cleaned up on exit
+			if (this._server!.pid !== undefined) {
+				return;
 			}
 
 			if (this._rconClient) {
@@ -1323,7 +1350,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				this._whitelistWatcher.close();
 			}
 
-			this._resetState();
+			this._resetState("stopped");
 			this.emit("exit");
 		});
 	}
@@ -1333,10 +1360,33 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this.emit("game-ready");
 	}
 
+	// Rejects if the process exits first, with the error emitted with the exit if there was one.
 	async _waitForReady() {
-		if (!this._gameReady) {
-			await events.once(this, "game-ready");
+		if (this._gameReady) {
+			return;
 		}
+		await new Promise<void>((resolve, reject) => {
+			let exitError: Error | undefined;
+			const cleanup = () => {
+				this.off("error", onError);
+				this.off("game-ready", onReady);
+				this.off("exit", onExit);
+			};
+			const onError = (err: Error) => {
+				exitError = err;
+			};
+			const onReady = () => {
+				cleanup();
+				resolve();
+			};
+			const onExit = () => {
+				cleanup();
+				reject(exitError ?? new Error("Factorio server exited before it was ready"));
+			};
+			this.on("error", onError);
+			this.once("game-ready", onReady);
+			this.once("exit", onExit);
+		});
 	}
 
 	/**
@@ -1354,11 +1404,10 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 *     Map setting to pass via --map-settings.
 	 */
 	async create(name: string, seed?: number, mapGenSettings?: object, mapSettings?: object) {
-		this._check(["init"]);
-		this._state = "create";
+		this._setState("creating_save");
 
 		try {
-			// Everything between _state and once exit must be sync and call _resetState on error
+			// Everything between _setState and once exit must be sync and call _resetState on error
 			// If this this thread yields then the server will be left in an invalid transient state
 			/* eslint-disable node/no-sync */
 			this._writeConfigIniSync();
@@ -1384,7 +1433,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			this._server.once("exit", () => this.emit("exit"));
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
-			this._resetState();
+			this._resetState("new");
 			throw new lib.EnvironmentError(`Unexpected error:\n${err.stack}`);
 		}
 
@@ -1402,7 +1451,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			}
 			throw err;
 		} finally {
-			this._state = "init";
+			this._setState("new");
 		}
 	}
 
@@ -1415,12 +1464,11 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 * @param {string} save - Name of the save to run.
 	 */
 	async start(save: string) {
-		this._check(["init"]);
 		this._checkLuaUdpVersion();
-		this._state = "running";
+		this._setState("starting");
 
 		try {
-			// Everything between _state and _watchExit must be sync and call _resetState on error
+			// Everything between _setState and _watchExit must be sync and call _resetState on error
 			// If this this thread yields then the server will be left in an invalid transient state
 			/* eslint-disable node/no-sync */
 			this._writeConfigIniSync();
@@ -1446,10 +1494,11 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			this._watchWhitelist();
 			this._attachStdio();
 			this._watchExit();
+			this._setState("running");
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
-			this.emit("error", new lib.EnvironmentError(`Unexpected error:\n${err.stack}`));
-			this._resetState();
+			this._resetState("stopped");
+			throw new lib.EnvironmentError(`Unexpected error:\n${err.stack}`);
 		}
 
 		await this._waitForReady();
@@ -1469,12 +1518,11 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 *     Map setting to pass via --map-settings.
 	 */
 	async startScenario(scenario: string, seed?: number, mapGenSettings?: object, mapSettings?: object) {
-		this._check(["init"]);
 		this._checkLuaUdpVersion();
-		this._state = "running";
+		this._setState("starting");
 
 		try {
-			// Everything between _state and _watchExit must be sync and call _resetState on error
+			// Everything between _setState and _watchExit must be sync and call _resetState on error
 			// If this this thread yields then the server will be left in an invalid transient state
 			/* eslint-disable node/no-sync */
 			this._writeConfigIniSync();
@@ -1506,10 +1554,11 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			this._watchWhitelist();
 			this._attachStdio();
 			this._watchExit();
+			this._setState("running");
 			/* eslint-enable node/no-sync */
 		} catch (err: any) {
-			this.emit("error", new lib.EnvironmentError(`Unexpected error:\n${err.stack}`));
-			this._resetState();
+			this._resetState("stopped");
+			throw new lib.EnvironmentError(`Unexpected error:\n${err.stack}`);
 		}
 
 		await this._waitForReady();
@@ -1633,6 +1682,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		if (this._whitelistWatcher) {
 			this._whitelistWatcher.close();
 		}
+		this._setState("killing");
 		this._server!.kill("SIGKILL");
 	}
 
@@ -1643,8 +1693,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 * down.
 	 */
 	async stop() {
-		this._check(["running"]);
-		this._state = "stopping";
+		this._setState("stopping");
 
 		// It's possible the server doesn't stop if it's stuck in an infinite
 		// loop or overloaded, kill it if the shutdown takes too long.
@@ -1703,11 +1752,14 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 *     process.
 	 */
 	async kill(unexpected = false) {
-		this._check(["running", "stopping", "create"]);
-		this._killed = true;
-		if (!unexpected) {
-			this._state = "stopping";
+		if (unexpected) {
+			// Keeps the state so the exit is reported as a crash
+			this._check(["running", "stopping", "killing", "creating_save"]);
+		} else {
+			this._setState("killing");
 		}
+		this._clearStopTimeout();
+		this._killed = true;
 		this._server!.kill("SIGKILL");
 		await new Promise(resolve => this._server!.once("exit", resolve));
 	}

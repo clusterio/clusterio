@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import * as hostServer from "@clusterio/host/dist/node/src/server.js";
-import { Link, wait } from "@clusterio/lib";
+import { InvalidStateTransitionError, Link, wait } from "@clusterio/lib";
 import { testLines } from "../lib/factorio/lines.js";
 import { slowTest, externalTest } from "../common.js";
 import "../setup_logging.js";
@@ -302,7 +302,7 @@ describe("host/server", function() {
 				);
 				assert.equal(found.version, "0.1.1");
 				assert.equal(found.dataPath(), path.join("test", "file", "factorio", "0.1.1", "data"));
-				assert.equal(found._state, "init");
+				assert.equal(found._state, "new");
 			});
 			it("should generate an RCON password if none is given", async function() {
 				assert.equal(typeof server.rconPassword, "string");
@@ -469,7 +469,7 @@ describe("host/server", function() {
 			});
 			afterEach(function() {
 				server._stopUdp();
-				server._state = "init";
+				server._state = "new";
 			});
 			function sendFromGame(message) {
 				udpServer.send(Buffer.from(message), server.hostUdpPort, "127.0.0.1");
@@ -489,7 +489,7 @@ describe("host/server", function() {
 					const error = new Error("Lua UDP requires Factorio 2.1.10 or later");
 					await assert.rejects(server.start("save.zip"), error);
 					await assert.rejects(server.startScenario("test"), error);
-					assert.equal(server._state, "init");
+					assert.equal(server._state, "new");
 				} finally {
 					server._version = version;
 					server.enableLuaUdp = false;
@@ -642,12 +642,13 @@ describe("host/server", function() {
 				server._watchExit();
 				server._server.emit("exit", 0, null);
 				assert.equal(server._udpSocket, null);
-				assert.equal(server._state, "init");
+				assert.equal(server._state, "stopped");
 			});
 			it("should close the socket when the server is killed for hanging", async function() {
 				await server._startUdp();
 				let killed = false;
 				server._server = { kill: () => { killed = true; } };
+				server._state = "stopping";
 				const { restore } = captureLogger("error");
 				try {
 					server.onStopTimeout();
@@ -656,7 +657,128 @@ describe("host/server", function() {
 					server._server = null;
 				}
 				assert(killed, "server was not killed");
+				assert.equal(server._state, "killing");
 				assert.equal(server._udpSocket, null);
+			});
+		});
+
+		describe("._waitForReady()", function() {
+			it("should resolve when the game is ready", async function() {
+				const ready = server._waitForReady();
+				server.emit("game-ready");
+				await ready;
+			});
+			it("should reject when the process exits before the game is ready", async function() {
+				const ready = server._waitForReady();
+				server.emit("exit");
+				await assert.rejects(ready, new Error("Factorio server exited before it was ready"));
+			});
+			it("should reject with the error emitted with the exit", async function() {
+				const ready = server._waitForReady();
+				server.emit("error", new Error("crashed"));
+				server.emit("exit");
+				await assert.rejects(ready, new Error("crashed"));
+			});
+		});
+
+		describe(".start()", function() {
+			async function failSpawn(method) {
+				const write = server._writeConfigIniSync;
+				server._writeConfigIniSync = () => { throw new Error("disk full"); };
+				try {
+					const error = { name: "EnvironmentError", message: /disk full/ };
+					await assert.rejects(server[method]("save.zip"), error);
+					assert.equal(server._state, "stopped");
+				} finally {
+					server._writeConfigIniSync = write;
+					server._state = "new";
+				}
+			}
+			it("should reject when Factorio fails to spawn synchronously", async function() {
+				await failSpawn("start");
+			});
+			it("should reject from startScenario() when Factorio fails to spawn synchronously", async function() {
+				await failSpawn("startScenario");
+			});
+		});
+
+		describe("._setState()", function() {
+			afterEach(function() {
+				server._state = "new";
+				server._server = null;
+			});
+			it("should change to an allowed state", function() {
+				server._state = "new";
+				server._setState("starting");
+				assert.equal(server._state, "starting");
+			});
+			it("should throw on a transition the map does not allow", function() {
+				server._state = "stopping";
+				assert.throws(
+					() => server._setState("running"),
+					new InvalidStateTransitionError("server state", "stopping", "running"),
+				);
+				assert.equal(server._state, "stopping");
+			});
+			it("should reset when Factorio fails to spawn", function() {
+				server._state = "running";
+				server._server = new events.EventEmitter();
+				server._watchExit();
+				let emitted = [];
+				server.once("error", () => emitted.push("error"));
+				server.once("exit", () => emitted.push("exit"));
+				server._server.emit("error", Object.assign(new Error("spawn failed"), { code: "ENOENT" }));
+				assert.deepEqual(emitted, ["error", "exit"]);
+				assert.equal(server._state, "stopped");
+			});
+			it("should leave a spawned process to the exit handler on error", function() {
+				server._state = "running";
+				server._server = new events.EventEmitter();
+				server._server.pid = 1;
+				server._watchExit();
+				const errors = [];
+				const onError = err => errors.push(err.message);
+				server.on("error", onError);
+				try {
+					server._server.emit("error", new Error("kill failed"));
+					assert.equal(errors.length, 1);
+					assert.equal(server._state, "running");
+					server._server.emit("exit", null, "SIGKILL");
+					assert.equal(server._state, "stopped");
+				} finally {
+					server.off("error", onError);
+				}
+			});
+			it("should kill a stopping server and clear the stop timeout", async function() {
+				server._state = "stopping";
+				server._stopTimeoutId = setTimeout(() => assert.fail("stop timeout fired"), 10);
+				server._server = new events.EventEmitter();
+				server._server.kill = () => { process.nextTick(() => server._server.emit("exit")); };
+				await server.kill();
+				assert.equal(server._state, "killing");
+				assert.equal(server._stopTimeoutId, undefined);
+			});
+			it("should not stop a server that is already stopping", async function() {
+				server._state = "stopping";
+				await assert.rejects(
+					server.stop(),
+					new InvalidStateTransitionError("server state", "stopping", "stopping"),
+				);
+			});
+			it("should keep the state on an unexpected kill", async function() {
+				server._state = "running";
+				server._server = new events.EventEmitter();
+				server._server.kill = () => { process.nextTick(() => server._server.emit("exit")); };
+				await server.kill(true);
+				assert.equal(server._state, "running");
+				server._killed = false;
+			});
+			it("should throw on an unexpected kill when stopped", async function() {
+				server._state = "stopped";
+				await assert.rejects(
+					server.kill(true),
+					new Error("Expected state running,stopping,killing,creating_save but state is stopped"),
+				);
 			});
 		});
 

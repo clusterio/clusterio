@@ -11,7 +11,7 @@ t.test("Instance", async t1 => {
 			t3.intercept(server, "start", { value: async () => { throw new Error("start failed"); } });
 			instance.notifyStatus("starting");
 			await t3.rejects(instance._startSave(), new Error("start failed"));
-			t3.equal(server._state, "init");
+			t3.equal(server._state, "new");
 			t3.equal(instance.status, "stopped");
 			t3.same(statuses(), ["starting", "stopping", "stopped"]);
 			t3.same(logs.error.args(), [["Error starting save.zip: start failed"]]);

@@ -7,6 +7,14 @@ import * as lib from "@clusterio/lib";
 import { logger } from "@clusterio/lib";
 
 
+/** Allowed WsServerConnector._state transitions */
+export const wsServerConnectorStateTransitions = {
+	closed: ["connected"],
+	connecting: [],
+	connected: ["resuming", "closed"],
+	resuming: ["connected", "closed"],
+} as const satisfies lib.StateTransitions<lib.ConnectorState>;
+
 type WsServerConnectorEvents = {
 	"timeout": [],
 };
@@ -19,6 +27,7 @@ type WsServerConnectorEvents = {
  */
 export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServerConnectorEvents> {
 	_timeoutId: ReturnType<typeof setTimeout> | null = null;
+	_stateTransitions = wsServerConnectorStateTransitions;
 
 	constructor(
 		dst: lib.Address,
@@ -71,7 +80,7 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 			),
 		));
 
-		this._state = "connected";
+		this._setState("connected");
 		this._attachSocketHandlers();
 		this.emit("connect", { src: this.src });
 	}
@@ -109,7 +118,7 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 			new lib.ContinueData(this._sessionTimeout, this._heartbeatInterval, this._lastReceivedSeq)
 		));
 
-		this._state = "connected";
+		this._setState("connected");
 		this._attachSocketHandlers();
 		this._dropSendBufferSeq(lastSeq);
 		logger.verbose(
@@ -143,7 +152,7 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 				this._close();
 
 			} else {
-				this._state = "resuming";
+				this._setState("resuming");
 				this.emit("drop");
 				this._timeoutId = setTimeout(() => { this._timedOut(); }, this._sessionTimeout * 1000);
 			}
