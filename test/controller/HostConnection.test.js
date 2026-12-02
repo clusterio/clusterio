@@ -236,6 +236,40 @@ describe("controller/src/HostConnection", function() {
 			assert.notEqual(instance.startedAtMs, 0);
 			assert.deepEqual(calls, [[1, "running", "starting"]]);
 		});
+
+		it("should mark players offline on instances of this host when the connection closes", async function() {
+			addInstance(1, 10, "running");
+			addInstance(2, 20, "running");
+			const user = controller.users.createUser("Alice");
+			user.notifyJoin(1);
+			user.notifyJoin(2);
+			connector.emit("close");
+			await new Promise(resolve => setImmediate(resolve));
+			assert.deepEqual([...user.instances], [2]);
+		});
+
+		it("should restore players online from an instances update", async function() {
+			const instance = addInstance(1, 10, "unknown");
+			const stale = controller.users.createUser("Bob");
+			stale.notifyJoin(1);
+			connection.send = async () => {};
+			await connection.handleInstancesUpdateRequest(new lib.InstancesUpdateRequest([
+				new lib.HostInstanceUpdate(instance.config.toRemote("host"), "running", 34197, "2.0.0", ["Alice"]),
+			]));
+			assert.deepEqual([...controller.users.getByName("Alice").instances], [1]);
+			assert.deepEqual([...stale.instances], []);
+		});
+
+		it("should leave players online alone when an older host does not send them", async function() {
+			const instance = addInstance(1, 10, "running");
+			const user = controller.users.createUser("Alice");
+			user.notifyJoin(1);
+			connection.send = async () => {};
+			await connection.handleInstancesUpdateRequest(new lib.InstancesUpdateRequest([
+				new lib.HostInstanceUpdate(instance.config.toRemote("host"), "running", 34197, "2.0.0"),
+			]));
+			assert.deepEqual([...user.instances], [1]);
+		});
 	});
 
 	describe(".handleInstanceSaveDetailsUpdatesEvent()", function() {

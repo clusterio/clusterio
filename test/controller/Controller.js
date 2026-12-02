@@ -932,6 +932,20 @@ describe("controller/src/Controller", function() {
 				assert.equal(result, user);
 				assert(result.roleIds.has(1), "existing user not merged");
 			});
+			it("marks the user offline on all instances", function() {
+				const user = new UserRecord(0, "TestUser", new Set(), new Set([1, 2]));
+				const result = Controller.finaliseUsers(user, new Map());
+				assert.deepEqual([...result.instances], []);
+				assert(result.updatedAtMs > 0, "updatedAtMs not incremented");
+			});
+			it("marks the user offline after merging into an existing user", function() {
+				const existingUser = new UserRecord(0, "TestUser", new Set(), new Set());
+				existingUser.playerStats.onlineTimeMs = 100;
+				const user = new UserRecord(0, "testuser", new Set(), new Set([1]));
+				const result = Controller.finaliseUsers(user, new Map([[existingUser.id, existingUser]]));
+				assert.equal(result, existingUser);
+				assert.deepEqual([...result.instances], []);
+			});
 		});
 	});
 	describe("migrations", function() {

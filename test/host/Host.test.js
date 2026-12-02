@@ -320,6 +320,23 @@ describe("host/src/Host", function() {
 				await host.updateInstances();
 				assert.deepEqual(calls, ["InstancesUpdateRequest", "ready", "start 7"]);
 			});
+			it("sends the players online on each instance", async function() {
+				for (const id of [7, 8]) {
+					const instanceConfig = new lib.InstanceConfig("host", { "instance.id": id });
+					await fs.mkdir(path.join(instancesDirectory, `i${id}`));
+					await fs.writeFile(
+						path.join(instancesDirectory, `i${id}`, "instance.json"), JSON.stringify(instanceConfig)
+					);
+				}
+				host.instanceConnections.set(7, {
+					instance: { status: "running", playersOnline: new Set(["Alice"]), server: {} },
+				});
+				let request;
+				host.send = async message => { request = message; };
+				await host.updateInstances();
+				const sent = new Map(request.instances.map(i => [i.config["instance.id"], i.playersOnline]));
+				assert.deepEqual(sent, new Map([[7, ["Alice"]], [8, []]]));
+			});
 		});
 		describe(".handleSyncUserListsEvent()", function() {
 			const hostAddress = lib.Address.fromShorthand({ hostId: 1 });

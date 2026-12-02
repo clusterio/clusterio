@@ -730,6 +730,8 @@ export class HostInstanceUpdate {
 		public status: InstanceStatus,
 		public gamePort: number | undefined,
 		public factorioVersion: PartialVersion | undefined,
+		/** Players online on the instance, absent when sent by older hosts */
+		public playersOnline?: string[],
 	) { }
 
 	static jsonSchema = Type.Object({
@@ -739,10 +741,11 @@ export class HostInstanceUpdate {
 		]),
 		"gamePort": Type.Optional(Type.Number()),
 		"factorioVersion": Type.Optional(PartialVersionSchema),
+		"playersOnline": Type.Optional(Type.Array(Type.String())),
 	});
 
 	static fromJSON(json: Static<typeof this.jsonSchema>) {
-		return new this(json.config, json.status, json.gamePort, json.factorioVersion);
+		return new this(json.config, json.status, json.gamePort, json.factorioVersion, json.playersOnline);
 	}
 }
 

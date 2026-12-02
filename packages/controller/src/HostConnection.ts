@@ -240,6 +240,9 @@ export default class HostConnection extends BaseConnection {
 					controllerInstance.factorioVersion = instanceData.factorioVersion;
 					await this._controller.instances.setStatus(controllerInstance, instanceData.status);
 				}
+				if (instanceData.playersOnline) {
+					this._controller.users.setPlayersOnline(controllerInstance.id, instanceData.playersOnline);
+				}
 				continue;
 			}
 

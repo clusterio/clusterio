@@ -185,6 +185,25 @@ describe("controller/InstanceManager", function () {
 			assert.deepEqual(calls, [[1, "stopped", "unassigned"]]);
 		});
 
+		it("should mark players offline on the instance when it stops running", async function () {
+			const user = controller.users.createUser("Alice");
+			for (const status of ["stopped", "unknown", "unassigned"]) {
+				instance.status = "running";
+				user.notifyJoin(1);
+				user.notifyJoin(2);
+				await instances.setStatus(instance, status);
+				assert.deepEqual([...user.instances], [2], status);
+			}
+		});
+
+		it("should keep players online on the instance while running", async function () {
+			instance.status = "starting";
+			const user = controller.users.createUser("Alice");
+			user.notifyJoin(1);
+			await instances.setStatus(instance, "running");
+			assert.deepEqual([...user.instances], [1]);
+		});
+
 		it("should set startedAtMs only when going from starting to running", async function () {
 			instance.status = "unknown";
 			await instances.setStatus(instance, "running");
