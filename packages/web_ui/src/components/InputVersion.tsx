@@ -45,11 +45,8 @@ function InputVersion<
 		(async () => {
 			if (props.version.includeLatest && account.hasPermission("core.external.get_latest_releases")) {
 				const res = await control.latestReleases.get(5 * 60 * 1000);
-				// Read the headless build's version directly rather than via a lib
-				// helper: lib is a federation-shared module here and unused exports
-				// can be tree-shaken out of it.
-				setChannels(Object.entries(res).map(([name, builds]) => (
-					{ name, version: builds.headless ?? Object.values(builds)[0] ?? "" }
+				setChannels(Object.keys(res).map(name => (
+					{ name, version: lib.resolveReleaseChannel(res, name) ?? "" }
 				)));
 			}
 		})();
@@ -68,7 +65,7 @@ function InputVersion<
 		groups.get(key)!.push(version);
 	}
 
-	// Construct the tree to be disabled
+	// Construct the tree to be displayed
 	const tree = [...groups.entries()].map(([majorMinor, patchVersions]) => (
 		{
 			title: majorMinor,

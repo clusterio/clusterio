@@ -206,7 +206,6 @@ export class ModSearchRequest {
 // Define the structure for the latest release info from the portal
 export const ModPortalReleaseSchema = Type.Object({
 	version: SourceVersionSchema,
-	// Match the structure from ModStore's ModRelease/ModDetails
 	info_json: Type.Object({ factorio_version: SourceVersionSchema }),
 	released_at: Type.String(), // ISO 8601 date string
 	download_url: Type.String(),
@@ -215,7 +214,6 @@ export const ModPortalReleaseSchema = Type.Object({
 });
 
 // Define the structure for mod details returned by the portal API
-// This should align with the ModDetails interface in ModStore.ts
 export const ModPortalDetailsSchema = Type.Object({
 	name: Type.String(),
 	title: Type.String(),

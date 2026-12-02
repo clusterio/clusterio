@@ -113,8 +113,6 @@ function SearchModsTable(props: SearchModsTableProps) {
 				if (canceled) {
 					return;
 				}
-				// In React < v18 this causes 3 renders and a partial state necessitating the use
-				// of || 0 on modResultSelectedVersion.get() calls. Remove when updating React.
 				setModResults(response.results);
 				setModResultSelectedVersion(new Map(response.results.map(({ name, versions }) => [name, 0])));
 				setModResultCount(response.resultCount);
@@ -314,7 +312,7 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 		}
 	}, [props.modPack.factorioVersion]);
 
-	// Fetch all mods from backend when modal opens or version changes
+	// Resolve dependencies of the enabled mods when the modal opens or the version changes
 	useEffect(() => {
 		if (!open || !factorioVersion) {
 			// Clear if closed or no version
@@ -358,7 +356,6 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 			setLoading(false);
 		});
 
-		// eslint-disable-next-line consistent-return
 		return () => {
 			canceled = true;
 		};

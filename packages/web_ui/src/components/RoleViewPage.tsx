@@ -19,7 +19,7 @@ import { notifyErrorHandler } from "../util/notify";
 import useResourceState from "../util/useResourceState";
 
 
-/** Splits a permission name into parts, removing the last part */
+/** Group a permission belongs to, its name without the last part when it has more than two */
 function getGroupName(name: string) {
 	const parts = name.split(".");
 	return parts.length <= 2
@@ -27,7 +27,7 @@ function getGroupName(name: string) {
 		: parts.slice(0, parts.length - 1).join(".");
 }
 
-/** Converts a group name into Title Case with _ and . removed */
+/** Converts a group name into Title Case, with . shown as / and _ as a space */
 function formatGroupTitle(name: string) {
 	return name
 		.replace(/\./g, " / ")
