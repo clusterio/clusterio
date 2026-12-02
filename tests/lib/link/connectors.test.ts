@@ -4,7 +4,8 @@ import http from "node:http";
 import type net from "node:net";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { TestWebSocketConnector, addr } from "../../shared/link.ts";
+import { fakeClock } from "../../shared/clock.ts";
+import { FakeSocket, TestClientConnector, TestWebSocketConnector, addr, settle } from "../../shared/link.ts";
 
 const control = addr({ controlId: 1 });
 const controller = addr("controller");
@@ -48,26 +49,6 @@ class PluginDataEvent {
 
 type State = lib.WebSocketClientConnector["_state"];
 
-/** Stands in for a ws WebSocket, the connector assigns the on* handlers */
-class FakeSocket {
-	sent: string[] = [];
-	closed: [number, string][] = [];
-	terminated = false;
-	onclose: any = null;
-	onerror: any = null;
-	onopen: any = null;
-	onmessage: any = null;
-	send(text: string) { this.sent.push(text); }
-	close(code: number, reason: string) { this.closed.push([code, reason]); }
-	terminate() { this.terminated = true; }
-	sentJson() { return this.sent.map(text => JSON.parse(text)); }
-}
-
-class TestClientConnector extends lib.WebSocketClientConnector {
-	registered = 0;
-	register() { this.registered += 1; }
-}
-
 // Client connector with a fake socket attached, in the given state
 function client(state: State = "connecting") {
 	const connector = new TestClientConnector("http://localhost/", 1);
@@ -76,6 +57,15 @@ function client(state: State = "connecting") {
 	connector._attachSocketHandlers();
 	connector._state = state;
 	return { connector, socket };
+}
+
+// Run the rest of the test as the browser build
+function browser(t1: any) {
+	const previous = process.env.APP_ENV;
+	process.env.APP_ENV = "browser";
+	t1.teardown(() => {
+		if (previous === undefined) { delete process.env.APP_ENV; } else { process.env.APP_ENV = previous; }
+	});
 }
 
 // Base connector with a fake socket, in the given state
@@ -113,9 +103,9 @@ function hello() {
 
 /**
  * Minimal WebSocket server, sends the given text frames on connect and
- * answers close frames. Refuses paths under /refuse/.
+ * answers close frames unless answerClose is false. Refuses paths under /refuse/.
  */
-async function wsServer(t1: any, frames: string[]) {
+async function wsServer(t1: any, frames: string[], answerClose = true) {
 	const urls: string[] = [];
 	const sockets = new Set<net.Socket>();
 	const server = http.createServer((req, res) => { res.statusCode = 404; res.end(); });
@@ -141,7 +131,7 @@ async function wsServer(t1: any, frames: string[]) {
 		}
 		socket.on("data", data => {
 			// Client frames are masked, the first byte is still FIN + opcode
-			if (data[0] === 0x88) {
+			if (data[0] === 0x88 && answerClose) {
 				socket.end(Buffer.from([0x88, 0]));
 			}
 		});
@@ -449,11 +439,7 @@ t.test("WebSocketBaseConnector", async t1 => {
 			const { connector, socket } = beating();
 			t3.capture(Date, "now", () => 1000 + 20001);
 			t3.capture(lib.logger, "verbose");
-			const previous = process.env.APP_ENV;
-			process.env.APP_ENV = "browser";
-			t3.teardown(() => {
-				if (previous === undefined) { delete process.env.APP_ENV; } else { process.env.APP_ENV = previous; }
-			});
+			browser(t3);
 			connector._doHeartbeat();
 			t3.equal(socket.terminated, false);
 			t3.strictSame(socket.closed, [[lib.ConnectionClosed.Timeout, "Heartbeat timeout"]]);
@@ -610,11 +596,13 @@ t.test("WebSocketBaseConnector", async t1 => {
 		t2.test("closes after 10 seconds without an answer", async t3 => {
 			const { connector } = base();
 			const close = t3.capture(connector, "close", async () => {});
-			const realSetTimeout = setTimeout;
-			const timers = t3.capture(globalThis, "setTimeout", ((fn: () => void) => realSetTimeout(fn, 0)) as any);
+			const clock = fakeClock(t3);
 			const done = connector.disconnect();
-			timers.restore();
-			t3.equal(timers.args()[0][1], 10000);
+			t3.strictSame([...clock.timers.values()].map(timer => timer.at - clock.now), [10000]);
+			clock.advance(9999);
+			await settle();
+			t3.equal(close.calls.length, 0);
+			clock.advance(1);
 			await done;
 			t3.equal(close.calls.length, 1);
 		});
@@ -741,6 +729,22 @@ t.test("WebSocketClientConnector", async t1 => {
 			t3.equal(connector._socket, null);
 			t3.strictSame(seen, [["close"]]);
 		});
+		t2.test("closes the socket and waits for it before the handshake completes", async t3 => {
+			t3.capture(lib.logger, "verbose");
+			for (const state of ["connecting", "resuming"] as const) {
+				const { connector, socket } = client(state);
+				const seen = emitted(connector, "close");
+				const done = connector.close(4000, "Done");
+				t3.equal(connector._closing, true, state);
+				t3.strictSame(socket.closed, [[4000, "Done"]], state);
+				t3.strictSame(seen, [], state);
+				socket.onclose({ code: 1006, reason: "" });
+				await done;
+				t3.equal(connector._state, "closed", state);
+				t3.equal(connector._socket, null, state);
+				t3.strictSame(seen, [["close"]], state);
+			}
+		});
 		t2.test("closes right away while waiting to reconnect", async t3 => {
 			const { connector } = client("resuming");
 			connector._socket = null;
@@ -765,10 +769,17 @@ t.test("WebSocketClientConnector", async t1 => {
 			t3.equal(connector._closing, true);
 			t3.strictSame(socket.closed, []);
 		});
-		t2.test("closes the socket while connecting", async t3 => {
-			const { connector, socket } = client("connecting");
-			connector.setClosing();
-			t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Connector closing"]]);
+		t2.test("closes the socket while connecting or resuming", async t3 => {
+			t3.capture(lib.logger, "verbose");
+			for (const state of ["connecting", "resuming"] as const) {
+				const { connector, socket } = client(state);
+				const seen = emitted(connector, "close");
+				connector.setClosing();
+				t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Connector closing"]], state);
+				socket.onclose({ code: 1006, reason: "" });
+				t3.equal(connector._state, "closed", state);
+				t3.strictSame(seen, [["close"]], state);
+			}
 		});
 		t2.test("closes right away without a socket", async t3 => {
 			const { connector } = client("resuming");
@@ -816,6 +827,35 @@ t.test("WebSocketClientConnector", async t1 => {
 			t3.ok(messages.some(message => message.startsWith("Connector | Socket error: ")));
 			connector.setClosing();
 			t3.equal(connector._state, "closed");
+		});
+	});
+
+	t1.test("_doConnect()", async t2 => {
+		// Closes a socket to a server that never answers close frames and
+		// returns the delays of the timers set meanwhile, then lets them run
+		async function closeTimerDelays(t3: any) {
+			const server = await wsServer(t3, [], false);
+			const connector = new TestClientConnector(server.url, 1);
+			connector._state = "connecting";
+			connector._doConnect();
+			await events.once(connector._socket as any, "open");
+			const clock = fakeClock(t3);
+			const closed = events.once(connector, "close");
+			connector.setClosing();
+			const delays = [...clock.timers.values()].map(timer => timer.at - clock.now);
+			clock.advance(Math.max(0, ...delays));
+			await closed;
+			t3.equal(connector._state, "closed");
+			return delays;
+		}
+		t2.test("ends a close the other side does not answer after 2 seconds", async t3 => {
+			t3.capture(lib.logger, "verbose");
+			t3.strictSame(await closeTimerDelays(t3), [2000]);
+		});
+		t2.test("leaves the close timeout to the WebSocket in the browser", async t3 => {
+			t3.capture(lib.logger, "verbose");
+			browser(t3);
+			t3.strictSame(await closeTimerDelays(t3), [30000]);
 		});
 	});
 

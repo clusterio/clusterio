@@ -60,6 +60,27 @@ export class TestWebSocketConnector extends lib.WebSocketBaseConnector {
 	}
 }
 
+/** Stands in for a ws WebSocket, the connector assigns the on* handlers */
+export class FakeSocket {
+	sent: string[] = [];
+	closed: [number, string][] = [];
+	terminated = false;
+	onclose: any = null;
+	onerror: any = null;
+	onopen: any = null;
+	onmessage: any = null;
+	send(text: string) { this.sent.push(text); }
+	close(code: number, reason: string) { this.closed.push([code, reason]); }
+	terminate() { this.terminated = true; }
+	sentJson() { return this.sent.map(text => JSON.parse(text)); }
+}
+
+/** Client connector that counts how often it was asked to register */
+export class TestClientConnector extends lib.WebSocketClientConnector {
+	registered = 0;
+	register() { this.registered += 1; }
+}
+
 /** Resolves with the next message to arrive at a connector */
 export async function nextMessage(connector: lib.BaseConnector): Promise<any> {
 	const [message] = await events.once(connector as events.EventEmitter, "message");

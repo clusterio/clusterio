@@ -1,10 +1,10 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
+import { fakeClock } from "../shared/clock.ts";
 
 // Fix the clock and Math.random so delays are exact
 function fixed(t1: Test, random = 0.5) {
-	const clock = { now: 1_000_000, random };
-	t1.capture(Date, "now", () => clock.now);
+	const clock = Object.assign(fakeClock(t1, 1_000_000), { random });
 	t1.capture(Math, "random", () => clock.random);
 	return clock;
 }
@@ -72,15 +72,15 @@ t.test("ExponentialBackoff", async t1 => {
 			const clock = fixed(t3);
 			const backoff = new lib.ExponentialBackoff({ max: 1024, reset: 100 });
 			t3.strictSame(delays(backoff, 3), [1000, 2000, 4000]);
-			clock.now += 100_000;
+			clock.advance(100_000);
 			t3.equal(backoff.delay(), 8000, "exactly reset seconds is not enough");
-			clock.now += 100_001;
+			clock.advance(100_001);
 			t3.equal(backoff.delay(), 1000);
 		});
 		t2.test("measures the reset time from construction for the first call", async t3 => {
 			const clock = fixed(t3);
 			const backoff = new lib.ExponentialBackoff({ max: 1024, reset: 10 });
-			clock.now += 60_000;
+			clock.advance(60_000);
 			t3.equal(backoff.delay(), 1000);
 		});
 	});

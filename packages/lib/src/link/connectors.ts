@@ -460,6 +460,12 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 	_sessionTimeout: number | null = null;
 	_startedResumingMs: number | null = null;
 	_backoff: ExponentialBackoff;
+	/**
+	 * Longest time in milliseconds a closing socket waits for the other
+	 * side to answer the close frame before it is ended. Not used in the
+	 * browser, where the browser decides.
+	 */
+	_closeTimeoutMs = 2000;
 
 	constructor(
 		protected _url: string,
@@ -575,7 +581,12 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 
 		// Open WebSocket to controller
 		logger.verbose(`Connector | connecting to ${url}`);
-		this._socket = new WebSocket(url) as WebSocketClusterio;
+		if (process.env.APP_ENV === "browser") {
+			this._socket = new WebSocket(url) as WebSocketClusterio;
+		} else {
+			// The options argument is only available in node, see _doHeartbeat.
+			this._socket = new WebSocket(url, { closeTimeout: this._closeTimeoutMs } as any) as WebSocketClusterio;
+		}
 		this._attachSocketHandlers();
 	}
 

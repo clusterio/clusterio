@@ -866,6 +866,7 @@ export interface CtlConfigFields {
 	"ctl.controller_url": string | null;
 	"ctl.controller_token": string | null;
 	"ctl.max_reconnect_delay": number;
+	"ctl.connect_timeout": number;
 }
 
 /**
@@ -892,6 +893,13 @@ export class CtlConfig extends classes.Config<CtlConfigFields> {
 			description: "Maximum delay to wait before attempting to reconnect WebSocket",
 			type: "number",
 			initialValue: 60,
+			validator: validators.greaterThanEqualZero,
+		},
+		"ctl.connect_timeout": {
+			title: "Connect Timeout",
+			description: "Time in seconds to wait for a connection to the controller before giving up, 0 for no limit.",
+			type: "number",
+			initialValue: 0,
 			validator: validators.greaterThanEqualZero,
 		},
 	};

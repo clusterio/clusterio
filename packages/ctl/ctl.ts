@@ -312,6 +312,37 @@ async function startCtl() {
 	}
 }
 
+const maxTimeoutMs = 2 ** 31 - 1;
+
+/**
+ * Connect to the controller
+ *
+ * Closes the connector and throws if it has not connected after
+ * ctl.connect_timeout seconds, waits for as long as it takes if that is 0.
+ */
+export async function connectToController(connector: lib.WebSocketClientConnector, ctlConfig: lib.CtlConfig) {
+	const connectTimeout = ctlConfig.get("ctl.connect_timeout");
+	// setTimeout fires right away for delays that do not fit in 32 bits, so that is the longest wait.
+	const timeoutMs = Math.min(connectTimeout * 1000, maxTimeoutMs);
+	try {
+		const connecting = connector.connect().then(() => true);
+		const connected = connectTimeout > 0
+			? await lib.timeout(connecting, timeoutMs, false)
+			: await connecting;
+		if (!connected) {
+			connector.setClosing();
+			const url = ctlConfig.get("ctl.controller_url");
+			const waitedSeconds = Math.min(connectTimeout, maxTimeoutMs / 1000);
+			throw new lib.StartupError(`No connection to the controller at ${url} after ${waitedSeconds} seconds`);
+		}
+	} catch (err) {
+		if (err instanceof lib.AuthenticationFailed) {
+			throw new lib.StartupError(err.message);
+		}
+		throw err;
+	}
+}
+
 async function connectAndRun(args: CtlArguments, rootCommands: lib.CommandTree, ctlConfig: lib.CtlConfig) {
 	if (!ctlConfig.get("ctl.controller_url") || !ctlConfig.get("ctl.controller_token")) {
 		throw new lib.StartupError("Missing URL and/or token to connect with.  See README.md for setting up access.");
@@ -324,14 +355,7 @@ async function connectAndRun(args: CtlArguments, rootCommands: lib.CommandTree, 
 	);
 
 	let ctl = new Ctl(controlConnector, ctlConfig);
-	try {
-		await controlConnector.connect();
-	} catch (err) {
-		if (err instanceof lib.AuthenticationFailed) {
-			throw new lib.StartupError(err.message);
-		}
-		throw err;
-	}
+	await connectToController(controlConnector, ctlConfig);
 
 	// Handle interrupts
 	process.on("SIGINT", lib.createShutdownGuard(logger, "interrupt", ctl.shutdown.bind(ctl)));
