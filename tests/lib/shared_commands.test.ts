@@ -2,8 +2,6 @@ import t, { type Test } from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import stream from "node:stream";
-// @types/yargs is only a dev dependency of lib
-// @ts-ignore
 import yargs from "yargs";
 import * as lib from "@clusterio/lib";
 

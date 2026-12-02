@@ -190,12 +190,13 @@ export class MockController {
 		};
 
 		const roleProvider = new lib.MemoryDatastoreProvider(new Map([
-			[0, lib.Role.fromJSON({ id: 0, name: "Admin", description: "admin", permissions: ["core.admin"] })],
+			[0, lib.Role.fromJSON({ id: 0, name: "Admin", description: "admin", permissions: [] })],
 			[1, lib.Role.fromJSON({ id: 1, name: "Player", description: "player", permissions: [] })],
 		]));
 
 		this.roles = new lib.SubscribableDatastore(roleProvider, roleProvider.value);
-		this.roles.get(1).grantDefaultPermissions(); // Todo replace "core.admin" above with grantAdminPermissions
+		this.roles.get(0).grantAdminPermissions();
+		this.roles.get(1).grantDefaultPermissions();
 
 		const userProvider = new lib.MemoryDatastoreProvider(new Map([
 			["test", UserRecord.fromJSON({ name: "test", roles: [0, 1] })],
