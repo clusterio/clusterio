@@ -52,6 +52,14 @@ describe("scripts/check_pr_changelog", function() {
 			"Unexpected content \"Loose text\" on line 4",
 		]);
 	});
+	it("accepts #this as a reference to the pull request", function() {
+		const text = body("```", "### Fixes", "- Fixed doodad. #this", "- Fixed #thistle", "```");
+		assert.deepEqual(findChangelogProblems(text), ["Changelog entry on line 3 does not reference an issue"]);
+		const pr = { number: 50, pull_request: {} };
+		const result = checkPullRequestBody(text, pr, [pr]);
+		assert.deepEqual(result.warnings, ["Changelog entry on line 3 does not reference an issue"]);
+		assert.deepEqual({ ...result.changelog }, { "Fixes": ["Fixed doodad. #50", "Fixed #thistle"] });
+	});
 	it("rejects the unedited template", function() {
 		const text = body(
 			"```", "### Features", "- Added doodad to web interface. #999", "", "### Changes", "- ...", "```",
