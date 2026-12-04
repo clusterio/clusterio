@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. 2.1.3
+        required: true
+        type: string
+      force:
+        description: Continue when merged pull requests have changelog problems
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-tags: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Commit the release to release/${{ inputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$VERSION is not a version like 2.1.3"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/$VERSION"
+          node scripts/prepare_release.mts $FORCE "$VERSION" 2> >(tee "$RUNNER_TEMP/problems.txt" >&2)
+          git push origin "release/$VERSION"
+      - name: Open the release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          {
+            echo "Merging this tags v$VERSION, creates the GitHub release from the CHANGELOG.md entry and publishes the npm packages and Lua mods."
+            echo "Push to this branch to change the release notes. Merge it before anything else, pull requests merged in the meantime are left out of the notes."
+            if [ -s "$RUNNER_TEMP/problems.txt" ]; then
+              echo
+              echo "Changelog problems in merged pull requests:"
+              echo '```'
+              cat "$RUNNER_TEMP/problems.txt"
+              echo '```'
+            fi
+            echo
+            echo "### Changelog"
+            echo "None. Release pull request."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base master --head "release/$VERSION" --title "Release $VERSION" --body-file "$RUNNER_TEMP/body.md"
