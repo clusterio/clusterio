@@ -55,7 +55,7 @@ describe("messages/mod", function() {
 			lib.Address.fromShorthand("controller"),
 			lib.Address.fromShorthand({ controlId: 1 }),
 		);
-		controller = new Controller(lib.logger, [], controllerConfig);
+		controller = new Controller(lib.logger, lib.logger, [], controllerConfig);
 		const user = controller.users.getOrCreateUser("test");
 		controlConnection = new ControlConnection({ version: "2.0.0" }, connection, controller, user, 1);
 	});

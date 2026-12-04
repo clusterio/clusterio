@@ -390,7 +390,7 @@ export function missingExportAsset(req: Request, res: Response, next: any) {
 		return;
 	}
 	for (const modPack of affected) {
-		Controller.dropExport(modPack, `${file} was removed from disk`);
+		Controller.dropExport(res.app.locals.controller.logger, modPack, `${file} was removed from disk`);
 	}
 	modPacks.setMany(affected);
 	res.status(404).type("text/plain").send(

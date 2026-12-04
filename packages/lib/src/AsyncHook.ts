@@ -1,4 +1,4 @@
-import { logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import * as libHelpers from "./helpers.js";
 
 export type HookHandler<Args extends unknown[], Result = void> = (...args: Args) => Result | Promise<Result>;
@@ -11,7 +11,7 @@ export class AsyncHook<
 	private _handlers = new Map<string, HookHandler<Args, Result>>();
 
 	constructor(
-		private _logger = logger,
+		private _logger: Logger,
 		private _timeoutMs = 15_000,
 	) { }
 
@@ -146,7 +146,7 @@ export class AsyncHookCollection {
 	private hooks: AsyncHook<any[], any>[] = [];
 
 	constructor(
-		private _logger = logger,
+		private _logger: Logger,
 	) {}
 
 	protected newHook<

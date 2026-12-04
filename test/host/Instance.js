@@ -34,6 +34,7 @@ describe("class Instance", function() {
 			saveListUpdates = [];
 			requests = [];
 			host = {
+				logger: lib.logger,
 				assignFreeGamePort: async () => 34100,
 				send(event) { sent.push(event); },
 				async sendTo(dst, request) {
@@ -96,7 +97,7 @@ describe("class Instance", function() {
 		src = addr({ instanceId: instanceConfig.get("instance.id") });
 		connector = new MockConnector(src, dst);
 		instance = new Instance(
-			{ _crashRetryAttempts: new Map() }, connector, "dir", instanceConfig, new MockServer()
+			{ logger: lib.logger, _crashRetryAttempts: new Map() }, connector, "dir", instanceConfig, new MockServer()
 		);
 	});
 

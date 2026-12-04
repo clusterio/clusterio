@@ -32,8 +32,8 @@ const scriptCommands = [
 	"/silent-command", "/sc",
 ];
 
-function instanceLogger(config: lib.InstanceConfig) {
-	return lib.logger.child({
+function instanceLogger(parent: lib.Logger, config: lib.InstanceConfig) {
+	return parent.child({
 		instance_id: config.get("instance.id"),
 		instance_name: config.get("instance.name"),
 	});
@@ -215,7 +215,7 @@ export default class Instance extends lib.Link {
 
 		this.id = this.config.get("instance.id");
 
-		this.logger = instanceLogger(instanceConfig);
+		this.logger = instanceLogger(host.logger, instanceConfig);
 
 		this.hooks = new InstanceHooks(this.logger);
 
@@ -766,7 +766,7 @@ end`.replace(/\r?\n/g, " ");
 				}
 				version = resolved;
 			}
-			const logger = instanceLogger(config);
+			const logger = instanceLogger(host.logger, config);
 			await checkForUpdates(factorioDir, version, factorioVersions, logger);
 			server = await FactorioServer.fromOptions(factorioDir, dir, {
 				logger,

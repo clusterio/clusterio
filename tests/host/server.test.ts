@@ -4,11 +4,12 @@ import * as lib from "@clusterio/lib";
 import {
 	FactorioServer, factorioServerStateTransitions as transitions,
 } from "@clusterio/host/dist/node/src/server.js";
+import { nullLogger } from "../shared/logger.ts";
 import { assertTransitionPath, testTransitionMap } from "../shared/state_machine.ts";
 
 function testServer(t1: Test) {
 	const dir = t1.testdir();
-	return new FactorioServer(dir, dir, dir, "2.0.0", { rconPassword: "test" });
+	return new FactorioServer(dir, dir, dir, "2.0.0", { logger: nullLogger(), rconPassword: "test" });
 }
 
 t.test("factorioServerStateTransitions", async t1 => {

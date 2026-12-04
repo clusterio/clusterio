@@ -15,7 +15,7 @@ describe("messages/host", function() {
 			lib.Address.fromShorthand({ hostId: 1 }),
 			lib.Address.fromShorthand("controller"),
 		);
-		host = new Host(hostConnector, hostConfig, []);
+		host = new Host(lib.logger, hostConnector, hostConfig, []);
 	});
 
 	describe("HostRevokeRequest", function() {

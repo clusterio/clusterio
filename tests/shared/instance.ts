@@ -4,6 +4,7 @@ import type Host from "@clusterio/host/dist/node/src/Host.js";
 import Instance from "@clusterio/host/dist/node/src/Instance.js";
 import { FactorioServer } from "@clusterio/host/dist/node/src/server.js";
 import { addr } from "./link.ts";
+import { nullLogger } from "./logger.ts";
 
 // Methods that spawn or talk to the Factorio process
 const processMethods = [
@@ -42,7 +43,7 @@ export function testInstance(t: Test, options: TestInstanceOptions = {}) {
 	}
 	options.configure?.(config);
 
-	const server = new FactorioServer(dir, dir, dir, "2.0.0", { rconPassword: "test" });
+	const server = new FactorioServer(dir, dir, dir, "2.0.0", { logger: nullLogger(), rconPassword: "test" });
 	for (const name of processMethods) {
 		t.intercept(server, name, {
 			value: async () => { throw new Error(`FactorioServer.${name} not stubbed by the test`); },
@@ -54,7 +55,8 @@ export function testInstance(t: Test, options: TestInstanceOptions = {}) {
 	const sent: lib.Message[] = [];
 	connector.other.on("message", message => { sent.push(message); });
 
-	const host = options.host ?? { _crashRetryAttempts: new Map(), _shuttingDown: false } as unknown as Host;
+	const host = options.host
+		?? { logger: nullLogger(), _crashRetryAttempts: new Map(), _shuttingDown: false } as unknown as Host;
 	const instance = new Instance(host, connector, dir, config, server);
 	// Not awaited by notifyExit, so writing it would race the test dir removal
 	t.intercept(instance, "_saveStats", { value: async () => {} });

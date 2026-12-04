@@ -10,7 +10,6 @@ import util from "util";
 
 // internal libraries
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 import type { HostConnector } from "../host.js";
 import Instance from "./Instance.js";
@@ -98,7 +97,7 @@ async function udpPortFree(port: number) {
  *     mapping between instance id and information about this instance.
  * @internal
  */
-async function discoverInstances(instancesDir: string) {
+async function discoverInstances(logger: lib.Logger, instancesDir: string) {
 	const instances = new Map<number, UnloadedInstance>();
 	for (let entry of await fs.readdir(instancesDir, { withFileTypes: true })) {
 		if (entry.isDirectory()) {
@@ -254,7 +253,9 @@ export class HostRouter {
 					this.host.connector.forward(message);
 				}
 			} else {
-				logger.warn(`Received control broadcast of ${(message as lib.MessageEvent).name} from controller.`);
+				this.host.logger.warn(
+					`Received control broadcast of ${(message as lib.MessageEvent).name} from controller.`
+				);
 			}
 		} else {
 			this.warnUnrouted(message, `Unexpected broadcast target ${dst.id}`);
@@ -279,7 +280,9 @@ export class HostRouter {
 		this.host._connectInstance(dst.id).then(instanceConnection => {
 			instanceConnection.connector.forward(message);
 		}).catch(err => {
-			logger.error(`Error starting instance:\n${err.stack ?? err.message}`, this.host.instanceLogMeta(dst.id));
+			this.host.logger.error(
+				`Error starting instance:\n${err.stack ?? err.message}`, this.host.instanceLogMeta(dst.id)
+			);
 			origin.connector.sendResponseError(lib.Link.errorToResponse(err), message.src);
 		});
 	}
@@ -295,9 +298,11 @@ export class HostRouter {
 			if (message.type === "request") {
 				origin.connector.sendResponseError(lib.Link.errorToResponse(err), message.src);
 			}
-			logger.warn(`Failed to deliver ${(message as any).name || "message"} (${message.type}): ${err.message}`);
+			this.host.logger.warn(
+				`Failed to deliver ${(message as any).name || "message"} (${message.type}): ${err.message}`
+			);
 			if (err instanceof lib.InvalidMessage && err.errors) {
-				logger.warn(JSON.stringify(err.errors, null, "\t"));
+				this.host.logger.warn(JSON.stringify(err.errors, null, "\t"));
 			}
 		}
 	}
@@ -305,7 +310,7 @@ export class HostRouter {
 	warnUnrouted(message: lib.MessageRoutable, msg?: string) {
 		let dst = message.dst;
 		let baseMsg = `No destination for ${message.constructor.name} routed from ${message.src} to ${dst}`;
-		logger.warn(msg ? `${baseMsg}: ${msg}.` : `${baseMsg}.`);
+		this.host.logger.warn(msg ? `${baseMsg}: ${msg}.` : `${baseMsg}.`);
 	}
 }
 
@@ -324,11 +329,12 @@ export default class Host extends lib.Link {
 	declare "connector": HostConnector;
 
 	router = new HostRouter(this);
+	logger: lib.Logger;
 	pluginInfos: lib.PluginNodeEnvInfo[];
 	config: lib.HostConfig;
 
 	/** Hooks which plugins can attach to */
-	hooks = new HostHooks(logger);
+	hooks: HostHooks;
 	/** Plugins which are currently loaded */
 	loadedPlugins: Set<lib.PluginNodeEnvInfo> = new Set();
 
@@ -362,6 +368,7 @@ export default class Host extends lib.Link {
 
 	/** Create a host with its mod store loaded from disk */
 	static async fromConfig(
+		logger: lib.Logger,
 		hostConfig: lib.HostConfig,
 		pluginInfos: lib.PluginNodeEnvInfo[],
 		connector: HostConnector,
@@ -371,10 +378,11 @@ export default class Host extends lib.Link {
 		const modsDirectory = hostConfig.get("host.mods_directory");
 		await fs.mkdir(modsDirectory, { recursive: true });
 		const modStore = await lib.ModStore.fromDirectory(modsDirectory);
-		return new this(connector, hostConfig, pluginInfos, canRestart, recoveryMode, modStore);
+		return new this(logger, connector, hostConfig, pluginInfos, canRestart, recoveryMode, modStore);
 	}
 
 	constructor(
+		logger: lib.Logger,
 		connector: HostConnector,
 		hostConfig: lib.HostConfig,
 		pluginInfos: lib.PluginNodeEnvInfo[],
@@ -392,6 +400,8 @@ export default class Host extends lib.Link {
 	) {
 		super(connector);
 
+		this.logger = logger;
+		this.hooks = new HostHooks(logger);
 		this.pluginInfos = pluginInfos;
 		this.config = hostConfig;
 
@@ -418,7 +428,7 @@ export default class Host extends lib.Link {
 					return undefined;
 				}
 
-				logger.fatal(`Unexpected error updating instances:\n${err.stack}`);
+				this.logger.fatal(`Unexpected error updating instances:\n${err.stack}`);
 				return this.shutdown();
 			});
 		});
@@ -431,17 +441,17 @@ export default class Host extends lib.Link {
 			if (this._disconnecting) {
 				this._disconnecting = false;
 				this.connector.connect().catch((err) => {
-					logger.fatal(`Unexpected error reconnecting to controller:\n${err.stack}`);
+					this.logger.fatal(`Unexpected error reconnecting to controller:\n${err.stack}`);
 					return this.shutdown();
 				});
 			} else {
-				logger.fatal("Controller connection was unexpectedly closed");
+				this.logger.fatal("Controller connection was unexpectedly closed");
 				this.shutdown();
 			}
 		});
 
 		this.connector.on("error", err => {
-			logger.fatal(err.message);
+			this.logger.fatal(err.message);
 			this.shutdown();
 		});
 
@@ -500,7 +510,7 @@ export default class Host extends lib.Link {
 			}
 
 			if (this.recoveryMode) {
-				logger.warn(`Recovery | force disabled plugin ${pluginInfo.name}`);
+				this.logger.warn(`Recovery | force disabled plugin ${pluginInfo.name}`);
 				continue;
 			}
 
@@ -510,7 +520,7 @@ export default class Host extends lib.Link {
 		const { loaded } = await lib.PluginLoader.load({
 			type: "host",
 			context: { host: this },
-			logger,
+			logger: this.logger,
 			installed: this.pluginInfos,
 			load: toLoad,
 			exportName: "HostPlugin",
@@ -704,7 +714,7 @@ export default class Host extends lib.Link {
 		if (mod.sha1 && mod.sha1 !== modInfo.sha1) {
 			throw new Error(`Checksum mismatch downloading ${file} from controller`);
 		}
-		logger.info(`Downloaded ${file} from controller`);
+		this.logger.info(`Downloaded ${file} from controller`);
 		return modInfo;
 	}
 
@@ -728,7 +738,7 @@ export default class Host extends lib.Link {
 		} catch (err: any) {
 			// A broken zip file may have been left in the mods folder
 			if (err.code !== "ENOENT") {
-				logger.error(`Error loading mod ${mod.name} ${mod.version}: ${err.message}`);
+				this.logger.error(`Error loading mod ${mod.name} ${mod.version}: ${err.message}`);
 			}
 		}
 		if (modInfo && (!mod.sha1 || mod.sha1 === modInfo.sha1)) {
@@ -756,7 +766,7 @@ export default class Host extends lib.Link {
 		let instance = this.assignedInstances.get(instanceId);
 		if (instance) {
 			instance.config.update(config, true, "controller");
-			logger.verbose(`Updated config for ${instance.path}`, this.instanceLogMeta(instanceId, instance));
+			this.logger.verbose(`Updated config for ${instance.path}`, this.instanceLogMeta(instanceId, instance));
 
 		} else {
 			instance = this.discoveredInstances.get(instanceId);
@@ -771,7 +781,7 @@ export default class Host extends lib.Link {
 				let instanceDir = await this._createNewInstanceDir(instanceConfig.get("instance.name"));
 				instanceConfig.filepath = path.join(instanceDir, "instance.json");
 
-				logger.info(`Creating ${instanceDir}`);
+				this.logger.info(`Creating ${instanceDir}`);
 				await Instance.populate_folders(instanceDir);
 				instance = {
 					path: instanceDir,
@@ -782,7 +792,7 @@ export default class Host extends lib.Link {
 			}
 
 			this.assignedInstances.set(instanceId, instance);
-			logger.verbose(`assigned instance ${instance.config.get("instance.name")}`);
+			this.logger.verbose(`assigned instance ${instance.config.get("instance.name")}`);
 		}
 
 		// Somewhat hacky, but in the event of a lost session the status is
@@ -814,7 +824,7 @@ export default class Host extends lib.Link {
 		if (instance) {
 			await this._stopInstance(instanceId);
 			this.assignedInstances.delete(instanceId);
-			logger.verbose(`unassigned instance ${instance.config.get("instance.name")}`);
+			this.logger.verbose(`unassigned instance ${instance.config.get("instance.name")}`);
 		}
 	}
 
@@ -899,7 +909,7 @@ export default class Host extends lib.Link {
 			if (await udpPortFree(port)) {
 				return port;
 			}
-			logger.warn(`Game port ${port} is in use by another process`, this.instanceLogMeta(instanceId));
+			this.logger.warn(`Game port ${port} is in use by another process`, this.instanceLogMeta(instanceId));
 			inUse.add(port);
 		}
 	}
@@ -1004,7 +1014,7 @@ export default class Host extends lib.Link {
 				}
 			}
 		} catch (err: any) {
-			logger.warn(`Failed to read package.json for ${packageName}:\n${err.stack ?? err.message}`);
+			this.logger.warn(`Failed to read package.json for ${packageName}:\n${err.stack ?? err.message}`);
 		}
 
 		return false;
@@ -1018,7 +1028,7 @@ export default class Host extends lib.Link {
 			const installedVersion = packageJson.version;
 
 			if (!semver.valid(runningVersion) || !semver.valid(installedVersion)) {
-				logger.warn(
+				this.logger.warn(
 					`Unable to compare running host version ${runningVersion} ` +
 					`with installed version ${installedVersion}.`
 				);
@@ -1029,7 +1039,7 @@ export default class Host extends lib.Link {
 				return { installedVersion, runningVersion };
 			}
 		} catch (err: any) {
-			logger.warn(`Failed to check host version before restart:\n${err.stack ?? err.message}`);
+			this.logger.warn(`Failed to check host version before restart:\n${err.stack ?? err.message}`);
 		}
 
 		return null;
@@ -1242,7 +1252,7 @@ export default class Host extends lib.Link {
 			body: content,
 			duplex: "half",
 		}).catch(err => {
-			logger.error(`Error pushing save to controller:\n${err.stack}`, this.instanceLogMeta(instanceId));
+			this.logger.error(`Error pushing save to controller:\n${err.stack}`, this.instanceLogMeta(instanceId));
 		});
 	}
 
@@ -1330,7 +1340,7 @@ export default class Host extends lib.Link {
 	 * the host and controller with the new list of instances.
 	 */
 	async updateInstances() {
-		this.discoveredInstances = await discoverInstances(this.config.get("host.instances_directory"));
+		this.discoveredInstances = await discoverInstances(this.logger, this.config.get("host.instances_directory"));
 		let list = [];
 		for (let [instanceId, instance] of this.discoveredInstances) {
 			let instanceConnection = this.instanceConnections.get(instanceId);
@@ -1353,14 +1363,16 @@ export default class Host extends lib.Link {
 			for (let [instanceId, instance] of this.assignedInstances) {
 				if (instance.config.get("instance.auto_start")) {
 					if (this.recoveryMode) {
-						logger.warn(`Recovery | skipping auto startup for ${instance.config.get("instance.name")}`);
+						this.logger.warn(
+							`Recovery | skipping auto startup for ${instance.config.get("instance.name")}`
+						);
 						continue;
 					}
 					try {
 						let instanceConnection = await this._connectInstance(instanceId);
 						await instanceConnection.instance.handleInstanceStartRequest(new lib.InstanceStartRequest());
 					} catch (err: any) {
-						logger.error(
+						this.logger.error(
 							`Error during auto startup for ${instance.config.get("instance.name")}:\n${err.stack}`,
 							this.instanceLogMeta(instanceId, instance)
 						);
@@ -1395,7 +1407,9 @@ export default class Host extends lib.Link {
 			try {
 				await this._stopInstance(instanceId);
 			} catch (err: any) {
-				logger.error(`Unexpected error stopping instance:\n${err.stack}`, this.instanceLogMeta(instanceId));
+				this.logger.error(
+					`Unexpected error stopping instance:\n${err.stack}`, this.instanceLogMeta(instanceId)
+				);
 			}
 		}));
 
@@ -1403,11 +1417,11 @@ export default class Host extends lib.Link {
 			await this.connector.disconnect();
 		} catch (err: any) {
 			if (!(err instanceof lib.SessionLost)) {
-				logger.error(`Unexpected error preparing disconnect:\n${err.stack}`);
+				this.logger.error(`Unexpected error preparing disconnect:\n${err.stack}`);
 			}
 		}
 
-		logger.info("Saving config");
+		this.logger.info("Saving config");
 		await this.config.save();
 		// Save host side in case host_assigned_game_port changed in the config.
 		await Promise.all(
@@ -1419,7 +1433,7 @@ export default class Host extends lib.Link {
 			pidusage.clear();
 		} catch (err: any) {
 			setBlocking(true);
-			logger.error(`
+			this.logger.error(`
 +------------------------------------------------------------+
 | Unexpected error occured while shutting down host, please  |
 | report it to https://github.com/clusterio/clusterio/issues |

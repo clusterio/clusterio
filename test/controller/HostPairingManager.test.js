@@ -15,7 +15,7 @@ const codePattern = /^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$/;
 function makeController() {
 	const config = new lib.ControllerConfig("controller");
 	config.set("controller.auth_secret", Buffer.from("TestSecretDoNotUse").toString("base64"));
-	return new Controller(lib.logger, [], config);
+	return new Controller(lib.logger, lib.logger, [], config);
 }
 
 /**

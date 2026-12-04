@@ -466,6 +466,7 @@ async function startup() {
 	// Loaded here as the server is not needed by the other commands
 	const { default: Controller } = await import("./src/Controller.js");
 	controller = await Controller.fromConfig(
+		logger,
 		controllerConfig,
 		pluginInfos,
 		clusterLogger,

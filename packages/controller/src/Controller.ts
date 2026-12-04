@@ -18,7 +18,7 @@ import stream from "stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import * as lib from "@clusterio/lib";
-import { logger, Summary, Gauge } from "@clusterio/lib";
+import { Summary, Gauge } from "@clusterio/lib";
 
 import HttpCloser from "./HttpCloser.js";
 import InstanceRecord from "./InstanceRecord.js";
@@ -77,6 +77,7 @@ export const controllerStateTransitions = {
  * @alias module:controller/src/Controller
  */
 export default class Controller {
+	logger: lib.Logger;
 	clusterLogger: winston.Logger;
 	/** Array of plugin info objects for known plugins */
 	pluginInfos: lib.PluginNodeEnvInfo[];
@@ -90,7 +91,7 @@ export default class Controller {
 	httpsServerCloser: HttpCloser | null = null;
 
 	/** Hooks which plugins can attach to */
-	hooks = new ControllerHooks(logger);
+	hooks: ControllerHooks;
 	/** Plugins which are currently loaded */
 	loadedPlugins: Set<lib.PluginNodeEnvInfo> = new Set();
 	/** Latest versions of plugins on npm, as shown on the plugins page */
@@ -144,7 +145,7 @@ export default class Controller {
 		try {
 			return await lib.fetchFactorioVersions();
 		} catch (err: any) {
-			logger.warn(`Failed to retrieve Factorio versions ${err.message}`);
+			this.logger.warn(`Failed to retrieve Factorio versions ${err.message}`);
 			return [];
 		}
 	});
@@ -159,12 +160,12 @@ export default class Controller {
 			await lib.atomicOverwriteFile(cachePath, JSON.stringify(releases, null, "\t"));
 			return releases;
 		} catch (err: any) {
-			logger.warn(`Failed to retrieve Factorio releases ${err.message}`);
+			this.logger.warn(`Failed to retrieve Factorio releases ${err.message}`);
 			try {
 				return JSON.parse(await fs.readFile(cachePath, "utf8")) as lib.LatestReleases;
 			} catch (readErr: any) {
 				if (readErr.code !== "ENOENT") {
-					logger.warn(`Failed to read cached Factorio releases ${readErr.message}`);
+					this.logger.warn(`Failed to read cached Factorio releases ${readErr.message}`);
 				}
 				return {};
 			}
@@ -173,6 +174,7 @@ export default class Controller {
 
 	/** Create a controller with its datastores and mod store loaded from disk */
 	static async fromConfig(
+		logger: lib.Logger,
 		config: lib.ControllerConfig,
 		pluginInfos: lib.PluginNodeEnvInfo[],
 		clusterLogger: winston.Logger,
@@ -244,7 +246,7 @@ export default class Controller {
 		await fs.mkdir(modsDirectory, { recursive: true });
 		const modStore = await lib.ModStore.fromDirectory(modsDirectory);
 
-		await this.validateExports(modPacks, "static");
+		await this.validateExports(logger, modPacks, "static");
 
 		// Add default mod packs
 		if (modPacks.size === 0) {
@@ -262,6 +264,7 @@ export default class Controller {
 		lib.Role.ensureDefaultPlayerRole(roles);
 
 		return new this(
+			logger,
 			clusterLogger,
 			pluginInfos,
 			config,
@@ -280,6 +283,7 @@ export default class Controller {
 	}
 
 	constructor(
+		logger: lib.Logger,
 		clusterLogger: winston.Logger,
 		pluginInfos: lib.PluginNodeEnvInfo[],
 		config: lib.ControllerConfig,
@@ -312,6 +316,8 @@ export default class Controller {
 		/** Mapping of note id to note attached to a resource */
 		public notes = new lib.SubscribableDatastore<lib.Note>(),
 	) {
+		this.logger = logger;
+		this.hooks = new ControllerHooks(logger);
 		this.clusterLogger = clusterLogger;
 		this.pluginInfos = pluginInfos;
 		this.config = config;
@@ -406,7 +412,7 @@ export default class Controller {
 		this.clusterLogBuildInterval = setInterval(() => {
 			if (this.clusterLogIndex) {
 				this.clusterLogIndex.buildIndex().catch(
-					err => logger.error(`Error building cluster log index:\n${err.stack}`)
+					err => this.logger.error(`Error building cluster log index:\n${err.stack}`)
 				);
 			}
 		}, 600e3);
@@ -435,7 +441,7 @@ export default class Controller {
 		let httpsPort = this.config.get("controller.https_port");
 		let bindAddress = this.config.get("controller.bind_address") || "";
 		if (!httpPort && !httpsPort) {
-			logger.fatal("Error: at least one of http_port and https_port must be configured");
+			this.logger.fatal("Error: at least one of http_port and https_port must be configured");
 			process.exitCode = 1;
 			return;
 		}
@@ -449,7 +455,7 @@ export default class Controller {
 			);
 		}
 
-		Controller.addAppRoutes(this.app, this.pluginInfos);
+		Controller.addAppRoutes(this.logger, this.app, this.pluginInfos);
 		if (this.devServer) {
 			this.app.use(this.devServer.middlewares);
 		}
@@ -459,7 +465,7 @@ export default class Controller {
 
 			let manifest = await Controller.loadJsonObject(manifestPath);
 			if (!manifest.main) {
-				logger.error("Missing main entry in dist/web/manifest.json");
+				this.logger.error("Missing main entry in dist/web/manifest.json");
 			}
 			this.app.locals.webBundle = {
 				main: manifest.main || "no_web_build",
@@ -474,7 +480,7 @@ export default class Controller {
 		// Log all express errors from middleware or routes (app.use is missing the type overload)
 		this.app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction): void => {
 			const url = lib.redactUrl(req.originalUrl);
-			logger.log({
+			this.logger.log({
 				level: "error",
 				message: "Error while handling HTTP" +
 					`${req.httpVersion} ${req.method} ${url}:\n${err.stack}`,
@@ -499,7 +505,7 @@ export default class Controller {
 			this.httpServer = http.createServer(routes.httpServerOptions, this.app);
 			this.httpServerCloser = new HttpCloser(this.httpServer);
 			await this.listen(this.httpServer, httpPort, bindAddress);
-			logger.info(`Listening for HTTP on port ${(this.httpServer.address() as AddressInfo).port}`);
+			this.logger.info(`Listening for HTTP on port ${(this.httpServer.address() as AddressInfo).port}`);
 		}
 
 		if (httpsPort && tls_cert && tls_key) {
@@ -521,15 +527,15 @@ export default class Controller {
 			}, this.app);
 			this.httpsServerCloser = new HttpCloser(this.httpsServer);
 			await this.listen(this.httpsServer, httpsPort, bindAddress);
-			logger.info(`Listening for HTTPS on port ${(this.httpsServer.address() as AddressInfo).port}`);
+			this.logger.info(`Listening for HTTPS on port ${(this.httpsServer.address() as AddressInfo).port}`);
 		}
 
 		this.hostPairing.start();
 
-		logger.info("Started controller");
+		this.logger.info("Started controller");
 		this.startedAtMs = Date.now();
 		this.downloadRequiredMods().catch(
-			err => logger.warn(`Unable to download mods required by plugins: ${err.message}`)
+			err => this.logger.warn(`Unable to download mods required by plugins: ${err.message}`)
 		);
 		this.onAutosaveIntervalChanged();
 		this.onSystemMetricsIntervalChanged();
@@ -537,7 +543,7 @@ export default class Controller {
 	}
 
 	async _startDevServer(args: ControllerArgs) {
-		logger.warn("Vite development mode enabled");
+		this.logger.warn("Vite development mode enabled");
 
 		const vite = await import("vite");
 		const webUiVite = await import("@clusterio/web_ui/vite.mjs");
@@ -608,10 +614,10 @@ export default class Controller {
 		// This function should never throw.
 		this._setState("stopping");
 		if (this.shouldRestart) {
-			logger.info("Restarting controller");
+			this.logger.info("Restarting controller");
 			process.exitCode = 1;
 		} else {
-			logger.info("Stopping controller");
+			this.logger.info("Stopping controller");
 		}
 
 		if (this.clusterLogBuildInterval) {
@@ -643,7 +649,7 @@ export default class Controller {
 		await this.wsServer.stop();
 
 		let stopTasks = [];
-		logger.info("Stopping HTTP(S) server");
+		this.logger.info("Stopping HTTP(S) server");
 		if (this.httpServer && this.httpServer.listening && this.httpServerCloser) {
 			stopTasks.push(this.httpServerCloser.close());
 		}
@@ -652,9 +658,9 @@ export default class Controller {
 		}
 		await Promise.all(stopTasks);
 
-		logger.info("Saving data");
+		this.logger.info("Saving data");
 		await this.saveData();
-		logger.info("Goodbye");
+		this.logger.info("Goodbye");
 	}
 
 	parseTrustedProxies() {
@@ -667,7 +673,7 @@ export default class Controller {
 				// eslint-disable-next-line no-nested-ternary
 				const type = isIPv4(ip) ? "ipv4" : isIPv6(ip) ? "ipv6" : undefined;
 				if (!type) {
-					logger.error(`Invalid proxy '${proxy}': not an IP address`);
+					this.logger.error(`Invalid proxy '${proxy}': not an IP address`);
 					continue;
 				}
 				try {
@@ -677,7 +683,7 @@ export default class Controller {
 						trustedProxies.addAddress(ip, type);
 					}
 				} catch (err: any) {
-					logger.error(`Invalid proxy '${proxy}': ${err.message}`);
+					this.logger.error(`Invalid proxy '${proxy}': ${err.message}`);
 				}
 			}
 		}
@@ -718,7 +724,7 @@ export default class Controller {
 				this.systems.set(metric);
 			}
 		} catch (err: any) {
-			logger.error(`Unexpected error updating system infos:\n${err.stack ?? err.message}`);
+			this.logger.error(`Unexpected error updating system infos:\n${err.stack ?? err.message}`);
 		}
 	}
 
@@ -730,7 +736,7 @@ export default class Controller {
 		try {
 			this.systems.set(await hostConnection.send(new lib.SystemInfoRequest()));
 		} catch (err: any) {
-			logger.error(
+			this.logger.error(
 				`Unexpected error updating system info of host ${hostConnection.id}:\n${err.stack ?? err.message}`
 			);
 		}
@@ -780,7 +786,7 @@ export default class Controller {
 				}
 			}
 		} catch (err: any) {
-			logger.warn(`Failed to read package.json for ${packageName}:\n${err.stack ?? err.message}`);
+			this.logger.warn(`Failed to read package.json for ${packageName}:\n${err.stack ?? err.message}`);
 		}
 
 		return false;
@@ -794,7 +800,7 @@ export default class Controller {
 			const installedVersion = packageJson.version;
 
 			if (!semver.valid(runningVersion) || !semver.valid(installedVersion)) {
-				logger.warn(
+				this.logger.warn(
 					`Unable to compare running controller version ${runningVersion} ` +
 					`with installed version ${installedVersion}.`
 				);
@@ -805,7 +811,7 @@ export default class Controller {
 				return { installedVersion, runningVersion };
 			}
 		} catch (err: any) {
-			logger.warn(`Failed to check controller version before restart:\n${err.stack ?? err.message}`);
+			this.logger.warn(`Failed to check controller version before restart:\n${err.stack ?? err.message}`);
 		}
 
 		return null;
@@ -817,7 +823,7 @@ export default class Controller {
 			this.autosaveInterval = undefined;
 		}
 		if (this.recoveryMode) {
-			logger.warn("Recovery | autosaving disabled");
+			this.logger.warn("Recovery | autosaving disabled");
 			return;
 		}
 		const autosaveIntervalSeconds = this.config.get("controller.autosave_interval");
@@ -840,7 +846,7 @@ export default class Controller {
 		try {
 			await this._saveDataInternal();
 		} catch (err: any) {
-			logger.error(`Unexpected error during saveData:\n${err.stack}`);
+			this.logger.error(`Unexpected error during saveData:\n${err.stack}`);
 		}
 	});
 
@@ -931,7 +937,11 @@ export default class Controller {
 	}
 
 	/** Remove export manifests that reference files missing from staticDirectory */
-	static async validateExports(modPacks: lib.SubscribableDatastore<lib.ModPack>, staticDirectory: string) {
+	static async validateExports(
+		logger: lib.Logger,
+		modPacks: lib.SubscribableDatastore<lib.ModPack>,
+		staticDirectory: string,
+	) {
 		const invalid: lib.ModPack[] = [];
 		for (const modPack of modPacks.valuesMutable()) {
 			if (!modPack.exportManifest) {
@@ -946,7 +956,7 @@ export default class Controller {
 				}
 			}
 			if (missing.length) {
-				Controller.dropExport(modPack, `missing ${missing.join(", ")}`);
+				Controller.dropExport(logger, modPack, `missing ${missing.join(", ")}`);
 				invalid.push(modPack);
 			}
 		}
@@ -956,7 +966,7 @@ export default class Controller {
 	}
 
 	/** Clear the export manifest of a mutable mod pack, caller must save it */
-	static dropExport(modPack: lib.ModPack, reason: string) {
+	static dropExport(logger: lib.Logger, modPack: lib.ModPack, reason: string) {
 		logger.warn(`Removing export data of mod pack ${modPack.name} (id ${modPack.id}): ${reason}`);
 		modPack.exportManifest = undefined;
 	}
@@ -1039,7 +1049,7 @@ export default class Controller {
 		);
 	}
 
-	static addAppRoutes(app: Application, pluginInfos: lib.PluginNodeEnvInfo[]) {
+	static addAppRoutes(logger: lib.Logger, app: Application, pluginInfos: lib.PluginNodeEnvInfo[]) {
 		app.use((req: Request, res: Response, next) => {
 			const startNs = process.hrtime.bigint();
 			stream.finished(res, () => {
@@ -1222,11 +1232,11 @@ export default class Controller {
 			}
 
 			try {
-				logger.info(`Downloading ${toDownload.length} mods for Factorio ${factorioVersion} from portal.`);
+				this.logger.info(`Downloading ${toDownload.length} mods for Factorio ${factorioVersion} from portal.`);
 				await this.modStore.downloadMods(toDownload, username, token, factorioVersion);
 
 			} catch (error: any) {
-				logger.error(`Error downloading mods from portal: ${error.message}`);
+				this.logger.error(`Error downloading mods from portal: ${error.message}`);
 				const errorMessage = "Mod portal download failed";
 				if (error.message.includes("401") || error.message.includes("Unauthorized")) {
 					throw new lib.ConflictError(
@@ -1264,6 +1274,7 @@ export default class Controller {
 		const candidateReleases = new Map<string, lib.ModInfo>();
 		const errors = new Map<string, lib.ModDependencyResolveErrors>();
 
+		const logger = this.logger;
 		const _modPortalReleases = new Map<string, ModPortalModType | null>();
 		async function fetchModReleases(modName: string) {
 			let releases = _modPortalReleases.get(modName);
@@ -1446,7 +1457,7 @@ export default class Controller {
 		const builtInMods = new Set(lib.ModPack.getBuiltinModNames(factorioVersion));
 		for (const [name, error] of errors) {
 			if (!builtInMods.has(name)) {
-				logger.warn(`Unable to resolve mod ${name} required by plugins: ${error}`);
+				this.logger.warn(`Unable to resolve mod ${name} required by plugins: ${error}`);
 			}
 		}
 		const toDownload = this.modStore.filterInstalled(dependencies.map(
@@ -1457,7 +1468,7 @@ export default class Controller {
 		}
 
 		const names = toDownload.map(mod => `${mod.name} ${mod.version.version}`).join(", ");
-		logger.info(`Downloading mods required by plugins: ${names}`);
+		this.logger.info(`Downloading mods required by plugins: ${names}`);
 		await this.downloadModsFromPortal(toDownload, factorioVersion);
 	}
 
@@ -1620,7 +1631,7 @@ export default class Controller {
 			} catch (err) {
 				if (lib.pluginNeedsWebBuild(pluginInfo)) {
 					const stack = (err as Error).stack ?? (err as Error).message;
-					logger.warn(`Unable to load dist/web/manifest.json for plugin ${pluginInfo.name}\n${stack}`);
+					this.logger.warn(`Unable to load dist/web/manifest.json for plugin ${pluginInfo.name}\n${stack}`);
 				}
 			}
 
@@ -1629,7 +1640,7 @@ export default class Controller {
 			}
 
 			if (this.recoveryMode) {
-				logger.warn(`Recovery | force disabled plugin ${pluginInfo.name}`);
+				this.logger.warn(`Recovery | force disabled plugin ${pluginInfo.name}`);
 				continue;
 			}
 
@@ -1639,7 +1650,7 @@ export default class Controller {
 		const { loaded } = await lib.PluginLoader.load({
 			type: "controller",
 			context: { metrics, controller: this },
-			logger,
+			logger: this.logger,
 			installed: this.pluginInfos,
 			load: toLoad,
 			exportName: "ControllerPlugin",
@@ -1662,7 +1673,7 @@ export default class Controller {
 	listen(server: http.Server|https.Server, ...args: any[]): Promise<void> {
 		return new Promise((resolve, reject) => {
 			server.on("upgrade", (req, socket, head) => {
-				logger.verbose("handling WebSocket upgrade");
+				this.logger.verbose("handling WebSocket upgrade");
 				this.wsServer.handleUpgrade(req, socket, head);
 			});
 

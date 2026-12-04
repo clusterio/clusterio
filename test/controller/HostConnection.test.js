@@ -51,7 +51,7 @@ describe("controller/src/HostConnection", function() {
 		let updates;
 
 		beforeEach(function() {
-			controller = new Controller(lib.logger, [], new lib.ControllerConfig("controller"));
+			controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
 			record = new HostRecord(10, "host-10", "1.0.0", new Map(), false, "", "203.0.113.1", 123);
 			controller.hosts.records.set(record);
 			connector = new MockConnector(addr("controller"), addr({ hostId: 10 }));
@@ -142,7 +142,7 @@ describe("controller/src/HostConnection", function() {
 		let connection;
 
 		beforeEach(function() {
-			controller = new Controller(lib.logger, [], new lib.ControllerConfig("controller"));
+			controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
 			controller.hosts.records.set(new HostRecord(10, "host-10", "1.0.0", new Map()));
 			connector = new MockConnector(addr("controller"), addr({ hostId: 10 }));
 			connection = new HostConnection(
@@ -192,7 +192,7 @@ describe("controller/src/HostConnection", function() {
 		}
 
 		beforeEach(function() {
-			controller = new Controller(lib.logger, [], new lib.ControllerConfig("controller"));
+			controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
 			controller.hosts.records.set(new HostRecord(10, "host-10", "1.0.0", new Map()));
 			connector = new MockConnector(addr("controller"), addr({ hostId: 10 }));
 			connection = new HostConnection(

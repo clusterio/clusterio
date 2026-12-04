@@ -22,7 +22,7 @@ describe("messages/controller", function() {
 			lib.Address.fromShorthand("controller"),
 			lib.Address.fromShorthand({ controlId: 1 }),
 		);
-		controller = new Controller(lib.logger, [], controllerConfig);
+		controller = new Controller(lib.logger, lib.logger, [], controllerConfig);
 		instanceConfig = new lib.InstanceConfig("controller");
 		controller.instances.createInstance(instanceConfig);
 		const user = controller.users.getOrCreateUser("test");

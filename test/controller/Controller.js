@@ -49,7 +49,7 @@ describe("controller/src/Controller", function() {
 		).default.version;
 		before(async function() {
 			const controllerConfig = new ControllerConfig("controller", { "controller.version": controllerVersion });
-			controller = new Controller({}, [], controllerConfig);
+			controller = new Controller(lib.logger, {}, [], controllerConfig);
 			mockInstanceConfig = new MockInstanceConfig(new Map([
 				["instance.id", 100], ["instance.name", "test"], ["factorio.settings", []],
 			]));
@@ -83,7 +83,7 @@ describe("controller/src/Controller", function() {
 					"controller.mods_directory": modsDirectory,
 				});
 
-				const loaded = await Controller.fromConfig(config, [], {}, true, false);
+				const loaded = await Controller.fromConfig(lib.logger, config, [], {}, true, false);
 				assert(loaded instanceof Controller);
 				assert.equal(loaded.canRestart, true);
 				assert.equal(loaded.recoveryMode, false);
@@ -100,7 +100,7 @@ describe("controller/src/Controller", function() {
 					"controller.mods_directory": path.join(dir, "mods"),
 				});
 
-				const loaded = await Controller.fromConfig(config, [], {});
+				const loaded = await Controller.fromConfig(lib.logger, config, [], {});
 				const id = config.get("controller.default_mod_pack_id");
 				assert.equal(loaded.modPacks.get(id).name, "Base Game 2.1");
 			});
@@ -112,7 +112,7 @@ describe("controller/src/Controller", function() {
 					"controller.default_mod_pack_id": 42,
 				});
 
-				await Controller.fromConfig(config, [], {});
+				await Controller.fromConfig(lib.logger, config, [], {});
 				assert.equal(config.get("controller.default_mod_pack_id"), 42);
 			});
 			it("should not set a default mod pack when mod packs exist", async function() {
@@ -127,7 +127,7 @@ describe("controller/src/Controller", function() {
 					"controller.mods_directory": path.join(dir, "mods"),
 				});
 
-				await Controller.fromConfig(config, [], {});
+				await Controller.fromConfig(lib.logger, config, [], {});
 				assert.equal(config.get("controller.default_mod_pack_id"), null);
 			});
 			it("should start and stop with an existing database", async function() {
@@ -179,7 +179,7 @@ describe("controller/src/Controller", function() {
 				lib.logger.add(errorCapture);
 				let loaded;
 				try {
-					loaded = await Controller.fromConfig(config, [], lib.logger);
+					loaded = await Controller.fromConfig(lib.logger, config, [], lib.logger);
 					await loaded.start({ logDirectory: path.join(dir, "logs"), _: ["run"] });
 					assert.deepEqual(
 						[...loaded.instances.values()].map(instance => [instance.id, instance.status]),
@@ -232,7 +232,7 @@ describe("controller/src/Controller", function() {
 						"controller.mods_directory": path.join(dir, "mods"),
 					});
 
-					const loaded = await Controller.fromConfig(config, [], {});
+					const loaded = await Controller.fromConfig(lib.logger, config, [], {});
 					await loaded.instances.records.save();
 					const [saved] = JSON.parse(await fs.readFile(instancesPath, "utf8"));
 					assert.equal(saved.config["from_config_plugin.version"], "1.2.0");
@@ -277,7 +277,7 @@ describe("controller/src/Controller", function() {
 					packagePath: path.join(dir, name, "package.json"),
 					controllerEntrypoint: "controller.js",
 				}));
-				return new Controller({}, infos, config, false, recoveryMode);
+				return new Controller(lib.logger, {}, infos, config, false, recoveryMode);
 			}
 			it("should let plugins wait for each other", async function() {
 				const pluginsController = pluginController();
@@ -321,7 +321,7 @@ describe("controller/src/Controller", function() {
 				const updates = [];
 				modPacks.on("update", updated => updates.push(...updated));
 
-				await Controller.validateExports(modPacks, dir);
+				await Controller.validateExports(lib.logger, modPacks, dir);
 				assert.deepEqual(modPacks.get(1).exportManifest.assets, packs[0].exportManifest.assets);
 				assert.equal(modPacks.get(2).exportManifest, undefined);
 				assert.equal(modPacks.get(3).exportManifest, undefined);
@@ -365,7 +365,7 @@ describe("controller/src/Controller", function() {
 			}
 			beforeEach(function() {
 				const config = new ControllerConfig("controller", { "controller.version": controllerVersion });
-				ctrl = new Controller({}, [
+				ctrl = new Controller(lib.logger, {}, [
 					{ name: "foo", title: "Foo", requiredMods: ["foo_mod >= 1.0.0"] },
 					{ name: "bar", title: "Bar" },
 				], config);
@@ -404,7 +404,7 @@ describe("controller/src/Controller", function() {
 		});
 		describe(".stop()", function() {
 			function runningController() {
-				const ctrl = new Controller({}, [], new ControllerConfig("controller"));
+				const ctrl = new Controller(lib.logger, {}, [], new ControllerConfig("controller"));
 				let finishStop;
 				ctrl._stopInternal = () => {
 					ctrl._state = "stopping";
@@ -426,7 +426,7 @@ describe("controller/src/Controller", function() {
 				assert.equal(ctrl._state, "stopped");
 			});
 			it("should do nothing when stopped", async function() {
-				const ctrl = new Controller({}, [], new ControllerConfig("controller"));
+				const ctrl = new Controller(lib.logger, {}, [], new ControllerConfig("controller"));
 				ctrl._state = "stopped";
 				let emitted = false;
 				ctrl._events.on("stop", () => { emitted = true; });
@@ -434,7 +434,7 @@ describe("controller/src/Controller", function() {
 				assert.equal(emitted, false);
 			});
 			it("should stop from new", async function() {
-				const ctrl = new Controller({}, [], new ControllerConfig("controller"));
+				const ctrl = new Controller(lib.logger, {}, [], new ControllerConfig("controller"));
 				await ctrl.stop();
 				assert.equal(ctrl._state, "stopped");
 			});

@@ -3,11 +3,16 @@ import * as lib from "@clusterio/lib";
 import Controller, {
 	controllerStateTransitions as transitions,
 } from "@clusterio/controller/dist/node/src/Controller.js";
+import { nullLogger } from "../shared/logger.ts";
 import { assertTransitionPath, testTransitionMap } from "../shared/state_machine.ts";
+
+function newController() {
+	return new Controller(nullLogger(), lib.logger as any, [], new lib.ControllerConfig("controller")) as any;
+}
 
 /** Controller whose shutdown waits until finishStop is called */
 function runningController(t1: Test) {
-	const controller = new Controller(lib.logger as any, [], new lib.ControllerConfig("controller")) as any;
+	const controller = newController();
 	let finishStop!: () => void;
 	t1.intercept(controller, "_stopInternal", {
 		value: () => {
@@ -31,7 +36,7 @@ t.test("controllerStateTransitions", async t1 => {
 t.test("Controller", async t1 => {
 	t1.test("_setState()", async t2 => {
 		t2.test("throws on a transition the map does not allow", async t3 => {
-			const controller = new Controller(lib.logger as any, [], new lib.ControllerConfig("controller")) as any;
+			const controller = newController();
 			controller._state = "stopped";
 			t3.throws(
 				() => controller._setState("running"),
@@ -54,14 +59,14 @@ t.test("Controller", async t1 => {
 			t3.equal(controller._state, "stopped");
 		});
 		t2.test("does nothing when stopped", async t3 => {
-			const controller = new Controller(lib.logger as any, [], new lib.ControllerConfig("controller")) as any;
+			const controller = newController();
 			controller._state = "stopped";
 			const stops = t3.capture(controller._events, "emit");
 			await controller.stop();
 			t3.same(stops(), []);
 		});
 		t2.test("stops from new", async t3 => {
-			const controller = new Controller(lib.logger as any, [], new lib.ControllerConfig("controller")) as any;
+			const controller = newController();
 			await controller.stop();
 			t3.equal(controller._state, "stopped");
 		});
