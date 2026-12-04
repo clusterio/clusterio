@@ -138,11 +138,14 @@ function parseChangelog(
 			continue;
 		}
 		if (line.startsWith("- ")) {
-			const entry = line
+			let entry = line
 				.slice(2)
 				.trim()
 				.replace(new RegExp(`\\[#(\\d+)\\]\\(https://github.com/${repository}/(issues|pull)/\\d+\\)`, "g"), "#$1");
-			let hasRef = false
+			if (pr) {
+				entry = entry.replace(/#this\b/g, `#${pr.number}`);
+			}
+			let hasRef = /#this\b/.test(entry);
 			for (const ref of entry.matchAll(/#(\d+)/g)) {
 				hasRef = true;
 				if (!issues || !pr) {

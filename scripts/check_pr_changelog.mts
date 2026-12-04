@@ -9,7 +9,7 @@ const expectedFormat = [
 	"- Added doodad to web interface. #123",
 	"",
 	"### Fixes",
-	"- Fixed doodad not showing up. #456",
+	"- Fixed doodad not showing up. #this",
 	"```",
 	"",
 	"Or, when nothing user facing changed, replace the code block with:",
@@ -43,7 +43,7 @@ function main() {
 		console.log(`::error title=Invalid changelog::${escapeAnnotation(problem)}`);
 	}
 	const rules = `Valid sections are ${changelogSections.join(", ")}. ` +
-		"Each entry must reference an issue, or this pull request if there is no issue.";
+		"Each entry must reference an issue, or this pull request with #this if there is no issue.";
 	console.log(`\n${rules}`);
 	console.log(`Expected format in the pull request description:\n\n${expectedFormat}`);
 	if (summaryPath) {
