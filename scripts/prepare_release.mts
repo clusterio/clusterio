@@ -1,6 +1,7 @@
-// Bumps the package versions, adds the release notes to CHANGELOG.md, then commits and tags the release.
+// Bumps the package versions, adds the release notes to CHANGELOG.md, then commits the release.
 // Usage: node scripts/prepare_release.mts [--force] <version>
 // --force continues when pull request changelogs have errors or warnings.
+// The Publish workflow tags the release when the release/<version> pull request is merged.
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -31,6 +32,22 @@ export function addChangelogEntry(text: string, version: string, notes: string) 
 		throw new Error("No existing entry found in CHANGELOG.md");
 	}
 	return `${text.slice(0, firstEntry)}## Version ${version}\n\n${notes.trim()}\n\n\n${text.slice(firstEntry)}`;
+}
+
+/** Turns the CHANGELOG.md entry for version into GitHub release notes. */
+export function releaseNotes(text: string, version: string) {
+	const lines = text.split(/\r?\n/);
+	const start = lines.indexOf(`## Version ${version}`);
+	if (start === -1) {
+		throw new Error(`CHANGELOG.md has no entry for ${version}`);
+	}
+	let end = lines.findIndex((line, index) => index > start && line.startsWith("## "));
+	if (end === -1) {
+		end = lines.length;
+	}
+	return lines.slice(start + 1, end).join("\n").trim()
+		.replaceAll(/\[#(\d+)\]\(<https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:issues|pull)\/\1>\)/g, "$2#$1")
+		.replaceAll(/\[@([\w-]+)\]\(<https:\/\/github\.com\/\1>\)/g, "@$1");
 }
 
 async function packageFiles() {
@@ -85,14 +102,10 @@ async function main() {
 
 	await git("add", "CHANGELOG.md", ...files);
 	await git("commit", "--quiet", "-m", `Prepare ${version}`);
-	await git("tag", `v${version}`);
 
 	console.log();
-	console.log(`Committed "Prepare ${version}" and tagged it v${version}. Nothing was pushed.`);
+	console.log(`Committed "Prepare ${version}". Nothing was pushed.`);
 	console.log("Review it with: git show --stat HEAD");
-	console.log();
-	console.log("=== Github Release Markdown ===");
-	console.log(notes.github);
 }
 
 if (import.meta.main) {

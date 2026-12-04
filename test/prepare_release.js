@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { addChangelogEntry, setPackageVersion } from "../scripts/prepare_release.mts";
+import { addChangelogEntry, releaseNotes, setPackageVersion } from "../scripts/prepare_release.mts";
 
 
 describe("scripts/prepare_release", function() {
@@ -30,6 +30,42 @@ describe("scripts/prepare_release", function() {
 		});
 		it("throws if the version already has an entry", function() {
 			assert.throws(() => addChangelogEntry(changelog, "2.1.1", "- Fix."), /already has an entry/);
+		});
+	});
+
+	describe("releaseNotes()", function() {
+		const changelog = [
+			"# Changelog",
+			"",
+			"## Version 2.1.2",
+			"",
+			"### Fixes",
+			"",
+			"- Fixed [#12](<https://github.com/clusterio/clusterio/issues/12>) " +
+				"and [#13](<https://github.com/clusterio/clusterio/pull/13>).",
+			"",
+			"### Contributors",
+			"",
+			"[@a-b](<https://github.com/a-b>), [@c](<https://github.com/c>)",
+			"",
+			"",
+			"## Version 2.1.1",
+			"",
+			"- Old.",
+		].join("\n");
+
+		it("returns the entry with GitHub references", function() {
+			assert.equal(
+				releaseNotes(changelog, "2.1.2"),
+				"### Fixes\n\n- Fixed clusterio/clusterio#12 and clusterio/clusterio#13.\n\n" +
+				"### Contributors\n\n@a-b, @c",
+			);
+		});
+		it("returns the last entry up to the end of the file", function() {
+			assert.equal(releaseNotes(changelog, "2.1.1"), "- Old.");
+		});
+		it("throws if the version has no entry", function() {
+			assert.throws(() => releaseNotes(changelog, "2.1.3"), /no entry for 2\.1\.3/);
 		});
 	});
 });
