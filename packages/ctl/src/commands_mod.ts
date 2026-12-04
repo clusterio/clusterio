@@ -5,7 +5,6 @@ import stream from "stream";
 import util from "util";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { asTable, pickFields, print } from "./command_ops.js";
 const finished = util.promisify(stream.finished);
@@ -154,11 +153,11 @@ modCommands.add(new lib.Command({
 		const result = await response.json() as ResponseType;
 
 		for (let error of result.errors || []) {
-			logger.error(error);
+			ctl.logger.error(error);
 		}
 
 		for (let requestError of result.request_errors || []) {
-			logger.error(requestError);
+			ctl.logger.error(requestError);
 		}
 
 		if ((result.errors || []).length || (result.request_errors || []).length) {

@@ -1,7 +1,7 @@
 import winston from "winston";
 
 import * as lib from "@clusterio/lib";
-import { ConsoleTransport, levels, logger } from "@clusterio/lib";
+import { ConsoleTransport, levels } from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 
 export const logCommands = new lib.CommandTree({ name: "log", description: "Log inspection" });
@@ -19,7 +19,7 @@ logCommands.add(new lib.Command({
 		ctl: Ctl
 	) {
 		if (!args.all && !args.controller && !args.host && !args.instance) {
-			logger.error("At least one of --all, --controller, --host and --instance must be passed");
+			ctl.logger.error("At least one of --all, --controller, --host and --instance must be passed");
 			process.exitCode = 1;
 			return;
 		}
@@ -56,7 +56,7 @@ logCommands.add(new lib.Command({
 		ctl: Ctl
 	) {
 		if (!args.all && !args.controller && !args.host && !args.instance) {
-			logger.error("At least one of --all, --controller, --host and --instance must be passed");
+			ctl.logger.error("At least one of --all, --controller, --host and --instance must be passed");
 			process.exitCode = 1;
 			return;
 		}

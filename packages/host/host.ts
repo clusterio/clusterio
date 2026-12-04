@@ -203,7 +203,7 @@ async function startHost() {
 	}
 
 	if (command === "create-scenario") {
-		await handleCreateScenarioCommand(args, hostConfig, pluginInfos);
+		await handleCreateScenarioCommand(logger, args, hostConfig, pluginInfos);
 		return;
 	}
 
@@ -241,6 +241,7 @@ async function startHost() {
 		process.on("SIGHUP", onSignal);
 		try {
 			await ensurePaired(hostConfig, {
+				logger,
 				version: packageConfig.version,
 				userToken: args.userToken as string | undefined,
 				signal: abort.signal,

@@ -8,6 +8,7 @@ import path from "node:path";
 import * as lib from "@clusterio/lib";
 import { PairingError, checkHostToken, pairHost } from "@clusterio/host";
 import { ensurePaired } from "@clusterio/host/dist/node/src/pairing.js";
+import { MockLogger } from "../mock.js";
 
 import "../setup_logging.js";
 
@@ -266,13 +267,8 @@ describe("host/src/pairing", function() {
 			this.timeout(5000); // Polls at the default interval of 2 seconds
 			stub.handler = approveAfter(0);
 			const warnings = [];
-			const originalWarn = lib.logger.warn;
-			lib.logger.warn = message => { warnings.push(message); };
-			try {
-				await ensurePaired(config, { version: "2.1.0" });
-			} finally {
-				lib.logger.warn = originalWarn;
-			}
+			const logger = Object.assign(new MockLogger(), { warn: message => { warnings.push(message); } });
+			await ensurePaired(config, { logger, version: "2.1.0" });
 			assert.deepEqual(stub.requests[0].body, { name: "My Host", version: "2.1.0" });
 			// The systemd service created by the installer only prints warnings and above.
 			assert(warnings.includes(`${stub.url}hosts?approve=ABC-DE1`), "approval link is not a warning");
@@ -291,7 +287,7 @@ describe("host/src/pairing", function() {
 				? [200, { valid: true }]
 				: [401, undefined]
 			);
-			await ensurePaired(config, { version: "2.1.0" });
+			await ensurePaired(config, { logger: lib.logger, version: "2.1.0" });
 			assert.deepEqual(stub.requests.map(r => r.url), ["/api/host-pairing/check"]);
 			assert.equal(config.get("host.controller_token"), "valid-token");
 		});
@@ -307,7 +303,7 @@ describe("host/src/pairing", function() {
 					? [200, { hostId: 5, token: "new-token", name: "My Host" }]
 					: [401, { error: "Invalid user token" }];
 			};
-			await ensurePaired(config, { version: "2.1.0", userToken: "user-token" });
+			await ensurePaired(config, { logger: lib.logger, version: "2.1.0", userToken: "user-token" });
 			const saved = await savedConfig();
 			assert.equal(saved["host.id"], 5);
 			assert.equal(saved["host.controller_token"], "new-token");
@@ -323,7 +319,7 @@ describe("host/src/pairing", function() {
 				return new Promise(() => {});
 			};
 			await assert.rejects(
-				ensurePaired(config, { version: "2.1.0", signal: abort.signal }),
+				ensurePaired(config, { logger: lib.logger, version: "2.1.0", signal: abort.signal }),
 				{ name: "AbortError" },
 			);
 			assert.equal(config.get("host.controller_token"), "some-token");
@@ -332,7 +328,7 @@ describe("host/src/pairing", function() {
 		it("keeps the saved token when it can't be checked", async function() {
 			config.set("host.controller_token", "some-token");
 			stub.handler = () => [404, undefined];
-			await ensurePaired(config, { version: "2.1.0" });
+			await ensurePaired(config, { logger: lib.logger, version: "2.1.0" });
 			assert.equal(config.get("host.controller_token"), "some-token");
 			assert.equal(stub.requests.length, 1);
 		});

@@ -6,7 +6,6 @@ import jwt from "jsonwebtoken";
 import WebSocket, { WebSocketServer } from "ws";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 import ControlConnection from "./ControlConnection.js";
 import HostConnection from "./HostConnection.js";
@@ -83,6 +82,10 @@ export default class WsServer {
 	nextControlId: number = 1;
 	wss: WebSocketServer;
 
+	get logger() {
+		return this.controller.logger;
+	}
+
 	constructor(controller: Controller) {
 		this.controller = controller;
 
@@ -121,13 +124,13 @@ export default class WsServer {
 			disconnectTasks.push(hostConnection.disconnect(lib.ConnectionClosed.GoingAway, "Server Quit"));
 		}
 
-		logger.info(`WsServer | Waiting for ${disconnectTasks.length} connectors to close`);
+		this.logger.info(`WsServer | Waiting for ${disconnectTasks.length} connectors to close`);
 		for (let task of disconnectTasks) {
 			try {
 				await task;
 			} catch (err: any) {
 				if (!(err instanceof lib.SessionLost)) {
-					logger.warn(`Unexpected error disconnecting connector:\n${err.stack}`);
+					this.logger.warn(`Unexpected error disconnecting connector:\n${err.stack}`);
 				}
 			}
 		}
@@ -150,13 +153,13 @@ export default class WsServer {
 	}
 
 	handleConnection(socket: lib.WebSocketClusterio, req: IncomingMessage) {
-		logger.verbose(`WsServer | new connection from ${this.remoteAddr(req)}`);
+		this.logger.verbose(`WsServer | new connection from ${this.remoteAddr(req)}`);
 
 		// ws emits errors like invalid frames on the socket, and an error with
 		// no listener crashes the controller. The connector adds its own
 		// listener, but only once the handshake has completed.
 		socket.on("error", (err: Error) => {
-			logger.verbose(`WsServer | error on connection from ${this.remoteAddr(req)}: ${err.message}`);
+			this.logger.verbose(`WsServer | error on connection from ${this.remoteAddr(req)}: ${err.message}`);
 		});
 
 		// Track statistics
@@ -193,7 +196,7 @@ export default class WsServer {
 		this.pendingSockets.add(socket);
 
 		let timeoutId = setTimeout(() => {
-			logger.verbose(`WsServer | closing ${this.remoteAddr(req)} after timing out on handshake`);
+			this.logger.verbose(`WsServer | closing ${this.remoteAddr(req)} after timing out on handshake`);
 			wsRejectedConnectionsCounter.inc();
 			socket.terminate();
 			this.pendingSockets.delete(socket);
@@ -205,7 +208,7 @@ export default class WsServer {
 			this.handleHandshake(
 				message, socket, req
 			).catch(err => {
-				logger.error(`
+				this.logger.error(`
 +------------------------------------------------------------+
 | Unexpected error occured in WebSocket handshake, please    |
 | report it to https://github.com/clusterio/clusterio/issues |
@@ -227,7 +230,7 @@ ${err.stack}`
 			}
 			message = lib.Message.fromJSON(json);
 		} catch (err: any) {
-			logger.verbose(`WsServer | closing ${this.remoteAddr(req)} after receiving invalid message`);
+			this.logger.verbose(`WsServer | closing ${this.remoteAddr(req)} after receiving invalid message`);
 			wsRejectedConnectionsCounter.inc();
 			socket.close(lib.ConnectionClosed.ProtocolError, `Invalid message: ${err.message}`);
 			return;
@@ -239,14 +242,14 @@ ${err.stack}`
 		}
 
 		if (message.type !== "registerHost" && message.type !== "registerControl") {
-			logger.verbose(`WsServer | closing ${this.remoteAddr(req)} after receiving invalid handshake`);
+			this.logger.verbose(`WsServer | closing ${this.remoteAddr(req)} after receiving invalid handshake`);
 			wsRejectedConnectionsCounter.inc();
 			socket.close(lib.ConnectionClosed.ProtocolError, "Bad handshake");
 			return;
 		}
 
 		if (this.stopAcceptingNewSessions) {
-			logger.verbose(`WsServer | closing ${this.remoteAddr(req)}, server is shutting down`);
+			this.logger.verbose(`WsServer | closing ${this.remoteAddr(req)}, server is shutting down`);
 			wsRejectedConnectionsCounter.inc();
 			socket.close(lib.ConnectionClosed.GoingAway, "Shutting down");
 			return;
@@ -273,7 +276,7 @@ ${err.stack}`
 		let heartbeatInterval = this.controller.config.get("controller.heartbeat_interval");
 		let maxSendBufferSize = this.controller.config.get("controller.max_send_buffer_size") * 1024 * 1024;
 		let connector = new WsServerConnector(
-			this.controller.logger, dst, sessionId, sessionTimeout, heartbeatInterval, maxSendBufferSize
+			this.logger, dst, sessionId, sessionTimeout, heartbeatInterval, maxSendBufferSize
 		);
 		this.activeConnectors.set(sessionId, connector);
 		connector.on("close", () => {
@@ -291,7 +294,7 @@ ${err.stack}`
 
 	async registerHost(data: lib.RegisterHostData, socket: WebSocket, req: IncomingMessage) {
 		if (this.controller.recoveryMode) {
-			logger.warn(`Recovery | rejected host connection attempt for ${this.remoteAddr(req)}`);
+			this.logger.warn(`Recovery | rejected host connection attempt for ${this.remoteAddr(req)}`);
 			wsRejectedConnectionsCounter.inc();
 			socket.close(lib.ConnectionClosed.RecoveryMode, "Connection Refused: Controller in recovery mode");
 			return;
@@ -302,7 +305,7 @@ ${err.stack}`
 				throw new Error("missmatched host id");
 			}
 		} catch (err: any) {
-			logger.verbose(`WsServer | authentication failed for ${this.remoteAddr(req)}`);
+			this.logger.verbose(`WsServer | authentication failed for ${this.remoteAddr(req)}`);
 			wsRejectedConnectionsCounter.inc();
 			socket.close(lib.ConnectionClosed.Unauthorized, `Authentication failed: ${err.message}`);
 			return;
@@ -311,14 +314,14 @@ ${err.stack}`
 		let connection = this.hostConnections.get(data.id);
 		if (connection) {
 			if (connection.remoteAddress !== this.remoteAddr(req)) {
-				logger.verbose(
+				this.logger.verbose(
 					`WsServer | disallowed duplicate connection from ${this.remoteAddr(req)} for host ${data.id}`
 				);
 				wsRejectedConnectionsCounter.inc();
 				socket.close(lib.ConnectionClosed.PolicyViolation, "Host already connected from another address");
 				return;
 			}
-			logger.verbose(
+			this.logger.verbose(
 				`WsServer | disconnecting duplicate connection from host ${data.id}`
 			);
 			await connection.disconnect(
@@ -326,11 +329,11 @@ ${err.stack}`
 			);
 		}
 
-		logger.info(
+		this.logger.info(
 			`WsServer | registered host ${data.id} using version ${data.version}`
 		);
 		if (data.version !== packageConfig.version) {
-			logger.warn(
+			this.logger.warn(
 				`Host ${data.id} connected using version ${data.version} which does not match the ` +
 				`version of the controller is currently running (${packageConfig.version}). ` +
 				"It may not work as expected."
@@ -353,7 +356,7 @@ ${err.stack}`
 			if (this.hostConnections.get(data.id) === connection) {
 				this.hostConnections.delete(data.id);
 			} else {
-				logger.warn("Unlisted HostConnection closed");
+				this.logger.warn("Unlisted HostConnection closed");
 			}
 		});
 
@@ -370,7 +373,7 @@ ${err.stack}`
 			user.checkPermission("core.control.connect");
 
 		} catch (err: any) {
-			logger.verbose(`WsServer | authentication failed for ${this.remoteAddr(req)}`);
+			this.logger.verbose(`WsServer | authentication failed for ${this.remoteAddr(req)}`);
 			wsRejectedConnectionsCounter.inc();
 			socket.close(lib.ConnectionClosed.Unauthorized, `Authentication failed: ${err.message}`);
 			return;
@@ -380,7 +383,7 @@ ${err.stack}`
 		this.nextControlId += 1;
 		let [connector, sessionToken] = this.createSession(new lib.Address(lib.Address.control, id));
 
-		logger.verbose(`WsServer | registered control ${id} from ${this.remoteAddr(req)}`);
+		this.logger.verbose(`WsServer | registered control ${id} from ${this.remoteAddr(req)}`);
 		connector.on("close", () => {
 			this.controlConnections.delete(id);
 		});

@@ -3,7 +3,7 @@ import type WsServerConnector from "./WsServerConnector.js";
 import events from "events";
 
 import * as lib from "@clusterio/lib";
-import { logFilter, logger } from "@clusterio/lib";
+import { logFilter } from "@clusterio/lib";
 
 import BaseConnection from "./BaseConnection.js";
 import User from "./User.js";
@@ -159,7 +159,7 @@ export default class ControlConnection extends BaseConnection {
 			this.checkPermission(message, entry);
 		} catch (err: any) {
 			this.connector.sendResponseError(lib.Link.errorToResponse(err, false), message.src);
-			logger.audit(`Permission denied for ${message.name} by ${this.user.id} from ${this.connector.dst}`);
+			this.logger.audit(`Permission denied for ${message.name} by ${this.user.id} from ${this.connector.dst}`);
 			throw err;
 		}
 	}
@@ -641,7 +641,7 @@ export default class ControlConnection extends BaseConnection {
 		}
 
 		try {
-			logger.info(`Fetching mod portal data for ${cacheKey}`);
+			this.logger.info(`Fetching mod portal data for ${cacheKey}`);
 			const mods = await lib.ModStore.fetchAllModsFromPortal(
 				this._controller.logger,
 				request.factorioVersion,
@@ -652,7 +652,7 @@ export default class ControlConnection extends BaseConnection {
 			// The Response class is defined inline within the Request class
 			return new lib.ModPortalGetAllRequest.Response(mods);
 		} catch (error: any) {
-			logger.error(`Error fetching all mods from portal (${request.factorioVersion}): ${error}`);
+			this.logger.error(`Error fetching all mods from portal (${request.factorioVersion}): ${error}`);
 			// Propagate a user-friendly error back to the client
 			throw new lib.InternalServerError(`Portal mod fetch failed: ${error}`);
 		}

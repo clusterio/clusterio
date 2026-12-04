@@ -320,14 +320,8 @@ describe("controller/src/HostConnection", function() {
 		const names = new Map([[1, "one"], [2, "two"]]);
 
 		let warnings = [];
-		let originalWarn;
 		beforeEach(function() {
 			warnings = [];
-			originalWarn = lib.logger.warn;
-			lib.logger.warn = msg => { warnings.push(msg); };
-		});
-		afterEach(function() {
-			lib.logger.warn = originalWarn;
 		});
 
 		// Handlers call other methods on this, so inherit the prototype.
@@ -335,6 +329,7 @@ describe("controller/src/HostConnection", function() {
 			const logged = [];
 			const ctx = Object.assign(Object.create(HostConnection.prototype), {
 				info: { id: hostId, name: `host-${hostId}` },
+				logger: { warn: msg => { warnings.push(msg); } },
 				_controller: {
 					instances: makeInstances(assignments, names),
 					clusterLogger: { log(entry) { logged.push(entry); } },

@@ -5,7 +5,6 @@ import type Controller from "./Controller.js";
 import type WsServerConnector from "./WsServerConnector.js";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 import * as routes from "./routes.js";
 
 
@@ -46,7 +45,7 @@ export default class BaseConnection extends lib.Link {
 			await this.connector.disconnect(code, reason);
 		} catch (err: any) {
 			if (!(err instanceof lib.SessionLost)) {
-				logger.error(`"Unexpected error preparing disconnect:\n${err.stack}`);
+				this.logger.error(`"Unexpected error preparing disconnect:\n${err.stack}`);
 			}
 		}
 	}

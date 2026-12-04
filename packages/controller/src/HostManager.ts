@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 import type Controller from "./Controller.js";
 import HostRecord from "./HostRecord.js";
@@ -106,7 +105,7 @@ export default class HostManager {
 		for (const instance of assigned) {
 			await this._controller.instances.unassignInstance(instance.id);
 		}
-		logger.audit(`User ${revokedBy} revoked host ${host.name} (${host.id})`);
+		this._controller.logger.audit(`User ${revokedBy} revoked host ${host.name} (${host.id})`);
 	}
 
 	/* ------------------------------------------------------------------------- */

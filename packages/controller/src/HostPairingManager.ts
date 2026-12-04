@@ -4,7 +4,6 @@ import crypto from "crypto";
 import net from "net";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 /** Symbols used in pairing codes, avoids 0/O and 1/I/L */
 const codeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -177,7 +176,7 @@ export default class HostPairingManager {
 		this._bySecret.set(request.secret, request);
 		this._byCode.set(code, request);
 		this.records.set(request.details);
-		logger.verbose(`Host pairing request ${code} for "${name}" from ${remoteAddress}`);
+		this._controller.logger.verbose(`Host pairing request ${code} for "${name}" from ${remoteAddress}`);
 		return { requestId: request.secret, code };
 	}
 
@@ -213,7 +212,7 @@ export default class HostPairingManager {
 	cancel(secret: string) {
 		const request = this._bySecret.get(secret);
 		if (request && request.state === "pending") {
-			logger.verbose(`Host pairing request ${request.details.code} cancelled by the host`);
+			this._controller.logger.verbose(`Host pairing request ${request.details.code} cancelled by the host`);
 			this._remove(request);
 		}
 	}
@@ -248,7 +247,7 @@ export default class HostPairingManager {
 		const result = { hostId: host.id, token: this._controller.hosts.signHostToken(host.id), name: host.name };
 		Object.assign(request, { state: "approved", result });
 		this.records.delete(request.details);
-		logger.audit(
+		this._controller.logger.audit(
 			`User ${approvedBy} approved host ${result.name} (${result.hostId}) with code ` +
 			`${request.details.code} from ${request.details.remoteAddress}`
 		);
@@ -265,7 +264,7 @@ export default class HostPairingManager {
 		const request = this._pending(code);
 		request.state = "rejected";
 		this.records.delete(request.details);
-		logger.audit(
+		this._controller.logger.audit(
 			`User ${rejectedBy} rejected host ${request.details.name} with code ` +
 			`${request.details.code} from ${request.details.remoteAddress}`
 		);
@@ -288,7 +287,7 @@ export default class HostPairingManager {
 				continue;
 			}
 			if (request.state === "approved") {
-				logger.warn(
+				this._controller.logger.warn(
 					`Approved host ${request.result.name} (${request.result.hostId}) was never picked up ` +
 					"by the host, revoke it on the hosts page if it is not needed"
 				);

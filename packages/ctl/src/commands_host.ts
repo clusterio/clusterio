@@ -4,7 +4,6 @@ import os from "os";
 import child_process from "child_process";
 
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { asTable, print } from "./command_ops.js";
 import {
@@ -256,7 +255,7 @@ hostConfigCommands.add(new lib.Command({
 					));
 				} catch (err: any) {
 					// If the string is empty, it's better to just print "" instead of nothing
-					logger.error(
+					ctl.logger.error(
 						`Attempt to set ${index} to ${final[index] || String(null)} failed; ` +
 						`set back to previous value: ${err.message}`
 					);
@@ -266,7 +265,7 @@ hostConfigCommands.add(new lib.Command({
 		try {
 			await fs.unlink(tmpFile);
 		} catch (err) {
-			logger.warn(
+			ctl.logger.warn(
 				`Temporary file ${tmpFile} could not be deleted. ` +
 				"This is not fatal, but they may build up over time if the issue persists."
 			);

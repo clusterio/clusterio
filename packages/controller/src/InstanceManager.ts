@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
 import * as lib from "@clusterio/lib";
-import { logger } from "@clusterio/lib";
 
 import type Controller from "./Controller.js";
 import type HostConnection from "./HostConnection.js";
@@ -116,7 +115,7 @@ export default class InstanceManager {
 			// when the player left. Hosts resend the online players on reconnect.
 			this._controller.users.setPlayersOnline(instance.id, []);
 		}
-		logger.verbose(`Instance ${instance.config.get("instance.name")} State: ${status}`);
+		this._controller.logger.verbose(`Instance ${instance.config.get("instance.name")} State: ${status}`);
 		await this._notifyStatusChanged(instance, prev);
 	}
 
@@ -400,7 +399,9 @@ export default class InstanceManager {
 			}
 			this._copyInheritedValues(instance, [field]);
 			this._controller.instanceConfigUpdated(instance).catch(err => {
-				logger.error(`Failed to send config of instance ${instance.id} to its host:\n${err.stack}`);
+				this._controller.logger.error(
+					`Failed to send config of instance ${instance.id} to its host:\n${err.stack}`
+				);
 			});
 		}
 	}
