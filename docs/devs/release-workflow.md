@@ -12,57 +12,32 @@ If the script fails due to GitHub's 60/hour public access rate limit, you can se
 
 ## Packages
 
-The [Publish workflow](../../.github/workflows/publish.yml) publishes npm packages and Lua mods on GitHub's `release: released` event for a stable release.
-Publishing a prerelease does not trigger it; see [GitHub's release event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release).
-The npm release includes the packages under `packages/` and the six core plugins under `plugins/`.
-Community plugins hosted in separate repositories have independent versions and releases.
-For this workflow, push the commit and tag made by `scripts/prepare_release.mts` to `master`.
-Create a draft GitHub release for the existing tag and use the GitHub Release Markdown printed by `scripts/prepare_release.mts` as its notes.
-Publishing the draft as a stable release triggers the workflow; pushing a tag alone does not.
-Preparing a release, pushing a tag, and publishing a release or packages are separate actions; obtain authorization for the publication steps before executing them on someone else's behalf.
-The steps below describe publishing npm packages manually instead.
+Releases go through a pull request from a `release/<version>` branch.
 
-> [!NOTE]
-> You will need commit access to the repository as well publish access to the @clusterio org on npm to do this.
+1. Run the [Release workflow](../../.github/workflows/release.yml) from the Actions tab on `master` with the new version, e.g. `2.1.3`.
+   It runs `scripts/prepare_release.mts` on a new `release/2.1.3` branch and opens a pull request for it.
+   The script sets the version in the `package.json` files under `packages/` and `plugins/`, adds the changelog from merged pull requests to the top of CHANGELOG.md and commits it as "Prepare 2.1.3".
+   If a merged pull request has a missing or malformed changelog section, the workflow fails and lists the problems.
+   Fix the pull request description and run it again, or tick `force` to continue anyway. Entries with warnings are kept, pull requests whose changelog section could not be read are left out.
 
-1. Inspect `git status` and `git remote -v`, verify which remote is the main repository, and use a clean release worktree on its latest master.
-   The commands below assume that remote is named `upstream`; preserve unrelated work and external plugin checkouts.
+2. Review the pull request. Push to the branch to edit CHANGELOG.md, it is the source of the release notes.
+   Merge it before any other pull request, anything merged in between is released without being in the notes.
 
-    ```sh
-    git switch master
-    git pull --ff-only upstream master
-    git status
-    ```
+3. Merging runs the [Publish workflow](../../.github/workflows/publish.yml).
+   It tags the merge commit `v2.1.3`, creates the GitHub release with the CHANGELOG.md entry as its notes (`node scripts/release_notes.mts 2.1.3` prints them), and publishes the npm packages and Lua mods.
+   The npm release includes the packages under `packages/` and the six core plugins under `plugins/`.
+   Community plugins hosted in separate repositories have independent versions and releases.
 
-2. Run the prepare release script with the new version.
-   It sets the version in the `package.json` files under `packages/` and `plugins/`, adds the changelog from merged pull requests to the top of CHANGELOG.md, commits it as "Prepare 2.0.2" and tags that commit `v2.0.2`.
-   Nothing is pushed.
-   It also prints the GitHub Release Markdown for the release notes.
-   If a merged pull request has a missing or malformed changelog section, the script lists the problems and stops before changing anything.
-   Fix the pull request description and run it again, or pass `--force` to continue anyway. Entries with warnings are kept, pull requests whose changelog section could not be read are left out.
+GitHub Actions needs "Allow GitHub Actions to create and approve pull requests" enabled in the repository settings to open the pull request.
+Workflows do not run for pull requests opened by the Actions token, so the release pull request has no CI checks.
 
-    ```sh
-    node scripts/prepare_release.mts 2.0.2
-    ```
+To publish npm packages by hand instead, you need publish access to the @clusterio org on npm.
+Run `scripts/prepare_release.mts` on a branch, merge it, then from a clean checkout of that commit:
 
-3. Review the commit, amend it if the changelog needs edits, then push it and the tag.
-   If you amend the commit, move the tag with `git tag -f v2.0.2`.
-
-    ```sh
-    git show HEAD
-    git push upstream master v2.0.2
-    ```
-
-4. For manual publication, perform a clean install and publish the packages. For automated publication, publish the GitHub release as described above instead.
-
-    The repository does not track `pnpm-lock.yaml`, so allow pnpm to generate or update it during installation.
-
-    ```sh
-    node scripts/clean.js --dry-run
-    pnpm clean
-    pnpm install --no-frozen-lockfile
-    pnpm -r --filter='./packages/*' --filter='./plugins/*' --fail-if-no-match publish
-    ```
+```sh
+pnpm install --no-frozen-lockfile
+pnpm -r --filter='./packages/*' --filter='./plugins/*' --fail-if-no-match publish
+```
 
 ## Plugins
 
