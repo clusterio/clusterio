@@ -85,6 +85,7 @@ describe("controller/src/ControlConnection", function() {
 
 		beforeEach(function() {
 			mockController = {
+				logger: lib.logger,
 				config: new lib.ControllerConfig("controller", { "controller.allow_plugin_install": true }),
 				pluginInfos: [{ name: "restart_test", npmPackage: "restart_test", version: "1.0.0" }],
 			};
@@ -130,6 +131,7 @@ describe("controller/src/ControlConnection", function() {
 
 		beforeEach(function() {
 			mockController = {
+				logger: lib.logger,
 				config: new lib.ControllerConfig("controller"),
 				modPortalCache: new Map(),
 			};

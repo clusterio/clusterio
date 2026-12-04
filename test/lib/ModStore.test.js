@@ -6,7 +6,7 @@ import stream from "node:stream";
 // Capture native fetch before any potential mocks are applied
 const nativeFetch = global.fetch;
 
-import { ModStore, ModInfo, ModVersionEquality, zipOutputStream, hashFile } from "@clusterio/lib";
+import { ModStore, ModInfo, ModVersionEquality, logger, zipOutputStream, hashFile } from "@clusterio/lib";
 import * as libBuildMod from "@clusterio/lib/build_mod.js";
 import { externalTest, createZip, createZipBuffer } from "../common.js";
 import "../setup_logging.js";
@@ -64,7 +64,7 @@ describe("lib/ModStore", function () {
 
 	describe("constructor", function () {
 		it("should create an instance with empty files map", function () {
-			const modStore = new ModStore(MODS_DIR, new Map());
+			const modStore = new ModStore(logger, MODS_DIR, new Map());
 			assert(modStore instanceof ModStore);
 			assert.equal(modStore.modsDirectory, MODS_DIR);
 			assert.equal(modStore.files.size, 0);
@@ -73,7 +73,7 @@ describe("lib/ModStore", function () {
 
 	describe("fromDirectory", function () {
 		it("should load from an empty directory", async function () {
-			const modStore = await ModStore.fromDirectory(MODS_DIR);
+			const modStore = await ModStore.fromDirectory(logger, MODS_DIR);
 			assert(modStore instanceof ModStore);
 			assert.equal(modStore.modsDirectory, MODS_DIR);
 			assert.equal(modStore.files.size, 0);
@@ -85,7 +85,7 @@ describe("lib/ModStore", function () {
 			const filename = `${modName}_${modVersion}.zip`;
 			await createMockModZip(path.join(MODS_DIR, filename), modName, modVersion);
 
-			const modStore = await ModStore.fromDirectory(MODS_DIR);
+			const modStore = await ModStore.fromDirectory(logger, MODS_DIR);
 			assert.equal(modStore.files.size, 1);
 			const modInfo = modStore.files.get(filename);
 			assert(modInfo instanceof ModInfo);
@@ -105,7 +105,7 @@ describe("lib/ModStore", function () {
 			const mod2Filename = `${mod2Name}_${mod2Version}.zip`;
 			await createMockModZip(path.join(MODS_DIR, mod2Filename), mod2Name, mod2Version);
 
-			const modStore = await ModStore.fromDirectory(MODS_DIR);
+			const modStore = await ModStore.fromDirectory(logger, MODS_DIR);
 			assert.equal(modStore.files.size, 2);
 			assert(modStore.files.has(mod1Filename));
 			assert(modStore.files.has(mod2Filename));
@@ -124,7 +124,7 @@ describe("lib/ModStore", function () {
 			await fs.writeFile(path.join(MODS_DIR, "archive.tar.gz"), "not a zip");
 			await createMockModZip(path.join(MODS_DIR, "temp_file.tmp.zip"), "temp", "1.0.0"); // Should ignore .tmp.zip
 
-			const modStore = await ModStore.fromDirectory(MODS_DIR);
+			const modStore = await ModStore.fromDirectory(logger, MODS_DIR);
 			assert.equal(modStore.files.size, 1);
 			assert(modStore.files.has(filename)); // Should only load the real mod
 		});
@@ -137,7 +137,7 @@ describe("lib/ModStore", function () {
 
 			// Create mod and load once to generate cache
 			await createMockModZip(modPath, modName, modVersion);
-			let modStore = await ModStore.fromDirectory(MODS_DIR);
+			let modStore = await ModStore.fromDirectory(logger, MODS_DIR);
 			assert.equal(modStore.files.size, 1);
 			await assert.doesNotReject(fs.access(CACHE_FILE), "Cache file should exist");
 
@@ -146,7 +146,7 @@ describe("lib/ModStore", function () {
 			await createMockModZip(modPath, modName, modVersion, "1.1", ["base >= 1.1", "? updated-dep"]);
 
 			// Load again
-			modStore = await ModStore.fromDirectory(MODS_DIR);
+			modStore = await ModStore.fromDirectory(logger, MODS_DIR);
 			assert.equal(modStore.files.size, 1, "Mod should be reloaded");
 			const modInfo = modStore.files.get(filename);
 			assert(modInfo instanceof ModInfo);
@@ -167,7 +167,7 @@ describe("lib/ModStore", function () {
 			const invalidFilename = "invalid-mod_0.0.1.zip";
 			await fs.writeFile(path.join(MODS_DIR, invalidFilename), "This is not a zip file");
 
-			const modStore = await ModStore.fromDirectory(MODS_DIR);
+			const modStore = await ModStore.fromDirectory(logger, MODS_DIR);
 			assert.equal(modStore.files.size, 1, "Only the valid mod should be loaded");
 			assert(modStore.files.has(validFilename));
 			assert(!modStore.files.has(invalidFilename));
@@ -195,7 +195,7 @@ describe("lib/ModStore", function () {
 			// Clear any existing files in the temp dir
 			await fs.rm(MODS_DIR, { force: true, recursive: true, maxRetries: 10 });
 			await fs.mkdir(MODS_DIR, { recursive: true });
-			modStore = await ModStore.fromDirectory(MODS_DIR); // Initialize using fromDirectory
+			modStore = await ModStore.fromDirectory(logger, MODS_DIR); // Initialize using fromDirectory
 
 			// Restore fetch before each test in this suite to avoid pollution
 			global.fetch = originalFetch;
@@ -497,7 +497,7 @@ describe("lib/ModStore", function () {
 
 		it("should fetch all mods by handling pagination (using mock)", async function () {
 			// This test uses the mock fetch setup in beforeEach
-			const allMods = await ModStore.fetchAllModsFromPortal(factorioVersion);
+			const allMods = await ModStore.fetchAllModsFromPortal(logger, factorioVersion);
 			assert.equal(allMods.length, totalMods, "Should fetch all mock mods");
 			const fetchedNames = allMods.map(m => m.name).sort();
 			const expectedNames = mockPortalMods.map(m => m.name).sort();
@@ -513,10 +513,10 @@ describe("lib/ModStore", function () {
 				return currentFetch(url, options);
 			};
 
-			await ModStore.fetchAllModsFromPortal(factorioVersion, 100, true); // hide_deprecated = true
+			await ModStore.fetchAllModsFromPortal(logger, factorioVersion, 100, true); // hide_deprecated = true
 			assert(capturedUrl.includes("hide_deprecated=true"), "URL should contain hide_deprecated=true");
 
-			await ModStore.fetchAllModsFromPortal(factorioVersion, 100, false); // hide_deprecated = false
+			await ModStore.fetchAllModsFromPortal(logger, factorioVersion, 100, false); // hide_deprecated = false
 			assert(capturedUrl.includes("hide_deprecated=false"), "URL should contain hide_deprecated=false");
 		});
 
@@ -550,7 +550,7 @@ describe("lib/ModStore", function () {
 			};
 
 			await assert.rejects(
-				ModStore.fetchAllModsFromPortal(factorioVersion),
+				ModStore.fetchAllModsFromPortal(logger, factorioVersion),
 				/Mod portal fetch page 2 failed: 500 Internal Server Error - API Error/
 			);
 		});
@@ -568,7 +568,7 @@ describe("lib/ModStore", function () {
 				};
 			};
 
-			const allMods = await ModStore.fetchAllModsFromPortal(factorioVersion);
+			const allMods = await ModStore.fetchAllModsFromPortal(logger, factorioVersion);
 			assert.equal(allMods.length, 0, "Should return an empty array for no mods");
 		});
 
@@ -589,7 +589,8 @@ describe("lib/ModStore", function () {
 
 			let allMods = [];
 			try {
-				allMods = await ModStore.fetchAllModsFromPortal(liveFactorioVersion, 100, true); // hide deprecated
+				// hide deprecated
+				allMods = await ModStore.fetchAllModsFromPortal(logger, liveFactorioVersion, 100, true);
 			} catch (err) {
 				// Provide more context if the API call fails
 				const cause = err.cause ? ` - Cause: ${err.cause}` : "";
@@ -744,7 +745,7 @@ describe("lib/ModStore", function () {
 		beforeEach(async function () {
 			// Create a fresh store and a default mod for instance tests
 			await createMockModZip(testMod1Path, testMod1Name, testMod1Version);
-			modStore = await ModStore.fromDirectory(MODS_DIR);
+			modStore = await ModStore.fromDirectory(logger, MODS_DIR);
 			assert.equal(modStore.files.size, 1, "Test setup failed: ModStore should have 1 mod initially");
 		});
 

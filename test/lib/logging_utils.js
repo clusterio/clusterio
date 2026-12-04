@@ -23,11 +23,11 @@ describe("lib/logging_utils.js", function() {
 	let logDir = path.join("test", "file", "log");
 	describe("class LogIndex", function() {
 		it("should create a new empty index if index.json does not exist", async function() {
-			let logIndex = await lib.LogIndex.load(logDir);
+			let logIndex = await lib.LogIndex.load(lib.logger, logDir);
 			assert.deepEqual(logIndex.index, new Map());
 		});
 		it("should build index of only past log files", async function() {
-			let logIndex = await lib.LogIndex.load(logDir);
+			let logIndex = await lib.LogIndex.load(lib.logger, logDir);
 			await logIndex.buildIndex();
 			assert.deepEqual(
 				new Set(logIndex.index.keys()),
@@ -35,12 +35,12 @@ describe("lib/logging_utils.js", function() {
 			);
 		});
 		it("should roundtrip index on save load cycle", async function() {
-			let logIndex = await lib.LogIndex.load(logDir);
+			let logIndex = await lib.LogIndex.load(lib.logger, logDir);
 			await logIndex.buildIndex();
 			let tempDir = path.join("temp", "test", "log");
 			logIndex.logDirectory = tempDir;
 			await logIndex.save();
-			let loadedIndex = await lib.LogIndex.load(tempDir);
+			let loadedIndex = await lib.LogIndex.load(lib.logger, tempDir);
 			assert.deepEqual(
 				loadedIndex,
 				logIndex
@@ -50,14 +50,14 @@ describe("lib/logging_utils.js", function() {
 			let tempDir = path.join("temp", "test", "log_index_read_error");
 			await fs.rm(tempDir, { recursive: true, force: true });
 			await fs.mkdir(path.join(tempDir, "test-2021-01-01.log"), { recursive: true });
-			let logIndex = await lib.LogIndex.load(tempDir);
+			let logIndex = await lib.LogIndex.load(lib.logger, tempDir);
 			await assert.rejects(logIndex.indexFile("test-2021-01-01.log"), { code: "EISDIR" });
 		});
 		it("should drop entries for files no longer present", async function() {
 			let tempDir = path.join("temp", "test", "log_index_prune");
 			await fs.rm(tempDir, { recursive: true, force: true });
 			await fs.cp(logDir, tempDir, { recursive: true });
-			let logIndex = await lib.LogIndex.load(tempDir);
+			let logIndex = await lib.LogIndex.load(lib.logger, tempDir);
 			await logIndex.buildIndex();
 			await fs.unlink(path.join(tempDir, "test-2021-12-10.log"));
 			await logIndex.buildIndex();
@@ -69,7 +69,7 @@ describe("lib/logging_utils.js", function() {
 		it("should handle loading broken index", async function() {
 			let tempDir = path.join("temp", "test", "log");
 			await fs.writeFile(path.join(tempDir, "index.json"), "Broken JSON");
-			let logIndex = await lib.LogIndex.load(tempDir);
+			let logIndex = await lib.LogIndex.load(lib.logger, tempDir);
 			assert.deepEqual(logIndex.index, new Map());
 		});
 	});
@@ -201,7 +201,7 @@ describe("lib/logging_utils.js", function() {
 			}
 		}
 
-		logIndex = await lib.LogIndex.load(logDir);
+		logIndex = await lib.LogIndex.load(lib.logger, logDir);
 		await logIndex.buildIndex();
 	});
 

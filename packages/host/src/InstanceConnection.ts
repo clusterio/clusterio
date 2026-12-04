@@ -11,7 +11,7 @@ export default class InstanceConnection extends lib.Link {
 		public host: Host,
 		public instance: Instance,
 	) {
-		super(connector);
+		super(host.logger, connector);
 		this.router = this.host.router;
 
 		this.handle(lib.InstanceInitialisedEvent, this.handleInstanceInitialisedEvent.bind(this));

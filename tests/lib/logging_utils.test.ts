@@ -4,6 +4,7 @@ import path from "node:path";
 import util from "node:util";
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { nullLogger } from "../shared/logger.ts";
 import { addr, recordedLink } from "../shared/link.ts";
 
 const LEVEL = Symbol.for("level");
@@ -354,23 +355,26 @@ t.test("LogIndex", async t1 => {
 	});
 	t1.test("load()", async t2 => {
 		t2.test("creates an empty index if index.json does not exist", async t3 => {
-			const warn = t3.capture(lib.logger, "warn");
-			const index = await lib.LogIndex.load(t3.testdir());
+			const logger = nullLogger();
+			const warn = t3.capture(logger, "warn");
+			const index = await lib.LogIndex.load(logger, t3.testdir());
 			t3.strictSame(index.index, new Map());
 			t3.equal(warn.calls.length, 0);
 		});
 		t2.test("warns and creates an empty index for broken JSON", async t3 => {
-			const warn = t3.capture(lib.logger, "warn");
+			const logger = nullLogger();
+			const warn = t3.capture(logger, "warn");
 			const dir = t3.testdir({ "index.json": "Broken JSON" });
-			const index = await lib.LogIndex.load(dir);
+			const index = await lib.LogIndex.load(logger, dir);
 			t3.strictSame(index.index, new Map());
 			t3.equal(warn.calls.length, 1);
 			t3.match(warn.calls[0].args[0], `Failed to load ${path.join(dir, "index.json")}: SyntaxError`);
 		});
 		t2.test("warns and creates an empty index if it cannot be read", async t3 => {
-			const warn = t3.capture(lib.logger, "warn");
+			const logger = nullLogger();
+			const warn = t3.capture(logger, "warn");
 			const dir = t3.testdir({ "index.json": {} });
-			const index = await lib.LogIndex.load(dir);
+			const index = await lib.LogIndex.load(logger, dir);
 			t3.strictSame(index.index, new Map());
 			t3.match(warn.calls[0].args[0], "EISDIR");
 		});
@@ -378,16 +382,16 @@ t.test("LogIndex", async t1 => {
 	t1.test("save()", async t2 => {
 		t2.test("round trips through load()", async t3 => {
 			const dir = await logDir(t3);
-			const index = await lib.LogIndex.load(dir);
+			const index = await lib.LogIndex.load(nullLogger(), dir);
 			await index.buildIndex();
 			await index.save();
-			t3.strictSame(await lib.LogIndex.load(dir), index);
+			t3.strictSame(await lib.LogIndex.load(nullLogger(), dir), index);
 			t3.strictSame(JSON.parse(await fs.readFile(path.join(dir, "index.json"), "utf8")), index.serialize());
 		});
 	});
 	t1.test("indexFile()", async t2 => {
 		t2.test("collects levels, hosts and instances", async t3 => {
-			const index = await lib.LogIndex.load(await logDir(t3));
+			const index = await lib.LogIndex.load(nullLogger(), await logDir(t3));
 			t3.strictSame(await index.indexFile("test-2021-12-10.log"), {
 				levels: new Set(["verbose", "info", "server", "warn"]),
 				controller: true,
@@ -397,7 +401,7 @@ t.test("LogIndex", async t1 => {
 		});
 		t2.test("counts plain text lines as controller info", async t3 => {
 			const dir = t3.testdir({ "test-2021-12-11.log": "plain\n{\"host_id\":1}\n" });
-			const index = await lib.LogIndex.load(dir);
+			const index = await lib.LogIndex.load(nullLogger(), dir);
 			t3.strictSame(await index.indexFile("test-2021-12-11.log"), {
 				levels: new Set(["info"]),
 				controller: true,
@@ -406,7 +410,7 @@ t.test("LogIndex", async t1 => {
 			});
 		});
 		t2.test("does not count instance lines as host or controller lines", async t3 => {
-			const index = await lib.LogIndex.load(await logDir(t3));
+			const index = await lib.LogIndex.load(nullLogger(), await logDir(t3));
 			t3.strictSame(await index.indexFile("test-2021-12-12.log"), {
 				levels: new Set(["audit"]),
 				controller: false,
@@ -416,7 +420,7 @@ t.test("LogIndex", async t1 => {
 		});
 		t2.test("rejects on read errors", async t3 => {
 			const dir = await logDir(t3);
-			const index = await lib.LogIndex.load(dir);
+			const index = await lib.LogIndex.load(nullLogger(), dir);
 			const streamErrors = failReads(t3);
 			const result = await lib.timeout(index.indexFile("test-2021-12-10.log").catch(err => err), 100, "timeout");
 			t3.equal(streamErrors.length, 1);
@@ -428,7 +432,7 @@ t.test("LogIndex", async t1 => {
 			const dir = await logDir(t3);
 			await fs.writeFile(path.join(dir, "test-2021-12-13.log"), "");
 			t3.capture(Date, "now", () => Date.parse("2021-12-13T12:00:00Z"));
-			const index = await lib.LogIndex.load(dir);
+			const index = await lib.LogIndex.load(nullLogger(), dir);
 			await index.buildIndex();
 			t3.strictSame(
 				new Set(index.index.keys()),
@@ -438,13 +442,13 @@ t.test("LogIndex", async t1 => {
 		t2.test("treats the 5 minutes after midnight as the previous day", async t3 => {
 			const dir = await logDir(t3);
 			t3.capture(Date, "now", () => Date.parse("2021-12-13T00:04:59Z"));
-			const index = await lib.LogIndex.load(dir);
+			const index = await lib.LogIndex.load(nullLogger(), dir);
 			await index.buildIndex();
 			t3.notOk(index.index.has("test-2021-12-12.log"));
 		});
 		t2.test("keeps existing entries", async t3 => {
 			const dir = await logDir(t3);
-			const index = await lib.LogIndex.load(dir);
+			const index = await lib.LogIndex.load(nullLogger(), dir);
 			const entry = {
 				levels: new Set<any>(),
 				controller: false,
@@ -458,7 +462,7 @@ t.test("LogIndex", async t1 => {
 		});
 		t2.test("drops entries for files no longer present", async t3 => {
 			const dir = await logDir(t3);
-			const index = await lib.LogIndex.load(dir);
+			const index = await lib.LogIndex.load(nullLogger(), dir);
 			await index.buildIndex();
 			await fs.unlink(path.join(dir, "test-2021-12-10.log"));
 			await index.buildIndex();
@@ -594,15 +598,16 @@ t.test("startLogRetention()", async t1 => {
 	function setup(t2: any) {
 		const timer = { unref: () => { timer.unrefed = true; return timer; }, unrefed: false };
 		const intervals = t2.capture(globalThis, "setInterval", () => timer);
-		const info = t2.capture(lib.logger, "info");
-		const error = t2.capture(lib.logger, "error");
-		return { timer, intervals, info, error };
+		const logger = nullLogger();
+		const info = t2.capture(logger, "info");
+		const error = t2.capture(logger, "error");
+		return { logger, timer, intervals, info, error };
 	}
 
 	t1.test("deletes old logs right away", async t2 => {
-		const { timer, intervals, info } = setup(t2);
+		const { logger, timer, intervals, info } = setup(t2);
 		const dir = t2.testdir({ "a-2000-01-01.log": "", "a-2000-01-02.log": "", "a-2999-01-01.log": "" });
-		const result = lib.startLogRetention([dir], () => 7);
+		const result = lib.startLogRetention(logger, [dir], () => 7);
 		t2.equal(result, timer);
 		t2.equal(timer.unrefed, true);
 		t2.equal(intervals.calls[0].args[1], 3600e3);
@@ -614,10 +619,10 @@ t.test("startLogRetention()", async t1 => {
 		t2.strictSame(await fs.readdir(dir), ["a-2999-01-01.log"]);
 	});
 	t1.test("runs again every hour with the current retention", async t2 => {
-		const { intervals, info } = setup(t2);
+		const { logger, intervals, info } = setup(t2);
 		const dir = t2.testdir({ "a-2000-01-01.log": "" });
 		let days = 0;
-		lib.startLogRetention([dir], () => days);
+		lib.startLogRetention(logger, [dir], () => days);
 		await until(() => false);
 		t2.equal(info.calls.length, 0);
 		t2.strictSame(await fs.readdir(dir), ["a-2000-01-01.log"]);
@@ -627,11 +632,11 @@ t.test("startLogRetention()", async t1 => {
 		t2.strictSame(await fs.readdir(dir), []);
 	});
 	t1.test("logs errors and continues with the next directory", async t2 => {
-		const { info, error } = setup(t2);
+		const { logger, info, error } = setup(t2);
 		const root = t2.testdir({ file: "", dir: { "a-2000-01-01.log": "" } });
 		const file = path.join(root, "file");
 		const dir = path.join(root, "dir");
-		lib.startLogRetention([file, dir], () => 1);
+		lib.startLogRetention(logger, [file, dir], () => 1);
 		await until(() => info.calls.length > 0);
 		t2.equal(error.calls.length, 1);
 		t2.match(error.calls[0].args[0], `Failed to delete old logs from ${file}:\nError: ENOTDIR`);
@@ -648,7 +653,7 @@ t.test("queryLog()", async t1 => {
 			const dir = await logDir(t2);
 			let index: lib.LogIndex | null = null;
 			if (withIndex) {
-				index = await lib.LogIndex.load(dir);
+				index = await lib.LogIndex.load(nullLogger(), dir);
 				await index.buildIndex();
 			}
 			const query = (fields: Partial<lib.QueryLogFilter>) => lib.queryLog(dir, filter(fields), index);
@@ -709,7 +714,7 @@ t.test("queryLog()", async t1 => {
 	}
 	t1.test("skips files the index excludes", async t2 => {
 		const dir = await logDir(t2);
-		const index = await lib.LogIndex.load(dir);
+		const index = await lib.LogIndex.load(nullLogger(), dir);
 		await index.buildIndex();
 		const opened: string[] = [];
 		const open = fs.open;
@@ -745,8 +750,9 @@ t.test("handleUnhandledErrors()", async t1 => {
 			return process;
 		});
 		const exit = t2.capture(process, "exit", () => undefined as never);
-		const fatal = t2.capture(lib.logger, "fatal");
-		lib.handleUnhandledErrors();
+		const logger = nullLogger();
+		const fatal = t2.capture(logger, "fatal");
+		lib.handleUnhandledErrors(logger);
 		return { handlers, exit, fatal };
 	}
 

@@ -2,6 +2,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { nullLogger } from "../shared/logger.ts";
 
 // Entrypoints shared by every test, they are only read
 const dir = t.testdir({
@@ -378,7 +379,9 @@ t.test("loadPluginMigrations()", async t1 => {
 
 	t1.test("attaches migrations from the migration entrypoint", async t2 => {
 		cleanUp(t2);
-		await lib.loadPluginMigrations([migrationInfo("migrations.js"), migrationInfo(undefined, "other")]);
+		await lib.loadPluginMigrations(
+			nullLogger(), [migrationInfo("migrations.js"), migrationInfo(undefined, "other")],
+		);
 		t2.strictSame([...lib.ControllerConfig.pluginMigrations.attached], ["test"]);
 		t2.strictSame([...lib.Role.pluginMigrations.attached], ["test"]);
 		t2.strictSame([...lib.HostConfig.pluginMigrations.attached], []);
@@ -386,13 +389,15 @@ t.test("loadPluginMigrations()", async t1 => {
 	});
 	t1.test("registers the version of every plugin", async t2 => {
 		cleanUp(t2);
-		await lib.loadPluginMigrations([migrationInfo("migrations.js"), migrationInfo(undefined, "other", "2.0.0")]);
+		await lib.loadPluginMigrations(
+			nullLogger(), [migrationInfo("migrations.js"), migrationInfo(undefined, "other", "2.0.0")],
+		);
 		t2.strictSame([...lib.Config.pluginVersions], [["test", "1.0.0"], ["other", "2.0.0"]]);
 	});
 	t1.test("rejects with a PluginError if the entrypoint throws", async t2 => {
 		cleanUp(t2);
 		await t2.rejects(
-			lib.loadPluginMigrations([migrationInfo("migration_throwing.js")]),
+			lib.loadPluginMigrations(nullLogger(), [migrationInfo("migration_throwing.js")]),
 			pluginError("test", "load failed"),
 		);
 		t2.strictSame([...lib.Config.pluginVersions], [["test", "1.0.0"]], "versions are set before loading");

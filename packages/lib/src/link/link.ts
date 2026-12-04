@@ -1,7 +1,7 @@
 // Implementation of Link class
 import * as libData from "../data/index.js";
 import * as libErrors from "../errors.js";
-import { logger } from "../logging.js";
+import type { Logger } from "../logging.js";
 import * as libSchema from "../schema.js";
 import { dataClasses, errorClasses } from "./messages.js";
 import { BaseConnector, WebSocketBaseConnector } from "./connectors.js";
@@ -109,7 +109,8 @@ export class Link {
 	_nextRequestId = 1;
 
 	constructor(
-		public connector: BaseConnector
+		public logger: Logger,
+		public connector: BaseConnector,
 	) {
 		this.handle(libData.PingRequest, async () => {});
 
@@ -122,9 +123,9 @@ export class Link {
 				this._processMessage(payload as MessageRoutable);
 			} catch (err) {
 				if (err instanceof libErrors.InvalidMessage) {
-					logger.error(err.message);
+					this.logger.error(err.message);
 					if (err.errors) {
-						logger.error(JSON.stringify(err.errors, null, "\t"));
+						this.logger.error(JSON.stringify(err.errors, null, "\t"));
 					}
 
 				} else {
@@ -142,7 +143,7 @@ export class Link {
 					webSocketConnector.sendDisconnectReady();
 				}
 			}).catch(err => {
-				logger.error(`Unexpected error preparing disconnect:\n${err.stack}`);
+				this.logger.error(`Unexpected error preparing disconnect:\n${err.stack}`);
 			});
 		});
 
@@ -208,7 +209,7 @@ export class Link {
 				// broken.  validatePermission (control connections only) already
 				// sent a response error, so log and drop instead of crashing.
 				if (!(err instanceof libErrors.ClientError)) {
-					logger.error(
+					this.logger.error(
 						`Unexpected error checking permission for ${permissionMessage.name}:\n` +
 						`${(err as Error).stack ?? (err as Error).message}`
 					);
@@ -221,7 +222,7 @@ export class Link {
 			let handler = this._eventSnoopers.get((entry as EventEntry).Event)!;
 			let event = message as libData.MessageEvent;
 			handler((entry as EventEntry).eventFromJSON(event.data), event.src, event.dst).catch((err: Error) => {
-				logger.error(`Unexpected error snooping ${event.name}:\n${err.stack ?? err.message}`);
+				this.logger.error(`Unexpected error snooping ${event.name}:\n${err.stack ?? err.message}`);
 			});
 		}
 
@@ -410,17 +411,17 @@ export class Link {
 		).catch(
 			(err: Error) => {
 				if (err instanceof libErrors.InvalidMessage) {
-					logger.error(err.message);
+					this.logger.error(err.message);
 					if (err.errors) {
-						logger.error(JSON.stringify(err.errors, null, "\t"));
+						this.logger.error(JSON.stringify(err.errors, null, "\t"));
 					}
 				} else if (Link.errorName(err) === undefined) {
-					logger.error(`Unexpected error responding to ${message.name}:\n${err.stack}`);
+					this.logger.error(`Unexpected error responding to ${message.name}:\n${err.stack}`);
 				}
 				try {
 					this.connector.sendResponseError(Link.errorToResponse(err), message.src, spoofedSrc);
 				} catch (subErr: any) {
-					logger.error(`Unexpected error sending error response for ${message.name}:\n${subErr.stack}`);
+					this.logger.error(`Unexpected error sending error response for ${message.name}:\n${subErr.stack}`);
 				}
 			}
 		);
@@ -468,7 +469,7 @@ export class Link {
 		handler(
 			entry.eventFromJSON(message.data), message.src, message.dst
 		).catch((err: Error) => {
-			logger.error(`Unexpected error handling ${message.name}:\n${err.stack ?? err.message}`);
+			this.logger.error(`Unexpected error handling ${message.name}:\n${err.stack ?? err.message}`);
 		});
 	}
 

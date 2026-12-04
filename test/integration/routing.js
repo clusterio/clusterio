@@ -59,7 +59,7 @@ function connectControl(controller, controlId) {
 	const user = controller.users.getOrCreateUser("test");
 	const controlConnection = new ControlConnection(registerData, controllerSide, controller, user, controlId);
 	controller.wsServer.controlConnections.set(controlId, controlConnection);
-	return new Control(controlSide);
+	return new Control(lib.logger, controlSide);
 }
 
 class TestRequest {

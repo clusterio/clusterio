@@ -123,8 +123,7 @@ export class MockServer extends events.EventEmitter {
 
 export class MockInstance extends lib.Link {
 	constructor() {
-		super(new MockConnector(addr({ instanceId: 7357 }), addr({ hostId: 1 })));
-		this.logger = new MockLogger();
+		super(new MockLogger(), new MockConnector(addr({ instanceId: 7357 }), addr({ hostId: 1 })));
 		this.server = new MockServer();
 		this.name = "test";
 		this.id = 7357;
@@ -158,8 +157,7 @@ export class MockInstance extends lib.Link {
 
 export class MockHost extends lib.Link {
 	constructor() {
-		super(new MockConnector(addr({ hostId: 1 }), addr("controller")));
-		this.logger = new MockLogger();
+		super(new MockLogger(), new MockConnector(addr({ hostId: 1 }), addr("controller")));
 		this.hooks = new HostHooks(this.logger);
 		this.loadedPlugins = new Set();
 	}

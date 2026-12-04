@@ -3,6 +3,7 @@ import * as lib from "@clusterio/lib";
 import {
 	TestWebSocketConnector, addr, linkPair, nextMessage, recordedLink, settle,
 } from "../../shared/link.ts";
+import { nullLogger } from "../../shared/logger.ts";
 
 const control = addr({ controlId: 1 });
 const controller = addr("controller");
@@ -97,15 +98,15 @@ lib.registerPluginMessages([
 ]);
 
 // Link at a control, the other end is the controller.
-function controlSide() {
-	const setup = recordedLink(control, controller);
+function controlSide(logger = nullLogger()) {
+	const setup = recordedLink(control, controller, logger);
 	const receive = (message: any) => { setup.connector.emit("message", message); };
 	return { ...setup, receive };
 }
 
 // Link at the controller, the other end is a control. Permissions are checked here.
-function controllerSide() {
-	const setup = recordedLink(controller, control);
+function controllerSide(logger = nullLogger()) {
+	const setup = recordedLink(controller, control, logger);
 	const receive = (message: any) => { setup.connector.emit("message", message); };
 	return { ...setup, receive };
 }
@@ -124,16 +125,18 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("logs invalid messages instead of throwing", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { receive, sent } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { receive, sent } = controlSide(logger);
 			receive({ type: "unknown" });
 			t3.strictSame(errors.args(), [["Unhandled message type unknown"]]);
 			t3.strictSame(sent, []);
 		});
 
 		t2.test("logs the validation errors of invalid messages", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, receive } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, receive } = controlSide(logger);
 			link.handle(NumberEvent, async () => {});
 			receive(new lib.MessageEvent(1, controller, control, "NumberEvent", "not a number"));
 			const args = errors.args();
@@ -169,17 +172,18 @@ t.test("Link", async t1 => {
 		t2.test("sends disconnect ready on disconnectPrepare", async t3 => {
 			const connector = new TestWebSocketConnector(control, controller);
 			connector._state = "connected";
-			const link = new lib.Link(connector);
+			const link = new lib.Link(nullLogger(), connector);
 			link.connector.emit("disconnectPrepare");
 			await settle();
 			t3.strictSame(connector.sentText.map(text => JSON.parse(text)), [{ type: "disconnect", data: "ready" }]);
 		});
 
 		t2.test("sends disconnect ready if prepareDisconnect fails", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
 			const connector = new TestWebSocketConnector(control, controller);
 			connector._state = "connected";
-			const link = new lib.Link(connector);
+			const link = new lib.Link(logger, connector);
 			t3.capture(link, "prepareDisconnect", async () => { throw errorStack("Error occured"); });
 			connector.emit("disconnectPrepare");
 			await settle();
@@ -189,7 +193,7 @@ t.test("Link", async t1 => {
 
 		t2.test("does not send disconnect ready without a session", async t3 => {
 			const connector = new TestWebSocketConnector(control, controller);
-			const link = new lib.Link(connector);
+			const link = new lib.Link(nullLogger(), connector);
 			link.connector.emit("disconnectPrepare");
 			await settle();
 			t3.strictSame(connector.sentText, []);
@@ -382,8 +386,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("sends an error response when the handler throws", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, receive, peer } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, receive, peer } = controlSide(logger);
 			link.handle(SimpleRequest, async () => { throw errorStack("Error"); });
 			const response = nextMessage(peer);
 			receive(new lib.MessageRequest(1, controller, control, "SimpleRequest"));
@@ -394,8 +399,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("sends an error response when the handler throws synchronously", async t3 => {
-			t3.capture(lib.logger, "error");
-			const { link, receive, peer } = controlSide();
+			const logger = nullLogger();
+			t3.capture(logger, "error");
+			const { link, receive, peer } = controlSide(logger);
 			link.handle(SimpleRequest, (() => { throw errorStack("Sync"); }) as any);
 			const response = nextMessage(peer);
 			receive(new lib.MessageRequest(1, controller, control, "SimpleRequest"));
@@ -403,8 +409,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("does not log registered errors thrown by the handler", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, receive, peer } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, receive, peer } = controlSide(logger);
 			link.handle(SimpleRequest, async () => { throw new lib.NotFoundError("Missing"); });
 			const response = nextMessage(peer);
 			receive(new lib.MessageRequest(1, controller, control, "SimpleRequest"));
@@ -413,8 +420,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("sends an error response when the request fails validation", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, receive, peer } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, receive, peer } = controlSide(logger);
 			let called = false;
 			link.handle(NumberRequest, async () => { called = true; return new NumberResponse(1); });
 			const response = nextMessage(peer);
@@ -430,8 +438,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("sends an error response when the response fails validation", async t3 => {
-			t3.capture(lib.logger, "error");
-			const { link, receive, peer } = controlSide();
+			const logger = nullLogger();
+			t3.capture(logger, "error");
+			const { link, receive, peer } = controlSide(logger);
 			link.handle(NumberRequest, async () => "not a number" as any);
 			const response = nextMessage(peer);
 			receive(new lib.MessageRequest(1, controller, control, "NumberRequest", 1));
@@ -442,8 +451,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("sends an error response when a request without Response gets a value", async t3 => {
-			t3.capture(lib.logger, "error");
-			const { link, receive, peer } = controlSide();
+			const logger = nullLogger();
+			t3.capture(logger, "error");
+			const { link, receive, peer } = controlSide(logger);
 			link.handle(SimpleRequest, async () => 1 as any);
 			const response = nextMessage(peer);
 			receive(new lib.MessageRequest(1, controller, control, "SimpleRequest"));
@@ -463,8 +473,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("logs when sending the error response fails", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, connector, receive } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, connector, receive } = controlSide(logger);
 			link.handle(SimpleRequest, async () => { throw new lib.NotFoundError("Missing"); });
 			t3.capture(connector, "sendResponseError", () => { throw errorStack("Send failed"); });
 			receive(new lib.MessageRequest(1, controller, control, "SimpleRequest"));
@@ -490,8 +501,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("logs errors from event handlers", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, receive } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, receive } = controlSide(logger);
 			link.handle(SimpleEvent, async () => { throw errorStack("Error"); });
 			receive(new lib.MessageEvent(1, controller, control, "SimpleEvent"));
 			await settle();
@@ -499,8 +511,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("logs the message of event handler errors without a stack", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, receive } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, receive } = controlSide(logger);
 			link.handle(SimpleEvent, async () => {
 				const err = new Error("no stack");
 				err.stack = undefined;
@@ -512,8 +525,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("logs events without a handler", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { receive, sent } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { receive, sent } = controlSide(logger);
 			receive(new lib.MessageEvent(1, controller, control, "SimpleEvent"));
 			t3.strictSame(errors.args(), [["Unhandled event SimpleEvent"]]);
 			t3.strictSame(sent, []);
@@ -604,8 +618,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("logs errors from the snooper", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, receive } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, receive } = controlSide(logger);
 			link.handle(SimpleEvent, async () => {});
 			link.snoopEvent(SimpleEvent, async () => { throw errorStack("Error"); });
 			receive(new lib.MessageEvent(1, controller, control, "SimpleEvent"));
@@ -614,8 +629,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("logs the message of snooper errors without a stack", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, receive } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, receive } = controlSide(logger);
 			link.handle(SimpleEvent, async () => {});
 			link.snoopEvent(SimpleEvent, async () => {
 				const err = new Error("no stack");
@@ -683,8 +699,9 @@ t.test("Link", async t1 => {
 			];
 			for (const [name, src, dst, request, error] of cases) {
 				t3.test(`answers ${name} with an error response`, async t4 => {
-					const errors = t4.capture(lib.logger, "error");
-					const { link, receive, sent } = controlSide();
+					const logger = nullLogger();
+					const errors = t4.capture(logger, "error");
+					const { link, receive, sent } = controlSide(logger);
 					let called = false;
 					link.handle(SimpleRequest, async () => { called = true; });
 					receive(new lib.MessageRequest(1, src, dst, request));
@@ -719,8 +736,9 @@ t.test("Link", async t1 => {
 			];
 			for (const [name, src, dst, event, error] of cases) {
 				t3.test(`drops ${name}`, async t4 => {
-					const errors = t4.capture(lib.logger, "error");
-					const { link, receive, sent } = controlSide();
+					const logger = nullLogger();
+					const errors = t4.capture(logger, "error");
+					const { link, receive, sent } = controlSide(logger);
 					let called = false;
 					link.snoopEvent(SimpleEvent, async () => { called = true; });
 					link.handle(SimpleEvent, async () => { called = true; });
@@ -733,8 +751,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("answers requests rejected by validateIngress with an error response", async t3 => {
-			t3.capture(lib.logger, "error");
-			const { link, receive, sent } = controlSide();
+			const logger = nullLogger();
+			t3.capture(logger, "error");
+			const { link, receive, sent } = controlSide(logger);
 			t3.capture(link, "validateIngress", () => { throw new lib.InvalidMessage("Not from here"); });
 			receive(new lib.MessageRequest(1, controller, control, "SimpleRequest"));
 			receive(new lib.MessageEvent(2, controller, control, "SimpleEvent"));
@@ -773,8 +792,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("rejects requests addressed elsewhere on a link which does not route", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { receive, sent } = controllerSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { receive, sent } = controllerSide(logger);
 			receive(new lib.MessageRequest(1, control, host, "HostRequest"));
 			const error = `Received message addressed to ${host} but this link does not route messages`;
 			t3.strictSame(sent, [new lib.MessageResponseError(
@@ -784,8 +804,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("drops events addressed elsewhere on a link which does not route", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { receive, sent } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { receive, sent } = controlSide(logger);
 			receive(new lib.MessageEvent(1, controller, addr({ controlId: 2 }), "SimpleEvent"));
 			t3.equal(errors.args().length, 1);
 			t3.strictSame(sent, []);
@@ -833,8 +854,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("logs responses without a pending request", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { receive } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { receive } = controlSide(logger);
 			const dst = new lib.Address(lib.Address.control, 1, 5);
 			receive(new lib.MessageResponse(1, controller, dst));
 			receive(new lib.MessageResponseError(2, controller, dst, new lib.ResponseError("Error")));
@@ -845,8 +867,9 @@ t.test("Link", async t1 => {
 		});
 
 		t2.test("ignores responses from a different address than the request went to", async t3 => {
-			const errors = t3.capture(lib.logger, "error");
-			const { link, receive, sent } = controlSide();
+			const logger = nullLogger();
+			const errors = t3.capture(logger, "error");
+			const { link, receive, sent } = controlSide(logger);
 			const pending = link.sendTo(addr({ controlId: 2 }), new SimpleRequest());
 			receive(new lib.MessageResponse(1, addr({ controlId: 3 }), sent[0].src));
 			t3.equal(link.pendingRequestCount, 1);
@@ -879,8 +902,9 @@ t.test("Link", async t1 => {
 			});
 
 			t3.test("silently drops messages denied with a ClientError", async t4 => {
-				const errors = t4.capture(lib.logger, "error");
-				const { link, connector, receive, sent } = controllerSide();
+				const logger = nullLogger();
+				const errors = t4.capture(logger, "error");
+				const { link, connector, receive, sent } = controllerSide(logger);
 				const emitted: Error[] = [];
 				connector.on("error", err => { emitted.push(err); });
 				t4.capture(link, "validatePermission", () => { throw new lib.PermissionError("Denied"); });
@@ -894,8 +918,9 @@ t.test("Link", async t1 => {
 			});
 
 			t3.test("logs and drops messages when the check throws another error", async t4 => {
-				const errors = t4.capture(lib.logger, "error");
-				const { link, connector, receive } = controllerSide();
+				const logger = nullLogger();
+				const errors = t4.capture(logger, "error");
+				const { link, connector, receive } = controllerSide(logger);
 				const emitted: Error[] = [];
 				connector.on("error", err => { emitted.push(err); });
 				t4.capture(link, "validatePermission", () => { throw errorStack("check is broken"); });
@@ -911,8 +936,9 @@ t.test("Link", async t1 => {
 			});
 
 			t3.test("logs the message of non-ClientErrors without a stack", async t4 => {
-				const errors = t4.capture(lib.logger, "error");
-				const { link, receive } = controllerSide();
+				const logger = nullLogger();
+				const errors = t4.capture(logger, "error");
+				const { link, receive } = controllerSide(logger);
 				t4.capture(link, "validatePermission", () => {
 					const err = new Error("no stack");
 					err.stack = undefined;
@@ -983,7 +1009,7 @@ t.test("Link", async t1 => {
 
 		t2.test("does not answer origins whose WebSocket session has ended", async t3 => {
 			const originConnector = new TestWebSocketConnector(controller, control);
-			const origin = new lib.Link(originConnector);
+			const origin = new lib.Link(nullLogger(), originConnector);
 			const nextHop = recordedLink(controller, host);
 			const requestSrc = new lib.Address(lib.Address.control, 1, 3);
 			nextHop.link.forwardRequest(new lib.MessageRequest(1, requestSrc, host, "HostRequest"), origin);
@@ -995,9 +1021,9 @@ t.test("Link", async t1 => {
 
 	t1.test("routing", async t2 => {
 		// control 1 <-> controller <-> host 1, with the controller forwarding between the two
-		function chain() {
-			const client = linkPair(control, controller);
-			const hostLinks = linkPair(controller, host);
+		function chain(logger = nullLogger()) {
+			const client = linkPair(control, controller, logger);
+			const hostLinks = linkPair(controller, host, logger);
 			const controlSideLink = client.peer;
 			const hostSideLink = hostLinks.link;
 			controlSideLink.router = {
@@ -1031,8 +1057,9 @@ t.test("Link", async t1 => {
 		];
 		for (const [name, err, Expected, logged] of errorCases) {
 			t2.test(`rejects with ${name}`, async t3 => {
-				const errors = t3.capture(lib.logger, "error");
-				const { client, host: hostLink } = chain();
+				const logger = nullLogger();
+				const errors = t3.capture(logger, "error");
+				const { client, host: hostLink } = chain(logger);
 				hostLink.handle(HostRequest, async () => { throw err; });
 				await t3.rejects(
 					client.sendTo(host, new HostRequest()),

@@ -98,7 +98,7 @@ export class Control extends lib.Link {
 		/** Key of the plugin set this interface was loaded against */
 		public pluginSetKey = "",
 	) {
-		super(connector);
+		super(logger, connector);
 
 		this.connector.on("connect", data => {
 			this.accountName = data.account.name;

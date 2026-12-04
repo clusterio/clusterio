@@ -1,5 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { nullLogger } from "../shared/logger.ts";
 
 type FetchHandler = (url: string, init?: RequestInit) => Promise<Partial<Response>> | Partial<Response>;
 
@@ -107,10 +108,9 @@ t.test("checkRegistry()", async t1 => {
 
 t.test("fetchLatestVersions()", async t1 => {
 	t1.test("returns the latest version of found packages", async t2 => {
-		t2.capture(lib.logger, "warn");
 		const { urls, inits } = registry(t2);
 		const names = ["latest-a", "@scope/latest-b", "missing-a", "broken-a"];
-		const versions = await lib.fetchLatestVersions(names, new Map());
+		const versions = await lib.fetchLatestVersions(nullLogger(), names, new Map());
 		t2.strictSame(versions, { "latest-a": "1.2.3", "@scope/latest-b": "1.2.3" });
 		t2.strictSame(urls.sort(), [
 			"https://registry.npmjs.com/@scope/latest-b/latest",
@@ -122,26 +122,27 @@ t.test("fetchLatestVersions()", async t1 => {
 	});
 	t1.test("looks up duplicate names once", async t2 => {
 		const { urls } = registry(t2);
-		t2.strictSame(await lib.fetchLatestVersions(["a", "a", "a"], new Map()), { a: "1.2.3" });
+		t2.strictSame(await lib.fetchLatestVersions(nullLogger(), ["a", "a", "a"], new Map()), { a: "1.2.3" });
 		t2.equal(urls.length, 1);
 	});
 	t1.test("returns nothing for no packages", async t2 => {
 		const { urls } = registry(t2);
-		t2.strictSame(await lib.fetchLatestVersions([], new Map()), {});
+		t2.strictSame(await lib.fetchLatestVersions(nullLogger(), [], new Map()), {});
 		t2.equal(urls.length, 0);
 	});
 	t1.test("leaves out packages without a version", async t2 => {
 		mockFetch(t2, () => jsonResponse({}));
 		const cache: lib.LatestVersionCache = new Map();
-		t2.strictSame(await lib.fetchLatestVersions(["a"], cache), {});
+		t2.strictSame(await lib.fetchLatestVersions(nullLogger(), ["a"], cache), {});
 		t2.equal(cache.get("a")!.version, undefined);
 	});
 	t1.test("caches found and missing packages", async t2 => {
 		const { urls } = registry(t2);
 		const cache: lib.LatestVersionCache = new Map();
-		await lib.fetchLatestVersions(["cached-a", "missing-b"], cache);
+		await lib.fetchLatestVersions(nullLogger(), ["cached-a", "missing-b"], cache);
 		t2.equal(urls.length, 2);
-		t2.strictSame(await lib.fetchLatestVersions(["cached-a", "missing-b"], cache), { "cached-a": "1.2.3" });
+		const versions = await lib.fetchLatestVersions(nullLogger(), ["cached-a", "missing-b"], cache);
+		t2.strictSame(versions, { "cached-a": "1.2.3" });
 		t2.equal(urls.length, 2);
 		t2.equal(cache.get("cached-a")!.version, "1.2.3");
 		t2.ok(cache.has("missing-b"));
@@ -150,16 +151,17 @@ t.test("fetchLatestVersions()", async t1 => {
 	t1.test("uses versions already in the cache", async t2 => {
 		const { urls } = registry(t2);
 		const cache: lib.LatestVersionCache = new Map([["a", { version: "0.1.0", fetchedAt: Date.now() }]]);
-		t2.strictSame(await lib.fetchLatestVersions(["a"], cache), { a: "0.1.0" });
+		t2.strictSame(await lib.fetchLatestVersions(nullLogger(), ["a"], cache), { a: "0.1.0" });
 		t2.equal(urls.length, 0);
 	});
 	t1.test("does not cache network errors or refusals and logs them", async t2 => {
-		const warnings = t2.capture(lib.logger, "warn");
+		const logger = nullLogger();
+		const warnings = t2.capture(logger, "warn");
 		const { urls } = registry(t2);
 		const cache: lib.LatestVersionCache = new Map();
-		await lib.fetchLatestVersions(["broken-b", "limited-a"], cache);
+		await lib.fetchLatestVersions(logger, ["broken-b", "limited-a"], cache);
 		t2.equal(cache.size, 0);
-		await lib.fetchLatestVersions(["broken-b", "limited-a"], cache);
+		await lib.fetchLatestVersions(logger, ["broken-b", "limited-a"], cache);
 		t2.equal(urls.length, 4);
 		t2.strictSame(warnings().map(call => call.args[0]).sort(), [
 			"Failed to look up latest version of broken-b: network down",
@@ -174,7 +176,7 @@ t.test("fetchLatestVersions()", async t1 => {
 			["expired", { version: "0.0.1", fetchedAt: Date.now() - 10 * 60e3 }],
 			["recent", { version: "0.0.1", fetchedAt: Date.now() - 60e3 }],
 		]);
-		await lib.fetchLatestVersions(["fresh"], cache);
+		await lib.fetchLatestVersions(nullLogger(), ["fresh"], cache);
 		t2.strictSame([...cache.keys()], ["recent", "fresh"]);
 	});
 	t1.test("evicts the oldest lookup when the cache is full", async t2 => {
@@ -183,7 +185,7 @@ t.test("fetchLatestVersions()", async t1 => {
 		for (let i = 0; i < 1000; i++) {
 			cache.set(`filler-${i}`, { version: "1.0.0", fetchedAt: Date.now() });
 		}
-		await lib.fetchLatestVersions(["newest"], cache);
+		await lib.fetchLatestVersions(nullLogger(), ["newest"], cache);
 		t2.equal(cache.size, 1000);
 		t2.notOk(cache.has("filler-0"));
 		t2.ok(cache.has("filler-1"));
@@ -200,17 +202,17 @@ t.test("fetchLatestVersions()", async t1 => {
 			return jsonResponse({ version: "1.0.0" });
 		});
 		const names = Array.from({ length: 50 }, (_, i) => `package-${i}`);
-		t2.equal(Object.keys(await lib.fetchLatestVersions(names, new Map())).length, 50);
+		t2.equal(Object.keys(await lib.fetchLatestVersions(nullLogger(), names, new Map())).length, 50);
 		t2.equal(maxActive, 8);
 	});
 	t1.test("rejects pinned versions and invalid names", async t2 => {
 		const { urls } = registry(t2);
 		await t2.rejects(
-			lib.fetchLatestVersions(["ok", "foo@1.0.0"], new Map()),
+			lib.fetchLatestVersions(nullLogger(), ["ok", "foo@1.0.0"], new Map()),
 			new lib.ValidationError("Invalid plugin name: foo@1.0.0"),
 		);
 		await t2.rejects(
-			lib.fetchLatestVersions(["foo bar"], new Map()),
+			lib.fetchLatestVersions(nullLogger(), ["foo bar"], new Map()),
 			new lib.ValidationError("Invalid plugin name: foo bar"),
 		);
 		t2.equal(urls.length, 0);
@@ -218,8 +220,12 @@ t.test("fetchLatestVersions()", async t1 => {
 	t1.test("rejects more than 500 packages", async t2 => {
 		registry(t2);
 		const names = Array.from({ length: 501 }, (_, i) => `package-${i}`);
-		await t2.rejects(lib.fetchLatestVersions(names, new Map()), new lib.ValidationError("Too many packages"));
-		t2.equal(Object.keys(await lib.fetchLatestVersions(names.slice(1), new Map())).length, 500);
+		await t2.rejects(
+			lib.fetchLatestVersions(nullLogger(), names, new Map()),
+			new lib.ValidationError("Too many packages"),
+		);
+		const versions = await lib.fetchLatestVersions(nullLogger(), names.slice(1), new Map());
+		t2.equal(Object.keys(versions).length, 500);
 	});
 });
 

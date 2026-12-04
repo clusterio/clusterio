@@ -253,17 +253,18 @@ describe("lib/PluginLoader", function() {
 		}
 
 		it("should attach migrations from the migration entrypoint", async function() {
-			await lib.loadPluginMigrations([migrationInfo("migrations.js"), { name: "other" }]);
+			await lib.loadPluginMigrations(lib.logger, [migrationInfo("migrations.js"), { name: "other" }]);
 			assert.deepEqual([...lib.ControllerConfig.pluginMigrations.attached], ["test"]);
 			assert.deepEqual(lib.ControllerConfig.pluginMigrations.reduce({}), { migratedBy: "test" });
 		});
 		it("should register the version of every plugin", async function() {
-			await lib.loadPluginMigrations([migrationInfo("migrations.js"), { name: "other", version: "2.0.0" }]);
+			const infos = [migrationInfo("migrations.js"), { name: "other", version: "2.0.0" }];
+			await lib.loadPluginMigrations(lib.logger, infos);
 			assert.deepEqual([...lib.Config.pluginVersions], [["test", "1.0.0"], ["other", "2.0.0"]]);
 		});
 		it("should reject with a PluginError if the entrypoint throws", async function() {
 			await assert.rejects(
-				lib.loadPluginMigrations([migrationInfo("throwing.js")]),
+				lib.loadPluginMigrations(lib.logger, [migrationInfo("throwing.js")]),
 				err => err instanceof lib.PluginError && err.pluginName === "test"
 			);
 		});

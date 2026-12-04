@@ -166,7 +166,6 @@ export default class Instance extends lib.Link {
 	 */
 	readonly id: number;
 	config: lib.InstanceConfig;
-	logger: lib.Logger;
 	server: FactorioServer;
 	/**
 	 * Mod pack currently running on this instance
@@ -207,15 +206,13 @@ export default class Instance extends lib.Link {
 		instanceConfig: lib.InstanceConfig,
 		server: FactorioServer,
 	) {
-		super(connector);
+		super(instanceLogger(host.logger, instanceConfig), connector);
 		this._host = host;
 		this._dir = dir;
 
 		this.config = instanceConfig;
 
 		this.id = this.config.get("instance.id");
-
-		this.logger = instanceLogger(host.logger, instanceConfig);
 
 		this.hooks = new InstanceHooks(this.logger);
 

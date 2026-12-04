@@ -388,7 +388,8 @@ describe("lib/subscriptions", function() {
 			mockController = new MockController();
 			mockController.wsServer = {
 				controlConnections: new Map(connectorSetupDate.map(function (connectorData) {
-					return [connectorData.id, new lib.Link(new MockConnector(connectorData.src, connectorData.dst))];
+					const connector = new MockConnector(connectorData.src, connectorData.dst);
+					return [connectorData.id, new lib.Link(lib.logger, connector)];
 				})),
 			};
 			subscriptions = new lib.SubscriptionController();
@@ -987,7 +988,7 @@ describe("lib/subscriptions", function() {
 		let eventSubscriber;
 
 		beforeEach(function() {
-			mockControl = new MockControl(new MockConnector(
+			mockControl = new MockControl(lib.logger, new MockConnector(
 				addr({ controlId: 0 }),
 				addr("controller"),
 			));
@@ -1051,7 +1052,7 @@ describe("lib/subscriptions", function() {
 			});
 
 			it("should only pass events to subscribers on the same connector", function() {
-				const otherControl = new MockControl(new MockConnector(
+				const otherControl = new MockControl(lib.logger, new MockConnector(
 					addr({ controlId: 1 }),
 					addr("controller"),
 				));
@@ -1296,7 +1297,9 @@ describe("lib/subscriptions", function() {
 			let subscriber;
 
 			beforeEach(function() {
-				mockControl = new MockControl(new MockConnector(addr({ controlId: 0 }), addr("controller")));
+				mockControl = new MockControl(
+					lib.logger, new MockConnector(addr({ controlId: 0 }), addr("controller"))
+				);
 				permitted = false;
 				subscriber = new lib.EventSubscriber(RegisteredEvent, mockControl, undefined, () => permitted);
 			});
@@ -1363,7 +1366,7 @@ describe("lib/subscriptions", function() {
 
 			it("should be called on account updates from the control", async function() {
 				const handlers = [];
-				mockControl = new MockControl(new MockConnector(
+				mockControl = new MockControl(lib.logger, new MockConnector(
 					addr({ controlId: 0 }),
 					addr("controller"),
 				));
@@ -1518,7 +1521,7 @@ describe("lib/subscriptions", function() {
 		}
 
 		beforeEach(function() {
-			mockControl = new MockControl(new MockConnector(
+			mockControl = new MockControl(lib.logger, new MockConnector(
 				addr({ controlId: 0 }),
 				addr("controller"),
 			));
@@ -1578,7 +1581,7 @@ describe("lib/subscriptions", function() {
 		}
 
 		beforeEach(function() {
-			mockControl = new MockControl(new MockConnector(
+			mockControl = new MockControl(lib.logger, new MockConnector(
 				addr({ controlId: 0 }),
 				addr("controller"),
 			));

@@ -25,7 +25,7 @@ import "../../plugins/subspace_storage/dist/node/index.js";
 
 export class TestControl extends lib.Link {
 	constructor(connector, subscribe = true) {
-		super(connector);
+		super(lib.logger, connector);
 		this.hostUpdates = [];
 		this.hostPairingUpdates = [];
 		this.instanceUpdates = [];
@@ -409,7 +409,7 @@ before(async function() {
 
 	hostProcess = await spawnNode("host:", "../../packages/host run", /Started host/);
 
-	const controlConnector = new TestControlConnector(url, 2);
+	const controlConnector = new TestControlConnector(lib.logger, url, 2);
 	controlConnector.token = controlToken;
 	control = new TestControl(controlConnector);
 	await controlConnector.connect();

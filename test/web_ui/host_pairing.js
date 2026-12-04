@@ -15,7 +15,7 @@ describe("web_ui/util/host_pairing", function() {
 		let subscriber;
 
 		beforeEach(function() {
-			mockControl = new MockControl(new MockConnector(addr({ controlId: 0 }), addr("controller")));
+			mockControl = new MockControl(lib.logger, new MockConnector(addr({ controlId: 0 }), addr("controller")));
 			subscriber = new HostPairingSubscriber(mockControl, () => true);
 		});
 

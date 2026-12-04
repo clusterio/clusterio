@@ -2,6 +2,7 @@ import t from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
+import { nullLogger } from "../shared/logger.ts";
 
 type Value = { id: number, name: string, updatedAtMs: number, isDeleted: boolean };
 
@@ -31,9 +32,6 @@ async function readJson(file: string) {
 async function backups(dir: string) {
 	return (await fs.readdir(dir)).filter(name => name.endsWith(".bak"));
 }
-
-// Silence the verbose Saving and Loading messages
-t.capture(lib.logger, "verbose");
 
 t.test("MemoryDatastoreProvider", async t1 => {
 	t1.test("constructor", async t2 => {
@@ -68,42 +66,49 @@ t.test("JsonDatastoreProvider", async t1 => {
 	t1.test("save()", async t2 => {
 		t2.test("writes an object keyed by the map keys", async t3 => {
 			const file = path.join(t3.testdir(), "data.json");
-			const provider = new lib.JsonDatastoreProvider<Value, Value>(file);
+			const provider = new lib.JsonDatastoreProvider<Value, Value>({ logger: nullLogger(), filePath: file });
 			await provider.save(new Map([["a", value(1)], ["b", value(2)]]));
 			t3.strictSame(await readJson(file), { a: value(1), b: value(2) });
 		});
 	});
 	t1.test("load()", async t2 => {
 		t2.test("returns an empty map when the file does not exist", async t3 => {
-			const provider = new lib.JsonDatastoreProvider(path.join(t3.testdir(), "missing.json"));
+			const provider = new lib.JsonDatastoreProvider({
+				logger: nullLogger(), filePath: path.join(t3.testdir(), "missing.json"),
+			});
 			t3.strictSame(await provider.load(), new Map());
 		});
 		t2.test("reads back what save wrote", async t3 => {
 			const file = path.join(t3.testdir(), "data.json");
-			const provider = new lib.JsonDatastoreProvider<Value, Value>(file);
+			const provider = new lib.JsonDatastoreProvider<Value, Value>({ logger: nullLogger(), filePath: file });
 			const data = new Map([["a", value(1)], ["b", value(2)]]);
 			await provider.save(data);
 			t3.strictSame(await provider.load(), data);
 		});
 		t2.test("rejects invalid JSON", async t3 => {
 			const dir = t3.testdir({ "data.json": "{ invalid" });
-			const provider = new lib.JsonDatastoreProvider(path.join(dir, "data.json"));
+			const provider = new lib.JsonDatastoreProvider({
+				logger: nullLogger(), filePath: path.join(dir, "data.json"),
+			});
 			await t3.rejects(provider.load(), SyntaxError);
 		});
 		t2.test("rejects read errors other than a missing file", async t3 => {
 			const dir = t3.testdir({ "data.json": {} });
-			const provider = new lib.JsonDatastoreProvider(path.join(dir, "data.json"));
+			const provider = new lib.JsonDatastoreProvider({
+				logger: nullLogger(), filePath: path.join(dir, "data.json"),
+			});
 			await t3.rejects(provider.load(), { code: "EISDIR" });
 		});
 		t2.test("applies migrations, fromJson and finalise in order", async t3 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify({ a: 1, b: 2 }) });
 			const calls: string[] = [];
-			const provider = new lib.JsonDatastoreProvider<{ n: number }, number>(
-				path.join(dir, "data.json"),
-				json => { calls.push(`fromJson ${json}`); return { n: json }; },
-				raw => { calls.push("migrations"); return { ...raw as Record<string, number>, c: 3 }; },
-				(obj, map) => { calls.push(`finalise ${obj.n} ${map.size}`); return { n: obj.n * 10 }; },
-			);
+			const provider = new lib.JsonDatastoreProvider<{ n: number }, number>({
+				logger: nullLogger(),
+				filePath: path.join(dir, "data.json"),
+				fromJson: json => { calls.push(`fromJson ${json}`); return { n: json }; },
+				migrations: raw => { calls.push("migrations"); return { ...raw as Record<string, number>, c: 3 }; },
+				finalise: (obj, map) => { calls.push(`finalise ${obj.n} ${map.size}`); return { n: obj.n * 10 }; },
+			});
 			t3.strictSame(await provider.load(), new Map([["a", { n: 10 }], ["b", { n: 20 }], ["c", { n: 30 }]]));
 			t3.strictSame(calls, [
 				"migrations",
@@ -116,10 +121,11 @@ t.test("JsonDatastoreProvider", async t1 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify({ a: 1, b: 2 }) });
 			const file = path.join(dir, "data.json");
 			t3.intercept(Date, "now", { value: () => 1234 });
-			const warnings = t3.capture(lib.logger, "warn");
-			const provider = new lib.JsonDatastoreProvider<number, number>(
-				file, undefined, undefined, obj => (obj === 2 ? undefined : obj),
-			);
+			const logger = nullLogger();
+			const warnings = t3.capture(logger, "warn");
+			const provider = new lib.JsonDatastoreProvider<number, number>({
+				logger, filePath: file, finalise: obj => (obj === 2 ? undefined : obj),
+			});
 			t3.strictSame(await provider.load(), new Map([["a", 1]]));
 			t3.strictSame(await backups(dir), ["data.json.1234.bak"]);
 			t3.strictSame(await readJson(`${file}.1234.bak`), { a: 1, b: 2 });
@@ -127,7 +133,8 @@ t.test("JsonDatastoreProvider", async t1 => {
 		});
 		t2.test("does not write a backup when nothing is dropped", async t3 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify({ a: 1 }) });
-			await new lib.JsonDatastoreProvider(path.join(dir, "data.json")).load();
+			const filePath = path.join(dir, "data.json");
+			await new lib.JsonDatastoreProvider({ logger: nullLogger(), filePath }).load();
 			t3.strictSame(await backups(dir), []);
 		});
 	});
@@ -137,42 +144,49 @@ t.test("JsonIdDatastoreProvider", async t1 => {
 	t1.test("save()", async t2 => {
 		t2.test("writes an array of the values", async t3 => {
 			const file = path.join(t3.testdir(), "data.json");
-			const provider = new lib.JsonIdDatastoreProvider<Value, Value>(file);
+			const provider = new lib.JsonIdDatastoreProvider<Value, Value>({ logger: nullLogger(), filePath: file });
 			await provider.save(new Map([[1, value(1)], [2, value(2)]]));
 			t3.strictSame(await readJson(file), [value(1), value(2)]);
 		});
 	});
 	t1.test("load()", async t2 => {
 		t2.test("returns an empty map when the file does not exist", async t3 => {
-			const provider = new lib.JsonIdDatastoreProvider(path.join(t3.testdir(), "missing.json"));
+			const provider = new lib.JsonIdDatastoreProvider({
+				logger: nullLogger(), filePath: path.join(t3.testdir(), "missing.json"),
+			});
 			t3.strictSame(await provider.load(), new Map());
 		});
 		t2.test("reads back what save wrote, keyed by id", async t3 => {
 			const file = path.join(t3.testdir(), "data.json");
-			const provider = new lib.JsonIdDatastoreProvider<Value, Value>(file);
+			const provider = new lib.JsonIdDatastoreProvider<Value, Value>({ logger: nullLogger(), filePath: file });
 			const data = new Map([[1, value(1)], [2, value(2)]]);
 			await provider.save(data);
 			t3.strictSame(await provider.load(), data);
 		});
 		t2.test("rejects invalid JSON", async t3 => {
 			const dir = t3.testdir({ "data.json": "[ invalid" });
-			const provider = new lib.JsonIdDatastoreProvider(path.join(dir, "data.json"));
+			const provider = new lib.JsonIdDatastoreProvider({
+				logger: nullLogger(), filePath: path.join(dir, "data.json"),
+			});
 			await t3.rejects(provider.load(), SyntaxError);
 		});
 		t2.test("rejects read errors other than a missing file", async t3 => {
 			const dir = t3.testdir({ "data.json": {} });
-			const provider = new lib.JsonIdDatastoreProvider(path.join(dir, "data.json"));
+			const provider = new lib.JsonIdDatastoreProvider({
+				logger: nullLogger(), filePath: path.join(dir, "data.json"),
+			});
 			await t3.rejects(provider.load(), { code: "EISDIR" });
 		});
 		t2.test("applies migrations, fromJson and finalise in order", async t3 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify([1, 2]) });
 			const calls: string[] = [];
-			const provider = new lib.JsonIdDatastoreProvider<{ id: number }, number>(
-				path.join(dir, "data.json"),
-				json => { calls.push(`fromJson ${json}`); return { id: json }; },
-				raw => { calls.push("migrations"); return [...raw as number[], 3]; },
-				(obj, map) => { calls.push(`finalise ${obj.id} ${map.size}`); return { id: obj.id * 10 }; },
-			);
+			const provider = new lib.JsonIdDatastoreProvider<{ id: number }, number>({
+				logger: nullLogger(),
+				filePath: path.join(dir, "data.json"),
+				fromJson: json => { calls.push(`fromJson ${json}`); return { id: json }; },
+				migrations: raw => { calls.push("migrations"); return [...raw as number[], 3]; },
+				finalise: (obj, map) => { calls.push(`finalise ${obj.id} ${map.size}`); return { id: obj.id * 10 }; },
+			});
 			t3.strictSame(await provider.load(), new Map([[10, { id: 10 }], [20, { id: 20 }], [30, { id: 30 }]]));
 			t3.strictSame(calls, [
 				"migrations",
@@ -186,8 +200,9 @@ t.test("JsonIdDatastoreProvider", async t1 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify(raw) });
 			const file = path.join(dir, "data.json");
 			t3.intercept(Date, "now", { value: () => 1234 });
-			const warnings = t3.capture(lib.logger, "warn");
-			const provider = new lib.JsonIdDatastoreProvider<Value, Value>(file);
+			const logger = nullLogger();
+			const warnings = t3.capture(logger, "warn");
+			const provider = new lib.JsonIdDatastoreProvider<Value, Value>({ logger, filePath: file });
 			t3.strictSame(await provider.load(), new Map([[1, value(1, "second")], [2, value(2)]]));
 			t3.strictSame(await backups(dir), ["data.json.1234.bak"]);
 			t3.strictSame(await readJson(`${file}.1234.bak`), raw);
@@ -195,16 +210,18 @@ t.test("JsonIdDatastoreProvider", async t1 => {
 		});
 		t2.test("writes a backup when finalise drops entries", async t3 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify([value(1), value(2)]) });
-			t3.capture(lib.logger, "warn");
-			const provider = new lib.JsonIdDatastoreProvider<Value, Value>(
-				path.join(dir, "data.json"), undefined, undefined, obj => (obj.id === 2 ? undefined : obj),
-			);
+			const provider = new lib.JsonIdDatastoreProvider<Value, Value>({
+				logger: nullLogger(),
+				filePath: path.join(dir, "data.json"),
+				finalise: obj => (obj.id === 2 ? undefined : obj),
+			});
 			t3.strictSame([...(await provider.load()).keys()], [1]);
 			t3.equal((await backups(dir)).length, 1);
 		});
 		t2.test("does not write a backup when nothing is dropped", async t3 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify([value(1)]) });
-			await new lib.JsonIdDatastoreProvider(path.join(dir, "data.json")).load();
+			const filePath = path.join(dir, "data.json");
+			await new lib.JsonIdDatastoreProvider({ logger: nullLogger(), filePath }).load();
 			t3.strictSame(await backups(dir), []);
 		});
 	});

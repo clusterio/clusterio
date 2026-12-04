@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "path";
-import { logger } from "./logging.js";
+import type { Logger } from "./logging.js";
 import * as libFileOps from "./file_ops.js";
 import vm from "vm";
 
@@ -102,7 +102,7 @@ function getPluginName(requireSpec: string) {
  * @param pluginList - Map of plugin names to their file paths
  * @returns Promise that resolves to true if any plugins were added to the list, false otherwise
  */
-async function findLocalPlugins(pluginList: Map<string, string>): Promise<boolean> {
+async function findLocalPlugins(logger: Logger, pluginList: Map<string, string>): Promise<boolean> {
 	// Check folders for plugins
 	const pluginFolders = [
 		"plugins",
@@ -248,6 +248,7 @@ export async function isNonRegistryPackage(name: string) {
  * @returns Promise that resolves to true if any plugins were added to the list, false otherwise
  */
 async function findNpmPlugins(
+	logger: Logger,
 	pluginList: Map<string, string>,
 	skippedNpmPlugins?: Map<string, string>,
 ): Promise<boolean> {
@@ -292,17 +293,20 @@ async function findNpmPlugins(
 /**
  * Loads the plugin list from the specified file and optionally discovers local plugins
  *
- * @param pluginListPath - Path to the plugin list JSON file
- * @param findLocal - Whether to look for local plugins in plugins/ and external_plugins/ directories
- * @param skippedNpmPlugins - Filled with the package directory by plugin name for npm packages
+ * @param options - Options.
+ * @param options.logger - Logger to report on.
+ * @param options.pluginListPath - Path to the plugin list JSON file
+ * @param options.findLocal - Whether to look for local plugins in plugins/ and external_plugins/ directories
+ * @param options.skippedNpmPlugins - Filled with the package directory by plugin name for npm packages
  *     skipped because another plugin has the same name, for loadPluginInfos
  * @returns Map of plugin name to plugin path
  */
-export async function loadPluginList(
+export async function loadPluginList({ logger, pluginListPath, findLocal = true, skippedNpmPlugins }: {
+	logger: Logger,
 	pluginListPath: string,
-	findLocal = true,
+	findLocal?: boolean,
 	skippedNpmPlugins?: Map<string, string>,
-): Promise<Map<string, string>> {
+}): Promise<Map<string, string>> {
 	let pluginList = new Map<string, string>();
 
 	// Try to load existing plugin list
@@ -321,11 +325,11 @@ export async function loadPluginList(
 
 	// Optionally discover local plugins
 	if (findLocal) {
-		hasChanges = await findLocalPlugins(pluginList) || hasChanges;
+		hasChanges = await findLocalPlugins(logger, pluginList) || hasChanges;
 	}
 
 	// Discover NPM plugins
-	hasChanges = await findNpmPlugins(pluginList, skippedNpmPlugins) || hasChanges;
+	hasChanges = await findNpmPlugins(logger, pluginList, skippedNpmPlugins) || hasChanges;
 
 	if (hasChanges) {
 		await libFileOps.atomicOverwriteFile(pluginListPath, JSON.stringify([...pluginList], null, "\t"));
