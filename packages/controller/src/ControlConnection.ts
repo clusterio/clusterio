@@ -956,16 +956,16 @@ export default class ControlConnection extends BaseConnection {
 			const banned = new Set(users.filter(u => u.is_banned).map(u => u.username.toLowerCase()));
 			const whitelist = new Set(users.filter(u => u.is_whitelisted).map(u => u.username.toLowerCase()));
 			for (const user of this._controller.users.valuesMutable()) {
-				if (user.isAdmin && !admin.has(user.name)) {
+				if (user.isAdmin && !admin.has(user.id)) {
 					user.isAdmin = false;
 					updated.set(user.id, user);
 				}
-				if (user.isBanned && !banned.has(user.name)) {
+				if (user.isBanned && !banned.has(user.id)) {
 					user.isBanned = false;
 					user.banReason = "";
 					updated.set(user.id, user);
 				}
-				if (user.isWhitelisted && !whitelist.has(user.name)) {
+				if (user.isWhitelisted && !whitelist.has(user.id)) {
 					user.isWhitelisted = false;
 					updated.set(user.id, user);
 				}
@@ -977,7 +977,7 @@ export default class ControlConnection extends BaseConnection {
 				users.map(u => (typeof u === "string" ? u.toLowerCase() : u.username.toLowerCase()))
 			);
 			for (const user of this._controller.users.valuesMutable()) {
-				if (user.isBanned && !expected.has(user.name)) {
+				if (user.isBanned && !expected.has(user.id)) {
 					user.isBanned = false;
 					user.banReason = "";
 					updated.set(user.id, user);
@@ -989,7 +989,7 @@ export default class ControlConnection extends BaseConnection {
 			const expected = new Set(users.map(u => u.toLowerCase()));
 			const prop = request.importType === "admins" ? "isAdmin" : "isWhitelisted";
 			for (const user of this._controller.users.valuesMutable()) {
-				if (user[prop] && !expected.has(user.name)) {
+				if (user[prop] && !expected.has(user.id)) {
 					user[prop] = false;
 					updated.set(user.id, user);
 				}

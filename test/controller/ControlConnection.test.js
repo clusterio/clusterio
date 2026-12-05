@@ -440,6 +440,25 @@ describe("controller/src/ControlConnection", function() {
 		});
 	});
 
+	describe(".handleUserBulkImportRequest()", function() {
+		it("keeps the ban reason of a mixed case user on the restored list", async function() {
+			const controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
+			controller.sendTo = () => {};
+			const user = controller.users.getOrCreateUser("Mixed");
+			user.isBanned = true;
+			user.banReason = "grief";
+			user.saveRecord();
+			const connector = new lib.VirtualConnector(addr("controller"), addr({ controlId: 1 }));
+			const connection = new ControlConnection(
+				{ version: "2.0.0" }, connector, controller, controller.users.getOrCreateUser("admin"), 1
+			);
+			await connection.handleUserBulkImportRequest(new lib.UserBulkImportRequest("bans", ["Mixed"], true));
+			const restored = controller.users.getByName("Mixed");
+			assert.equal(restored.isBanned, true);
+			assert.equal(restored.banReason, "grief");
+		});
+	});
+
 	describe(".handleUserDeleteRequest()", function() {
 		let mockController;
 		let nextId;

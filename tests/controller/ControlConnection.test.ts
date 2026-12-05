@@ -1932,9 +1932,7 @@ t.test("ControlConnection", async t1 => {
 			await bulkImport(connection, "bans", ["lower", "Mixed"], true);
 			t3.match(userFlags(controller, "lower"), { banned: true, reason: "grief" });
 			t3.match(userFlags(controller, "Mixed"), { banned: true });
-			t3.equal(userFlags(controller, "Mixed").reason, "grief", {
-				todo: "restore compares lowercased names to user.name, so Mixed is unbanned and banned again",
-			});
+			t3.equal(userFlags(controller, "Mixed").reason, "grief");
 		});
 	});
 
