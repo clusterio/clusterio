@@ -373,8 +373,15 @@ export default class ControlConnection extends BaseConnection {
 				instance.config.revertStaging();
 			}
 		}
-		instance.config.set(field, request.value, "control");
+		// Override first, or properties left out of an object fall back to the template
+		const inherited = instance.config.get("instance.inherited_fields");
 		this._controller.instances.overrideField(instance, field);
+		try {
+			instance.config.set(field, request.value, "control");
+		} catch (err) {
+			instance.config.set("instance.inherited_fields", inherited);
+			throw err;
+		}
 		await this._controller.instanceConfigUpdated(instance);
 	}
 

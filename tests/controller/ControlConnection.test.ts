@@ -705,8 +705,8 @@ t.test("ControlConnection", async t1 => {
 	});
 
 	t1.test("handleInstanceConfigSetFieldRequest()", async t2 => {
-		const setField = (id: number, field: string, value: string) => (
-			new lib.InstanceConfigSetFieldRequest(id, field, value)
+		const setField = (id: number, field: string, value: unknown) => (
+			new lib.InstanceConfigSetFieldRequest(id, field, value as string)
 		);
 		t2.test("sets the field and stops inheriting it", async t3 => {
 			const { controller, connection } = setup(t3);
@@ -716,6 +716,20 @@ t.test("ControlConnection", async t1 => {
 			const instance = controller.instances.get(2)!;
 			t3.equal(instance.config.isInherited("factorio.version"), false);
 			t3.same(updates().map(call => call.args[0]), [instance]);
+		});
+		t2.test("replaces an inherited object with the value given", async t3 => {
+			const { controller, connection } = setup(t3);
+			await addTemplate(controller);
+			await connection.handleInstanceConfigSetFieldRequest(setField(2, "factorio.settings", { name: "Mine" }));
+			const config = controller.instances.get(2)!.config;
+			t3.same(config.get("factorio.settings"), { name: "Mine" });
+			t3.equal(config.isInherited("factorio.settings"), false);
+		});
+		t2.test("keeps inheriting the field when the value is rejected", async t3 => {
+			const { controller, connection } = setup(t3);
+			await addTemplate(controller);
+			await t3.rejects(connection.handleInstanceConfigSetFieldRequest(setField(2, "factorio.version", 5)));
+			t3.equal(controller.instances.get(2)!.config.isInherited("factorio.version"), true);
 		});
 		t2.test("makes an instance a template", async t3 => {
 			const { controller, connection } = setup(t3);

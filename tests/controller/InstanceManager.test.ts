@@ -740,15 +740,13 @@ t.test("InstanceManager", async t1 => {
 			t3.equal(child.config.isInherited("factorio.settings"), false);
 			t3.equal(child.config.isInherited("factorio.settings", "auto_pause"), false);
 		});
-		t2.test("keeps the whole object set before overriding it", async t3 => {
+		t2.test("keeps a whole object set after overriding it", async t3 => {
 			// What the control set-field request handler does
 			const { instances, child } = await setupTemplate(t3);
-			child.config.set("factorio.settings", { name: "Mine" });
 			instances.overrideField(child, "factorio.settings");
+			child.config.set("factorio.settings", { name: "Mine" });
 			t3.equal(child.config.isInherited("factorio.settings"), false);
-			t3.same(settingsOf(child), { name: "Mine" }, {
-				todo: "removed properties are copied back from the template",
-			});
+			t3.same(settingsOf(child), { name: "Mine" });
 		});
 		t2.test("does nothing for fields that are not inherited", async t3 => {
 			const { instances, instance, child } = await setupTemplate(t3);

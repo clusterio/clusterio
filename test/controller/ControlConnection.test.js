@@ -301,6 +301,16 @@ describe("controller/src/ControlConnection", function() {
 			assert.equal(mockController.instances.get(1).config.get("instance.is_template"), true);
 		});
 
+		it("replaces an inherited object set through set-field", async function() {
+			await call("handleInstanceConfigSetFieldRequest", setField(2, "factorio.settings", { name: "Mine" }));
+			const config = mockController.instances.get(2).config;
+			assert.deepEqual(config.get("factorio.settings"), { name: "Mine" });
+			assert.equal(config.isInherited("factorio.settings"), false);
+		});
+		it("keeps inheriting a field when set-field rejects the value", async function() {
+			await assert.rejects(call("handleInstanceConfigSetFieldRequest", setField(2, "factorio.version", 5)));
+			assert.equal(mockController.instances.get(2).config.isInherited("factorio.version"), true);
+		});
 		it("stops inheriting only the properties set through set request", async function() {
 			await call("handleInstanceConfigSetRequest", setFields(2, { "factorio.settings": { max_players: 3 } }));
 			const config = mockController.instances.get(2).config;
