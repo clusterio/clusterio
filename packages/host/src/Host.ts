@@ -1250,6 +1250,7 @@ export default class Host extends lib.Link {
 			body: content,
 			duplex: "half",
 		}).catch(err => {
+			content.destroy();
 			this.logger.error(`Error pushing save to controller:\n${err.stack}`, this.instanceLogMeta(instanceId));
 		});
 	}
