@@ -262,9 +262,9 @@ export default class Controller {
 		if (modPacks.size === 0) {
 			modPacks.setMany(lib.ModPack.defaultModPacks);
 			if (config.get("controller.default_mod_pack_id") === null) {
-				const baseGame = lib.ModPack.defaultModPacks
-					.filter(pack => pack.name.startsWith("Base Game "))
-					.reduce((a, b) => (b.integerFactorioVersion > a.integerFactorioVersion ? b : a));
+				const baseGames = lib.ModPack.defaultModPacks.filter(pack => pack.name.startsWith("Base Game "));
+				const newest = Math.max(...baseGames.map(pack => pack.integerFactorioVersion));
+				const baseGame = baseGames.find(pack => pack.integerFactorioVersion === newest)!;
 				config.set("controller.default_mod_pack_id", baseGame.id);
 			}
 		}
@@ -1753,7 +1753,7 @@ export default class Controller {
 		// to lenient matching on trailing slashes in the route we need to
 		// compensate if the request path contains a slash but not the route,
 		// and vice versa.
-		let routeDepth = (route.match(/\//g) || []).length - 1 - Number(route.slice(-1) === "/");
+		let routeDepth = route.split("/").length - 2 - Number(route.slice(-1) === "/");
 		return function(req: Request, res: Response, next: NextFunction) {
 			let depth = routeDepth + Number(req.path.slice(-1) === "/");
 			let webRoot = "../".repeat(depth) || "./";

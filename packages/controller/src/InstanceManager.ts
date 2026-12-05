@@ -228,7 +228,7 @@ export default class InstanceManager {
 			}
 		}
 		config.set("instance.inherited_fields", inherited);
-		config.update(InstanceManager._inheritedValues(config, template.config, Object.keys(inherited)), false);
+		config.update(InstanceManager._inheritedValues(config, template.config, inherited), false);
 	}
 
 	/**
@@ -259,7 +259,7 @@ export default class InstanceManager {
 			inherited[field] = overrides.filter(p => p !== prop);
 		}
 		instance.config.set("instance.inherited_fields", inherited);
-		this._copyInheritedValues(instance, [field]);
+		this._copyInheritedValues(instance, { [field]: inherited[field] });
 	}
 
 	/**
@@ -304,15 +304,12 @@ export default class InstanceManager {
 	}
 
 	/** Values the given inherited fields take from the template, with object overrides applied */
-	private static _inheritedValues(config: lib.InstanceConfig, template: lib.InstanceConfig, fields: string[]) {
-		const inherited = config.get("instance.inherited_fields");
+	private static _inheritedValues(
+		config: lib.InstanceConfig, template: lib.InstanceConfig, entries: InheritedFields,
+	) {
 		const values: Record<string, any> = {};
-		for (const field of fields) {
+		for (const [field, entry] of Object.entries(entries)) {
 			const name = field as InheritableField;
-			const entry = inherited[field];
-			if (!entry) {
-				continue;
-			}
 			const value = structuredClone(template.get(name)) as any;
 			if (entry instanceof Array) {
 				const own = config.get(name) as Record<string, unknown> ?? {};
@@ -328,12 +325,12 @@ export default class InstanceManager {
 	}
 
 	/** Update the given inherited fields of a live instance from its template */
-	private _copyInheritedValues(instance: InstanceRecord, fields: string[]): void {
+	private _copyInheritedValues(instance: InstanceRecord, entries: InheritedFields): void {
 		const template = this._templateOf(instance.config);
 		if (!template) {
 			return;
 		}
-		const values = InstanceManager._inheritedValues(instance.config, template.config, fields);
+		const values = InstanceManager._inheritedValues(instance.config, template.config, entries);
 		this._inheriting += 1;
 		try {
 			instance.config.update(values, true);
@@ -358,7 +355,7 @@ export default class InstanceManager {
 		instance.config.set("instance.inherited_fields", inherited);
 		if (removed.length) {
 			// Removed properties fall back to the template value
-			this._copyInheritedValues(instance, [field]);
+			this._copyInheritedValues(instance, { [field]: overrides });
 		}
 	}
 
@@ -385,7 +382,7 @@ export default class InstanceManager {
 			}
 		}
 		instance.config.set("instance.inherited_fields", inherited);
-		this._copyInheritedValues(instance, Object.keys(inherited));
+		this._copyInheritedValues(instance, inherited);
 	}
 
 	/** Copy a changed value from a template to the instances inheriting it */
@@ -394,10 +391,11 @@ export default class InstanceManager {
 			return;
 		}
 		for (const instance of this.inheritorsOf(template.id)) {
-			if (!instance.config.isInherited(field)) {
+			const entry = instance.config.get("instance.inherited_fields")[field];
+			if (!entry) {
 				continue;
 			}
-			this._copyInheritedValues(instance, [field]);
+			this._copyInheritedValues(instance, { [field]: entry });
 			this._controller.instanceConfigUpdated(instance).catch(err => {
 				this._controller.logger.error(
 					`Failed to send config of instance ${instance.id} to its host:\n${err.stack}`

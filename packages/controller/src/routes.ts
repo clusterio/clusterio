@@ -660,9 +660,6 @@ async function receiveZipUpload(
 	handleFile: (file: UploadedZip) => Promise<void>,
 ): Promise<boolean> {
 	function fail(err: any) {
-		if (res.headersSent) {
-			return;
-		}
 		if (err instanceof UploadRequestError) {
 			res.status(err.status).json({ request_errors: [err.message] });
 			return;
