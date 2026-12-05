@@ -239,18 +239,18 @@ export default class HostConnection extends BaseConnection {
 					controllerInstance.factorioVersion = instanceData.factorioVersion;
 					await this._controller.instances.setStatus(controllerInstance, instanceData.status);
 				}
-				if (instanceData.playersOnline) {
-					this._controller.users.setPlayersOnline(controllerInstance.id, instanceData.playersOnline);
-				}
-				continue;
+			} else {
+				instanceConfig.set("instance.assigned_host", this.id);
+				const newInstance = await this._controller.instances.createInstance(instanceConfig, true);
+				newInstance.factorioVersion = instanceData.factorioVersion;
+				newInstance.gamePort = instanceData.gamePort;
+				newInstance.status = instanceData.status;
+				newInstances.push(newInstance);
 			}
 
-			instanceConfig.set("instance.assigned_host", this.id);
-			const newInstance = await this._controller.instances.createInstance(instanceConfig, true);
-			newInstance.factorioVersion = instanceData.factorioVersion;
-			newInstance.gamePort = instanceData.gamePort;
-			newInstance.status = instanceData.status;
-			newInstances.push(newInstance);
+			if (instanceData.playersOnline) {
+				this._controller.users.setPlayersOnline(instanceConfig.get("instance.id"), instanceData.playersOnline);
+			}
 		}
 
 		// We suppress the changes made by createInstance so we must manually make them here

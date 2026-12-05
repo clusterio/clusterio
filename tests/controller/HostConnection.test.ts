@@ -443,10 +443,7 @@ t.test("HostConnection", async t1 => {
 			await connection.handleInstancesUpdateRequest(new lib.InstancesUpdateRequest([
 				hostUpdate(3, "running", ["Alice"]),
 			]));
-			t3.same(
-				[...controller.users.getByName("Alice")?.instances ?? []], [3],
-				{ todo: "playersOnline is only applied to instances the controller already had" },
-			);
+			t3.same([...controller.users.getByName("Alice")?.instances ?? []], [3]);
 		});
 	});
 
