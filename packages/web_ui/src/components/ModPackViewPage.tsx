@@ -38,7 +38,6 @@ import { useUploadProgress } from "./UploadProgress";
 import { InputPartialVersion } from "./InputVersion";
 import Link from "./Link";
 
-const { logger } = lib;
 const { Text } = Typography;
 const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
@@ -1160,6 +1159,7 @@ function SettingsTable(props: SettingsTableProps) {
 }
 
 function CopyButton(props: { content: string }) {
+	const control = useContext(ControlContext);
 	let clipboard = useClipboard();
 	let [copiedVisible, setCopiedVisible] = useState<boolean|undefined>(false);
 	let copiedTimeout = useRef<ReturnType<typeof setTimeout>|undefined>();
@@ -1180,7 +1180,7 @@ function CopyButton(props: { content: string }) {
 					setCopiedVisible(false);
 				}, 3000);
 			} catch (err: any) {
-				logger.error(`Writing to clipboard failed:\n${err.stack}`);
+				control.logger.error(`Writing to clipboard failed:\n${err.stack}`);
 				notify("Unable to copy to clipboard", "error", "Use ordinary select and copy instead.");
 			}
 		}}>Copy</Button>
@@ -1217,6 +1217,7 @@ function ExportButton(props: { modPack: lib.ModPack }) {
 }
 
 function useExportedAsset(modPack: lib.ModPack | undefined, asset: "settings"|"locale"): Map<any, any> | any {
+	const control = useContext(ControlContext);
 	let [assetData, setAssetData] = useState<Map<any, any>|any>(asset === "locale" ? new Map() : undefined);
 	let assetFilename: string | undefined;
 	if (modPack instanceof lib.ModPack && modPack.exportManifest?.assets[asset]) {
@@ -1236,9 +1237,9 @@ function useExportedAsset(modPack: lib.ModPack | undefined, asset: "settings"|"l
 				setAssetData(asset === "locale" ? new Map(data) : data);
 			} else {
 				if (response.status === 404) {
-					logger.warn(`Mod pack asset "${asset}" is missing on the controller`);
+					control.logger.warn(`Mod pack asset "${asset}" is missing on the controller`);
 				} else {
-					logger.error(
+					control.logger.error(
 						`Error loading mod pack asset "${asset}" (${response.status}): ${await response.text()}`
 					);
 				}
@@ -1351,7 +1352,7 @@ export default function ModPackViewPage() {
 				change.type === reference.type && change.name === reference.name && change.scope === reference.scope
 			));
 			if (index === -1) {
-				logger.error(`Unable to revert ${change.type} ${change.name}: change not found`);
+				control.logger.error(`Unable to revert ${change.type} ${change.name}: change not found`);
 				return oldChanges;
 			}
 			newChanges.splice(index, 1);

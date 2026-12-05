@@ -1,4 +1,4 @@
-import { ExportLocale, logger } from "@clusterio/lib";
+import type { ExportLocale, Logger } from "@clusterio/lib";
 import notify from "../util/notify";
 
 
@@ -12,7 +12,7 @@ class ExportLocaleStore {
 	cache = new Map<number, ExportLocaleCacheEntry>();
 	_emptyMap = new Map();
 
-	async loadLocale(modPackId: number, cacheEntry: ExportLocaleCacheEntry) {
+	async loadLocale(logger: Logger, modPackId: number, cacheEntry: ExportLocaleCacheEntry) {
 		if (!cacheEntry.localePath) {
 			cacheEntry.data = new Map();
 			for (const callback of cacheEntry.callbacks) {
@@ -40,7 +40,7 @@ class ExportLocaleStore {
 		}
 	}
 
-	subscribe(modPackId: number | undefined, localePath: string | undefined, callback: () => void) {
+	subscribe(logger: Logger, modPackId: number | undefined, localePath: string | undefined, callback: () => void) {
 		if (modPackId === undefined) {
 			return () => {};
 		}
@@ -56,7 +56,7 @@ class ExportLocaleStore {
 		}
 		if (cacheEntry.localePath !== localePath) {
 			cacheEntry.localePath = localePath;
-			this.loadLocale(modPackId, cacheEntry).catch(logger.error);
+			this.loadLocale(logger, modPackId, cacheEntry).catch(logger.error);
 		}
 		cacheEntry.callbacks.push(callback);
 		return () => {

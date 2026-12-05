@@ -3,7 +3,7 @@ import packageJson from "../../package.json";
 import * as WebPlugin from "../BaseWebPlugin";
 import { HostPairingSubscriber } from "./host_pairing";
 
-const { logFilter, logger } = lib;
+const { logFilter } = lib;
 
 function rolesHavePermission(roles: lib.AccountRole[] | null, permission: lib.PermissionName) {
 	return (roles ?? []).some(
@@ -32,7 +32,7 @@ export class ControlConnector extends lib.WebSocketClientConnector {
 			throw new Error("Token not set");
 		}
 
-		logger.verbose("Connector | registering control");
+		this.logger.verbose("Connector | registering control");
 		this.sendHandshake(
 			new lib.MessageRegisterControl(
 				new lib.RegisterControlData(
@@ -58,7 +58,7 @@ export class Control extends lib.Link {
 	/** Roles of the account this control link is connected as. */
 	accountRoles: lib.AccountRole[] | null = null;
 
-	public hooks = new WebPlugin.WebHooks(logger);
+	public hooks = new WebPlugin.WebHooks(this.logger);
 	/** @deprecated Only holds plugins using the class export, use loadedPlugins and hooks instead */
 	public plugins = new Map<string, WebPlugin.BaseWebPlugin>();
 	public loadedPlugins = new Map<string, lib.PluginWebEnvInfo>();
@@ -93,6 +93,7 @@ export class Control extends lib.Link {
 	declare connector: ControlConnector;
 
 	constructor(
+		logger: lib.Logger,
 		connector: ControlConnector,
 		public pluginInfos = new Map<string, lib.PluginWebEnvInfo>(),
 		/** Key of the plugin set this interface was loaded against */
@@ -104,7 +105,7 @@ export class Control extends lib.Link {
 			this.accountName = data.account.name;
 			this.accountRoles = data.account.roles;
 			this.emitAccountUpdate();
-			this.updateLogSubscriptions().catch(err => logger.error(
+			this.updateLogSubscriptions().catch(err => this.logger.error(
 				`Unexpected error updating log subscriptions:\n${err.stack}`
 			));
 		});

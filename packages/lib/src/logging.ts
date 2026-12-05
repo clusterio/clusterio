@@ -168,11 +168,18 @@ export function logFilter({ all, controller, hostIds, instanceIds, maxLevel }: L
 	};
 }
 
-export const logger = winston.createLogger({
-	level: "verbose",
-	levels,
-	format: winston.format.timestamp(),
-}) as unknown as Logger;
+/**
+ * Create a logger with the Clusterio log levels and no transports
+ */
+export function createLogger() {
+	return winston.createLogger({
+		level: "verbose",
+		levels,
+		format: winston.format.timestamp(),
+	}) as unknown as Logger;
+}
+
+export const logger = createLogger();
 
 // Who in their right mind thought that log levels should be hard coded
 // into the type when you can define custom levels you want to support?

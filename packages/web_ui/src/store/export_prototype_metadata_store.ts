@@ -1,4 +1,4 @@
-import { ExportMetadata, ExportMetadataEntry, logger, ModPack } from "@clusterio/lib";
+import type { ExportMetadata, ExportMetadataEntry, Logger, ModPack } from "@clusterio/lib";
 import unknownIconUrl from "../images/unknown-item.png";
 import notify from "../util/notify";
 
@@ -15,7 +15,7 @@ interface MetadataCacheEntry {
 
 class ExportPrototypeMetadataStore {
 	cache = new Map<number, MetadataCacheEntry>();
-	async loadMetadata(modPackId: number, cacheEntry: MetadataCacheEntry) {
+	async loadMetadata(logger: Logger, modPackId: number, cacheEntry: MetadataCacheEntry) {
 		if (!cacheEntry.metadataPath) {
 			// eslint-disable-next-line node/no-sync
 			cacheEntry.styleSheet.replaceSync("");
@@ -97,7 +97,7 @@ class ExportPrototypeMetadataStore {
 		}
 	}
 
-	subscribe(modPack: ModPack | undefined, callback: () => void) {
+	subscribe(logger: Logger, modPack: ModPack | undefined, callback: () => void) {
 		if (!modPack) {
 			return () => {};
 		}
@@ -122,7 +122,7 @@ class ExportPrototypeMetadataStore {
 		) {
 			cacheEntry.metadataPath = assets?.metadata;
 			cacheEntry.spritesheetPath = assets?.spritesheet;
-			this.loadMetadata(modPack.id, cacheEntry).catch(logger.error);
+			this.loadMetadata(logger, modPack.id, cacheEntry).catch(logger.error);
 		}
 		cacheEntry.callbacks.push(callback);
 		return () => {
