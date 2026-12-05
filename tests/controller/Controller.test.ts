@@ -880,7 +880,7 @@ t.test("Controller", async t1 => {
 			});
 			await controller.updateSystems();
 			t3.match(errors.args(), [[/^Unexpected error updating system infos:\nError: host gone/]]);
-			t3.same(unhandled, [], { todo: "host request rejects unhandled while awaiting checkRestartRequired" });
+			t3.same(unhandled, []);
 		});
 	});
 

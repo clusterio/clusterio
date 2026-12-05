@@ -716,19 +716,23 @@ export default class Controller {
 		}
 	}
 
+	async gatherSystemInfo() {
+		const restartRequired = await this.checkRestartRequired();
+		return lib.gatherSystemInfo(
+			"controller", this.canRestart, restartRequired, this.startedAtMs, await this.listPlugins(),
+		);
+	}
+
 	async updateSystems() {
 		try {
-			const requests: Promise<lib.SystemInfo>[] = [];
+			// Every promise must reach Promise.all before the first await, or an early rejection goes unhandled
+			const requests: Promise<lib.SystemInfo>[] = [this.gatherSystemInfo()];
 			for (let hostConnection of this.wsServer.hostConnections.values()) {
 				if (!hostConnection.connected) {
 					continue;
 				}
 				requests.push(hostConnection.send(new lib.SystemInfoRequest()));
 			}
-			const restartRequired = await this.checkRestartRequired();
-			requests.push(lib.gatherSystemInfo(
-				"controller", this.canRestart, restartRequired, this.startedAtMs, await this.listPlugins(),
-			));
 			const newMetrics = await Promise.all(requests);
 			for (const metric of newMetrics) {
 				this.systems.set(metric);
