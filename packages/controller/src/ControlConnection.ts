@@ -28,11 +28,11 @@ const queryLogTime = new lib.Summary(
 export default class ControlConnection extends BaseConnection {
 	private _version: string;
 	logTransport: lib.LinkTransport | null = null;
-	logSubscriptions = {
+	logSubscriptions: lib.LogFilter & { hostIds: number[], instanceIds: number[] } = {
 		all: false,
 		controller: false,
-		hostIds: [] as number[],
-		instanceIds: [] as number[],
+		hostIds: [],
+		instanceIds: [],
 	};
 
 	ws_dumper: ((...args: any[]) => void) | null = null;
@@ -696,6 +696,7 @@ export default class ControlConnection extends BaseConnection {
 			controller: request.controller || false,
 			hostIds: request.hostIds || [],
 			instanceIds: request.instanceIds || [],
+			maxLevel: request.maxLevel,
 		};
 		this.updateLogSubscriptions();
 	}

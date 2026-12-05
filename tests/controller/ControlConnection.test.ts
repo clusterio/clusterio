@@ -1371,7 +1371,7 @@ t.test("ControlConnection", async t1 => {
 			);
 			const filter = connection.logTransport!.filter!;
 			t3.equal(filter({ level: "info" }), true);
-			t3.equal(filter({ level: "verbose" }), false, { todo: "the handler drops request.maxLevel" });
+			t3.equal(filter({ level: "verbose" }), false);
 		});
 	});
 

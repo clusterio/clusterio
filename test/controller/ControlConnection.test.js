@@ -371,6 +371,14 @@ describe("controller/src/ControlConnection", function() {
 			assert.equal(connection.logTransport, null);
 		});
 
+		it("filters followed logs by the requested max level", async function() {
+			await connection.handleLogSetSubscriptionsRequest(
+				new lib.LogSetSubscriptionsRequest(true, false, [], [], "info")
+			);
+			assert.equal(connection.logTransport.filter({ level: "info" }), true);
+			assert.equal(connection.logTransport.filter({ level: "verbose" }), false);
+		});
+
 		it("stops following logs when the user loses permission", async function() {
 			await connection.handleLogSetSubscriptionsRequest(
 				new lib.LogSetSubscriptionsRequest(true, false, [], [])
