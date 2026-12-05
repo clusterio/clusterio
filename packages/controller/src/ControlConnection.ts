@@ -547,7 +547,7 @@ export default class ControlConnection extends BaseConnection {
 					return false;
 				}
 			} else if (term.type === "attribute") {
-				if (!lib.wordMatches(term.value, mod[term.name as keyof lib.ModInfo] as string)) {
+				if (!lib.wordMatches(term.value, (mod[term.name as keyof lib.ModInfo] as string | undefined) ?? "")) {
 					return false;
 				}
 			}

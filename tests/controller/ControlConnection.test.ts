@@ -1131,17 +1131,7 @@ t.test("ControlConnection", async t1 => {
 		});
 		t2.test("does not match an attribute the mod lacks", async t3 => {
 			const noHash = mod("rail", "1.0.0");
-			t3.equal(
-				(() => {
-					try {
-						return ControlConnection.termsMatchesMod(terms("sha1:abc"), noHash);
-					} catch (err: any) {
-						return err.message;
-					}
-				})(),
-				false,
-				{ todo: "wordMatches calls includes on the undefined sha1 and throws" },
-			);
+			t3.equal(ControlConnection.termsMatchesMod(terms("sha1:abc"), noHash), false);
 		});
 	});
 

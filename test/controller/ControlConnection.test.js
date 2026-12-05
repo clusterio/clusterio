@@ -162,6 +162,14 @@ describe("controller/src/ControlConnection", function() {
 		});
 	});
 
+	describe(".termsMatchesMod()", function() {
+		it("does not match an attribute the mod lacks", function() {
+			const mod = lib.ModInfo.fromJSON({ name: "rail", version: "1.0.0", factorio_version: "2.0" });
+			const terms = lib.parseSearchString("sha1:abc", { sha1: "word" }).terms;
+			assert.equal(ControlConnection.termsMatchesMod(terms, mod), false);
+		});
+	});
+
 	describe(".handleInstanceCreateRequest()", function() {
 		let mockController;
 
