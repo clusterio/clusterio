@@ -1,4 +1,7 @@
 import t, { type Test } from "tap";
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { Readable } from "node:stream";
 import * as lib from "@clusterio/lib";
 import Instance from "@clusterio/host/dist/node/src/Instance.js";
 import { testHost } from "../shared/host.ts";
@@ -151,6 +154,45 @@ t.test("Host", async t1 => {
 				t3.equal(host.assignedInstances.has(7), false);
 			});
 		}
+	});
+
+	t1.test("handleInstancePushSaveRequest()", async t2 => {
+		t2.test("destroys the save stream when the push fails before the body is read", async t3 => {
+			const { host, assign, dir } = testHost(t3);
+			assign(7);
+			const savesDir = path.join(dir, "7", "saves");
+			await fs.mkdir(savesDir, { recursive: true });
+			await fs.writeFile(path.join(savesDir, "autosave.zip"), "save");
+
+			let body: Readable | undefined;
+			let rejectFetch!: (err: Error) => void;
+			t3.intercept(globalThis, "fetch", {
+				value: (_url: unknown, options: { body: Readable }) => {
+					body = options.body;
+					return new Promise<Response>((_resolve, reject) => {
+						rejectFetch = reject;
+					});
+				},
+			});
+			const errors = t3.capture(host.logger, "error");
+			t3.teardown(() => {
+				if (body && !body.destroyed) {
+					body.destroy();
+				}
+			});
+
+			await host.handleInstancePushSaveRequest(new lib.InstancePushSaveRequest(7, "stream-id", "autosave.zip"));
+			t3.ok(body, "fetch received the save stream");
+			t3.equal(body!.destroyed, false, "stream stays open until the push fails");
+
+			rejectFetch(new TypeError("fetch failed"));
+			await tick();
+			t3.equal(body!.destroyed, true);
+			t3.match(errors.args(), [[
+				/^Error pushing save to controller:\nTypeError: fetch failed/,
+				{ instance_id: 7, instance_name: "test 7" },
+			]]);
+		});
 	});
 
 	t1.test("shutdown()", async t2 => {
