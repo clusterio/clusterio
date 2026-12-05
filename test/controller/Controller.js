@@ -670,8 +670,8 @@ describe("controller/src/Controller", function() {
 		function mockPermissionChanges() {
 			const role = new Role(1, "Test", "", new Set(["core.log.follow"]));
 			const otherRole = new Role(2, "Other", "", new Set());
-			const user = { roles: new Set([role]) };
-			const otherUser = { roles: new Set([otherRole]) };
+			const user = { id: "test", roles: new Set([role]) };
+			const otherUser = { id: "other", roles: new Set([otherRole]) };
 			const sent = [];
 			const checked = [];
 			const connection = {
@@ -822,6 +822,29 @@ describe("controller/src/Controller", function() {
 				controller.onSystemMetricsIntervalChanged();
 				assert.equal(calls, 0);
 				assert.equal(controller.systemMetricsInterval, undefined);
+			});
+		});
+		describe(".updateSystems()", function() {
+			it("handles a host request that fails while gathering the controller info", async function() {
+				const unhandled = [];
+				const onUnhandled = reason => { unhandled.push(reason); };
+				process.on("unhandledRejection", onUnhandled);
+				controller.wsServer.hostConnections.set(99, {
+					connected: true,
+					send: () => Promise.reject(new Error("host failed")),
+				});
+				controller.checkRestartRequired = async () => {
+					await new Promise(resolve => setTimeout(resolve, 10));
+					return false;
+				};
+				try {
+					await controller.updateSystems();
+				} finally {
+					process.off("unhandledRejection", onUnhandled);
+					controller.wsServer.hostConnections.delete(99);
+					delete controller.checkRestartRequired;
+				}
+				assert.deepEqual(unhandled, []);
 			});
 		});
 		describe(".checkRestartDowngrade()", function() {

@@ -400,6 +400,38 @@ describe("controller/src/ControlConnection", function() {
 		});
 	});
 
+	describe("user role changes", function() {
+		let controller;
+		let connection;
+		let sent;
+
+		beforeEach(function() {
+			controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
+			controller.roles.set(new lib.Role(1, "Admin", "", new Set(["core.admin"])));
+			controller.roles.set(new lib.Role(2, "Viewer", "", new Set(["core.log.follow"])));
+			const user = controller.users.getOrCreateUser("test");
+			user.set("roleIds", new Set([1]));
+			const connector = new lib.VirtualConnector(addr("controller"), addr({ controlId: 1 }));
+			connection = new ControlConnection(
+				{ version: "2.0.0" }, connector, controller, controller.users.getByName("test"), 1
+			);
+			sent = [];
+			connection.send = event => { sent.push(event); };
+			controller.wsServer.controlConnections.set(1, connection);
+		});
+
+		it("applies new roles to open connections of the user", async function() {
+			await connection.handleUserUpdateRolesRequest(new lib.UserUpdateRolesRequest("test", [2]));
+			assert.throws(() => connection.user.checkPermission("core.controller.stop"), lib.PermissionError);
+			assert.equal(sent.filter(event => event instanceof lib.AccountUpdateEvent).length, 1);
+		});
+
+		it("notifies open connections of users that lost a deleted role", async function() {
+			await connection.handleRoleDeleteRequest(new lib.RoleDeleteRequest(1));
+			assert.equal(sent.filter(event => event instanceof lib.AccountUpdateEvent).length, 1);
+		});
+	});
+
 	describe(".handleUserDeleteRequest()", function() {
 		let mockController;
 		let nextId;

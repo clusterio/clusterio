@@ -1781,9 +1781,9 @@ t.test("Controller", async t1 => {
 			const controller = newController();
 			const role = new lib.Role(1, "Test", "", new Set(["core.log.follow"]));
 			const otherRole = new lib.Role(2, "Other", "", new Set());
-			const user = { roles: new Set([role]) };
+			const user = { id: "test", roles: new Set([role]) };
 			const connection = controlConnection(user);
-			const other = controlConnection({ roles: new Set([otherRole]) });
+			const other = controlConnection({ id: "other", roles: new Set([otherRole]) });
 			controller.wsServer.controlConnections.set(1, connection);
 			controller.wsServer.controlConnections.set(2, other);
 			const checks = t3.capture(controller.subscriptions, "checkLinkPermissions");

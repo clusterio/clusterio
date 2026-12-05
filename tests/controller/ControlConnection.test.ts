@@ -1524,7 +1524,6 @@ t.test("ControlConnection", async t1 => {
 			t3.equal(
 				received.filter(message => message.name === "AccountUpdateEvent").length,
 				1,
-				{ todo: "userPermissionsUpdated compares a fresh User wrapper by identity, which never matches" },
 			);
 		});
 		t2.test("rejects an unknown role", async t3 => {
@@ -1652,12 +1651,10 @@ t.test("ControlConnection", async t1 => {
 			t3.throws(
 				() => connection.user.checkPermission("core.controller.stop"),
 				new lib.PermissionError("Permission denied"),
-				{ todo: "the connection keeps the old User object and its old roleIds set" },
 			);
 			t3.equal(
 				received.filter(message => message.name === "AccountUpdateEvent").length,
 				1,
-				{ todo: "userPermissionsUpdated compares a fresh User wrapper by identity, which never matches" },
 			);
 		});
 		t2.test("rejects an unknown user or role", async t3 => {

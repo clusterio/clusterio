@@ -1534,7 +1534,8 @@ export default class Controller {
 	 */
 	userPermissionsUpdated(user: Readonly<User>) {
 		for (let controlConnection of this.wsServer.controlConnections.values()) {
-			if (controlConnection.user === user) {
+			if (controlConnection.user.id === user.id) {
+				controlConnection.user = user;
 				this._controlPermissionsUpdated(controlConnection);
 			}
 		}

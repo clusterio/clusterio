@@ -42,7 +42,7 @@ export default class ControlConnection extends BaseConnection {
 		registerData: { version: string },
 		connector: WsServerConnector,
 		controller: Controller,
-		public user: User, // The user making this connection.
+		public user: Readonly<User>, // The user making this connection.
 		public id: number
 	) {
 		super(connector, controller);
