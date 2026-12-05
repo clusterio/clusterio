@@ -441,6 +441,25 @@ describe("controller/src/Controller", function() {
 			});
 		});
 
+		describe(".start()", function() {
+			it("should reject and stop when no port is configured", async function() {
+				const dir = await fs.mkdtemp(path.join(os.tmpdir(), "clusterio-controller-"));
+				const ctrl = new Controller(lib.logger, {}, [], new ControllerConfig("controller", {
+					"controller.database_directory": dir,
+					"controller.http_port": null,
+				}));
+				try {
+					await assert.rejects(
+						ctrl.start({ logDirectory: path.join(dir, "logs"), _: ["run"] }),
+						lib.StartupError,
+					);
+					assert.equal(ctrl._state, "stopped");
+				} finally {
+					await fs.rm(dir, { recursive: true, force: true });
+				}
+			});
+		});
+
 		describe(".loggableHeaders()", function() {
 			it("should redact credentials and keep other headers", function() {
 				const headers = {

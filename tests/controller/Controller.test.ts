@@ -503,25 +503,12 @@ t.test("Controller", async t1 => {
 			await fs.access(path.join(dir, "logs", "cluster", "index.json"));
 		});
 		t2.test("stops with an error when no port is configured", async t3 => {
-			keepExitCode(t3);
-			const { controller, logger, args } = startable(t3, { "controller.http_port": null });
-			t3.teardown(() => { clearInterval(controller.clusterLogBuildInterval); });
-			const fatals = t3.capture(logger, "fatal");
-			await controller.start(args);
-			t3.same(fatals.args(), [["Error: at least one of http_port and https_port must be configured"]]);
-			t3.equal(process.exitCode, 1);
-			process.exitCode = undefined;
-			const stopped = await Promise.race([
-				controller.stop().then(() => "stopped"),
-				new Promise(resolve => { setTimeout(resolve, 200, "hangs"); }),
-			]);
-			t3.equal(stopped, "stopped", {
-				todo: "start() leaves the controller in starting, so stop() never resolves",
-			});
-			if (stopped !== "stopped") {
-				// Let the teardown stop return
-				controller._state = "new";
-			}
+			const { controller, args } = startable(t3, { "controller.http_port": null });
+			await t3.rejects(
+				controller.start(args),
+				new lib.StartupError("at least one of http_port and https_port must be configured"),
+			);
+			t3.equal(controller._state, "stopped");
 		});
 		t2.test("logs a missing main entry in the web manifest", async t3 => {
 			const { controller, logger, args } = startable(t3);

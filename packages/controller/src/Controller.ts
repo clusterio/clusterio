@@ -451,9 +451,7 @@ export default class Controller {
 		let httpsPort = this.config.get("controller.https_port");
 		let bindAddress = this.config.get("controller.bind_address") || "";
 		if (!httpPort && !httpsPort) {
-			this.logger.fatal("Error: at least one of http_port and https_port must be configured");
-			process.exitCode = 1;
-			return;
+			throw new lib.StartupError("at least one of http_port and https_port must be configured");
 		}
 
 		let tls_cert = this.config.get("controller.tls_certificate");
