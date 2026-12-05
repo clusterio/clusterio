@@ -987,9 +987,7 @@ t.test("/api/stream/:id", async t1 => {
 		const download = await fetch(`${url}/api/stream/${stream.id}`);
 		t2.equal(await download.text(), "data");
 		const type = download.headers.get("content-type");
-		t2.ok(type === null || type === "application/octet-stream", `Content-Type is ${type}`, {
-			todo: "Content-Type is the string false",
-		});
+		t2.equal(type, null);
 	});
 	t1.test("responds with 404 to a second sender or receiver", async t2 => {
 		const { controller, url } = await setup(t2);

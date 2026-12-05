@@ -258,6 +258,17 @@ describe("controller/src/routes", function() {
 			assert.equal(upload.status, 200);
 			assert.equal(await (await download).text(), "test content");
 		});
+		it("should not send a Content-Type the sender did not give", async function() {
+			const stream = await routes.createProxyStream(controller.app);
+			const request = http.request(
+				`${endpoint}/${stream.id}`, { method: "PUT", headers: { "Content-Length": 4 } }
+			);
+			request.on("error", () => {});
+			request.end("data");
+			const response = await fetch(`${endpoint}/${stream.id}`);
+			assert.equal(await response.text(), "data");
+			assert.equal(response.headers.get("content-type"), null);
+		});
 		it("should passthrough a stream", async function() {
 			let stream;
 			let responses;

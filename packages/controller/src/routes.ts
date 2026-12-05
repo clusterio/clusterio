@@ -557,7 +557,9 @@ async function putStream(req: Request<{ id: string }>, res: Response) {
 }
 
 function startStream(res: Response, stream: ProxyStream) {
-	res.append("Content-Type", stream.mime);
+	if (stream.mime) {
+		res.append("Content-Type", stream.mime);
+	}
 	if (stream.size) {
 		res.append("Content-Length", stream.size);
 	}
