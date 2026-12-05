@@ -600,9 +600,16 @@ async function getStream(req: Request<{ id: string }>, res: Response) {
 	if (stream.source) {
 		startStream(res, stream);
 	} else {
-		stream.events.on("source", () => startStream(res, stream));
+		const onSource = () => startStream(res, stream);
+		stream.events.on("source", onSource);
 		stream.events.on("timeout", () => {
 			res.sendStatus(500);
+		});
+		res.on("close", () => {
+			if (!stream.flowing && !stream.closed) {
+				stream.events.off("source", onSource);
+				stream.events.emit("close");
+			}
 		});
 	}
 }

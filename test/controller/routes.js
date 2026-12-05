@@ -269,6 +269,23 @@ describe("controller/src/routes", function() {
 			assert.equal(await response.text(), "data");
 			assert.equal(response.headers.get("content-type"), null);
 		});
+		it("should close a stream whose receiver leaves before the sender arrives", async function() {
+			const stream = await routes.createProxyStream(controller.app);
+			const abort = new AbortController();
+			const receiver = fetch(`${endpoint}/${stream.id}`, { signal: abort.signal }).catch(() => {});
+			while (!stream.events.listenerCount("source")) {
+				await lib.wait(5);
+			}
+			abort.abort();
+			await receiver;
+			// Well before the stream timeout
+			for (let i = 0; i < 40 && !stream.closed; i++) {
+				await lib.wait(5);
+			}
+			assert.equal(stream.closed, true);
+			const response = await fetch(`${endpoint}/${stream.id}`, { method: "PUT", body: "data" });
+			assert.equal(response.status, 404);
+		});
 		it("should passthrough a stream", async function() {
 			let stream;
 			let responses;

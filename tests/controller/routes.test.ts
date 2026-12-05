@@ -1073,8 +1073,8 @@ t.test("/api/stream/:id", async t1 => {
 		const sender = new RawRequest(`${url}/api/stream/${stream.id}`, { headers: { "Content-Length": 4 } });
 		sender.request.end("data");
 		await Promise.race([sender.responded, lib.wait(200)]);
-		t2.equal(stream.closed, true, "stream is closed", { todo: "stream starts flowing into the closed receiver" });
-		t2.equal(sender.status, 500, "sender is answered", { todo: "sender never gets a response" });
+		t2.equal(stream.closed, true, "stream is closed");
+		t2.equal(sender.status, 404, "sender is answered");
 	});
 });
 
