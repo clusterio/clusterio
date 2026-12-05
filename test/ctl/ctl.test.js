@@ -25,7 +25,7 @@ describe("ctl/ctl", function() {
 				lib.Address.fromShorthand({ controlId: 1 }),
 				lib.Address.fromShorthand("controller"),
 			);
-			ctl = new Ctl(connector, new lib.CtlConfig("control"));
+			ctl = new Ctl(lib.logger, connector, new lib.CtlConfig("control"));
 		});
 
 		it("prints log events as JSON lines only when streaming the log", async function() {

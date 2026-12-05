@@ -17,9 +17,9 @@ import * as WebPlugin from "./BaseWebPlugin";
 import { pages } from "./pages";
 import logo from "./images/logo.png";
 
-const { ConsoleTransport, WebConsoleFormat, logger } = lib;
+const { ConsoleTransport, WebConsoleFormat } = lib;
 
-async function loadPluginInfos(): Promise<[lib.PluginWebEnvInfo[], string]> {
+async function loadPluginInfos(logger: lib.Logger): Promise<[lib.PluginWebEnvInfo[], string]> {
 	let response = await fetch(`${webRoot}api/plugins`);
 	let pluginList: lib.PluginWebApi[];
 	if (response.ok) {
@@ -71,6 +71,7 @@ async function loadPlugins(
 	pluginInfos: lib.PluginWebEnvInfo[],
 	control: Control
 ) {
+	const logger = control.logger;
 	const { loaded, failed } = await lib.PluginLoader.load({
 		type: "web",
 		context: (pluginInfo: lib.PluginWebEnvInfo) => ({
@@ -105,6 +106,7 @@ async function loadPlugins(
 }
 
 function mergeWithWarning<V>(
+	logger: lib.Logger,
 	entries: Iterable<[string, Iterable<V>]>,
 	getKey: (item: V) => string,
 	label: string
@@ -116,7 +118,7 @@ function mergeWithWarning<V>(
 		for (const item of items) {
 			const key = getKey(item);
 			if (sources.has(key)) {
-				lib.logger.warn(
+				logger.warn(
 					`Plugin ${source} is redefining ${label} "${key}" previously defined by ${sources.get(key)}`
 				);
 			}
@@ -145,7 +147,7 @@ async function inputComponentsFromHooks(control: Control) {
 		v => [v[0], Object.entries(v[1])] as [string, Iterable<[string, WebPlugin.InputComponent]>]
 	);
 
-	return new Map(mergeWithWarning(iterable, ([key]) => key, "input component"));
+	return new Map(mergeWithWarning(control.logger, iterable, ([key]) => key, "input component"));
 }
 
 async function extensionComponentsFromHooks(control: Control) {
@@ -168,13 +170,13 @@ async function extensionComponentsFromHooks(control: Control) {
 
 async function loginFormsFromHooks(control: Control) {
 	const results = await control.hooks.loginForms.collectEntries();
-	return mergeWithWarning<WebPlugin.PluginLoginForm>(results, item => item.name, "login form");
+	return mergeWithWarning<WebPlugin.PluginLoginForm>(control.logger, results, item => item.name, "login form");
 }
 
 async function pagesFromHooks(control: Control) {
 	const results = await control.hooks.pages.collectEntries();
 	results.unshift(["core", pages]);
-	return mergeWithWarning<WebPlugin.PluginPage>(results, item => item.path, "page");
+	return mergeWithWarning<WebPlugin.PluginPage>(control.logger, results, item => item.path, "page");
 }
 
 export default async function bootstrap() {
@@ -185,11 +187,12 @@ export default async function bootstrap() {
 		icon.href = logo;
 		document.head.appendChild(icon);
 	}
+	const logger = lib.createLogger();
 	logger.add(new ConsoleTransport({
 		level: "verbose",
 		format: new WebConsoleFormat(),
 	}));
-	const [pluginInfos, pluginSetKey] = await loadPluginInfos();
+	const [pluginInfos, pluginSetKey] = await loadPluginInfos(logger);
 	const pluginInfoEntries = pluginInfos.map(p => [p.name, p] as const);
 	lib.registerPluginMessages(pluginInfos);
 	lib.registerPluginPermissions(pluginInfos);
@@ -197,7 +200,7 @@ export default async function bootstrap() {
 
 	let wsUrl = new URL(webRoot, document.location.href);
 	let controlConnector = new ControlConnector(logger, wsUrl.href, 120);
-	let control = new Control(controlConnector, new Map(pluginInfoEntries), pluginSetKey);
+	let control = new Control(logger, controlConnector, new Map(pluginInfoEntries), pluginSetKey);
 	control.plugins = await loadPlugins(pluginInfos, control);
 	control.loadedPlugins = new Map(pluginInfoEntries.filter(
 		([_, info]) => info.enabled && info.webEntrypoint && !info.error

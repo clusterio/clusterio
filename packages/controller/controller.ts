@@ -27,7 +27,7 @@ import winston from "winston";
 // Reduce startup time by lazy compiling schemas.
 import "./src/set_lazy_schema_compilation.js";
 import * as lib from "@clusterio/lib";
-import { ConsoleTransport, levels, logger } from "@clusterio/lib";
+import { ConsoleTransport, levels } from "@clusterio/lib";
 
 import type Controller from "./src/Controller.js";
 import UserManager from "./src/UserManager.js";
@@ -135,6 +135,7 @@ void new lib.Gauge(
 
 
 async function handleBootstrapCommand(
+	logger: lib.Logger,
 	args: any,
 	controllerConfig: lib.ControllerConfig,
 	controllerConfigLock: lib.LockFile,
@@ -216,6 +217,7 @@ async function handleBootstrapCommand(
 }
 
 async function handleCopyStaticCommand(
+	logger: lib.Logger,
 	args: any,
 	pluginInfos: lib.PluginNodeEnvInfo[],
 ) {
@@ -270,7 +272,7 @@ interface InitializeParameters {
 	controllerConfig: lib.ControllerConfig | null;
 }
 
-async function initialize(): Promise<InitializeParameters> {
+async function initialize(logger: lib.Logger): Promise<InitializeParameters> {
 	// argument parsing
 	const args = await yargs(process.argv.slice(2))
 		.scriptName("controller")
@@ -434,9 +436,9 @@ async function initialize(): Promise<InitializeParameters> {
 	if (command === "config") {
 		await lib.handleConfigCommand(logger, args, controllerConfig, controllerConfigLock);
 	} else if (command === "bootstrap") {
-		await handleBootstrapCommand(args, controllerConfig, controllerConfigLock);
+		await handleBootstrapCommand(logger, args, controllerConfig, controllerConfigLock);
 	} else if (command === "copy-static") {
-		await handleCopyStaticCommand(args, pluginInfos);
+		await handleCopyStaticCommand(logger, args, pluginInfos);
 	} else if (shouldRun) {
 		await controllerConfigLock.acquire(); // Hold the lock until process exit
 	}
@@ -450,7 +452,7 @@ async function initialize(): Promise<InitializeParameters> {
 	};
 }
 
-async function startup() {
+async function startup(logger: lib.Logger) {
 	// Set the process title, shows up as the title of the CMD window on windows
 	// and as the process name in ps/top on linux.
 	process.title = "clusteriocontroller";
@@ -461,7 +463,7 @@ async function startup() {
 		clusterLogger,
 		pluginInfos,
 		controllerConfig,
-	} = await initialize();
+	} = await initialize(logger);
 	if (!shouldRun || !pluginInfos || !controllerConfig) {
 		return;
 	}
@@ -503,7 +505,8 @@ async function startup() {
 }
 
 export function bootstrap() {
-	startup().catch(err => {
+	const logger = lib.createLogger();
+	startup(logger).catch(err => {
 		if (err instanceof lib.StartupError || err.code === "InstallationError") {
 			logger.fatal(`
 +-------------------------------+

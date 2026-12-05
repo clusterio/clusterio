@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { notification } from "antd";
-import { logger } from "@clusterio/lib";
 
 
 export default function notify(
@@ -14,7 +13,8 @@ export default function notify(
 		placement: "bottomRight",
 	});
 	if (typeof message !== "string") {
-		logger.error(message.stack);
+		// eslint-disable-next-line no-console
+		console.error(message.stack);
 	}
 }
 
@@ -30,7 +30,8 @@ export default function notify(
  */
 export function notifyErrorHandler(message: string): (err:Error) => void {
 	return function handler(err: Error) {
-		logger.error(err.stack);
+		// eslint-disable-next-line no-console
+		console.error(err.stack);
 		notification.error({
 			message,
 			description: err.message,

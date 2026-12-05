@@ -13,7 +13,7 @@ import { strict as assert } from "assert";
 // Reduce startup time by lazy compiling schemas.
 import "./src/set_lazy_schema_compliation.js";
 import * as lib from "@clusterio/lib";
-import { ConsoleTransport, levels, logger } from "@clusterio/lib";
+import { ConsoleTransport, levels } from "@clusterio/lib";
 
 import * as commands from "./src/commands.js";
 import { BaseCtlPlugin, CtlHooks } from "./src/BaseCtlPlugin.js";
@@ -27,13 +27,13 @@ import { CommandOutput, errorToJson, outputFormats, print, type OutputFormat } f
 class CtlConnector extends lib.WebSocketClientConnector {
 	private _token: string;
 
-	constructor(url: string, maxReconnectDelay: number, token: string) {
+	constructor(logger: lib.Logger, url: string, maxReconnectDelay: number, token: string) {
 		super(logger, url, maxReconnectDelay);
 		this._token = token;
 	}
 
 	register() {
-		logger.verbose("Connector | registering control");
+		this.logger.verbose("Connector | registering control");
 		this.sendHandshake(
 			new lib.MessageRegisterControl(
 				new lib.RegisterControlData(
@@ -60,6 +60,7 @@ export class Ctl extends lib.Link {
 	output = new CommandOutput();
 
 	constructor(
+		logger: lib.Logger,
 		connector: CtlConnector,
 		ctlConfig: lib.CtlConfig,
 	) {
@@ -87,9 +88,9 @@ export class Ctl extends lib.Link {
 	async handleLogMessageEvent(event: lib.LogMessageEvent) {
 		// Only log following commands print log events as results, the rest log them to stderr
 		if (this.output.streamingLog) {
-			this.output.result(event.info, () => logger.log(event.info as any));
+			this.output.result(event.info, () => this.logger.log(event.info as any));
 		} else {
-			logger.log(event.info as any);
+			this.logger.log(event.info as any);
 		}
 	}
 
@@ -112,7 +113,7 @@ export class Ctl extends lib.Link {
 	}
 }
 
-async function loadPlugins(pluginList: Map<string, string>, hooks: CtlHooks) {
+async function loadPlugins(logger: lib.Logger, pluginList: Map<string, string>, hooks: CtlHooks) {
 	let pluginInfos = await lib.loadPluginInfos(logger, pluginList);
 	lib.registerPluginMessages(pluginInfos);
 	lib.registerPluginPermissions(pluginInfos);
@@ -151,6 +152,7 @@ interface InitializeParameters {
 }
 
 export async function initialize(
+	logger: lib.Logger,
 	argv: string | string[],
 	ctlHooks: CtlHooks = new CtlHooks(logger),
 	noLoggerTransport?: boolean,
@@ -236,7 +238,7 @@ export async function initialize(
 		}
 
 		logger.verbose("Loading Plugins");
-		await loadPlugins(pluginList, ctlHooks);
+		await loadPlugins(logger, pluginList, ctlHooks);
 	}
 
 	// Add all commands including from plugins and reparse with help and strict checking.
@@ -292,19 +294,19 @@ export async function runCommand(
 	link.output.finish();
 }
 
-async function startCtl() {
+async function startCtl(logger: lib.Logger) {
 	const {
 		args,
 		shouldRun,
 		rootCommands,
 		ctlConfig,
-	} = await initialize(process.argv.slice(2));
+	} = await initialize(logger, process.argv.slice(2));
 	if (!shouldRun || !rootCommands || !ctlConfig) {
 		return;
 	}
 
 	try {
-		await connectAndRun(args, rootCommands, ctlConfig);
+		await connectAndRun(logger, args, rootCommands, ctlConfig);
 	} catch (err) {
 		if (args.output !== "human") {
 			print(JSON.stringify(errorToJson(err)));
@@ -344,18 +346,24 @@ export async function connectToController(connector: lib.WebSocketClientConnecto
 	}
 }
 
-async function connectAndRun(args: CtlArguments, rootCommands: lib.CommandTree, ctlConfig: lib.CtlConfig) {
+async function connectAndRun(
+	logger: lib.Logger,
+	args: CtlArguments,
+	rootCommands: lib.CommandTree,
+	ctlConfig: lib.CtlConfig,
+) {
 	if (!ctlConfig.get("ctl.controller_url") || !ctlConfig.get("ctl.controller_token")) {
 		throw new lib.StartupError("Missing URL and/or token to connect with.  See README.md for setting up access.");
 	}
 
 	let controlConnector = new CtlConnector(
+		logger,
 		ctlConfig.get("ctl.controller_url")!,
 		ctlConfig.get("ctl.max_reconnect_delay"),
 		ctlConfig.get("ctl.controller_token")!,
 	);
 
-	let ctl = new Ctl(controlConnector, ctlConfig);
+	let ctl = new Ctl(logger, controlConnector, ctlConfig);
 	await connectToController(controlConnector, ctlConfig);
 
 	// Handle interrupts
@@ -391,7 +399,8 @@ async function connectAndRun(args: CtlArguments, rootCommands: lib.CommandTree, 
 }
 
 export function bootstrap() {
-	startCtl().catch(err => {
+	const logger = lib.createLogger();
+	startCtl(logger).catch(err => {
 		process.exitCode = 1;
 		if (err.errors) {
 			logger.fatal(JSON.stringify(err.errors, null, "\t"));
