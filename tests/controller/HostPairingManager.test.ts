@@ -382,9 +382,7 @@ t.test("HostPairingManager", async t1 => {
 
 			assertPairingError(t3, () => manager.poll(requestId), 404, "Request not found");
 			assertNotFound(t3, () => manager.approve(code, undefined, "admin"), notPending(code));
-			t3.same(updates, [[code, false], [code, true]], {
-				todo: "picking up the result broadcasts the delete again",
-			});
+			t3.same(updates, [[code, false], [code, true]]);
 		});
 		t2.test("reports a rejection once", async t3 => {
 			const { manager, updates } = setup(t3);
@@ -392,9 +390,7 @@ t.test("HostPairingManager", async t1 => {
 			manager.reject(code, "admin");
 			assertPairingError(t3, () => manager.poll(requestId), 403, "Request was rejected");
 			assertPairingError(t3, () => manager.poll(requestId), 404, "Request not found");
-			t3.same(updates, [[code, false], [code, true]], {
-				todo: "picking up the result broadcasts the delete again",
-			});
+			t3.same(updates, [[code, false], [code, true]]);
 		});
 		t2.test("keeps the request alive while the host polls", async t3 => {
 			const { clock, manager } = setup(t3);
