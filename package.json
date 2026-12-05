@@ -49,6 +49,7 @@
 		"@clusterio/lib": "workspace:^",
 		"@clusterio/web_ui": "workspace:^",
 		"@stylistic/eslint-plugin": "^5.10.0",
+		"@types/jsonwebtoken": "catalog:",
 		"@types/node": "catalog:",
 		"@types/yargs": "catalog:",
 		"c8": "^12.0.0",

@@ -162,6 +162,14 @@ describe("controller/src/ControlConnection", function() {
 		});
 	});
 
+	describe(".termsMatchesMod()", function() {
+		it("does not match an attribute the mod lacks", function() {
+			const mod = lib.ModInfo.fromJSON({ name: "rail", version: "1.0.0", factorio_version: "2.0" });
+			const terms = lib.parseSearchString("sha1:abc", { sha1: "word" }).terms;
+			assert.equal(ControlConnection.termsMatchesMod(terms, mod), false);
+		});
+	});
+
 	describe(".handleInstanceCreateRequest()", function() {
 		let mockController;
 
@@ -293,6 +301,16 @@ describe("controller/src/ControlConnection", function() {
 			assert.equal(mockController.instances.get(1).config.get("instance.is_template"), true);
 		});
 
+		it("replaces an inherited object set through set-field", async function() {
+			await call("handleInstanceConfigSetFieldRequest", setField(2, "factorio.settings", { name: "Mine" }));
+			const config = mockController.instances.get(2).config;
+			assert.deepEqual(config.get("factorio.settings"), { name: "Mine" });
+			assert.equal(config.isInherited("factorio.settings"), false);
+		});
+		it("keeps inheriting a field when set-field rejects the value", async function() {
+			await assert.rejects(call("handleInstanceConfigSetFieldRequest", setField(2, "factorio.version", 5)));
+			assert.equal(mockController.instances.get(2).config.isInherited("factorio.version"), true);
+		});
 		it("stops inheriting only the properties set through set request", async function() {
 			await call("handleInstanceConfigSetRequest", setFields(2, { "factorio.settings": { max_players: 3 } }));
 			const config = mockController.instances.get(2).config;
@@ -371,6 +389,14 @@ describe("controller/src/ControlConnection", function() {
 			assert.equal(connection.logTransport, null);
 		});
 
+		it("filters followed logs by the requested max level", async function() {
+			await connection.handleLogSetSubscriptionsRequest(
+				new lib.LogSetSubscriptionsRequest(true, false, [], [], "info")
+			);
+			assert.equal(connection.logTransport.filter({ level: "info" }), true);
+			assert.equal(connection.logTransport.filter({ level: "verbose" }), false);
+		});
+
 		it("stops following logs when the user loses permission", async function() {
 			await connection.handleLogSetSubscriptionsRequest(
 				new lib.LogSetSubscriptionsRequest(true, false, [], [])
@@ -397,6 +423,57 @@ describe("controller/src/ControlConnection", function() {
 			assert.equal(connector._socket.clusterio_ignore_dump, true);
 			connector.emit("close");
 			assert.equal(mockController.debugEvents.listenerCount("message"), 0);
+		});
+	});
+
+	describe("user role changes", function() {
+		let controller;
+		let connection;
+		let sent;
+
+		beforeEach(function() {
+			controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
+			controller.roles.set(new lib.Role(1, "Admin", "", new Set(["core.admin"])));
+			controller.roles.set(new lib.Role(2, "Viewer", "", new Set(["core.log.follow"])));
+			const user = controller.users.getOrCreateUser("test");
+			user.set("roleIds", new Set([1]));
+			const connector = new lib.VirtualConnector(addr("controller"), addr({ controlId: 1 }));
+			connection = new ControlConnection(
+				{ version: "2.0.0" }, connector, controller, controller.users.getByName("test"), 1
+			);
+			sent = [];
+			connection.send = event => { sent.push(event); };
+			controller.wsServer.controlConnections.set(1, connection);
+		});
+
+		it("applies new roles to open connections of the user", async function() {
+			await connection.handleUserUpdateRolesRequest(new lib.UserUpdateRolesRequest("test", [2]));
+			assert.throws(() => connection.user.checkPermission("core.controller.stop"), lib.PermissionError);
+			assert.equal(sent.filter(event => event instanceof lib.AccountUpdateEvent).length, 1);
+		});
+
+		it("notifies open connections of users that lost a deleted role", async function() {
+			await connection.handleRoleDeleteRequest(new lib.RoleDeleteRequest(1));
+			assert.equal(sent.filter(event => event instanceof lib.AccountUpdateEvent).length, 1);
+		});
+	});
+
+	describe(".handleUserBulkImportRequest()", function() {
+		it("keeps the ban reason of a mixed case user on the restored list", async function() {
+			const controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
+			controller.sendTo = () => {};
+			const user = controller.users.getOrCreateUser("Mixed");
+			user.isBanned = true;
+			user.banReason = "grief";
+			user.saveRecord();
+			const connector = new lib.VirtualConnector(addr("controller"), addr({ controlId: 1 }));
+			const connection = new ControlConnection(
+				{ version: "2.0.0" }, connector, controller, controller.users.getOrCreateUser("admin"), 1
+			);
+			await connection.handleUserBulkImportRequest(new lib.UserBulkImportRequest("bans", ["Mixed"], true));
+			const restored = controller.users.getByName("Mixed");
+			assert.equal(restored.isBanned, true);
+			assert.equal(restored.banReason, "grief");
 		});
 	});
 

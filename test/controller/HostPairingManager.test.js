@@ -254,12 +254,14 @@ describe("controller/src/HostPairingManager", function() {
 
 				assertPairingError(() => manager.poll(requestId), 404, "Request not found");
 				assert.equal(manager._byCode.has(code), false);
+				assert.deepEqual(updates, [{ code, isDeleted: false }, { code, isDeleted: true }]);
 			});
 			it("should report a rejection once", function() {
 				const { requestId, code } = manager.create("Host A", "", "10.0.0.1");
 				manager.reject(code, "admin");
 				assertPairingError(() => manager.poll(requestId), 403, "Request was rejected");
 				assertPairingError(() => manager.poll(requestId), 404, "Request not found");
+				assert.deepEqual(updates, [{ code, isDeleted: false }, { code, isDeleted: true }]);
 			});
 		});
 

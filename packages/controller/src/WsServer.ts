@@ -257,15 +257,9 @@ ${err.stack}`
 
 		if (message.type === "registerHost") {
 			await this.registerHost((message as lib.MessageRegisterHost).data, socket, req);
-			return;
-		}
-
-		if (message.type === "registerControl") {
+		} else {
 			await this.registerControl((message as lib.MessageRegisterControl).data, socket, req);
-			return;
 		}
-
-		throw new Error("This should be unreachable");
 	}
 
 	createSession(dst: lib.Address): [ WsServerConnector, string ] {

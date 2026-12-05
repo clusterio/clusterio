@@ -273,7 +273,10 @@ export default class HostPairingManager {
 	private _remove(request: PairingRequest) {
 		this._bySecret.delete(request.secret);
 		this._byCode.delete(request.details.code);
-		this.records.delete(request.details);
+		// Approve and reject already removed the record
+		if (request.state === "pending") {
+			this.records.delete(request.details);
+		}
 	}
 
 	/** Remove requests the host stopped polling for or that waited too long */

@@ -260,6 +260,15 @@ describe("controller/src/HostConnection", function() {
 			assert.deepEqual([...stale.instances], []);
 		});
 
+		it("should restore players online for an instance the controller does not have", async function() {
+			const config = new lib.InstanceConfig("controller", { "instance.id": 3, "instance.name": "i3" });
+			connection.send = async () => {};
+			await connection.handleInstancesUpdateRequest(new lib.InstancesUpdateRequest([
+				new lib.HostInstanceUpdate(config.toRemote("host"), "running", 34197, "2.0.0", ["Alice"]),
+			]));
+			assert.deepEqual([...controller.users.getByName("Alice").instances], [3]);
+		});
+
 		it("should leave players online alone when an older host does not send them", async function() {
 			const instance = addInstance(1, 10, "running");
 			const user = controller.users.createUser("Alice");

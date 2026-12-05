@@ -28,11 +28,11 @@ const queryLogTime = new lib.Summary(
 export default class ControlConnection extends BaseConnection {
 	private _version: string;
 	logTransport: lib.LinkTransport | null = null;
-	logSubscriptions = {
+	logSubscriptions: lib.LogFilter & { hostIds: number[], instanceIds: number[] } = {
 		all: false,
 		controller: false,
-		hostIds: [] as number[],
-		instanceIds: [] as number[],
+		hostIds: [],
+		instanceIds: [],
 	};
 
 	ws_dumper: ((...args: any[]) => void) | null = null;
@@ -42,7 +42,7 @@ export default class ControlConnection extends BaseConnection {
 		registerData: { version: string },
 		connector: WsServerConnector,
 		controller: Controller,
-		public user: User, // The user making this connection.
+		public user: Readonly<User>, // The user making this connection.
 		public id: number
 	) {
 		super(connector, controller);
@@ -373,8 +373,15 @@ export default class ControlConnection extends BaseConnection {
 				instance.config.revertStaging();
 			}
 		}
-		instance.config.set(field, request.value, "control");
+		// Override first, or properties left out of an object fall back to the template
+		const inherited = instance.config.get("instance.inherited_fields");
 		this._controller.instances.overrideField(instance, field);
+		try {
+			instance.config.set(field, request.value, "control");
+		} catch (err) {
+			instance.config.set("instance.inherited_fields", inherited);
+			throw err;
+		}
 		await this._controller.instanceConfigUpdated(instance);
 	}
 
@@ -547,7 +554,7 @@ export default class ControlConnection extends BaseConnection {
 					return false;
 				}
 			} else if (term.type === "attribute") {
-				if (!lib.wordMatches(term.value, mod[term.name as keyof lib.ModInfo] as string)) {
+				if (!lib.wordMatches(term.value, (mod[term.name as keyof lib.ModInfo] as string | undefined) ?? "")) {
 					return false;
 				}
 			}
@@ -696,6 +703,7 @@ export default class ControlConnection extends BaseConnection {
 			controller: request.controller || false,
 			hostIds: request.hostIds || [],
 			instanceIds: request.instanceIds || [],
+			maxLevel: request.maxLevel,
 		};
 		this.updateLogSubscriptions();
 	}
@@ -955,16 +963,16 @@ export default class ControlConnection extends BaseConnection {
 			const banned = new Set(users.filter(u => u.is_banned).map(u => u.username.toLowerCase()));
 			const whitelist = new Set(users.filter(u => u.is_whitelisted).map(u => u.username.toLowerCase()));
 			for (const user of this._controller.users.valuesMutable()) {
-				if (user.isAdmin && !admin.has(user.name)) {
+				if (user.isAdmin && !admin.has(user.id)) {
 					user.isAdmin = false;
 					updated.set(user.id, user);
 				}
-				if (user.isBanned && !banned.has(user.name)) {
+				if (user.isBanned && !banned.has(user.id)) {
 					user.isBanned = false;
 					user.banReason = "";
 					updated.set(user.id, user);
 				}
-				if (user.isWhitelisted && !whitelist.has(user.name)) {
+				if (user.isWhitelisted && !whitelist.has(user.id)) {
 					user.isWhitelisted = false;
 					updated.set(user.id, user);
 				}
@@ -976,7 +984,7 @@ export default class ControlConnection extends BaseConnection {
 				users.map(u => (typeof u === "string" ? u.toLowerCase() : u.username.toLowerCase()))
 			);
 			for (const user of this._controller.users.valuesMutable()) {
-				if (user.isBanned && !expected.has(user.name)) {
+				if (user.isBanned && !expected.has(user.id)) {
 					user.isBanned = false;
 					user.banReason = "";
 					updated.set(user.id, user);
@@ -988,7 +996,7 @@ export default class ControlConnection extends BaseConnection {
 			const expected = new Set(users.map(u => u.toLowerCase()));
 			const prop = request.importType === "admins" ? "isAdmin" : "isWhitelisted";
 			for (const user of this._controller.users.valuesMutable()) {
-				if (user[prop] && !expected.has(user.name)) {
+				if (user[prop] && !expected.has(user.id)) {
 					user[prop] = false;
 					updated.set(user.id, user);
 				}
