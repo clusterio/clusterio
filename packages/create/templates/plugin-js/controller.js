@@ -1,66 +1,72 @@
+import path from "node:path";
 import * as lib from "@clusterio/lib";
-//%if multi_context // Messages requires multi context
 
 import {
-	PluginExampleEvent, PluginExampleRequest,
-//%endif
-//%if controller & web // Subscribing requires web content and the controller
-	ExampleSubscribableUpdate, ExampleSubscribableValue,
-//%endif
-//%if multi_context // Messages requires multi context
+	Announcement, AnnouncementCreateRequest, AnnouncementDeleteRequest, AnnouncementListRequest,
+	AnnouncementShownEvent, AnnouncementUpdatesEvent,
 } from "./messages.js";
-//%endif
 
 export default async function loadControllerPlugin(context) {
 	const { controller, logger, plugin } = context;
-//%if controller & web // Subscribing requires web content and the controller
-	// If needed, replace with loading from database file such as lib.Datastore
-	const exampleDatabase = new Map([["foo", new ExampleSubscribableValue("foo", 0, false)]]);
-//%endif
-//%if multi_context // Messages requires multi context
+	const announcements = await lib.SubscribableDatastore.fromProvider(new lib.JsonIdDatastoreProvider({
+		logger,
+		filePath: path.join(controller.config.get("controller.database_directory"), "__plugin_name__.json"),
+		fromJson: Announcement.fromJSON.bind(Announcement),
+	}));
+	let nextId = Math.max(0, ...[...announcements.values()].map(announcement => announcement.id)) + 1;
 
-	controller.handle(PluginExampleEvent, async (event) => {
-		logger.info(JSON.stringify(event));
+	// Runs on every autosave and when the controller stops
+	controller.hooks.save.attach(plugin.name, () => announcements.save());
+
+	// Keeps web interfaces that called useAnnouncements up to date
+	announcements.on("update", updates => {
+		controller.subscriptions.broadcast(new AnnouncementUpdatesEvent(updates));
 	});
-
-	controller.handle(PluginExampleRequest, async (request) => {
-		logger.info(JSON.stringify(request));
-		return {
-			myResponseString: request.myString,
-			myResponseNumbers: request.myNumberArray,
-		};
-	});
-//%endif
-//%if controller & web // Subscribing requires web content and the controller
-
-	controller.subscriptions.handle(ExampleSubscribableUpdate, async (request) => {
-		logger.info(JSON.stringify(request));
-		const values = [...exampleDatabase.values()].filter(
-			value => value.updatedAtMs > request.lastRequestTimeMs,
+	controller.subscriptions.handle(AnnouncementUpdatesEvent, async (request) => {
+		if (request.action === "unsubscribe") {
+			return null;
+		}
+		const updates = [...announcements.values()].filter(
+			announcement => announcement.updatedAtMs > request.lastRequestTimeMs,
 		);
-		return values.length ? new ExampleSubscribableUpdate(values) : null;
+		return updates.length ? new AnnouncementUpdatesEvent(updates) : null;
 	});
-//%endif
 
-	controller.hooks.controllerConfigFieldChanged.attach(plugin.name, async (field, curr, prev) => {
-		logger.info(`controller::controllerConfigFieldChanged ${field}`);
-	});
+	controller.handle(AnnouncementListRequest, async () => [...announcements.values()]);
+
+	controller.handle(AnnouncementCreateRequest, async ({ text }) => {
+//%if config
+		const max = controller.config.get("__plugin_name__.max_announcements");
+		if (announcements.size >= max) {
+			throw new lib.ConflictError(`There can be at most ${max} announcements`);
+		}
+//%endif
+		const announcement = new Announcement(nextId, text);
+		nextId += 1;
+		announcements.set(announcement);
 //%if instance
-
-	controller.hooks.instanceConfigFieldChanged.attach(plugin.name, async (instance, field, curr, prev) => {
-		logger.info(`controller::instanceConfigFieldChanged ${instance.id} ${field}`);
-	});
+		controller.sendTo("allInstances", new AnnouncementUpdatesEvent([announcement]));
 //%endif
-
-	controller.hooks.save.attach(plugin.name, async () => {
-		logger.info("controller::save");
+		logger.info(`Added announcement ${announcement.id}: ${text}`);
+		return announcement.id;
 	});
 
-	controller.hooks.shutdown.attach(plugin.name, async () => {
-		logger.info("controller::shutdown");
+	controller.handle(AnnouncementDeleteRequest, async ({ id }) => {
+		const announcement = announcements.getMutable(id);
+		if (!announcement) {
+			throw new lib.NotFoundError(`Announcement ${id} does not exist`);
+		}
+		announcements.delete(announcement);
+//%if instance
+		controller.sendTo("allInstances", new AnnouncementUpdatesEvent([announcement]));
+//%endif
 	});
 
-	controller.hooks.playerEvent.attach(plugin.name, async (instance, event) => {
-		logger.info(`controller::playerEvent ${instance.id} ${JSON.stringify(event)}`);
+	controller.handle(AnnouncementShownEvent, async ({ id }) => {
+		const announcement = announcements.getMutable(id);
+		if (announcement) {
+			announcement.shown += 1;
+			announcements.set(announcement);
+		}
 	});
 }
