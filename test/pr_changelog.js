@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 
 import { checkPullRequestBody } from "../scripts/pr_to_changelog.mts";
 import { findChangelogProblems } from "../scripts/check_pr_changelog.mts";
@@ -60,10 +61,27 @@ describe("scripts/check_pr_changelog", function() {
 		assert.deepEqual(result.warnings, ["Changelog entry on line 3 does not reference an issue"]);
 		assert.deepEqual({ ...result.changelog }, { "Fixes": ["Fixed doodad. #50", "Fixed #thistle"] });
 	});
-	it("rejects the unedited template", function() {
-		const text = body(
-			"```", "### Features", "- Added doodad to web interface. #999", "", "### Changes", "- ...", "```",
-		);
-		assert.deepEqual(findChangelogProblems(text), ["Changelog entry on line 5 does not reference an issue"]);
+	describe("pull request template", function() {
+		const block = /```\n[^`]*```\n/;
+		let template;
+		before(async function() {
+			template = await fs.readFile(".github/pull_request_template.md", "utf8");
+		});
+
+		it("is rejected unedited", function() {
+			assert.deepEqual(findChangelogProblems(template), [2, 5, 8, 11].map(line => (
+				`Placeholder "- ..." on line ${line}, replace it with an entry or delete it`
+			)));
+		});
+		it("passes with the entry shown in its instructions", function() {
+			const entry = /^- .* #123$/m.exec(template)[0];
+			const text = template.replace(block, `\`\`\`\n### Fixes\n${entry}\n\`\`\`\n`);
+			assert.deepEqual(findChangelogProblems(text), []);
+			assert.deepEqual({ ...checkPullRequestBody(text).changelog }, { "Fixes": [entry.slice(2)] });
+		});
+		it("passes with the None line shown in its instructions", function() {
+			const none = /^None\..*$/m.exec(template)[0];
+			assert.deepEqual(findChangelogProblems(template.replace(block, `${none}\n`)), []);
+		});
 	});
 });
