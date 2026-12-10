@@ -644,7 +644,7 @@ The `_autosave_poN.zip` link made for `factorio.player_online_autosave_slots` al
 ### Pulling saves to the controller
 
 A controller plugin can receive a save from a host through a proxy stream made with `createProxyStream` from `@clusterio/controller`.
-Passing the `id` of the stream in an `InstancePushSaveRequest` makes the host upload the save to it, after which the upload is read from `source`:
+Passing the `id` of the stream in an `InstancePushSaveRequest` makes the host upload the save to it, and `receive()` resolves with the upload once the host connects:
 
 ```js
 import fs from "node:fs";
@@ -654,25 +654,14 @@ import { createProxyStream } from "@clusterio/controller";
 
 async function pullSave(controller, instanceId, name, filePath) {
     const proxy = await createProxyStream(controller.app);
-    try {
-        const received = new Promise((resolve, reject) => {
-            proxy.events.on("source", resolve);
-            proxy.events.on("timeout", () => reject(new lib.TimeoutError("Timed out waiting for the host")));
-        });
-        received.catch(() => {});
-        await controller.sendToHostByInstanceId(new lib.InstancePushSaveRequest(instanceId, proxy.id, name));
-        await received;
-        clearTimeout(proxy.timeout);
-        proxy.flowing = true;
-        await stream.promises.pipeline(proxy.source, fs.createWriteStream(filePath));
-    } finally {
-        proxy.events.emit("close");
-    }
+    await controller.sendToHostByInstanceId(new lib.InstancePushSaveRequest(instanceId, proxy.id, name));
+    const source = await proxy.receive();
+    await stream.promises.pipeline(source, fs.createWriteStream(filePath));
 }
 ```
 
-The stream times out after `controller.proxy_stream_timeout` seconds if the host has not started the upload.
-Setting `flowing` marks the stream as taken, and emitting `close` ends the upload request of the host and removes the stream.
+`receive()` rejects with a `TimeoutError` if the host has not started the upload within `controller.proxy_stream_timeout` seconds.
+The stream closes by itself once the upload ends or is destroyed.
 
 
 ## Defining Link Messages
