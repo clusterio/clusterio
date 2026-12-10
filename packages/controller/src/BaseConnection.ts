@@ -45,7 +45,7 @@ export default class BaseConnection extends lib.Link {
 			await this.connector.disconnect(code, reason);
 		} catch (err: any) {
 			if (!(err instanceof lib.SessionLost)) {
-				this.logger.error(`"Unexpected error preparing disconnect:\n${err.stack}`);
+				this.logger.error(`Unexpected error preparing disconnect:\n${err.stack}`);
 			}
 		}
 	}
