@@ -557,7 +557,9 @@ async function putStream(req: Request<{ id: string }>, res: Response) {
 }
 
 function startStream(res: Response, stream: ProxyStream) {
-	res.append("Content-Type", stream.mime);
+	if (stream.mime) {
+		res.append("Content-Type", stream.mime);
+	}
 	if (stream.size) {
 		res.append("Content-Length", stream.size);
 	}
@@ -598,9 +600,16 @@ async function getStream(req: Request<{ id: string }>, res: Response) {
 	if (stream.source) {
 		startStream(res, stream);
 	} else {
-		stream.events.on("source", () => startStream(res, stream));
+		const onSource = () => startStream(res, stream);
+		stream.events.on("source", onSource);
 		stream.events.on("timeout", () => {
 			res.sendStatus(500);
+		});
+		res.on("close", () => {
+			if (!stream.flowing && !stream.closed) {
+				stream.events.off("source", onSource);
+				stream.events.emit("close");
+			}
 		});
 	}
 }
@@ -651,9 +660,6 @@ async function receiveZipUpload(
 	handleFile: (file: UploadedZip) => Promise<void>,
 ): Promise<boolean> {
 	function fail(err: any) {
-		if (res.headersSent) {
-			return;
-		}
 		if (err instanceof UploadRequestError) {
 			res.status(err.status).json({ request_errors: [err.message] });
 			return;

@@ -262,9 +262,9 @@ export default class Controller {
 		if (modPacks.size === 0) {
 			modPacks.setMany(lib.ModPack.defaultModPacks);
 			if (config.get("controller.default_mod_pack_id") === null) {
-				const baseGame = lib.ModPack.defaultModPacks
-					.filter(pack => pack.name.startsWith("Base Game "))
-					.reduce((a, b) => (b.integerFactorioVersion > a.integerFactorioVersion ? b : a));
+				const baseGames = lib.ModPack.defaultModPacks.filter(pack => pack.name.startsWith("Base Game "));
+				const newest = Math.max(...baseGames.map(pack => pack.integerFactorioVersion));
+				const baseGame = baseGames.find(pack => pack.integerFactorioVersion === newest)!;
 				config.set("controller.default_mod_pack_id", baseGame.id);
 			}
 		}
@@ -451,9 +451,7 @@ export default class Controller {
 		let httpsPort = this.config.get("controller.https_port");
 		let bindAddress = this.config.get("controller.bind_address") || "";
 		if (!httpPort && !httpsPort) {
-			this.logger.fatal("Error: at least one of http_port and https_port must be configured");
-			process.exitCode = 1;
-			return;
+			throw new lib.StartupError("at least one of http_port and https_port must be configured");
 		}
 
 		let tls_cert = this.config.get("controller.tls_certificate");
@@ -716,19 +714,23 @@ export default class Controller {
 		}
 	}
 
+	async gatherSystemInfo() {
+		const restartRequired = await this.checkRestartRequired();
+		return lib.gatherSystemInfo(
+			"controller", this.canRestart, restartRequired, this.startedAtMs, await this.listPlugins(),
+		);
+	}
+
 	async updateSystems() {
 		try {
-			const requests: Promise<lib.SystemInfo>[] = [];
+			// Every promise must reach Promise.all before the first await, or an early rejection goes unhandled
+			const requests: Promise<lib.SystemInfo>[] = [this.gatherSystemInfo()];
 			for (let hostConnection of this.wsServer.hostConnections.values()) {
 				if (!hostConnection.connected) {
 					continue;
 				}
 				requests.push(hostConnection.send(new lib.SystemInfoRequest()));
 			}
-			const restartRequired = await this.checkRestartRequired();
-			requests.push(lib.gatherSystemInfo(
-				"controller", this.canRestart, restartRequired, this.startedAtMs, await this.listPlugins(),
-			));
 			const newMetrics = await Promise.all(requests);
 			for (const metric of newMetrics) {
 				this.systems.set(metric);
@@ -1534,7 +1536,8 @@ export default class Controller {
 	 */
 	userPermissionsUpdated(user: Readonly<User>) {
 		for (let controlConnection of this.wsServer.controlConnections.values()) {
-			if (controlConnection.user === user) {
+			if (controlConnection.user.id === user.id) {
+				controlConnection.user = user;
 				this._controlPermissionsUpdated(controlConnection);
 			}
 		}
@@ -1750,7 +1753,7 @@ export default class Controller {
 		// to lenient matching on trailing slashes in the route we need to
 		// compensate if the request path contains a slash but not the route,
 		// and vice versa.
-		let routeDepth = (route.match(/\//g) || []).length - 1 - Number(route.slice(-1) === "/");
+		let routeDepth = route.split("/").length - 2 - Number(route.slice(-1) === "/");
 		return function(req: Request, res: Response, next: NextFunction) {
 			let depth = routeDepth + Number(req.path.slice(-1) === "/");
 			let webRoot = "../".repeat(depth) || "./";
