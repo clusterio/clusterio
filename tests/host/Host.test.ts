@@ -1141,22 +1141,7 @@ t.test("Host", async t1 => {
 			t3.ok(results.some(result => result.metric.name === "clusterio_host_system_memory_capacity_bytes"));
 			t3.notOk(results.some(result => result.metric.name.startsWith("process_")));
 		});
-		t2.test("includes metrics from plugins", async t3 => {
-			const { host } = testHost(t3);
-			const result = {
-				metric: new lib.Gauge("taph_plugin_metric", "Plugin", { register: false }).metric,
-				samples: new Map([["", new Map([["", 2]])]]),
-			};
-			host.hooks.metrics.attach("test", async () => {
-				async function* collect() { yield result; }
-				return collect();
-			});
-			const { results } = await host.handleHostMetricsRequest();
-			t3.ok(results.some(entry => entry.metric.name === "taph_plugin_metric"));
-		});
-		t2.test("serializes metrics from plugins", {
-			todo: "plugin metrics are sent as CollectorResult with Map samples",
-		}, async t3 => {
+		t2.test("serializes metrics from plugins", async t3 => {
 			const { host } = testHost(t3);
 			const result = {
 				metric: new lib.Gauge("taph_plugin_metric", "Plugin", { register: false }).metric,

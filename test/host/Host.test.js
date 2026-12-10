@@ -740,6 +740,23 @@ describe("host/src/Host", function() {
 				}
 			});
 		});
+		describe(".handleHostMetricsRequest()", function() {
+			it("serializes metrics from plugins", async function() {
+				const hostConfig = new lib.HostConfig("host");
+				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				const result = {
+					metric: new lib.Gauge("test_plugin_metric", "Plugin", { register: false }).metric,
+					samples: new Map([["", new Map([["", 2]])]]),
+				};
+				async function* collect() { yield result; }
+				host.hooks.metrics.attach("test", async () => collect());
+				const { results } = await host.handleHostMetricsRequest();
+				assert.deepEqual(
+					results.find(entry => entry.metric.name === "test_plugin_metric"),
+					lib.serializeResult(result),
+				);
+			});
+		});
 		describe(".handleHostRestartRequest()", function() {
 			let mockHost;
 			beforeEach(function() {
