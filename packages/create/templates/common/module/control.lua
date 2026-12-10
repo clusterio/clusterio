@@ -14,12 +14,17 @@ local compat = require("modules/clusterio/compat")
 --- @class __plugin_name__
 local Announcements = {}
 
+--- @class __plugin_name__.ScriptData
+--- @field announcements __plugin_name__.Announcement[]
+
 --- Saved with the map. All modules share compat.script_data, so the key is the plugin name.
---- @return { announcements: __plugin_name__.Announcement[] }
+--- @return __plugin_name__.ScriptData
 local function get_script_data()
 	local data = compat.script_data["__plugin_name__"]
 	if data == nil then
-		data = { announcements = {} }
+		data = {
+			announcements = {},
+		}
 		compat.script_data["__plugin_name__"] = data
 	end
 	return data
@@ -31,13 +36,15 @@ end
 //%endif
 --- @param json string JSON array of announcements
 function Announcements.set_announcements(json)
-	get_script_data().announcements = compat.json_to_table(json) --[[@as __plugin_name__.Announcement[] ]]
+	local script_data = get_script_data()
+	script_data.announcements = compat.json_to_table(json) --[[@as __plugin_name__.Announcement[] ]]
 end
 
 --- @param event EventData.on_player_joined_game
 local function on_player_joined_game(event)
+	local script_data = get_script_data()
 	local player = assert(game.get_player(event.player_index))
-	for _, announcement in ipairs(get_script_data().announcements) do
+	for _, announcement in ipairs(script_data.announcements) do
 		player.print(announcement.text)
 //%if instance
 		clusterio_api.send_json("__plugin_name__:shown", { id = announcement.id })
@@ -54,6 +61,10 @@ end
 Announcements.events = { --- @package
 	[clusterio_api.events.on_server_startup] = on_server_startup,
 	[defines.events.on_player_joined_game] = on_player_joined_game,
+}
+
+--- Handlers keyed by tick interval, for example [3600] runs once a minute at 60 UPS
+Announcements.on_nth_tick = { --- @package
 }
 
 return Announcements
