@@ -1517,7 +1517,7 @@ t.test("FactorioServer", async t1 => {
 				new lib.InvalidStateTransitionError("server state", "running", "creating_save"),
 			);
 		});
-		t2.test("forgets the process once it exits", { todo: "pid stays set after create() finishes" }, async t3 => {
+		t2.test("forgets the process once it exits", async t3 => {
 			const { process: factorio } = fakeSpawn(t3);
 			const server = testServer(t3);
 			const created = server.create("world.zip");

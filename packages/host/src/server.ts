@@ -1460,7 +1460,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			}
 			throw err;
 		} finally {
-			this._setState("new");
+			this._resetState("new");
 		}
 	}
 
