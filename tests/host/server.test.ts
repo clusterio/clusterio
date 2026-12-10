@@ -438,11 +438,18 @@ t.test("checkForUpdates()", async t1 => {
 			"A newer version of factorio is available (0.2.0), waiting for download...",
 		]);
 	});
-	t1.test("matches partial versions on whole components", { todo: "0.1 matches 0.17.79" }, async t2 => {
+	t1.test("matches partial versions on whole components", async t2 => {
 		const { logger } = setup(t2);
 		const fetches = failedFetch(t2);
 		const dir = t2.testdir({ "0.1.1": install("0.1.1") });
 		await hostServer.checkForUpdates(dir, "0.1", [factorioVersion("0.17.79"), factorioVersion("0.1.1")], logger);
+		t2.equal(fetches().length, 0);
+	});
+	t1.test("does not match a full version against a longer one", async t2 => {
+		const { logger } = setup(t2);
+		const fetches = failedFetch(t2);
+		const dir = t2.testdir({ "2.0.1": install("2.0.1") });
+		await hostServer.checkForUpdates(dir, "2.0.1", [factorioVersion("2.0.10"), factorioVersion("2.0.1")], logger);
 		t2.equal(fetches().length, 0);
 	});
 	t1.test("on ARM64 Linux", async t2 => {
@@ -556,7 +563,7 @@ t.test("findVersion()", async t1 => {
 				new Error(`Unable to find any headless Factorio install in ${full}`),
 			);
 		});
-		t2.test("matches partial versions on whole components", { todo: "0.1 matches 0.17.79" }, async t3 => {
+		t2.test("matches partial versions on whole components", async t3 => {
 			const dir = t3.testdir({ "0.17.79": install("0.17.79") });
 			await t3.rejects(hostServer.findVersion(dir, "0.1"), new Error("Unable to find Factorio version 0.1"));
 			const direct = t3.testdir(install("0.17.79"));
