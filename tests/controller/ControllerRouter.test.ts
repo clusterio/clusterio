@@ -275,12 +275,6 @@ t.test("ControllerRouter", async t1 => {
 			const host = addHost(controller, 10);
 			router.broadcastMessage(connection, event(new lib.Address(lib.Address.broadcast, 0)), coreEntry);
 			t3.same(host.received, []);
-			t3.match(warnings(), [/: Unexpected broa.*ast target 0\.$/]);
-		});
-		t2.test("spells broadcast correctly in the warning", { todo: "warning says \"broacdast\"" }, async t3 => {
-			const { controller, router, warnings } = setup(t3);
-			const { connection } = addControl(controller, 1);
-			router.broadcastMessage(connection, event(new lib.Address(lib.Address.broadcast, 0)), coreEntry);
 			t3.match(warnings(), [/: Unexpected broadcast target 0\.$/]);
 		});
 		t2.test("reaches hosts when a control broadcasts through its link", async t3 => {
