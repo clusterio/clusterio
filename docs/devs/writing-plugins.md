@@ -13,6 +13,7 @@ Each entrypoint of a plugin exports a function that attaches handlers to hooks c
 - [Plugin Permissions](#plugin-permissions)
 - [Migrating Stored Data](#migrating-stored-data)
 - [Communicating with Factorio](#communicating-with-factorio)
+- [Working with Saves](#working-with-saves)
 - [Defining Link Messages](#defining-link-messages)
 - [Sending Link Messages](#sending-link-messages)
     - [Handling connection events](#handling-connection-events)
@@ -615,6 +616,63 @@ instance.hooks.start.attach(plugin.name, async () => {
     await instance.sendUdp("my_plugin_foo:123");
 });
 ```
+
+
+## Working with Saves
+
+Saves of an instance are stored in its saves directory, given by `instance.path("saves")`.
+After making changes to the files there call `instance.sendSaveListUpdate()` to update the saves list on the controller.
+
+
+### Autosaves
+
+The `autosaveFinished` instance hook is invoked with the file name of the autosave, for example `_autosave1.zip`, after Factorio has finished writing it.
+Factorio reuses the autosave slots, to keep an autosave it has to be copied to a different name.
+Factorio replaces the file of the slot with a new one when autosaving, so a hard link to an autosave keeps its content after the slot is reused:
+
+```js
+async onAutosaveFinished(name) {
+    const saves = this.instance.path("saves");
+    await fs.link(path.join(saves, name), path.join(saves, `my_plugin_${Date.now()}.zip`));
+}
+```
+
+Hard links do not work on all filesystems, fall back to `fs.copyFile` if `fs.link` fails.
+The `_autosave_poN.zip` link made for `factorio.player_online_autosave_slots` already exists when the hook is invoked, and the saves list is sent to the controller after all handlers have finished.
+
+
+### Pulling saves to the controller
+
+A controller plugin can receive a save from a host through a proxy stream made with `createProxyStream` from `@clusterio/controller`.
+Passing the `id` of the stream in an `InstancePushSaveRequest` makes the host upload the save to it, after which the upload is read from `source`:
+
+```js
+import fs from "node:fs";
+import stream from "node:stream";
+import * as lib from "@clusterio/lib";
+import { createProxyStream } from "@clusterio/controller";
+
+async function pullSave(controller, instanceId, name, filePath) {
+    const proxy = await createProxyStream(controller.app);
+    try {
+        const received = new Promise((resolve, reject) => {
+            proxy.events.on("source", resolve);
+            proxy.events.on("timeout", () => reject(new lib.TimeoutError("Timed out waiting for the host")));
+        });
+        received.catch(() => {});
+        await controller.sendToHostByInstanceId(new lib.InstancePushSaveRequest(instanceId, proxy.id, name));
+        await received;
+        clearTimeout(proxy.timeout);
+        proxy.flowing = true;
+        await stream.promises.pipeline(proxy.source, fs.createWriteStream(filePath));
+    } finally {
+        proxy.events.emit("close");
+    }
+}
+```
+
+The stream times out after `controller.proxy_stream_timeout` seconds if the host has not started the upload.
+Setting `flowing` marks the stream as taken, and emitting `close` ends the upload request of the host and removes the stream.
 
 
 ## Defining Link Messages

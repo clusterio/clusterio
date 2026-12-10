@@ -13,6 +13,7 @@ export { default as UserManager } from "./src/UserManager.js";
 export { default as UserRecord } from "./src/UserRecord.js";
 export { default as User } from "./src/User.js";
 export { default as WsServer } from "./src/WsServer.js";
+export { createProxyStream, type ProxyStream } from "./src/routes.js";
 
 if (import.meta.main) {
 	bootstrap();

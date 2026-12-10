@@ -4,7 +4,10 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import type net from "node:net";
 import path from "node:path";
+import nodeFs from "node:fs";
+import { pipeline } from "node:stream/promises";
 import * as lib from "@clusterio/lib";
+import * as controllerPackage from "@clusterio/controller";
 import Controller from "@clusterio/controller/dist/node/src/Controller.js";
 import * as routes from "@clusterio/controller/dist/node/src/routes.js";
 import { nullLogger } from "../shared/logger.ts";
@@ -251,6 +254,44 @@ t.test("createProxyStream()", async t1 => {
 		await lib.wait(30);
 		t2.same(timeouts.calls.map(c => c.args[0]), ["close"]);
 		t2.equal(controller.app.locals.streams.has(stream.id), false);
+	});
+	t1.test("is exported by the controller package", async t2 => {
+		t2.equal(controllerPackage.createProxyStream, routes.createProxyStream);
+	});
+	t1.test("lets a plugin read a save pushed by a host", async t2 => {
+		// pullSave from docs/devs/writing-plugins.md
+		async function pullSave(controller: Controller, instanceId: number, name: string, filePath: string) {
+			const proxy = await controllerPackage.createProxyStream(controller.app);
+			try {
+				const received = new Promise<void>((resolve, reject) => {
+					proxy.events.on("source", resolve);
+					proxy.events.on("timeout", () => reject(new lib.TimeoutError("Timed out waiting for the host")));
+				});
+				received.catch(() => {});
+				await controller.sendToHostByInstanceId(new lib.InstancePushSaveRequest(instanceId, proxy.id, name));
+				await received;
+				clearTimeout(proxy.timeout);
+				proxy.flowing = true;
+				await pipeline(proxy.source!, nodeFs.createWriteStream(filePath));
+			} finally {
+				proxy.events.emit("close");
+			}
+		}
+
+		const { controller, url, dir } = await setup(t2);
+		const content = Buffer.alloc(256 * 1024, "save");
+		let push: Promise<Response> | undefined;
+		t2.intercept(controller, "sendToHostByInstanceId", {
+			value: async (request: lib.InstancePushSaveRequest) => {
+				t2.equal(request.instanceId, 7);
+				t2.equal(request.name, "save.zip");
+				push = fetch(`${url}/api/stream/${request.streamId}`, { method: "PUT", body: content });
+			},
+		});
+		await pullSave(controller, 7, "save.zip", path.join(dir, "pulled.zip"));
+		t2.same(await fs.readFile(path.join(dir, "pulled.zip")), content);
+		t2.equal((await push!).status, 200);
+		t2.equal(controller.app.locals.streams.size, 0);
 	});
 });
 

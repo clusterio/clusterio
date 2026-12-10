@@ -573,7 +573,8 @@ end`.replace(/\r?\n/g, " ");
 	}
 
 	async _autosave(name: string) {
-		let stat = await fs.stat(this.path("saves", `${name}.zip`));
+		const savePath = this.path("saves", `${name}.zip`);
+		let stat = await fs.stat(savePath);
 		instanceFactorioAutosaveSize.labels(String(this.id)).set(stat.size);
 
 		if (
@@ -583,14 +584,19 @@ end`.replace(/\r?\n/g, " ");
 			if (this._playerAutosaveSlot > this.config.get("factorio.player_online_autosave_slots")) {
 				this._playerAutosaveSlot = 1;
 			}
-			await fs.rename(
-				this.path("saves", `${name}.zip`),
-				this.path("saves", `_autosave_po${this._playerAutosaveSlot}.zip`),
-			);
+			const target = this.path("saves", `_autosave_po${this._playerAutosaveSlot}.zip`);
+			await fs.rm(target, { force: true });
+			// Factorio replaces the autosave file instead of writing to it, so the link stays intact.
+			try {
+				await fs.link(savePath, target);
+			} catch {
+				await fs.copyFile(savePath, target, fs.constants.COPYFILE_FICLONE);
+			}
 			this._playerAutosaveSlot += 1;
 			this._hadPlayersOnline = false;
 		}
 
+		await this.hooks.autosaveFinished.invoke(`${name}.zip`);
 		await this.sendSaveListUpdate();
 	}
 
