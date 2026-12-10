@@ -488,10 +488,10 @@ end`.replace(/\r?\n/g, " ");
 	}
 
 	async sendRcon(message: string, expectEmpty = false, plugin = "") {
-		const trimmedMessage = message.trim();
+		const commandName = message.trim().split(/\s/, 1)[0];
 		if (
 			!this.config.get("factorio.enable_script_commands")
-			&& scriptCommands.find(cmd => trimmedMessage.startsWith(cmd))
+			&& scriptCommands.includes(commandName)
 		) {
 			throw new Error(
 				"Attempted to use script command while disabled. See config factorio.enable_script_commands.\n" +

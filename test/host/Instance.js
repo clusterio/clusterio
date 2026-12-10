@@ -271,6 +271,17 @@ describe("class Instance", function() {
 		});
 	});
 
+	describe(".sendRcon()", function() {
+		it("should only block whole script command names when they are disabled", async function() {
+			// Plugins loaded by other tests may require script commands
+			instance.config.update({ "factorio.enable_script_commands": false }, false);
+			await assert.rejects(instance.sendRcon("/c game.print(1)"), /Attempted to use script command/);
+			await instance.sendRcon("/config set name x");
+			await instance.sendRcon("/screenshot");
+			assert.deepEqual(instance.server.rconCommands, ["/config set name x", "/screenshot"]);
+		});
+	});
+
 	describe(".handleInstanceStopRequest()", function() {
 		let calls;
 		beforeEach(function() {
