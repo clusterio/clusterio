@@ -1281,9 +1281,7 @@ t.test("Host", async t1 => {
 			t3.intercept(fs, "copyFile", { value: async () => { throw errorWithCode("EIO"); } });
 			await t3.rejects(host.handleInstanceCopySaveRequest(copy("a.zip", "c.zip")), { code: "EIO" });
 		});
-		t2.test("rejects an existing destination as a conflict", {
-			todo: "copying onto an existing save rejects with the raw EEXIST error",
-		}, async t3 => {
+		t2.test("rejects an existing destination as a conflict", async t3 => {
 			const { host, savesDir } = await setup(t3);
 			await t3.rejects(
 				host.handleInstanceCopySaveRequest(copy("a.zip", "b.zip")),
