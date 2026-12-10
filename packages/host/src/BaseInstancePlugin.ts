@@ -24,6 +24,7 @@ export class InstanceHooks extends lib.AsyncHookCollection {
 		this.prepareControllerDisconnect = this.newHook();
 		this.playerEvent = this.newHook();
 		this.autoPauseChanged = this.newHook();
+		this.autosaveFinished = this.newHook();
 	}
 
 	/**
@@ -161,6 +162,17 @@ export class InstanceHooks extends lib.AsyncHookCollection {
 	 * @param paused - true if the game is now paused.
 	 */
 	readonly autoPauseChanged: lib.AsyncHook<[paused: boolean]>;
+
+	/**
+	 * Called when Factorio finishes writing an autosave
+	 *
+	 * Invoked after any player online copy has been made and before the
+	 * save list is sent to the controller.  The autosave slot is reused
+	 * by later autosaves, copy it to keep it.
+	 *
+	 * @param name - File name of the autosave in the saves directory.
+	 */
+	readonly autosaveFinished: lib.AsyncHook<[name: string]>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
@@ -175,6 +187,7 @@ export interface BaseInstancePlugin {
 	onPrepareControllerDisconnect?(connection: Instance): Promise<void>;
 	onPlayerEvent?(event: lib.PlayerEvent): Promise<void>;
 	onAutoPauseChanged?(paused: boolean): Promise<void>;
+	onAutosaveFinished?(name: string): Promise<void>;
 }
 
 /**
@@ -238,6 +251,7 @@ export class BaseInstancePlugin {
 		attach(instance.hooks.prepareControllerDisconnect, this.onPrepareControllerDisconnect);
 		attach(instance.hooks.playerEvent, this.onPlayerEvent);
 		attach(instance.hooks.autoPauseChanged, this.onAutoPauseChanged);
+		attach(instance.hooks.autosaveFinished, this.onAutosaveFinished);
 	}
 
 	static fromContext(context: InstancePluginContext) {

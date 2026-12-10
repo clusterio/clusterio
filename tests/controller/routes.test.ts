@@ -4,7 +4,11 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import type net from "node:net";
 import path from "node:path";
+import nodeFs from "node:fs";
+import nodeStream from "node:stream";
+import { pipeline } from "node:stream/promises";
 import * as lib from "@clusterio/lib";
+import * as controllerPackage from "@clusterio/controller";
 import Controller from "@clusterio/controller/dist/node/src/Controller.js";
 import * as routes from "@clusterio/controller/dist/node/src/routes.js";
 import { nullLogger } from "../shared/logger.ts";
@@ -251,6 +255,109 @@ t.test("createProxyStream()", async t1 => {
 		await lib.wait(30);
 		t2.same(timeouts.calls.map(c => c.args[0]), ["close"]);
 		t2.equal(controller.app.locals.streams.has(stream.id), false);
+	});
+	t1.test("is exported by the controller package", async t2 => {
+		t2.equal(controllerPackage.createProxyStream, routes.createProxyStream);
+	});
+	t1.test("lets a plugin read a save pushed by a host", async t2 => {
+		// pullSave from docs/devs/writing-plugins.md
+		async function pullSave(controller: Controller, instanceId: number, name: string, filePath: string) {
+			const proxy = await controllerPackage.createProxyStream(controller.app);
+			await controller.sendToHostByInstanceId(new lib.InstancePushSaveRequest(instanceId, proxy.id, name));
+			const source = await proxy.receive();
+			await pipeline(source, nodeFs.createWriteStream(filePath));
+		}
+
+		const { controller, url, dir } = await setup(t2);
+		const content = Buffer.alloc(256 * 1024, "save");
+		let push: Promise<Response> | undefined;
+		t2.intercept(controller, "sendToHostByInstanceId", {
+			value: async (request: lib.InstancePushSaveRequest) => {
+				t2.equal(request.instanceId, 7);
+				t2.equal(request.name, "save.zip");
+				push = fetch(`${url}/api/stream/${request.streamId}`, { method: "PUT", body: content });
+			},
+		});
+		await pullSave(controller, 7, "save.zip", path.join(dir, "pulled.zip"));
+		t2.same(await fs.readFile(path.join(dir, "pulled.zip")), content);
+		t2.equal((await push!).status, 200);
+		t2.equal(controller.app.locals.streams.size, 0);
+	});
+	t1.test("receive()", async t2 => {
+		t2.test("resolves with a source that connected before the call", async t3 => {
+			const { controller, url } = await setup(t3);
+			const stream = await routes.createProxyStream(controller.app);
+			const push = fetch(`${url}/api/stream/${stream.id}`, { method: "PUT", body: "early" });
+			await events.once(stream.events, "source");
+			const source = await stream.receive();
+			t3.equal(stream.flowing, true);
+			t3.equal(String(await readAll(source)), "early");
+			t3.equal((await push).status, 200);
+			t3.equal(stream.closed, true);
+		});
+		t2.test("stops the timeout once the sender connects", async t3 => {
+			const { controller, url } = await setup(t3);
+			controller.config.set("controller.proxy_stream_timeout", 0.05);
+			const stream = await routes.createProxyStream(controller.app);
+			const received = stream.receive();
+			const request = new RawRequest(`${url}/api/stream/${stream.id}`, { headers: { "Content-Length": 4 } });
+			request.write("ab");
+			const source = await received;
+			await lib.wait(100);
+			t3.equal(stream.closed, false);
+			request.write("cd");
+			request.request.end();
+			t3.equal(String(await readAll(source)), "abcd");
+			await request.responded;
+			t3.equal(request.status, 200);
+		});
+		t2.test("rejects when the sender does not connect in time", async t3 => {
+			const { controller } = await setup(t3);
+			controller.config.set("controller.proxy_stream_timeout", 0.01);
+			const stream = await routes.createProxyStream(controller.app);
+			await t3.rejects(stream.receive(), new lib.TimeoutError("Timed out waiting for the sender"));
+			t3.equal(controller.app.locals.streams.has(stream.id), false);
+			t3.equal(stream.events.listenerCount("source"), 0);
+		});
+		t2.test("rejects when the stream closes before the sender connects", async t3 => {
+			const { controller } = await setup(t3);
+			const stream = await routes.createProxyStream(controller.app);
+			const received = stream.receive();
+			stream.events.emit("close");
+			await t3.rejects(received, new Error("Stream closed before the sender connected"));
+		});
+		t2.test("rejects on a closed stream", async t3 => {
+			const { controller } = await setup(t3);
+			const stream = await routes.createProxyStream(controller.app);
+			stream.events.emit("close");
+			await t3.rejects(stream.receive(), new Error("Stream is closed"));
+		});
+		t2.test("rejects on a stream that is already flowing", async t3 => {
+			const { controller } = await setup(t3);
+			const stream = await routes.createProxyStream(controller.app);
+			stream.flowing = true;
+			await t3.rejects(stream.receive(), new Error("Stream is already being received"));
+		});
+		t2.test("rejects and closes when the sender is gone", async t3 => {
+			const { controller } = await setup(t3);
+			const stream = await routes.createProxyStream(controller.app);
+			stream.source = nodeStream.Readable.from([]).destroy();
+			await t3.rejects(stream.receive(), new Error("Sender disconnected"));
+			t3.equal(stream.closed, true);
+		});
+		t2.test("closes the stream when the sender is cut short", async t3 => {
+			const { controller, url } = await setup(t3);
+			const stream = await routes.createProxyStream(controller.app);
+			const received = stream.receive();
+			const request = new RawRequest(`${url}/api/stream/${stream.id}`, { headers: { "Content-Length": 100 } });
+			request.write("partial");
+			const source = await received;
+			source.on("error", () => {});
+			source.resume();
+			request.request.destroy();
+			await events.once(stream.events, "close");
+			t3.equal(controller.app.locals.streams.has(stream.id), false);
+		});
 	});
 });
 
