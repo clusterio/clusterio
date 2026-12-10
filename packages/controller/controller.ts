@@ -506,7 +506,7 @@ async function startup(logger: lib.Logger) {
 
 export function bootstrap() {
 	const logger = lib.createLogger();
-	startup(logger).catch(err => {
+	return startup(logger).catch(err => {
 		if (err instanceof lib.StartupError || err.code === "InstallationError") {
 			logger.fatal(`
 +-------------------------------+
