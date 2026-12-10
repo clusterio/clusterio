@@ -63,7 +63,7 @@ export default class ControllerRouter {
 		}
 
 		if (nextHop === origin) {
-			msg = `Message would return back to sender ${origin.connector.dst}.`;
+			msg = `Message would return back to sender ${origin.connector.dst}`;
 			nextHop = undefined;
 		}
 
