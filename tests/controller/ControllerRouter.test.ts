@@ -177,7 +177,7 @@ t.test("ControllerRouter", async t1 => {
 			}, "Assigned host for instance 3 is offline"],
 			["a missing control connection", () => addr({ controlId: 2 }), "Control connection does not exist"],
 			["the controller", () => addr("controller"), "Unexpected message forwarded to [Address controller:0]"],
-			["the sender", () => addr({ controlId: 1 }), "Message would return back to sender [Address control:1]."],
+			["the sender", () => addr({ controlId: 1 }), "Message would return back to sender [Address control:1]"],
 		];
 		for (const [name, makeDst, reason] of unroutable) {
 			t2.test(`answers a request to ${name} with an error`, async t3 => {

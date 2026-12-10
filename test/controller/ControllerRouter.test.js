@@ -20,6 +20,18 @@ describe("controller/src/ControllerRouter", function() {
 		connection = new ControlConnection({ version: "2.0.0" }, connector, controller, user, 1);
 	});
 
+	describe(".forwardMessage()", function() {
+		it("ends the warning for a message back to its sender with one period", function() {
+			controller.wsServer.controlConnections.set(1, connection);
+			const message = new lib.MessageEvent(1, addr({ controlId: 1 }), addr({ controlId: 1 }), "TestEvent");
+			assert.equal(router.forwardMessage(connection, message, { Event: {} }, false), true);
+			assert.deepEqual(warnings, [
+				"No destination for MessageEvent routed from [Address control:1] to [Address control:1]: " +
+				"Message would return back to sender [Address control:1].",
+			]);
+		});
+	});
+
 	describe(".broadcastMessage()", function() {
 		it("warns about an unknown broadcast target", function() {
 			const dst = new lib.Address(lib.Address.broadcast, 0);
