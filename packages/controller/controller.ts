@@ -240,6 +240,7 @@ async function handleCopyStaticCommand(
 					mode: fs.constants.COPYFILE_FICLONE,
 				},
 			);
+			logger.info(`Copied web interface files for ${pluginInfo.name}`);
 		} catch (err: any) {
 			if (err.code === "ENOENT") {
 				logger.info(`Skipped web interface files for ${pluginInfo.name}: ${err.message}`);
@@ -248,7 +249,6 @@ async function handleCopyStaticCommand(
 				process.exitCode = 1;
 			}
 		}
-		logger.info(`Copied web interface files for ${pluginInfo.name}`);
 	}
 }
 

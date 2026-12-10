@@ -388,14 +388,11 @@ t.test("bootstrap()", async t1 => {
 			const ctx = await load(t3, { pluginInfos: missingStatic });
 			await ctx.writeConfig();
 			await ctx.run("copy-static", path.join(ctx.dir, "out"));
-			t3.match(ctx.logged("info").at(-2), /^Skipped web interface files for some_plugin: ENOENT/);
+			t3.match(ctx.logged("info").slice(-2), [
+				"Copied main web interface files",
+				/^Skipped web interface files for some_plugin: ENOENT/,
+			]);
 			t3.equal(process.exitCode, undefined);
-		});
-		t2.test("does not claim to have copied files it skipped", { todo: "logs Copied after Skipped" }, async t3 => {
-			const ctx = await load(t3, { pluginInfos: missingStatic });
-			await ctx.writeConfig();
-			await ctx.run("copy-static", path.join(ctx.dir, "out"));
-			t3.notOk(ctx.logged("info").includes("Copied web interface files for some_plugin"));
 		});
 		t2.test("fails on other errors copying plugin files", async t3 => {
 			const ctx = await load(t3, {
@@ -405,6 +402,7 @@ t.test("bootstrap()", async t1 => {
 			await fs.writeFile(path.join(ctx.dir, "file.txt"), "");
 			await ctx.run("copy-static", path.join(ctx.dir, "out"));
 			t3.match(ctx.logged("error"), [/^Unexpected error copying web interface files for some_plugin:\n/]);
+			t3.equal(ctx.logged("info").at(-1), "Copied main web interface files");
 			t3.equal(process.exitCode, 1);
 		});
 	});
