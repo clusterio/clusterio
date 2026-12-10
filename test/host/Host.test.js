@@ -682,6 +682,62 @@ describe("host/src/Host", function() {
 				await fs.access(path.join(instancePath, "script-output"));
 			});
 		});
+		describe(".handleInstancePushSaveRequest()", function() {
+			const instanceDir = path.join("temp", "test", "host_push_save");
+			let host;
+			let originalFetch;
+			let body;
+
+			beforeEach(async function() {
+				await fs.rm(instanceDir, { recursive: true, force: true });
+				const savesDir = path.join(instanceDir, "saves");
+				await fs.mkdir(savesDir, { recursive: true });
+				await fs.writeFile(path.join(savesDir, "autosave.zip"), "save");
+				const hostConfig = new lib.HostConfig("host");
+				host = new Host(lib.logger, new HostConnector(hostConfig, []), hostConfig, []);
+				host.assignedInstances.set(7, {
+					path: instanceDir,
+					config: new lib.InstanceConfig("host", { "instance.id": 7, "instance.name": "test 7" }),
+				});
+				originalFetch = globalThis.fetch;
+				body = undefined;
+			});
+			afterEach(function() {
+				globalThis.fetch = originalFetch;
+				if (body && !body.destroyed) {
+					body.destroy();
+				}
+			});
+
+			it("should destroy the save stream when the push fails before the body is read", async function() {
+				let rejectFetch;
+				globalThis.fetch = (_url, options) => {
+					body = options.body;
+					return new Promise((_resolve, reject) => {
+						rejectFetch = reject;
+					});
+				};
+				const logged = [];
+				const originalError = host.logger.error;
+				host.logger.error = (text, meta) => { logged.push([text, meta]); };
+				try {
+					await host.handleInstancePushSaveRequest(
+						new lib.InstancePushSaveRequest(7, "stream-id", "autosave.zip")
+					);
+					assert.ok(body, "fetch received the save stream");
+					assert.equal(body.destroyed, false, "stream stays open until the push fails");
+
+					rejectFetch(new TypeError("fetch failed"));
+					await new Promise(resolve => setImmediate(resolve));
+					assert.equal(body.destroyed, true);
+					assert.equal(logged.length, 1);
+					assert.match(logged[0][0], /^Error pushing save to controller:\nTypeError: fetch failed/);
+					assert.deepEqual(logged[0][1], { instance_id: 7, instance_name: "test 7" });
+				} finally {
+					host.logger.error = originalError;
+				}
+			});
+		});
 		describe(".handleHostRestartRequest()", function() {
 			let mockHost;
 			beforeEach(function() {
