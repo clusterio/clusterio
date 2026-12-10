@@ -358,29 +358,26 @@ function reorderDependencies(modules: SaveModule[]) {
 		}
 	}
 
-	// Start with a random module from the remaining modules
-	for (let module of remaining.values()) {
-		let cycle: string[] = [];
-		while (true) {
-			// Find an unmet dependency
-			let dependency = [...module.info.dependencies.keys()].find(name => !present.has(name))!;
-
-			if (!remaining.has(dependency)) {
-				// There's no module being held up by this dependency, the
-				// dependency is missing.
-				throw new Error(`Missing dependency ${dependency} for module ${module.info.name}`);
-			}
-
-			if (cycle.includes(module.info.name)) {
-				cycle.push(module.info.name);
-				cycle.splice(0, cycle.indexOf(module.info.name));
-				throw new Error(`Module dependency loop detected: ${cycle.join(" -> ")}`);
-			}
-
-			cycle.push(module.info.name);
-			module = remaining.get(dependency)!;
-		}
+	// Follow unmet dependencies from any held module until one is missing or repeats
+	const unmet = (held: SaveModule) => [...held.info.dependencies.keys()].find(name => !present.has(name))!;
+	let module = remaining.values().next().value!;
+	let dependency = unmet(module);
+	const cycle: string[] = [];
+	while (remaining.has(dependency) && !cycle.includes(module.info.name)) {
+		cycle.push(module.info.name);
+		module = remaining.get(dependency)!;
+		dependency = unmet(module);
 	}
+
+	if (!remaining.has(dependency)) {
+		// There's no module being held up by this dependency, the
+		// dependency is missing.
+		throw new Error(`Missing dependency ${dependency} for module ${module.info.name}`);
+	}
+
+	cycle.push(module.info.name);
+	cycle.splice(0, cycle.indexOf(module.info.name));
+	throw new Error(`Module dependency loop detected: ${cycle.join(" -> ")}`);
 }
 
 const knownScenarios: Record<string, lib.ModuleInfo> = {
