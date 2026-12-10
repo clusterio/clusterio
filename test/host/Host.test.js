@@ -696,7 +696,7 @@ describe("host/src/Host", function() {
 				await fs.mkdir(savesDir, { recursive: true });
 				await fs.writeFile(path.join(savesDir, "autosave.zip"), "save");
 				const hostConfig = new lib.HostConfig("host");
-				host = new Host(lib.logger, new HostConnector(hostConfig, []), hostConfig, []);
+				host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
 				host.assignedInstances.set(7, {
 					path: instanceDir,
 					config: new lib.InstanceConfig("host", { "instance.id": 7, "instance.name": "test 7" }),
