@@ -660,7 +660,7 @@ end`.replace(/\r?\n/g, " ");
 		// Clear metrics this instance is exporting
 		for (let collector of lib.defaultRegistry.collectors) {
 			if (
-				collector instanceof lib.ValueCollector
+				collector instanceof lib.LabeledCollector
 				&& collector.metric.labels.includes("instance_id")
 			) {
 				collector.removeAll({ instance_id: String(this.id) });

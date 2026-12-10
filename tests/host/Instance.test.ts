@@ -776,9 +776,7 @@ t.test("Instance", async t1 => {
 			instance.notifyExit();
 			t3.equal(await instanceSample(name, instance.id), undefined);
 		});
-		t2.test("removes the RCON histograms of the instance", {
-			todo: "notifyExit only clears ValueCollectors, the per-instance RCON histogram series stay",
-		}, async t3 => {
+		t2.test("removes the RCON histograms of the instance", async t3 => {
 			const { instance, server } = await makeInstance(t3);
 			t3.intercept(server, "sendRcon", { value: async () => "" });
 			await instance.sendRcon("/time");
