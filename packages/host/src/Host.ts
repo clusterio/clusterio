@@ -1049,11 +1049,11 @@ export default class Host extends lib.Link {
 			requests.push(instanceConnection.send(new lib.InstanceMetricsRequest()));
 		}
 
-		let results = [];
+		let results: ReturnType<typeof lib.serializeResult>[] = [];
 		let pluginResults = await this.hooks.metrics.collect();
 		for (let metricIterator of pluginResults) {
 			for await (let metric of metricIterator) {
-				results.push(metric);
+				results.push(lib.serializeResult(metric));
 			}
 		}
 
