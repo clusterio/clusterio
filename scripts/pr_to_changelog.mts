@@ -142,6 +142,10 @@ function parseChangelog(
 				.slice(2)
 				.trim()
 				.replace(new RegExp(`\\[#(\\d+)\\]\\(https://github.com/${repository}/(issues|pull)/\\d+\\)`, "g"), "#$1");
+			if (entry === "...") {
+				warnings.push(`Placeholder "- ..." on line ${parser.pos}, replace it with an entry or delete it`);
+				continue;
+			}
 			if (pr) {
 				entry = entry.replace(/#this\b/g, `#${pr.number}`);
 			}
