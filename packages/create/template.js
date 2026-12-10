@@ -86,12 +86,9 @@ export async function copyPluginTemplates(pluginName, templates) {
 	// Some basic flags for selecting files to include
 	const javascriptOnly = templates.includes("js");
 	const config = !templates.includes("no_config") && templates.some(value => (
-		["controller", "host", "instance", "ctl"].includes(value)
+		["controller", "instance"].includes(value)
 	));
 	const webBuild = config || templates.includes("controller") || templates.includes("web");
-
-	// A count of the number of isolated contexts the plugin runs under
-	let pluginContexts = 0;
 
 	// Get the file extension and path to the templates
 	const ext = javascriptOnly ? "js" : "ts";
@@ -124,7 +121,6 @@ export async function copyPluginTemplates(pluginName, templates) {
 		files.set("vite.config.js", path.join(commonPath, "vite.config.js"));
 		if (templates.includes("web")) {
 			files.set(`web/index.${ext}x`, path.join(templatePath, `web/plugin.${ext}x`));
-			pluginContexts += 1;
 		} else {
 			files.set(`web/index.${ext}x`, path.join(templatePath, `web/no_plugin.${ext}x`));
 		}
@@ -133,19 +129,16 @@ export async function copyPluginTemplates(pluginName, templates) {
 	// Files for the controller
 	if (templates.includes("controller")) {
 		files.set(`controller.${ext}`, path.join(templatePath, `controller.${ext}`));
-		pluginContexts += 1;
 	}
 
 	// Files for hosts
 	if (templates.includes("host")) {
 		files.set(`host.${ext}`, path.join(templatePath, `host.${ext}`));
-		pluginContexts += 1;
 	}
 
 	// Files for instances
 	if (templates.includes("instance")) {
 		files.set(`instance.${ext}`, path.join(templatePath, `instance.${ext}`));
-		pluginContexts += 1;
 	}
 
 	// Files for lua modules
@@ -163,11 +156,10 @@ export async function copyPluginTemplates(pluginName, templates) {
 	// Files for the control tool
 	if (templates.includes("ctl")) {
 		files.set(`ctl.${ext}`, path.join(templatePath, `ctl.${ext}`));
-		pluginContexts += 1;
 	}
 
-	// If there are more than one contexts then include the message file
-	if (pluginContexts > 1) {
+	// Messages are handled by the controller
+	if (templates.includes("controller")) {
 		files.set(`messages.${ext}`, path.join(templatePath, `messages.${ext}`));
 	}
 
@@ -177,7 +169,6 @@ export async function copyPluginTemplates(pluginName, templates) {
 		typescript: !javascriptOnly,
 		ext: ext,
 		// Which templates where requested
-		multi_context: pluginContexts > 1,
 		controller: templates.includes("controller"),
 		host: templates.includes("host"),
 		instance: templates.includes("instance"),

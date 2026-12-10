@@ -1,126 +1,88 @@
-import * as lib from "@clusterio/lib";
-//%if multi_context
+//%if controller
 import * as Messages from "./messages.js";
 //%endif
 
 export const plugin = {
 	name: "__plugin_name__",
 	title: "__plugin_name__",
-	description: "Example Description. Plugin. Change me in index.js",
-//%if controller | host & !config | instance & !config | ctl & !config // Blank line for formatting
+//%if controller
+	description: "Shows announcements to players when they join. Change me in index.js",
+//%endif
+//%if !controller
+	description: "Example description. Change me in index.js",
+//%endif
+//%if controller | host | ctl | instance | module
 
 //%endif
 //%if controller
-	controllerEntrypoint: "./dist/node/controller.js",
-//%endif
-//%if controller & config
-	controllerConfigFields: {
-		"__plugin_name__.myControllerField": {
-			title: "My Controller Field",
-			description: "This should be removed from index.js",
-			type: "string",
-			initialValue: "Remove Me",
-		},
-	},
-//%endif
-//%if host & config // Blank line for formatting
-
+	controllerEntrypoint: "./controller.js",
 //%endif
 //%if host
-	hostEntrypoint: "./dist/node/host.js",
-//%endif
-//%if host & config
-	hostConfigFields: {
-		"__plugin_name__.myHostField": {
-			title: "My Host Field",
-			description: "This should be removed from index.js",
-			type: "string",
-			initialValue: "Remove Me",
-		},
-	},
-//%endif
-//%if instance & config | module & config // Blank line for formatting
-
+	hostEntrypoint: "./host.js",
 //%endif
 //%if instance | module // Modules load an empty instance plugin
-	instanceEntrypoint: "./dist/node/instance.js",
-//%endif
-//%if instance & config
-	instanceConfigFields: {
-		"__plugin_name__.myInstanceField": {
-			title: "My Instance Field",
-			description: "This should be removed from index.js",
-			type: "string",
-			initialValue: "Remove Me",
-		},
-	},
-//%endif
-//%if ctl & config // Blank line for formatting
-
+	instanceEntrypoint: "./instance.js",
 //%endif
 //%if ctl
-	ctlEntrypoint: "./dist/node/ctl.js",
+	ctlEntrypoint: "./ctl.js",
 //%endif
-//%if ctl & config
-	ctlConfigFields: {
-		"__plugin_name__.myCtlField": {
-			title: "My Ctl Field",
-			description: "This should be removed from index.js",
-			type: "string",
-			initialValue: "Remove Me",
+//%if controller & config
+
+	controllerConfigFields: {
+		"__plugin_name__.max_announcements": {
+			title: "Max announcements",
+			description: "Maximum number of announcements that can exist at once.",
+			type: "number",
+			initialValue: 10,
 		},
 	},
 //%endif
-//%if multi_context // Subscribing requires multi context
+//%if instance & config
+
+	instanceConfigFields: {
+		"__plugin_name__.show_on_join": {
+			title: "Show on join",
+			description: "Show announcements to players joining this instance.",
+			type: "boolean",
+			initialValue: true,
+		},
+	},
+//%endif
+//%if controller
 
 	messages: [
-		Messages.PluginExampleEvent,
-		Messages.PluginExampleRequest,
-//%endif
-//%if controller & web // Subscribing requires web content and the controller
-		Messages.ExampleSubscribableUpdate,
-//%endif
-//%if multi_context // Subscribing requires multi context
+		Messages.AnnouncementListRequest,
+		Messages.AnnouncementCreateRequest,
+		Messages.AnnouncementDeleteRequest,
+		Messages.AnnouncementUpdatesEvent,
+		Messages.AnnouncementShownEvent,
+	],
+	permissions: [
+		{
+			name: "__plugin_name__.announcements.view",
+			title: "View announcements",
+			description: "List announcements and see how often they were shown.",
+			grantByDefault: true,
+		},
+		{
+			name: "__plugin_name__.announcements.manage",
+			title: "Manage announcements",
+			description: "Add and remove announcements.",
+		},
 	],
 //%endif
-//%if multi_context | web
+//%if web & !controller
 
 	permissions: [
-//%endif
-//%if multi_context
-		{
-			name: "__plugin_name__.example.permission.event",
-			title: "Example permission event",
-			description: "Example Description. Event. Change me in index.js",
-			grantByDefault: true,
-		},
-		{
-			name: "__plugin_name__.example.permission.request",
-			title: "Example permission request",
-			description: "Example Description. Request. Change me in index.js",
-			grantByDefault: true,
-		},
-//%endif
-//%if controller & web // Subscribing requires web content and the controller
-		{
-			name: "__plugin_name__.example.permission.subscribe",
-			title: "Example permission subscribe",
-			description: "Example Description. Subscribe. Change me in index.js",
-			grantByDefault: true,
-		},
-//%endif
-//%if web
 		{
 			name: "__plugin_name__.page.view",
-			title: "Example page view permission",
-			description: "Example Description. View. Change me in index.js",
+			title: "View __plugin_name__ page",
+			description: "See the __plugin_name__ page in the web interface.",
 			grantByDefault: true,
 		},
-//%endif
-//%if multi_context | web
 	],
 //%endif
-//%if web // Web content template has an example route which is the plugin name
+//%if web
 
 	webEntrypoint: "./web",
 	routes: [
