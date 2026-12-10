@@ -162,7 +162,7 @@ export class ControllerHooks extends lib.AsyncHookCollection {
 	 * Invoked when the connection to the host has been closed.
 	 *
 	 * @param connection -
-	 *     The connection the event occured on.
+	 *     The connection the event occurred on.
 	 * @param event - one of connect, drop, resume and close
 	 */
 	// eslint-disable-next-line @stylistic/max-len
@@ -199,7 +199,7 @@ export class ControllerHooks extends lib.AsyncHookCollection {
 	 * Invoked when the connection to the control has been closed.
 	 *
 	 * @param connection -
-	 *     The connection the event occured on.
+	 *     The connection the event occurred on.
 	 * @param event - one of connect, drop, resume, and close.
 	 */
 	// eslint-disable-next-line @stylistic/max-len
@@ -262,7 +262,7 @@ export class ControllerHooks extends lib.AsyncHookCollection {
 	 * cluster.
 	 *
 	 * @param instance -
-	 *     The instance it occured on.
+	 *     The instance it occurred on.
 	 * @param event - Information about the event.
 	 */
 	readonly playerEvent: lib.AsyncHook<[instance: InstanceRecord, event: lib.PlayerEvent]>;

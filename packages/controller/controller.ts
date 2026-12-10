@@ -240,6 +240,7 @@ async function handleCopyStaticCommand(
 					mode: fs.constants.COPYFILE_FICLONE,
 				},
 			);
+			logger.info(`Copied web interface files for ${pluginInfo.name}`);
 		} catch (err: any) {
 			if (err.code === "ENOENT") {
 				logger.info(`Skipped web interface files for ${pluginInfo.name}: ${err.message}`);
@@ -248,7 +249,6 @@ async function handleCopyStaticCommand(
 				process.exitCode = 1;
 			}
 		}
-		logger.info(`Copied web interface files for ${pluginInfo.name}`);
 	}
 }
 
@@ -506,12 +506,12 @@ async function startup(logger: lib.Logger) {
 
 export function bootstrap() {
 	const logger = lib.createLogger();
-	startup(logger).catch(err => {
+	return startup(logger).catch(err => {
 		if (err instanceof lib.StartupError || err.code === "InstallationError") {
 			logger.fatal(`
-+-------------------------------+
-| Unable to to start controller |
-+-------------------------------+
++----------------------------+
+| Unable to start controller |
++----------------------------+
 ${err.stack}`
 			);
 		} else if (err instanceof lib.PluginError) {
@@ -523,10 +523,10 @@ ${err.original.stack}`
 			);
 		} else {
 			logger.fatal(`
-+------------------------------------------------------------+
-| Unexpected error occured while starting controller, please |
-| report it to https://github.com/clusterio/clusterio/issues |
-+------------------------------------------------------------+
++-------------------------------------------------------------+
+| Unexpected error occurred while starting controller, please |
+| report it to https://github.com/clusterio/clusterio/issues  |
++-------------------------------------------------------------+
 ${err.stack}`
 			);
 		}
