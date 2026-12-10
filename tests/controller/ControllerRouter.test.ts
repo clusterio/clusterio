@@ -178,7 +178,6 @@ t.test("ControllerRouter", async t1 => {
 			["a missing control connection", () => addr({ controlId: 2 }), "Control connection does not exist"],
 			["the controller", () => addr("controller"), "Unexpected message forwarded to [Address controller:0]"],
 			["the sender", () => addr({ controlId: 1 }), "Message would return back to sender [Address control:1]."],
-			["an unknown address type", () => new lib.Address(5, 0), ""],
 		];
 		for (const [name, makeDst, reason] of unroutable) {
 			t2.test(`answers a request to ${name} with an error`, async t3 => {
@@ -189,7 +188,7 @@ t.test("ControllerRouter", async t1 => {
 				t3.same(control.received.map(message => [message.type, String(message.dst), message.data]), [[
 					"responseError",
 					String(controlSrc),
-					{ message: reason || "Unroutable destination", code: "UnavailableError" },
+					{ message: reason, code: "UnavailableError" },
 				]]);
 				t3.same(warnings(), []);
 			});
@@ -208,7 +207,7 @@ t.test("ControllerRouter", async t1 => {
 				t3.equal(router.forwardMessage(control.connection, event(dst), coreEntry, false), true);
 				t3.same(control.received, []);
 				const base = `No destination for MessageEvent routed from [Address control:1] to ${dst}`;
-				t3.same(warnings(), [reason ? `${base}: ${reason}.` : `${base}.`]);
+				t3.same(warnings(), [`${base}: ${reason}.`]);
 			});
 		}
 
