@@ -19,7 +19,8 @@ import { nullLogger } from "./logger.ts";
 export function testHost(t: Test) {
 	const dir = t.testdir();
 	const config = new lib.HostConfig("host", { "host.instances_directory": dir });
-	const host = new Host(nullLogger(), new HostConnector(config, []), config, []);
+	const logger = nullLogger();
+	const host = new Host(logger, new HostConnector(logger, config, []), config, []);
 	t.intercept(host, "send", { value: () => {} });
 	t.intercept(host.connector, "forward", { value: () => {} });
 

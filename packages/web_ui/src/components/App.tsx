@@ -3,8 +3,6 @@ import type { Control } from "../util/websocket";
 import React, { useEffect, useState } from "react";
 import { BrowserRouter } from "react-router-dom";
 
-import { logger } from "@clusterio/lib";
-
 import ErrorBoundary from "./ErrorBoundary";
 import SiteLayout from "./SiteLayout";
 import ControlContext from "./ControlContext";
@@ -73,7 +71,7 @@ export default function App(props: AppProps) {
 		}
 
 		function onError(err: any) {
-			logger.error(`Unexpected error in connector:\n${err.stack}`);
+			props.control.logger.error(`Unexpected error in connector:\n${err.stack}`);
 			clearToken();
 			setConnected(false);
 		}

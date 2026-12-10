@@ -236,7 +236,7 @@ export async function execCtl(command) {
 	inExecCtl = true;
 	process.chdir("temp/test");
 	try {
-		const initArgs = await initializeCtl(command, control.hooks, true);
+		const initArgs = await initializeCtl(lib.logger, command, control.hooks, true);
 		if (!initArgs.shouldRun) {
 			return;
 		}
@@ -414,7 +414,7 @@ before(async function() {
 	control = new TestControl(controlConnector);
 	await controlConnector.connect();
 
-	const initArgs = await initializeCtl(`--plugin-list ${pluginListPath} config create`, undefined, true);
+	const initArgs = await initializeCtl(lib.logger, `--plugin-list ${pluginListPath} config create`, undefined, true);
 	control.config = initArgs.ctlConfig;
 	control.hooks = initArgs.ctlHooks;
 

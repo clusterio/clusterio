@@ -22,7 +22,7 @@ import winston from "winston";
 // Reduce startup time by lazy compiling schemas.
 import "./src/set_lazy_schema_compilation.js";
 import * as lib from "@clusterio/lib";
-import { ConsoleTransport, levels, logger } from "@clusterio/lib";
+import { ConsoleTransport, levels } from "@clusterio/lib";
 
 import type Host from "./src/Host.js";
 import { createScenarioCommand, handleCreateScenarioCommand } from "./src/create_scenario.js";
@@ -52,6 +52,7 @@ void new lib.Gauge(
 
 export class HostConnector extends lib.WebSocketClientConnector {
 	constructor(
+		logger: lib.Logger,
 		public hostConfig: lib.HostConfig,
 		public pluginInfos: lib.PluginNodeEnvInfo[]
 	) {
@@ -63,7 +64,7 @@ export class HostConnector extends lib.WebSocketClientConnector {
 	}
 
 	register() {
-		logger.info("Connector | registering host");
+		this.logger.info("Connector | registering host");
 		let plugins: Record<string, string> = {};
 		for (let pluginInfo of this.pluginInfos) {
 			plugins[pluginInfo.name] = pluginInfo.version;
@@ -83,7 +84,7 @@ export class HostConnector extends lib.WebSocketClientConnector {
 }
 
 
-async function startHost() {
+async function startHost(logger: lib.Logger) {
 	// argument parsing
 	// eslint-disable-next-line node/no-sync
 	const args = yargs(process.argv.slice(2))
@@ -267,7 +268,7 @@ async function startHost() {
 
 	// Loaded here as the server is not needed by the other commands
 	const { default: Host } = await import("./src/Host.js");
-	let hostConnector = new HostConnector(hostConfig, pluginInfos);
+	let hostConnector = new HostConnector(logger, hostConfig, pluginInfos);
 	host = await Host.fromConfig(
 		logger,
 		hostConfig,
@@ -302,7 +303,8 @@ async function startHost() {
 }
 
 export function bootstrap() {
-	startHost().catch(err => {
+	const logger = lib.createLogger();
+	startHost(logger).catch(err => {
 		if (err instanceof lib.WebSocketError) {
 			// Already handled by connector.on("error") within Host
 
