@@ -304,6 +304,20 @@ describe("class Instance", function() {
 		});
 	});
 
+	describe(".handleInstanceCreateSaveRequest()", function() {
+		it("should end up stopped if the server fails to spawn Factorio", async function() {
+			instance.writeServerSettings = async () => {};
+			instance.syncMods = async () => {};
+			instance._saveStats = async () => {};
+			instance.server.create = async () => { throw new lib.EnvironmentError("spawn failed"); };
+			await assert.rejects(
+				instance.handleInstanceCreateSaveRequest(new lib.InstanceCreateSaveRequest("new.zip")),
+				new lib.EnvironmentError("spawn failed"),
+			);
+			assert.equal(instance.status, "stopped");
+		});
+	});
+
 	describe(".handleInstanceStopRequest()", function() {
 		let calls;
 		beforeEach(function() {

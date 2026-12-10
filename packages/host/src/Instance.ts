@@ -1522,6 +1522,10 @@ end`.replace(/\r?\n/g, " ");
 			await this.server.create(name, seed, mapGenSettings, mapSettings);
 		} catch (err: any) {
 			this.logger.error(`Error creating save ${name}: ${err.message}`);
+			// No exit event when Factorio failed to spawn
+			if (this._status === "creating_save") {
+				this.notifyExit();
+			}
 			throw err;
 		}
 		await this.sendSaveListUpdate();

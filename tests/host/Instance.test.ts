@@ -1570,15 +1570,16 @@ t.test("Instance", async t1 => {
 			t3.same(statuses(), ["creating_save", "stopped"]);
 			t3.same(logs.error.args(), [["Error creating save new.zip: Factorio exited with status 1"]]);
 		});
-		t2.test("reports stopped when create fails before spawning Factorio", {
-			todo: "status stays creating_save when server.create throws before spawning, no exit event follows",
-		}, async t3 => {
-			const { instance, server } = await creating(t3);
+		t2.test("reports stopped when create fails before spawning Factorio", async t3 => {
+			const { instance, server, statuses } = await creating(t3);
 			t3.intercept(server, "create", {
 				value: async () => { throw new lib.EnvironmentError("Unexpected error:\nEACCES"); },
 			});
-			await instance.handleInstanceCreateSaveRequest(request).catch(() => {});
-			t3.equal(instance.status, "stopped");
+			await t3.rejects(
+				instance.handleInstanceCreateSaveRequest(request),
+				new lib.EnvironmentError("Unexpected error:\nEACCES"),
+			);
+			t3.same(statuses(), ["creating_save", "stopped"]);
 		});
 		t2.test("rejects save names outside the saves directory", async t3 => {
 			const { instance, statuses } = await makeInstance(t3);
