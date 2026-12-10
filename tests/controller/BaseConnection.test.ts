@@ -187,15 +187,6 @@ t.test("BaseConnection", async t1 => {
 			const err = new Error("boom");
 			t3.capture(connector, "disconnect", async () => { throw err; });
 			await connection.disconnect(1000, "bye");
-			const logged = errors().map(c => c.args);
-			t3.equal(logged.length, 1);
-			t3.match(logged[0][0], `Unexpected error preparing disconnect:\n${err.stack}`);
-		});
-		t2.test("logs other errors without a stray quote", { todo: "message starts with a literal \"" }, async t3 => {
-			const { connection, connector, errors } = setupWs(t3);
-			const err = new Error("boom");
-			t3.capture(connector, "disconnect", async () => { throw err; });
-			await connection.disconnect(1000, "bye");
 			t3.same(errors().map(c => c.args), [[`Unexpected error preparing disconnect:\n${err.stack}`]]);
 		});
 	});
