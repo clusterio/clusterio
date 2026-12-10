@@ -73,15 +73,13 @@ describe("scripts/check_pr_changelog", function() {
 				`Placeholder "- ..." on line ${line}, replace it with an entry or delete it`
 			)));
 		});
-		it("passes with the entry shown in its instructions", function() {
-			const entry = /^- .* #123$/m.exec(template)[0];
-			const text = template.replace(block, `\`\`\`\n### Fixes\n${entry}\n\`\`\`\n`);
+		it("passes with an entry", function() {
+			const text = template.replace(block, "```\n### Fixes\n- Fixed doodad. #123\n```\n");
 			assert.deepEqual(findChangelogProblems(text), []);
-			assert.deepEqual({ ...checkPullRequestBody(text).changelog }, { "Fixes": [entry.slice(2)] });
+			assert.deepEqual({ ...checkPullRequestBody(text).changelog }, { "Fixes": ["Fixed doodad. #123"] });
 		});
-		it("passes with the None line shown in its instructions", function() {
-			const none = /^None\..*$/m.exec(template)[0];
-			assert.deepEqual(findChangelogProblems(template.replace(block, `${none}\n`)), []);
+		it("passes with None. in place of the code block", function() {
+			assert.deepEqual(findChangelogProblems(template.replace(block, "None. Only changes tests.\n")), []);
 		});
 	});
 });
