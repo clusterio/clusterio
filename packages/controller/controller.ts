@@ -509,9 +509,9 @@ export function bootstrap() {
 	return startup(logger).catch(err => {
 		if (err instanceof lib.StartupError || err.code === "InstallationError") {
 			logger.fatal(`
-+-------------------------------+
-| Unable to to start controller |
-+-------------------------------+
++----------------------------+
+| Unable to start controller |
++----------------------------+
 ${err.stack}`
 			);
 		} else if (err instanceof lib.PluginError) {
@@ -523,10 +523,10 @@ ${err.original.stack}`
 			);
 		} else {
 			logger.fatal(`
-+------------------------------------------------------------+
-| Unexpected error occured while starting controller, please |
-| report it to https://github.com/clusterio/clusterio/issues |
-+------------------------------------------------------------+
++-------------------------------------------------------------+
+| Unexpected error occurred while starting controller, please |
+| report it to https://github.com/clusterio/clusterio/issues  |
++-------------------------------------------------------------+
 ${err.stack}`
 			);
 		}

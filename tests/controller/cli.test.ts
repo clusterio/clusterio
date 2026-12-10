@@ -485,14 +485,14 @@ t.test("bootstrap()", async t1 => {
 			const ctx = await load(t3);
 			await ctx.run("run");
 			t3.equal(ctx.logged("fatal").length, 1);
-			t3.match(ctx.logged("fatal")[0], /Unable to to start controller \|\n\+-+\+\nStartupError: Failed to load/);
+			t3.match(ctx.logged("fatal")[0], /Unable to start controller \|\n\+-+\+\nStartupError: Failed to load/);
 			t3.equal(process.exitCode, 1);
 		});
 		t2.test("reports an InstallationError", async t3 => {
 			const error = Object.assign(new Error("not installed"), { code: "InstallationError" });
 			const ctx = await load(t3, { libOverrides: { loadPluginInfos: async () => { throw error; } } });
 			await ctx.run("run");
-			t3.match(ctx.logged("fatal"), [/Unable to to start controller[^]*Error: not installed/]);
+			t3.match(ctx.logged("fatal"), [/Unable to start controller[^]*Error: not installed/]);
 			t3.equal(process.exitCode, 1);
 		});
 		t2.test("reports a PluginError with the plugin name and original stack", async t3 => {
@@ -510,7 +510,7 @@ t.test("bootstrap()", async t1 => {
 			const ctx = await load(t3, { libOverrides: { loadPluginInfos: async () => { throw error; } } });
 			await ctx.run("run");
 			t3.equal(ctx.logged("fatal").length, 1);
-			t3.match(ctx.logged("fatal")[0], "Unexpected error occured while starting controller");
+			t3.match(ctx.logged("fatal")[0], "Unexpected error occurred while starting controller");
 			t3.ok(ctx.logged("fatal")[0].endsWith(error.stack!));
 			t3.equal(process.exitCode, 1);
 		});
