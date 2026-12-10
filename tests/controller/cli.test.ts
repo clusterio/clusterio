@@ -178,14 +178,7 @@ async function load(t1: Test, options: {
 				"--plugin-list", path.join(dir, "plugin-list.json"),
 				...args,
 			] });
-			// bootstrap() does not return the promise of the startup, but the last thing it does is call catch on it.
-			const catchCalls = t1.capture(Promise.prototype, "catch", Promise.prototype.catch);
-			try {
-				cli.bootstrap();
-			} finally {
-				catchCalls.restore();
-			}
-			await (catchCalls.calls.at(-1) as { returned: Promise<void> }).returned;
+			await cli.bootstrap();
 		},
 		logged(level: string) {
 			return messages.filter(entry => entry.level === level).map(entry => entry.message);
