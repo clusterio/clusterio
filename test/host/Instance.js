@@ -318,6 +318,18 @@ describe("class Instance", function() {
 		});
 	});
 
+	describe(".handleInstanceSaveGameRequest()", function() {
+		it("should remove its listeners when the save command fails", async function() {
+			instance.notifyStatus("running");
+			instance.server.rconCommandResults.set("/server-save", new Error("no rcon"));
+			const exitListeners = instance.server.listenerCount("exit");
+			const savedListeners = instance.server.listenerCount("save-finished");
+			await assert.rejects(instance.handleInstanceSaveGameRequest(), new Error("no rcon"));
+			assert.equal(instance.server.listenerCount("exit"), exitListeners);
+			assert.equal(instance.server.listenerCount("save-finished"), savedListeners);
+		});
+	});
+
 	describe(".handleInstanceStopRequest()", function() {
 		let calls;
 		beforeEach(function() {
