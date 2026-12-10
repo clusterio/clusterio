@@ -1623,18 +1623,15 @@ t.test("Instance", async t1 => {
 			await t3.rejects(saving, new lib.UnavailableError("Instance stopped before the save finished"));
 			t3.equal(made.server.listenerCount("save-finished"), saveListeners);
 		});
-		t2.test("removes its listeners when the save command fails", {
-			todo: "listeners stay attached when /server-save fails, a later exit rejects an unhandled promise",
-		}, async t3 => {
+		t2.test("removes its listeners when the save command fails", async t3 => {
 			const { instance, server } = await makeInstance(t3);
 			t3.intercept(server, "sendRcon", { value: async () => { throw new Error("no rcon"); } });
 			instance.notifyStatus("running");
 			const exitListeners = server.listenerCount("exit");
+			const savedListeners = server.listenerCount("save-finished");
 			await t3.rejects(instance.handleInstanceSaveGameRequest(), new Error("no rcon"));
 			t3.equal(server.listenerCount("exit"), exitListeners);
-			// Detach the leftover listeners so the test does not leak an unhandled rejection
-			server.removeAllListeners("exit");
-			server.removeAllListeners("save-finished");
+			t3.equal(server.listenerCount("save-finished"), savedListeners);
 		});
 	});
 

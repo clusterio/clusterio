@@ -1537,19 +1537,29 @@ end`.replace(/\r?\n/g, " ");
 			throw new lib.UnavailableError("Instance is not running");
 		}
 
+		let detach!: () => void;
 		const saved = new Promise<void>((resolve, reject) => {
 			const onSaved = () => {
-				this.server.off("exit", onExit);
+				detach();
 				resolve();
 			};
 			const onExit = () => {
-				this.server.off("save-finished", onSaved);
+				detach();
 				reject(new lib.UnavailableError("Instance stopped before the save finished"));
+			};
+			detach = () => {
+				this.server.off("save-finished", onSaved);
+				this.server.off("exit", onExit);
 			};
 			this.server.once("save-finished", onSaved);
 			this.server.once("exit", onExit);
 		});
-		await this.sendRcon("/server-save");
+		try {
+			await this.sendRcon("/server-save");
+		} catch (err) {
+			detach();
+			throw err;
+		}
 		await saved;
 	}
 
