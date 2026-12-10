@@ -58,7 +58,7 @@ export default class ControllerRouter {
 			if (!nextHop) {
 				msg = "Control connection does not exist";
 			}
-		} else if (dst.type === lib.Address.controller) {
+		} else {
 			msg = `Unexpected message forwarded to ${dst}`;
 		}
 
@@ -73,7 +73,7 @@ export default class ControllerRouter {
 					return false;
 				}
 				origin.connector.sendResponseError(
-					new lib.ResponseError(msg || "Unroutable destination", "UnavailableError"), message.src
+					new lib.ResponseError(msg, "UnavailableError"), message.src
 				);
 				return true;
 			}
@@ -126,6 +126,6 @@ export default class ControllerRouter {
 	) {
 		let dst = message.dst;
 		let baseMsg = `No destination for ${message.constructor.name} routed from ${message.src} to ${dst}`;
-		this.controller.logger.warn(msg ? `${baseMsg}: ${msg}.` : `${baseMsg}.`);
+		this.controller.logger.warn(`${baseMsg}: ${msg}.`);
 	}
 }
