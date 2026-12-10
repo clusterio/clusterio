@@ -2179,5 +2179,13 @@ t.test("HostRouter", async t1 => {
 			t3.same(hostErrors.args(), []);
 			t3.same(warnings.args(), [["Failed to deliver TestEvent (event): closed"]]);
 		});
+		t2.test("warns about a response it fails to deliver", async t3 => {
+			const { host, connection, router, hostErrors, warnings } = await setup(t3);
+			t3.intercept(connection.connector, "forward", { value: () => { throw new Error("closed"); } });
+			const message = new lib.MessageResponse(1, addr("controller"), addr({ instanceId: 7 }));
+			router.sendMessage(connection, message, host);
+			t3.same(hostErrors.args(), []);
+			t3.same(warnings.args(), [["Failed to deliver message (response): closed"]]);
+		});
 	});
 });

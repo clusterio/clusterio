@@ -1278,7 +1278,7 @@ end`.replace(/\r?\n/g, " ");
 			this._expectedUserUpdates.splice(expectedIndex, 1);
 		} else if (action === "BAN") {
 			if (this.config.get("factorio.sync_banlist") !== "bidirectional") { return; }
-			this.sendTo(addr, new lib.InstanceBanlistUpdateEvent(name, true, reason ?? ""));
+			this.sendTo(addr, new lib.InstanceBanlistUpdateEvent(name, true, reason));
 		} else if (action === "UNBANNED") {
 			if (this.config.get("factorio.sync_banlist") !== "bidirectional") { return; }
 			this.sendTo(addr, new lib.InstanceBanlistUpdateEvent(name, false, ""));
