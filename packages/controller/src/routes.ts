@@ -78,7 +78,7 @@ async function gatherMetrics(controller: Controller) {
 	let resultMap: Map<string, lib.CollectorResultSerialized> = new Map();
 	for (let response of await Promise.all(requests)) {
 		if (!response) {
-			// TODO: Log timeout occured?
+			// TODO: Log timeout occurred?
 			continue;
 		}
 
