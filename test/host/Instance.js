@@ -282,6 +282,28 @@ describe("class Instance", function() {
 		});
 	});
 
+	describe(".notifyExit()", function() {
+		it("should remove the RCON histograms of the instance", async function() {
+			instance._saveStats = async () => {};
+			await instance.sendRcon("/time");
+			const name = "clusterio_instance_rcon_command_duration_seconds";
+			const key = `instance_id="${instance.id}"`;
+			async function hasInstance() {
+				for await (const result of lib.defaultRegistry.collect()) {
+					if (result.metric.name === name) {
+						return [...result.samples.values()].some(samples => [...samples.keys()].some(
+							labels => labels.includes(key)
+						));
+					}
+				}
+				return false;
+			}
+			assert(await hasInstance(), "histogram has the instance");
+			instance.notifyExit();
+			assert(!await hasInstance(), "histogram still has the instance");
+		});
+	});
+
 	describe(".handleInstanceStopRequest()", function() {
 		let calls;
 		beforeEach(function() {
