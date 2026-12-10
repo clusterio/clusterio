@@ -670,7 +670,7 @@ t.test("Instance", async t1 => {
 		t2.test("rejects script commands when they are disabled", async t3 => {
 			const made = await makeInstance(t3, { configure: setting("factorio.enable_script_commands", false) });
 			const commands = rcon(t3, made);
-			for (const command of ["/c game.print(1)", " /sc x", "/silent-command x", "/editor"]) {
+			for (const command of ["/c game.print(1)", " /sc x", "/silent-command x", "/editor", "/c\nx"]) {
 				await t3.rejects(made.instance.sendRcon(command), {
 					message: "Attempted to use script command while disabled. " +
 						`See config factorio.enable_script_commands.\nCommand: ${command}`,
@@ -679,9 +679,7 @@ t.test("Instance", async t1 => {
 			await made.instance.sendRcon("/time");
 			t3.same(commands, ["/time"]);
 		});
-		t2.test("allows commands that only start with the letters of a script command", {
-			todo: "/c prefix also blocks /config, /color and /clear when script commands are disabled",
-		}, async t3 => {
+		t2.test("allows commands that only start with the letters of a script command", async t3 => {
 			const made = await makeInstance(t3, { configure: setting("factorio.enable_script_commands", false) });
 			const commands = rcon(t3, made);
 			await made.instance.sendRcon("/config set name x").catch(() => {});
