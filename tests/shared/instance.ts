@@ -22,6 +22,8 @@ export type TestInstanceOptions = {
 	connector?: lib.VirtualConnector,
 	/** Instance directory, defaults to a test dir */
 	dir?: string,
+	/** Instance class to construct, such as a copy loaded with t.mockImport */
+	Instance?: typeof Instance,
 };
 
 /**
@@ -57,7 +59,7 @@ export function testInstance(t: Test, options: TestInstanceOptions = {}) {
 
 	const host = options.host
 		?? { logger: nullLogger(), _crashRetryAttempts: new Map(), _shuttingDown: false } as unknown as Host;
-	const instance = new Instance(host, connector, dir, config, server);
+	const instance = new (options.Instance ?? Instance)(host, connector, dir, config, server);
 	// Not awaited by notifyExit, so writing it would race the test dir removal
 	t.intercept(instance, "_saveStats", { value: async () => {} });
 	const logs = {

@@ -271,6 +271,65 @@ describe("class Instance", function() {
 		});
 	});
 
+	describe(".sendRcon()", function() {
+		it("should only block whole script command names when they are disabled", async function() {
+			// Plugins loaded by other tests may require script commands
+			instance.config.update({ "factorio.enable_script_commands": false }, false);
+			await assert.rejects(instance.sendRcon("/c game.print(1)"), /Attempted to use script command/);
+			await instance.sendRcon("/config set name x");
+			await instance.sendRcon("/screenshot");
+			assert.deepEqual(instance.server.rconCommands, ["/config set name x", "/screenshot"]);
+		});
+	});
+
+	describe(".notifyExit()", function() {
+		it("should remove the RCON histograms of the instance", async function() {
+			instance._saveStats = async () => {};
+			await instance.sendRcon("/time");
+			const name = "clusterio_instance_rcon_command_duration_seconds";
+			const key = `instance_id="${instance.id}"`;
+			async function hasInstance() {
+				for await (const result of lib.defaultRegistry.collect()) {
+					if (result.metric.name === name) {
+						return [...result.samples.values()].some(samples => [...samples.keys()].some(
+							labels => labels.includes(key)
+						));
+					}
+				}
+				return false;
+			}
+			assert(await hasInstance(), "histogram has the instance");
+			instance.notifyExit();
+			assert(!await hasInstance(), "histogram still has the instance");
+		});
+	});
+
+	describe(".handleInstanceCreateSaveRequest()", function() {
+		it("should end up stopped if the server fails to spawn Factorio", async function() {
+			instance.writeServerSettings = async () => {};
+			instance.syncMods = async () => {};
+			instance._saveStats = async () => {};
+			instance.server.create = async () => { throw new lib.EnvironmentError("spawn failed"); };
+			await assert.rejects(
+				instance.handleInstanceCreateSaveRequest(new lib.InstanceCreateSaveRequest("new.zip")),
+				new lib.EnvironmentError("spawn failed"),
+			);
+			assert.equal(instance.status, "stopped");
+		});
+	});
+
+	describe(".handleInstanceSaveGameRequest()", function() {
+		it("should remove its listeners when the save command fails", async function() {
+			instance.notifyStatus("running");
+			instance.server.rconCommandResults.set("/server-save", new Error("no rcon"));
+			const exitListeners = instance.server.listenerCount("exit");
+			const savedListeners = instance.server.listenerCount("save-finished");
+			await assert.rejects(instance.handleInstanceSaveGameRequest(), new Error("no rcon"));
+			assert.equal(instance.server.listenerCount("exit"), exitListeners);
+			assert.equal(instance.server.listenerCount("save-finished"), savedListeners);
+		});
+	});
+
 	describe(".handleInstanceStopRequest()", function() {
 		let calls;
 		beforeEach(function() {

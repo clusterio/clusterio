@@ -488,10 +488,10 @@ end`.replace(/\r?\n/g, " ");
 	}
 
 	async sendRcon(message: string, expectEmpty = false, plugin = "") {
-		const trimmedMessage = message.trim();
+		const commandName = message.trim().split(/\s/, 1)[0];
 		if (
 			!this.config.get("factorio.enable_script_commands")
-			&& scriptCommands.find(cmd => trimmedMessage.startsWith(cmd))
+			&& scriptCommands.includes(commandName)
 		) {
 			throw new Error(
 				"Attempted to use script command while disabled. See config factorio.enable_script_commands.\n" +
@@ -660,7 +660,7 @@ end`.replace(/\r?\n/g, " ");
 		// Clear metrics this instance is exporting
 		for (let collector of lib.defaultRegistry.collectors) {
 			if (
-				collector instanceof lib.ValueCollector
+				collector instanceof lib.LabeledCollector
 				&& collector.metric.labels.includes("instance_id")
 			) {
 				collector.removeAll({ instance_id: String(this.id) });
@@ -1278,7 +1278,7 @@ end`.replace(/\r?\n/g, " ");
 			this._expectedUserUpdates.splice(expectedIndex, 1);
 		} else if (action === "BAN") {
 			if (this.config.get("factorio.sync_banlist") !== "bidirectional") { return; }
-			this.sendTo(addr, new lib.InstanceBanlistUpdateEvent(name, true, reason ?? ""));
+			this.sendTo(addr, new lib.InstanceBanlistUpdateEvent(name, true, reason));
 		} else if (action === "UNBANNED") {
 			if (this.config.get("factorio.sync_banlist") !== "bidirectional") { return; }
 			this.sendTo(addr, new lib.InstanceBanlistUpdateEvent(name, false, ""));
@@ -1522,6 +1522,10 @@ end`.replace(/\r?\n/g, " ");
 			await this.server.create(name, seed, mapGenSettings, mapSettings);
 		} catch (err: any) {
 			this.logger.error(`Error creating save ${name}: ${err.message}`);
+			// No exit event when Factorio failed to spawn
+			if (this._status === "creating_save") {
+				this.notifyExit();
+			}
 			throw err;
 		}
 		await this.sendSaveListUpdate();
@@ -1533,19 +1537,29 @@ end`.replace(/\r?\n/g, " ");
 			throw new lib.UnavailableError("Instance is not running");
 		}
 
+		let detach!: () => void;
 		const saved = new Promise<void>((resolve, reject) => {
 			const onSaved = () => {
-				this.server.off("exit", onExit);
+				detach();
 				resolve();
 			};
 			const onExit = () => {
-				this.server.off("save-finished", onSaved);
+				detach();
 				reject(new lib.UnavailableError("Instance stopped before the save finished"));
+			};
+			detach = () => {
+				this.server.off("save-finished", onSaved);
+				this.server.off("exit", onExit);
 			};
 			this.server.once("save-finished", onSaved);
 			this.server.once("exit", onExit);
 		});
-		await this.sendRcon("/server-save");
+		try {
+			await this.sendRcon("/server-save");
+		} catch (err) {
+			detach();
+			throw err;
+		}
 		await saved;
 	}
 

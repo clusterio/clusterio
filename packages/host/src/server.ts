@@ -195,6 +195,17 @@ function factorioArch(): lib.FactorioHeadlessArch {
 const downloadsInProgress = new Map<string, Promise<void>>();
 
 /**
+ * Check if a version is the target or within a partial target
+ *
+ * @param version - Version to check.
+ * @param target - Version to look for, or "latest".
+ * @returns true if version matches the target.
+ */
+function matchesTargetVersion(version: string, target: lib.TargetVersion) {
+	return target === "latest" || version === target || version.startsWith(`${target}.`);
+}
+
+/**
  * Download the newest Factorio version matching the target if not installed
  *
  * Call before {@link FactorioServer.fromOptions} for it to find the new version.
@@ -211,9 +222,7 @@ export async function checkForUpdates(
 	logger: lib.Logger,
 ) {
 
-	const matchesTarget = (version: string) => (
-		targetVersion === "latest" || version === targetVersion || version.startsWith(targetVersion)
-	);
+	const matchesTarget = (version: string) => matchesTargetVersion(version, targetVersion);
 	const arch = factorioArch();
 	const matching = availableVersions.filter(v => matchesTarget(v.version));
 	const latestVersion = matching
@@ -311,7 +320,7 @@ export async function findVersion(
 				`(single-version) install of the ${headless ? "full" : "headless"} build.`
 			);
 		}
-		if (targetVersion === "latest" || directVersion === targetVersion || directVersion.startsWith(targetVersion)) {
+		if (matchesTargetVersion(directVersion, targetVersion)) {
 			return [path.join(factorioDir, "data"), directVersion];
 		}
 		throw new Error(
@@ -344,7 +353,7 @@ export async function findVersion(
 
 	if (lib.isPartialVersion(targetVersion)) {
 		const sorted = [...versions.keys()].sort(versionOrder);
-		const latest = sorted.find(version => version.startsWith(targetVersion));
+		const latest = sorted.find(version => matchesTargetVersion(version, targetVersion));
 		if (latest) {
 			return [path.join(factorioDir, versions.get(latest)!, "data"), latest];
 		}
@@ -1031,7 +1040,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				});
 			});
 		} catch (err: any) {
-			this._logger.error(`Failed to open UDP socket:\n${err?.stack ?? err?.message ?? err}`);
+			this._logger.error(`Failed to open UDP socket:\n${err.stack}`);
 			socket.close();
 			return;
 		}
@@ -1077,27 +1086,21 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 
 
 		let parsed = parseOutput(line, source);
-		heuristicLoop: for (let heuristic of outputHeuristics) {
-			for (let [name, expected] of Object.entries(heuristic.filter)) {
-				if (!Object.hasOwnProperty.call(parsed, name)) {
-					continue heuristicLoop;
-				}
-
+		for (let heuristic of outputHeuristics) {
+			// Filters check type first, so the fields after it exist
+			const matches = Object.entries(heuristic.filter).every(([name, expected]) => {
+				const value = (parsed as unknown as Record<string, string>)[name];
 				if (expected instanceof RegExp) {
-					if (!expected.test((parsed as any)[name])) {
-						continue heuristicLoop;
-					}
-				} else if (expected instanceof Array) {
-					if (!expected.includes((parsed as any)[name])) {
-						continue heuristicLoop;
-					}
-				} else if (expected !== (parsed as any)[name]) {
-					continue heuristicLoop;
+					return expected.test(value);
 				}
+				if (expected instanceof Array) {
+					return expected.includes(value);
+				}
+				return value === expected;
+			});
+			if (matches) {
+				heuristic.action.call(this, parsed);
 			}
-
-			// If we get here the filter matched the output
-			heuristic.action.call(this, parsed);
 		}
 
 		this.emit("output", parsed, line);
@@ -1143,7 +1146,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		try {
 			await this._rconClient.connect();
 		} catch (err: any) {
-			this._logger.error(`Failed to start RCON connection:\n${err?.stack ?? err?.message ?? err}`);
+			this._logger.error(`Failed to start RCON connection:\n${err.stack}`);
 			this._rconClient = null;
 			if (!this._rconReady) {
 				this._rconReady = true;
@@ -1451,7 +1454,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			}
 			throw err;
 		} finally {
-			this._setState("new");
+			this._resetState("new");
 		}
 	}
 

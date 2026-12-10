@@ -696,7 +696,7 @@ describe("host/src/Host", function() {
 				await fs.mkdir(savesDir, { recursive: true });
 				await fs.writeFile(path.join(savesDir, "autosave.zip"), "save");
 				const hostConfig = new lib.HostConfig("host");
-				host = new Host(lib.logger, new HostConnector(hostConfig, []), hostConfig, []);
+				host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
 				host.assignedInstances.set(7, {
 					path: instanceDir,
 					config: new lib.InstanceConfig("host", { "instance.id": 7, "instance.name": "test 7" }),
@@ -738,6 +738,44 @@ describe("host/src/Host", function() {
 				} finally {
 					host.logger.error = originalError;
 				}
+			});
+		});
+		describe(".handleHostMetricsRequest()", function() {
+			it("serializes metrics from plugins", async function() {
+				const hostConfig = new lib.HostConfig("host");
+				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				const result = {
+					metric: new lib.Gauge("test_plugin_metric", "Plugin", { register: false }).metric,
+					samples: new Map([["", new Map([["", 2]])]]),
+				};
+				async function* collect() { yield result; }
+				host.hooks.metrics.attach("test", async () => collect());
+				const { results } = await host.handleHostMetricsRequest();
+				assert.deepEqual(
+					results.find(entry => entry.metric.name === "test_plugin_metric"),
+					lib.serializeResult(result),
+				);
+			});
+		});
+		describe(".handleInstanceCopySaveRequest()", function() {
+			const instanceDir = path.join("temp", "test", "host_copy_save");
+			it("rejects an existing destination as a conflict", async function() {
+				await fs.rm(instanceDir, { recursive: true, force: true });
+				const savesDir = path.join(instanceDir, "saves");
+				await fs.mkdir(savesDir, { recursive: true });
+				await fs.writeFile(path.join(savesDir, "a.zip"), "a");
+				await fs.writeFile(path.join(savesDir, "b.zip"), "b");
+				const hostConfig = new lib.HostConfig("host");
+				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				host.assignedInstances.set(7, {
+					path: instanceDir,
+					config: new lib.InstanceConfig("host", { "instance.id": 7, "instance.name": "test 7" }),
+				});
+				await assert.rejects(
+					host.handleInstanceCopySaveRequest(new lib.InstanceCopySaveRequest(7, "a.zip", "b.zip")),
+					new lib.ConflictError("b.zip already exists"),
+				);
+				assert.equal(await fs.readFile(path.join(savesDir, "b.zip"), "utf8"), "b");
 			});
 		});
 		describe(".handleHostRestartRequest()", function() {

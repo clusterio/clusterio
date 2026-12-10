@@ -69,6 +69,16 @@ describe("host/server", function() {
 					)
 				);
 			});
+			it("should not match a version that only shares a prefix with the target", async function() {
+				const installDir = path.join("temp", "test", "factorio_prefix");
+				await fs.rm(installDir, { recursive: true, force: true });
+				await fs.mkdir(path.join(installDir, "data"), { recursive: true });
+				await fs.writeFile(path.join(installDir, "data", "changelog.txt"), "Version: 0.1.10\n");
+				await assert.rejects(
+					hostServer.findVersion(installDir, "0.1.1"),
+					{ message: /^Unable to find Factorio version 0\.1\.1: / }
+				);
+			});
 		});
 		describe("mutli install", function() {
 			it("should reject if no factorio install with the given version was found", async function() {
@@ -375,6 +385,21 @@ describe("host/server", function() {
 			it("should use MacOS/factorio on darwin", function() {
 				mockHost("darwin", "arm64");
 				assert.equal(serverFor("both").binaryPath(), path.join(installDir, "both", "MacOS", "factorio"));
+			});
+		});
+
+		describe(".create()", function() {
+			it("should forget the process once it exits", async function() {
+				const createPath = path.join("temp", "test", "server_create");
+				await fs.mkdir(createPath, { recursive: true });
+				const created = new hostServer.FactorioServer(
+					path.join("test", "file", "factorio"), createPath,
+					path.join("test", "file", "factorio", "0.1.2", "data"), "0.1.2", { logger, rconPassword: "" }
+				);
+				// Node rejects the Factorio arguments and exits
+				created.binaryPath = () => process.execPath;
+				await assert.rejects(created.create("world.zip"), /Factorio exited with status/);
+				assert.equal(created.pid, null);
 			});
 		});
 
