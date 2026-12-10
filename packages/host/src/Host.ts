@@ -1125,6 +1125,9 @@ export default class Host extends lib.Link {
 				fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE
 			);
 		} catch (err: any) {
+			if (err.code === "EEXIST") {
+				throw new lib.ConflictError(`${destination} already exists`);
+			}
 			if (err.code === "ENOENT") {
 				throw new lib.NotFoundError(`${source} does not exist`);
 			}
