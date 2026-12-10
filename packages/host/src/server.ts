@@ -195,6 +195,17 @@ function factorioArch(): lib.FactorioHeadlessArch {
 const downloadsInProgress = new Map<string, Promise<void>>();
 
 /**
+ * Check if a version is the target or within a partial target
+ *
+ * @param version - Version to check.
+ * @param target - Version to look for, or "latest".
+ * @returns true if version matches the target.
+ */
+function matchesTargetVersion(version: string, target: lib.TargetVersion) {
+	return target === "latest" || version === target || version.startsWith(`${target}.`);
+}
+
+/**
  * Download the newest Factorio version matching the target if not installed
  *
  * Call before {@link FactorioServer.fromOptions} for it to find the new version.
@@ -211,9 +222,7 @@ export async function checkForUpdates(
 	logger: lib.Logger,
 ) {
 
-	const matchesTarget = (version: string) => (
-		targetVersion === "latest" || version === targetVersion || version.startsWith(targetVersion)
-	);
+	const matchesTarget = (version: string) => matchesTargetVersion(version, targetVersion);
 	const arch = factorioArch();
 	const matching = availableVersions.filter(v => matchesTarget(v.version));
 	const latestVersion = matching
@@ -311,7 +320,7 @@ export async function findVersion(
 				`(single-version) install of the ${headless ? "full" : "headless"} build.`
 			);
 		}
-		if (targetVersion === "latest" || directVersion === targetVersion || directVersion.startsWith(targetVersion)) {
+		if (matchesTargetVersion(directVersion, targetVersion)) {
 			return [path.join(factorioDir, "data"), directVersion];
 		}
 		throw new Error(
@@ -344,7 +353,7 @@ export async function findVersion(
 
 	if (lib.isPartialVersion(targetVersion)) {
 		const sorted = [...versions.keys()].sort(versionOrder);
-		const latest = sorted.find(version => version.startsWith(targetVersion));
+		const latest = sorted.find(version => matchesTargetVersion(version, targetVersion));
 		if (latest) {
 			return [path.join(factorioDir, versions.get(latest)!, "data"), latest];
 		}
