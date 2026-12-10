@@ -16,14 +16,15 @@ export default async function loadInstancePlugin(context) {
 
 	// The Lua module shows these to players as they join
 	async function sendToGame() {
-		let list = [...announcements.values()].map(({ id, text }) => ({ id, text }));
 //%endif
 //%if controller & module & config
 		if (!instance.config.get("__plugin_name__.show_on_join")) {
-			list = [];
+			await instance.sendRcon("/sc __plugin_name__.set_announcements('[]')", true, plugin.name);
+			return;
 		}
 //%endif
 //%if controller & module
+		const list = [...announcements.values()].map(({ id, text }) => ({ id, text }));
 		const json = lib.escapeString(JSON.stringify(list));
 		await instance.sendRcon(`/sc __plugin_name__.set_announcements("${json}")`, true, plugin.name);
 	}
