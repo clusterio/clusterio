@@ -109,6 +109,8 @@ console.log("Done.");
 | module | `true` / `false` | `true` if module templates are included |
 | ctl | `true` / `false` | `true` if control templates are included |
 | web | `true` / `false` | `true` if web templates are included |
+| config | `true` / `false` | `true` if config fields are included, needs controller or instance and not no_config |
+| web_build | `true` / `false` | `true` if the plugin has a web bundle |
 | plugin_name | `my_plugin` | name of the plugin |
 | prepare | `tsc --build` | commands to run for the prepare script |
 | ext | `ts` / `js` | file extension of source files |
