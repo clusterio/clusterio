@@ -388,6 +388,21 @@ describe("host/server", function() {
 			});
 		});
 
+		describe(".create()", function() {
+			it("should forget the process once it exits", async function() {
+				const createPath = path.join("temp", "test", "server_create");
+				await fs.mkdir(createPath, { recursive: true });
+				const created = new hostServer.FactorioServer(
+					path.join("test", "file", "factorio"), createPath,
+					path.join("test", "file", "factorio", "0.1.2", "data"), "0.1.2", { logger, rconPassword: "" }
+				);
+				// Node rejects the Factorio arguments and exits
+				created.binaryPath = () => process.execPath;
+				await assert.rejects(created.create("world.zip"), /Factorio exited with status/);
+				assert.equal(created.pid, null);
+			});
+		});
+
 		describe("._handleIpc()", function() {
 			it("should emit the correct ipc event", async function() {
 				let waiter = events.once(server, "ipc-channel");
