@@ -275,10 +275,10 @@ The web plugin template created by `@clusterio/create` shows this for a subscrib
 ## Declare permissions on the plugin
 
 Permissions can now be declared under `permissions` in the plugin declaration instead of with `lib.definePermission()`.
-`lib.definePermission()` still works, but don't use both for the same permission name.
+`lib.definePermission()` is deprecated and will be removed in a future version.
 
 For TypeScript plugins `user.checkPermission()`, `account.hasPermission()` and the `permission` of web pages now only accept known permission names.
-Add your permission names to the `Permissions` interface or these calls will fail to compile, even if you keep using `lib.definePermission()`:
+Add your permission names to the `Permissions` interface or these calls will fail to compile:
 
 ```ts
 declare module "@clusterio/lib" {
