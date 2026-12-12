@@ -314,7 +314,7 @@ t.test("WsServer", async t1 => {
 			socket.emit("message", "{}");
 			await new Promise(resolve => { setImmediate(resolve); });
 			t3.same(socket.closed, [lib.ConnectionClosed.InternalError, "Unexpected error"]);
-			t3.match(errors()[0].args[0], /Unexpected error occured in WebSocket handshake[^]*Error: boom/);
+			t3.match(errors()[0].args[0], /Unexpected error occurred in WebSocket handshake[^]*Error: boom/);
 			t3.equal(metric("rejected_connections"), before + 1);
 		});
 	});

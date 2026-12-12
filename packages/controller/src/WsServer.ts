@@ -210,7 +210,7 @@ export default class WsServer {
 			).catch(err => {
 				this.logger.error(`
 +------------------------------------------------------------+
-| Unexpected error occured in WebSocket handshake, please    |
+| Unexpected error occurred in WebSocket handshake, please   |
 | report it to https://github.com/clusterio/clusterio/issues |
 +------------------------------------------------------------+
 ${err.stack}`
