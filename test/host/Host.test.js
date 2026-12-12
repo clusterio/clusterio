@@ -482,6 +482,15 @@ describe("host/src/Host", function() {
 				assert.equal(result, true);
 				assert.equal(host.config.restartRequired, true);
 			});
+			it("warns and returns false when a plugin package.json can't be read", async function() {
+				host.pluginInfos[0].hostEntrypoint = true;
+				host.pluginInfos[0].packagePath = path.join("temp", "test", "missing", "package.json");
+				const warnings = [];
+				host.logger = { warn: text => warnings.push(text) };
+				assert.equal(await host.checkRestartRequired(), false);
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], /^Failed to read package.json for restart_test:\nError: ENOENT/);
+			});
 		});
 		describe(".loadPlugins()", function() {
 			let dir;
@@ -635,12 +644,31 @@ describe("host/src/Host", function() {
 				host.config.set("host.version", "0.0.0");
 				assert.equal(await host.checkRestartDowngrade(), null);
 			});
+			it("warns and returns null when the check fails", async function() {
+				const warnings = [];
+				host.logger = { warn: text => warnings.push(text) };
+				host.config.get = () => { throw new Error("broken config"); };
+				assert.equal(await host.checkRestartDowngrade(), null);
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], /^Failed to check host version before restart:\nError: broken config/);
+			});
 			it("returns both versions when the installed version is older", async function() {
 				host.config.set("host.version", "999.0.0");
 				assert.deepEqual(await host.checkRestartDowngrade(), {
 					installedVersion: hostVersion,
 					runningVersion: "999.0.0",
 				});
+			});
+		});
+		describe("._createNewInstanceDir()", function() {
+			it("numbers the folder when the name is taken", async function() {
+				const instancesDir = path.join("temp", "test", "host_new_instance_dir");
+				await fs.rm(instancesDir, { recursive: true, force: true });
+				await fs.mkdir(path.join(instancesDir, "taken"), { recursive: true });
+				const hostConfig = new lib.HostConfig("host", { "host.instances_directory": instancesDir });
+				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				assert.equal(await host._createNewInstanceDir("taken"), path.join(instancesDir, "taken-2"));
+				await fs.access(path.join(instancesDir, "taken-2"));
 			});
 		});
 		describe(".handleInstanceAssignInternalRequest()", function() {

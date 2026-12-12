@@ -319,6 +319,18 @@ describe("class Instance", function() {
 	});
 
 	describe(".handleInstanceSaveGameRequest()", function() {
+		it("should reject when the server exits before the save finishes", async function() {
+			instance.notifyStatus("running");
+			instance._saveStats = async () => {};
+			const exitListeners = instance.server.listenerCount("exit");
+			const savedListeners = instance.server.listenerCount("save-finished");
+			const saved = instance.handleInstanceSaveGameRequest();
+			await wait(1);
+			instance.server.emit("exit");
+			await assert.rejects(saved, new lib.UnavailableError("Instance stopped before the save finished"));
+			assert.equal(instance.server.listenerCount("exit"), exitListeners);
+			assert.equal(instance.server.listenerCount("save-finished"), savedListeners);
+		});
 		it("should remove its listeners when the save command fails", async function() {
 			instance.notifyStatus("running");
 			instance.server.rconCommandResults.set("/server-save", new Error("no rcon"));
