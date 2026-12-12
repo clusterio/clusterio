@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import * as lib from "@clusterio/lib";
 import { callPageActions, pageActionsFromHooks } from "../../packages/web_ui/src/util/plugin_actions.ts";
+import { testLogger } from "../setup_logging.js";
 
 // BaseWebPlugin.ts uses parameter properties, which Node can't strip
 class WebHooks extends lib.AsyncHookCollection {
@@ -10,7 +11,7 @@ class WebHooks extends lib.AsyncHookCollection {
 
 describe("web_ui/util/plugin_actions", function() {
 	it("should prefix keys with the plugin name and keep plugin order", async function() {
-		const hooks = new WebHooks(lib.logger);
+		const hooks = new WebHooks(testLogger);
 		hooks.pageActions.attach("alpha", () => ({
 			UserViewPage: ({ user }) => [{ key: "greet", label: `Hello ${user.name}` }],
 		}));

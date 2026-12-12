@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import * as mock from "../mock.js";
 
 import * as host from "@clusterio/host";
+import { nullLogger } from "../../tests/shared/logger.ts";
 
 describe("host/src/BaseInstancePlugin", function() {
 	describe("class BaseInstancePlugin", function() {
@@ -9,7 +10,7 @@ describe("host/src/BaseInstancePlugin", function() {
 		let instancePlugin;
 		it("should be constructible", async function() {
 			instancePlugin = new host.BaseInstancePlugin(
-				info, new mock.MockInstance(), new mock.MockHost(), new mock.MockLogger()
+				info, new mock.MockInstance(), new mock.MockHost(), nullLogger()
 			);
 			await instancePlugin.init();
 			assert.equal(instancePlugin.instance.hooks.size, 0);
@@ -17,7 +18,7 @@ describe("host/src/BaseInstancePlugin", function() {
 		it("should be constructible from a load context", async function() {
 			const instance = new mock.MockInstance();
 			const mockHost = new mock.MockHost();
-			const logger = new mock.MockLogger();
+			const logger = nullLogger();
 			const plugin = host.BaseInstancePlugin.fromContext({ plugin: info, instance, host: mockHost, logger });
 			assert.equal(plugin.info, info);
 			assert.equal(plugin.instance, instance);
@@ -32,7 +33,7 @@ describe("host/src/BaseInstancePlugin", function() {
 				async onOutput(parsed, line) { calls.push(["output", parsed, line]); }
 			}
 			const instance = new mock.MockInstance();
-			const plugin = new InstancePlugin(info, instance, new mock.MockHost(), new mock.MockLogger());
+			const plugin = new InstancePlugin(info, instance, new mock.MockHost(), nullLogger());
 			assert.deepEqual([...instance.hooks.attached], ["test"]);
 			assert.equal(instance.hooks.stop.size, 0);
 
@@ -46,7 +47,7 @@ describe("host/src/BaseInstancePlugin", function() {
 				async onStart() { }
 			}
 			const instance = new mock.MockInstance();
-			const plugin = new InstancePlugin(info, instance, new mock.MockHost(), new mock.MockLogger());
+			const plugin = new InstancePlugin(info, instance, new mock.MockHost(), nullLogger());
 			assert.equal(instance.hooks.size, 1);
 			plugin.detachHooks();
 			assert.equal(instance.hooks.size, 0);

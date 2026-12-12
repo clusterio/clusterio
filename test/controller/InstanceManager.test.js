@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
 
 import { Controller, InstanceRecord, InstanceManager } from "@clusterio/controller";
+import { testLogger } from "../setup_logging.js";
 
 describe("controller/InstanceManager", function () {
 	/** @type {Controller} */
@@ -23,7 +24,7 @@ describe("controller/InstanceManager", function () {
 		const datastoreInstances = new lib.SubscribableDatastore();
 		datastoreInstances.set(new InstanceRecord(instanceConfig, "unassigned"));
 
-		controller = new Controller(lib.logger, lib.logger, [], controllerConfig,
+		controller = new Controller(testLogger, testLogger, [], controllerConfig,
 			undefined, undefined, undefined, undefined, datastoreInstances);
 		instances = controller.instances;
 		instance = instances.getMutable(1);

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import * as lib from "@clusterio/lib";
 
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 describe("lib/bootstrap", function() {
 	describe("loadConfigFromArgs()", function() {
@@ -28,7 +28,7 @@ describe("lib/bootstrap", function() {
 		});
 		it("should load an existing config", async function() {
 			const [config] = await lib.loadConfigFromArgs(
-				lib.logger,
+				testLogger,
 				{
 					config: configPath,
 					bypassLockFile: false,
@@ -43,7 +43,7 @@ describe("lib/bootstrap", function() {
 		it("should reject if config does not exist", async function() {
 			await assert.rejects(
 				() => lib.loadConfigFromArgs(
-					lib.logger,
+					testLogger,
 					{
 						config: noentPath,
 						bypassLockFile: false,
@@ -58,7 +58,7 @@ describe("lib/bootstrap", function() {
 		});
 		it("should create the config if it does not exist and createConfig is set", async function() {
 			const [config] = await lib.loadConfigFromArgs(
-				lib.logger,
+				testLogger,
 				{
 					config: createPath1,
 					bypassLockFile: false,
@@ -73,7 +73,7 @@ describe("lib/bootstrap", function() {
 		});
 		it("should create the config if it does not exist and the command is config create", async function() {
 			const [config] = await lib.loadConfigFromArgs(
-				lib.logger,
+				testLogger,
 				{
 					config: createPath2,
 					bypassLockFile: false,
@@ -88,7 +88,7 @@ describe("lib/bootstrap", function() {
 		});
 		it("should use the existing config if it does not exist and createConfig is set", async function() {
 			const [config] = await lib.loadConfigFromArgs(
-				lib.logger,
+				testLogger,
 				{
 					config: configPath,
 					bypassLockFile: false,

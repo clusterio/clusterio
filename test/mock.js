@@ -5,26 +5,9 @@ import express from "express";
 import * as lib from "@clusterio/lib";
 import { User, UserManager, UserRecord, HostManager, InstanceManager, ControllerHooks } from "@clusterio/controller";
 import { HostHooks, InstanceHooks } from "@clusterio/host";
+import { nullLogger } from "../tests/shared/logger.ts";
 
 const addr = lib.Address.fromShorthand;
-
-export class MockLogger {
-	child() { return this; }
-
-	fatal() { }
-
-	error() { }
-
-	warn() { }
-
-	audit() { }
-
-	info() { }
-
-	server() { }
-
-	verbose() { }
-}
 
 export class MockSocket {
 	constructor() {
@@ -123,7 +106,7 @@ export class MockServer extends events.EventEmitter {
 
 export class MockInstance extends lib.Link {
 	constructor() {
-		super(new MockLogger(), new MockConnector(addr({ instanceId: 7357 }), addr({ hostId: 1 })));
+		super(nullLogger(), new MockConnector(addr({ instanceId: 7357 }), addr({ hostId: 1 })));
 		this.server = new MockServer();
 		this.name = "test";
 		this.id = 7357;
@@ -157,7 +140,7 @@ export class MockInstance extends lib.Link {
 
 export class MockHost extends lib.Link {
 	constructor() {
-		super(new MockLogger(), new MockConnector(addr({ hostId: 1 }), addr("controller")));
+		super(nullLogger(), new MockConnector(addr({ hostId: 1 }), addr("controller")));
 		this.hooks = new HostHooks(this.logger);
 		this.loadedPlugins = new Set();
 	}
@@ -211,7 +194,7 @@ export class MockController {
 
 		this.hosts = new HostManager(new lib.SubscribableDatastore(), this);
 		this.handles = new Map();
-		this.logger = new MockLogger();
+		this.logger = nullLogger();
 		this.hooks = new ControllerHooks(this.logger);
 		this.loadedPlugins = new Set();
 		this.wsServer = { hostConnections: new Map() };
@@ -251,7 +234,7 @@ export class MockController {
 export async function createControllerPlugin(ControllerPluginClass, info) {
 	let controller = new MockController();
 	let metrics = {};
-	let logger = new MockLogger();
+	let logger = nullLogger();
 	let plugin = new ControllerPluginClass(info, controller, metrics, logger);
 	await plugin.init();
 	return plugin;
@@ -260,21 +243,21 @@ export async function createControllerPlugin(ControllerPluginClass, info) {
 export async function createInstancePlugin(InstancePluginClass, info) {
 	let instance = new MockInstance();
 	let host = new MockHost();
-	let plugin = new InstancePluginClass(info, instance, host, new MockLogger());
+	let plugin = new InstancePluginClass(info, instance, host, nullLogger());
 	await plugin.init();
 	return plugin;
 }
 
 export async function loadControllerPlugin(entrypoint, info) {
 	const controller = new MockController();
-	await entrypoint({ controller, metrics: {}, logger: new MockLogger(), plugin: info });
+	await entrypoint({ controller, metrics: {}, logger: nullLogger(), plugin: info });
 	return controller;
 }
 
 export async function loadInstancePlugin(entrypoint, info) {
 	const instance = new MockInstance();
 	const host = new MockHost();
-	await entrypoint({ instance, host, logger: new MockLogger(), plugin: info });
+	await entrypoint({ instance, host, logger: nullLogger(), plugin: info });
 	return { instance, host };
 }
 

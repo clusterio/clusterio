@@ -1,12 +1,9 @@
-import { ConsoleTransport, TerminalFormat, logger } from "@clusterio/lib";
+import { ConsoleTransport, TerminalFormat, createLogger } from "@clusterio/lib";
 
-// Some integration tests may cause log events, import this file for such tests
-// to avoid getting the "Attempt to write logs with no transports" warning when
-// running tests individually.
-
-before(function() {
-	logger.add(new ConsoleTransport({
-		level: "info",
-		format: new TerminalFormat(),
-	}));
-});
+// Logger for tests to pass where a logger is required. It prints to the
+// console so the reporter can show the log output of failing tests.
+export const testLogger = createLogger();
+testLogger.add(new ConsoleTransport({
+	level: "info",
+	format: new TerminalFormat(),
+}));

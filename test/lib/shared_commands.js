@@ -5,7 +5,7 @@ import stream from "node:stream";
 
 import * as lib from "@clusterio/lib";
 import { slowTest } from "../common.js";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 
 describe("lib/shared_commands", function() {
@@ -62,7 +62,7 @@ describe("lib/shared_commands", function() {
 
 		async function run(...argv) {
 			const args = { _: ["plugin", ...argv], package: argv[1], path: argv[1], name: argv[1] };
-			await lib.handlePluginCommand(lib.logger, args, pluginList, pluginListPath);
+			await lib.handlePluginCommand(testLogger, args, pluginList, pluginListPath);
 		}
 
 		it("should refuse to install outside a Clusterio installation", async function() {
@@ -145,7 +145,7 @@ describe("lib/shared_commands", function() {
 			config.save = async () => { throw new Error("disk full"); };
 			const lockFile = new lib.LockFile(`${file}.lock`);
 			const args = { _: ["config", "set"], field: "ctl.controller_url", value: "x" };
-			await assert.rejects(lib.handleConfigCommand(lib.logger, args, config, lockFile), new Error("disk full"));
+			await assert.rejects(lib.handleConfigCommand(testLogger, args, config, lockFile), new Error("disk full"));
 			await assert.rejects(fs.access(`${file}.lock`), { code: "ENOENT" });
 		});
 		it("should read the value from stdin on set", async function() {
@@ -155,7 +155,7 @@ describe("lib/shared_commands", function() {
 			Object.defineProperty(process, "stdin", { value: stream.Readable.from([Buffer.from("http://a/\n")]) });
 			try {
 				const args = { _: ["config", "set"], field: "ctl.controller_url", stdin: true };
-				await lib.handleConfigCommand(lib.logger, args, config, lockFile);
+				await lib.handleConfigCommand(testLogger, args, config, lockFile);
 			} finally {
 				Object.defineProperty(process, "stdin", stdin);
 			}
@@ -166,7 +166,7 @@ describe("lib/shared_commands", function() {
 			config.set("ctl.controller_url", "http://a/");
 			const lockFile = new lib.LockFile(`${file}.lock`);
 			const args = { _: ["config", "set"], field: "ctl.controller_url" };
-			await lib.handleConfigCommand(lib.logger, args, config, lockFile);
+			await lib.handleConfigCommand(testLogger, args, config, lockFile);
 			assert.equal(config.get("ctl.controller_url"), null);
 		});
 	});

@@ -32,7 +32,7 @@ function newController(
 	logger = nullLogger(),
 	recoveryMode = false,
 ) {
-	return new Controller(logger, lib.logger as any, pluginInfos, config, false, recoveryMode) as any;
+	return new Controller(logger, nullLogger() as any, pluginInfos, config, false, recoveryMode) as any;
 }
 
 /** Controller with instance records 1 assigned to host 5 and 2 unassigned */
@@ -45,7 +45,7 @@ function withInstances() {
 		"instance.id": 2, "instance.name": "two",
 	}), "unassigned"));
 	return new Controller(
-		nullLogger(), lib.logger as any, [], new lib.ControllerConfig("controller"),
+		nullLogger(), nullLogger() as any, [], new lib.ControllerConfig("controller"),
 		undefined, undefined, undefined, undefined, records,
 	) as any;
 }
@@ -1072,7 +1072,7 @@ t.test("Controller", async t1 => {
 			});
 			const notes = new lib.SubscribableDatastore<lib.Note>(provider as any);
 			const controller = new Controller(
-				nullLogger(), lib.logger as any, [], config, false, false,
+				nullLogger(), nullLogger() as any, [], config, false, false,
 				undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, notes,
 			) as any;
 			controller.setNote("host", "1", "hello");

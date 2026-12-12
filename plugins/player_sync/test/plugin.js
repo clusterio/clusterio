@@ -12,6 +12,7 @@ import * as msg from "../dist/node/messages.js";
 import { summarizeInventory, summarizePlayerInventories } from "../dist/node/player_data.js";
 import ctlEntrypoint from "../dist/node/ctl.js";
 import { plugin as info } from "../dist/node/index.js";
+import { nullLogger } from "../../../tests/shared/logger.ts";
 
 
 function playerData(name, generation, extra = {}) {
@@ -320,8 +321,8 @@ describe("player_sync plugin", function() {
 
 		before(async function() {
 			const root = new lib.CommandTree({ name: "clusterioctl", description: "root" });
-			const hooks = new CtlHooks(new mock.MockLogger());
-			await ctlEntrypoint({ hooks, logger: new mock.MockLogger(), plugin: info });
+			const hooks = new CtlHooks(nullLogger());
+			await ctlEntrypoint({ hooks, logger: nullLogger(), plugin: info });
 			await hooks.addCommands.invoke(root);
 			commands = root.subCommands.get("player-sync").subCommands;
 			tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "player_sync-ctl-"));

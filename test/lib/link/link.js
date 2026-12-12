@@ -3,7 +3,7 @@ import events from "node:events";
 
 import * as lib from "@clusterio/lib";
 import * as mock from "../../mock.js";
-import "../../setup_logging.js";
+import { testLogger } from "../../setup_logging.js";
 
 const addr = lib.Address.fromShorthand;
 
@@ -66,7 +66,7 @@ describe("lib/link/link", function() {
 
 		beforeEach(function() {
 			testConnector = new mock.MockConnector(src, dst);
-			testLink = new lib.Link(lib.logger, testConnector);
+			testLink = new lib.Link(testLogger, testConnector);
 		});
 
 		it("should handle unknown message", async function() {
@@ -415,8 +415,8 @@ describe("lib/link/link", function() {
 			});
 			it("should log validation errors from event handler", async function() {
 				let logged = [];
-				const originalError = lib.logger.error;
-				lib.logger.error = msg => { logged.push(msg); };
+				const originalError = testLogger.error;
+				testLogger.error = msg => { logged.push(msg); };
 				try {
 					testLink.handle(SimpleEvent, async () => {
 						testLink.sendEvent(new NumberEvent("not a number"), dst);
@@ -424,7 +424,7 @@ describe("lib/link/link", function() {
 					testConnector.emit("message", new lib.MessageEvent(1, dst, src, "SimpleEvent"));
 					await new Promise(resolve => setImmediate(resolve));
 				} finally {
-					lib.logger.error = originalError;
+					testLogger.error = originalError;
 				}
 				assert.equal(logged.length, 1);
 				assert(logged[0].startsWith(
@@ -434,8 +434,8 @@ describe("lib/link/link", function() {
 			});
 			it("should fall back to message when event handler error has no stack", async function() {
 				let logged = [];
-				const originalError = lib.logger.error;
-				lib.logger.error = msg => { logged.push(msg); };
+				const originalError = testLogger.error;
+				testLogger.error = msg => { logged.push(msg); };
 				try {
 					testLink.handle(SimpleEvent, async () => {
 						let err = new Error("no stack");
@@ -445,7 +445,7 @@ describe("lib/link/link", function() {
 					testConnector.emit("message", new lib.MessageEvent(1, dst, src, "SimpleEvent"));
 					await new Promise(resolve => setImmediate(resolve));
 				} finally {
-					lib.logger.error = originalError;
+					testLogger.error = originalError;
 				}
 				assert.deepEqual(logged, ["Unexpected error handling SimpleEvent:\nno stack"]);
 			});
@@ -545,7 +545,7 @@ describe("lib/link/link", function() {
 				// what gates permission checking, see link.js _processMessage.
 				function controlSetup() {
 					const connector = new mock.MockConnector(dst, src);
-					const link = new lib.Link(lib.logger, connector);
+					const link = new lib.Link(testLogger, connector);
 					const message = new lib.MessageRequest(1, src, dst, "SimpleRequest");
 					return { connector, link, message };
 				}
@@ -568,15 +568,15 @@ describe("lib/link/link", function() {
 					let handled = false;
 					let errored = false;
 					const logged = [];
-					const originalError = lib.logger.error;
-					lib.logger.error = msg => { logged.push(msg); };
+					const originalError = testLogger.error;
+					testLogger.error = msg => { logged.push(msg); };
 					connector.on("error", () => { errored = true; });
 					try {
 						link.handle(SimpleRequest, async () => { handled = true; });
 						link.validatePermission = () => { throwSimple("check is broken"); };
 						connector.emit("message", message);
 					} finally {
-						lib.logger.error = originalError;
+						testLogger.error = originalError;
 					}
 					assert(!errored, "non-ClientError escaped to the connector error path");
 					assert(!handled, "handler ran after the permission check threw");
@@ -649,9 +649,9 @@ describe("lib/link/link", function() {
 			// leaving it recorded has it answered twice, see #650.
 			function forwardingSetup() {
 				const originConnector = new mock.MockConnector(dst, src);
-				const origin = new lib.Link(lib.logger, originConnector);
+				const origin = new lib.Link(testLogger, originConnector);
 				const nextHopConnector = new mock.MockConnector(src, dst);
-				const nextHop = new lib.Link(lib.logger, nextHopConnector);
+				const nextHop = new lib.Link(testLogger, nextHopConnector);
 				const message = new lib.MessageRequest(1, src, dst, "SimpleRequest");
 				return { origin, originConnector, nextHop, nextHopConnector, message };
 			}
@@ -706,10 +706,10 @@ describe("lib/link/link", function() {
 				const [hostSideConnector, hostConnector] = lib.VirtualConnector.makePair(
 					addr("controller"), addr({ hostId: 1 })
 				);
-				const client = new lib.Link(lib.logger, clientConnector);
-				const controlSide = new lib.Link(lib.logger, controlConnector);
-				const hostSide = new lib.Link(lib.logger, hostSideConnector);
-				const host = new lib.Link(lib.logger, hostConnector);
+				const client = new lib.Link(testLogger, clientConnector);
+				const controlSide = new lib.Link(testLogger, controlConnector);
+				const hostSide = new lib.Link(testLogger, hostSideConnector);
+				const host = new lib.Link(testLogger, hostConnector);
 				controlSide.router = { forwardMessage(origin, message) {
 					hostSide.forwardRequest(message, origin);
 					return true;
@@ -725,14 +725,14 @@ describe("lib/link/link", function() {
 				const { client, host } = forwardingSetup();
 				host.handle(ErrorTestRequest, async () => { throw err; });
 				const logged = [];
-				const originalError = lib.logger.error;
-				lib.logger.error = msg => { logged.push(msg); };
+				const originalError = testLogger.error;
+				testLogger.error = msg => { logged.push(msg); };
 				try {
 					await client.sendTo({ hostId: 1 }, new ErrorTestRequest());
 				} catch (received) {
 					return { received, logged };
 				} finally {
-					lib.logger.error = originalError;
+					testLogger.error = originalError;
 				}
 				throw new Error("Request did not reject");
 			}
@@ -802,8 +802,8 @@ describe("lib/link/link", function() {
 			});
 			it("should log validation errors from snoop handler", async function() {
 				let logged = [];
-				const originalError = lib.logger.error;
-				lib.logger.error = msg => { logged.push(msg); };
+				const originalError = testLogger.error;
+				testLogger.error = msg => { logged.push(msg); };
 				try {
 					testLink.handle(SimpleEvent, async () => {});
 					testLink.snoopEvent(SimpleEvent, async () => {
@@ -812,7 +812,7 @@ describe("lib/link/link", function() {
 					testConnector.emit("message", new lib.MessageEvent(1, dst, src, "SimpleEvent"));
 					await new Promise(resolve => setImmediate(resolve));
 				} finally {
-					lib.logger.error = originalError;
+					testLogger.error = originalError;
 				}
 				assert.equal(logged.length, 1);
 				assert(logged[0].startsWith(
@@ -822,8 +822,8 @@ describe("lib/link/link", function() {
 			});
 			it("should fall back to message when snoop handler error has no stack", async function() {
 				let logged = [];
-				const originalError = lib.logger.error;
-				lib.logger.error = msg => { logged.push(msg); };
+				const originalError = testLogger.error;
+				testLogger.error = msg => { logged.push(msg); };
 				try {
 					testLink.handle(SimpleEvent, async () => {});
 					testLink.snoopEvent(SimpleEvent, async () => {
@@ -834,7 +834,7 @@ describe("lib/link/link", function() {
 					testConnector.emit("message", new lib.MessageEvent(1, dst, src, "SimpleEvent"));
 					await new Promise(resolve => setImmediate(resolve));
 				} finally {
-					lib.logger.error = originalError;
+					testLogger.error = originalError;
 				}
 				assert.deepEqual(logged, ["Unexpected error snooping SimpleEvent:\nno stack"]);
 			});

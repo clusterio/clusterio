@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
 import { Controller, ControlConnection, ControllerRouter } from "@clusterio/controller";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 const addr = lib.Address.fromShorthand;
 
@@ -11,7 +11,7 @@ describe("controller/src/ControllerRouter", function() {
 	let connection;
 	let warnings;
 	beforeEach(function() {
-		controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
+		controller = new Controller(testLogger, testLogger, [], new lib.ControllerConfig("controller"));
 		warnings = [];
 		controller.logger = { warn: message => { warnings.push(message); } };
 		router = new ControllerRouter(controller);

@@ -8,14 +8,14 @@ import {
 	pollTimeoutMs, maxPendingPerAddress, maxNameLength,
 } from "@clusterio/controller/dist/node/src/HostPairingManager.js";
 
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 const codePattern = /^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$/;
 
 function makeController() {
 	const config = new lib.ControllerConfig("controller");
 	config.set("controller.auth_secret", Buffer.from("TestSecretDoNotUse").toString("base64"));
-	return new Controller(lib.logger, lib.logger, [], config);
+	return new Controller(testLogger, testLogger, [], config);
 }
 
 /**
@@ -366,11 +366,11 @@ describe("controller/src/HostPairingManager", function() {
 			let originalWarn;
 			beforeEach(function() {
 				warnings = [];
-				originalWarn = lib.logger.warn;
-				lib.logger.warn = msg => { warnings.push(msg); };
+				originalWarn = testLogger.warn;
+				testLogger.warn = msg => { warnings.push(msg); };
 			});
 			afterEach(function() {
-				lib.logger.warn = originalWarn;
+				testLogger.warn = originalWarn;
 			});
 
 			it("should expire a request the host stopped polling", function() {

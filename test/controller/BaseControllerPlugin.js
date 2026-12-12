@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import * as mock from "../mock.js";
 import * as controller from "@clusterio/controller";
+import { nullLogger } from "../../tests/shared/logger.ts";
 
 describe("controller/src/BaseControllerPlugin", function() {
 	describe("class BaseControllerPlugin", function() {
@@ -12,12 +13,12 @@ describe("controller/src/BaseControllerPlugin", function() {
 		});
 
 		it("should be constructible", async function() {
-			const plugin = new controller.BaseControllerPlugin(info, mockController, {}, new mock.MockLogger());
+			const plugin = new controller.BaseControllerPlugin(info, mockController, {}, nullLogger());
 			await plugin.init();
 			assert.equal(mockController.hooks.size, 0);
 		});
 		it("should be constructible from a load context", async function() {
-			const logger = new mock.MockLogger();
+			const logger = nullLogger();
 			const plugin = controller.BaseControllerPlugin.fromContext({
 				plugin: info, controller: mockController, metrics: {}, logger,
 			});
@@ -32,7 +33,7 @@ describe("controller/src/BaseControllerPlugin", function() {
 				async onInstanceStatusChanged(instance, prev) { calls.push(["status", instance, prev]); }
 				onHostConnectionEvent(connection, event) { calls.push(["host", connection, event]); }
 			}
-			const plugin = new ControllerPlugin(info, mockController, {}, new mock.MockLogger());
+			const plugin = new ControllerPlugin(info, mockController, {}, nullLogger());
 			assert.deepEqual([...mockController.hooks.attached], ["test"]);
 			assert.equal(mockController.hooks.shutdown.size, 0);
 
@@ -50,7 +51,7 @@ describe("controller/src/BaseControllerPlugin", function() {
 				async onSaveData() { }
 				async onShutdown() { }
 			}
-			const plugin = new ControllerPlugin(info, mockController, {}, new mock.MockLogger());
+			const plugin = new ControllerPlugin(info, mockController, {}, nullLogger());
 			assert.equal(mockController.hooks.size, 1);
 			plugin.detachHooks();
 			assert.equal(mockController.hooks.size, 0);

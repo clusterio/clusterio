@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import fsSync from "node:fs";
 import * as lib from "@clusterio/lib";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 // Installation with dependencies installed from a path, an alias, git and the registry. Pinned
 // installs and updates must not replace the ones not from the registry.
@@ -36,44 +36,44 @@ describe("lib/rce_ops", function() {
 	describe("updatePackage()", function() {
 		it("runs", async function() {
 			// In dev env no side effects occur, so best we can do is check it doesn't error
-			await lib.updatePackage(lib.logger, "foo");
+			await lib.updatePackage(testLogger, "foo");
 		});
 	});
 
 	describe("installPackage()", function() {
 		it("runs", async function() {
 			// In dev env no side effects occur, so best we can do is check it doesn't error
-			await lib.installPackage(lib.logger, "foo");
+			await lib.installPackage(testLogger, "foo");
 		});
 
 		describe("npm-operation.lock", function() {
 			const lockPath = "npm-operation.lock";
 			const inProgress = /Another package operation is already in progress/;
-			const audit = lib.logger.audit;
+			const audit = testLogger.audit;
 			const recoveryPath = `${lockPath}.recovery`;
 			afterEach(async function() {
-				lib.logger.audit = audit;
+				testLogger.audit = audit;
 				await fs.rm(lockPath, { force: true });
 				await fs.rm(recoveryPath, { force: true });
 			});
 
 			it("rejects while another operation is in progress", async function() {
 				let nested;
-				lib.logger.audit = function() {
-					lib.logger.audit = audit;
-					nested = lib.installPackage(lib.logger, "bar");
+				testLogger.audit = function() {
+					testLogger.audit = audit;
+					nested = lib.installPackage(testLogger, "bar");
 				};
-				await lib.installPackage(lib.logger, "foo");
+				await lib.installPackage(testLogger, "foo");
 				await assert.rejects(nested, inProgress);
 				// The lock is released once the operation finishes
-				await lib.installPackage(lib.logger, "foo");
+				await lib.installPackage(testLogger, "foo");
 				await assert.rejects(fs.access(lockPath));
 			});
 			it("runs only one of several operations started together", async function() {
 				const results = await Promise.allSettled([
-					lib.installPackage(lib.logger, "foo"),
-					lib.updatePackage(lib.logger, "bar"),
-					lib.installPackage(lib.logger, "baz"),
+					lib.installPackage(testLogger, "foo"),
+					lib.updatePackage(testLogger, "bar"),
+					lib.installPackage(testLogger, "baz"),
 				]);
 				assert.deepEqual(results.map(result => result.status), ["fulfilled", "rejected", "rejected"]);
 				for (const result of results.slice(1)) {
@@ -82,74 +82,74 @@ describe("lib/rce_ops", function() {
 			});
 			it("holds the lock file while the operation runs", async function() {
 				let lockContent;
-				lib.logger.audit = function() {
+				testLogger.audit = function() {
 					// eslint-disable-next-line node/no-sync
 					lockContent = fsSync.readFileSync(lockPath, "utf8");
 				};
-				await lib.installPackage(lib.logger, "foo");
+				await lib.installPackage(testLogger, "foo");
 				assert.equal(lockContent, `${process.pid} ${performance.timeOrigin}\n`);
 				await assert.rejects(fs.access(lockPath));
 			});
 			it("releases the lock when the operation fails", async function() {
-				lib.logger.audit = function() {
+				testLogger.audit = function() {
 					throw new Error("operation failed");
 				};
-				await assert.rejects(lib.installPackage(lib.logger, "foo"), /operation failed/);
-				lib.logger.audit = audit;
+				await assert.rejects(lib.installPackage(testLogger, "foo"), /operation failed/);
+				testLogger.audit = audit;
 				await assert.rejects(fs.access(lockPath));
-				await lib.installPackage(lib.logger, "foo");
+				await lib.installPackage(testLogger, "foo");
 			});
 			it("leaves a lock it does not own in place", async function() {
-				lib.logger.audit = function() {
+				testLogger.audit = function() {
 					// eslint-disable-next-line node/no-sync
 					fsSync.writeFileSync(lockPath, `${process.ppid}\n`);
 				};
-				await lib.installPackage(lib.logger, "foo");
+				await lib.installPackage(testLogger, "foo");
 				assert.equal(await fs.readFile(lockPath, "utf8"), `${process.ppid}\n`);
 			});
 			it("rejects while another process holds the lock", async function() {
 				// A standalone controller and host share the installation directory
 				await fs.writeFile(lockPath, `${process.ppid}\n`);
-				await assert.rejects(lib.installPackage(lib.logger, "foo"), inProgress);
+				await assert.rejects(lib.installPackage(testLogger, "foo"), inProgress);
 				assert.equal(await fs.readFile(lockPath, "utf8"), `${process.ppid}\n`);
 			});
 			it("rejects while another copy of lib in this process holds the lock", async function() {
 				const rceOpsUrl = new URL("../../packages/lib/dist/node/src/rce_ops.js", import.meta.url);
 				const otherCopy = await import(`${rceOpsUrl.href}?copy`);
-				await lib.installPackage(lib.logger, "foo", async () => {
-					await assert.rejects(otherCopy.installPackage(lib.logger, "bar"), inProgress);
+				await lib.installPackage(testLogger, "foo", async () => {
+					await assert.rejects(otherCopy.installPackage(testLogger, "bar"), inProgress);
 				});
 			});
 			it("names the process holding the lock", async function() {
 				await fs.writeFile(lockPath, `${process.ppid} 1234.5\n`);
 				await assert.rejects(
-					lib.installPackage(lib.logger, "foo"), new RegExp(`held by process ${process.ppid}\\)`)
+					lib.installPackage(testLogger, "foo"), new RegExp(`held by process ${process.ppid}\\)`)
 				);
 			});
 			it("reports an interrupted recovery", async function() {
 				await fs.writeFile(lockPath, "999999999\n");
 				await fs.writeFile(recoveryPath, "999999999\n");
-				await assert.rejects(lib.installPackage(lib.logger, "foo"), /remove .*npm-operation\.lock\.recovery/);
+				await assert.rejects(lib.installPackage(testLogger, "foo"), /remove .*npm-operation\.lock\.recovery/);
 			});
 		});
 	});
 
 	describe("packageOperationRunning()", function() {
 		const lockPath = "npm-operation.lock";
-		const audit = lib.logger.audit;
+		const audit = testLogger.audit;
 		afterEach(async function() {
-			lib.logger.audit = audit;
+			testLogger.audit = audit;
 			await fs.rm(lockPath, { force: true });
 		});
 
 		it("reports whether an operation is running", async function() {
 			assert.equal(await lib.packageOperationRunning(), false);
 			let running;
-			lib.logger.audit = function() {
-				lib.logger.audit = audit;
+			testLogger.audit = function() {
+				testLogger.audit = audit;
 				running = lib.packageOperationRunning();
 			};
-			await lib.installPackage(lib.logger, "foo");
+			await lib.installPackage(testLogger, "foo");
 			assert.equal(await running, true);
 			assert.equal(await lib.packageOperationRunning(), false);
 			await fs.writeFile(lockPath, `${process.ppid}\n`);
@@ -161,14 +161,14 @@ describe("lib/rce_ops", function() {
 
 	describe("handleUpdateAll()", function() {
 		it("updates the core package and all npm plugins in one command", async function() {
-			const _audit = lib.logger.audit;
+			const _audit = testLogger.audit;
 			const messages = [];
-			lib.logger.audit = (msg) => { messages.push(msg); };
+			testLogger.audit = (msg) => { messages.push(msg); };
 			try {
 				const pluginInfos = [{ npmPackage: "foo" }, { name: "local" }, { npmPackage: "bar" }];
-				await lib.handleUpdateAll(lib.logger, "core", pluginInfos);
+				await lib.handleUpdateAll(testLogger, "core", pluginInfos);
 			} finally {
-				lib.logger.audit = _audit;
+				testLogger.audit = _audit;
 			}
 			assert.deepEqual(messages, ["RCE | npm update --save core foo bar"]);
 		});
@@ -176,15 +176,15 @@ describe("lib/rce_ops", function() {
 
 	describe("handlePluginUpdate()", function() {
 		it("runs", async function() {
-			await lib.handlePluginUpdate(lib.logger, "foo", [{ npmPackage: "foo" }]);
+			await lib.handlePluginUpdate(testLogger, "foo", [{ npmPackage: "foo" }]);
 		});
 		it("rejects when plugin not installed", async function() {
 			await assert.rejects(
-				lib.handlePluginUpdate(lib.logger, "foo", []),
+				lib.handlePluginUpdate(testLogger, "foo", []),
 				/Plugin foo is not installed on this machine/
 			);
 			await assert.rejects(
-				lib.handlePluginUpdate(lib.logger, "foo@1.2.3", []),
+				lib.handlePluginUpdate(testLogger, "foo@1.2.3", []),
 				/Plugin foo is not installed on this machine/
 			);
 		});
@@ -196,11 +196,11 @@ describe("lib/rce_ops", function() {
 				return { ok: true };
 			};
 			try {
-				await lib.handlePluginUpdate(lib.logger, "@scope/foo@1.2.3", [{ npmPackage: "@scope/foo" }]);
+				await lib.handlePluginUpdate(testLogger, "@scope/foo@1.2.3", [{ npmPackage: "@scope/foo" }]);
 				assert.equal(calledWith, "https://registry.npmjs.com/@scope/foo/1.2.3");
 				global.fetch = function() { return { ok: false }; };
 				await assert.rejects(
-					lib.handlePluginUpdate(lib.logger, "foo@9.9.9", [{ npmPackage: "foo" }]),
+					lib.handlePluginUpdate(testLogger, "foo@9.9.9", [{ npmPackage: "foo" }]),
 					/Unknown plugin: foo@9.9.9/,
 				);
 			} finally {
@@ -214,10 +214,10 @@ describe("lib/rce_ops", function() {
 			it("rejects pinned updates of dependencies not from the registry", async function() {
 				for (const name of ["linked", "aliased", "from-git", "optional"]) {
 					const error = new RegExp(`${name} is not installed from npm on this machine`);
-					const update = lib.handlePluginUpdate(lib.logger, `${name}@2.0.0`, [{ npmPackage: name }]);
+					const update = lib.handlePluginUpdate(testLogger, `${name}@2.0.0`, [{ npmPackage: name }]);
 					await assert.rejects(update, error);
 				}
-				await lib.handlePluginUpdate(lib.logger, "published@2.0.0", [{ npmPackage: "published" }]);
+				await lib.handlePluginUpdate(testLogger, "published@2.0.0", [{ npmPackage: "published" }]);
 			});
 			it("rejects pinned updates of a plugin another plugin installs from git", async function() {
 				const modules = path.join(dir, "node_modules");
@@ -229,7 +229,7 @@ describe("lib/rce_ops", function() {
 				await plugin("child", {});
 				try {
 					await assert.rejects(
-						lib.handlePluginUpdate(lib.logger, "child@2.0.0", [{ npmPackage: "child" }]),
+						lib.handlePluginUpdate(testLogger, "child@2.0.0", [{ npmPackage: "child" }]),
 						/child is not installed from npm on this machine/,
 					);
 				} finally {
@@ -250,7 +250,7 @@ describe("lib/rce_ops", function() {
 				await plugin("child", {});
 				try {
 					await assert.rejects(
-						lib.handlePluginUpdate(lib.logger, "child@2.0.0", [{ npmPackage: "child" }]),
+						lib.handlePluginUpdate(testLogger, "child@2.0.0", [{ npmPackage: "child" }]),
 						/child is not installed from npm on this machine/,
 					);
 				} finally {
@@ -270,7 +270,7 @@ describe("lib/rce_ops", function() {
 				};
 				try {
 					const error = /published is not installed from npm on this machine/;
-					const update = lib.handlePluginUpdate(lib.logger, "published@2.0.0", [{ npmPackage: "published" }]);
+					const update = lib.handlePluginUpdate(testLogger, "published@2.0.0", [{ npmPackage: "published" }]);
 					await assert.rejects(update, error);
 				} finally {
 					global.fetch = function() { return { ok: true }; };
@@ -296,7 +296,7 @@ describe("lib/rce_ops", function() {
 				return { ok: true };
 			};
 
-			await lib.handlePluginInstall(lib.logger, "foo");
+			await lib.handlePluginInstall(testLogger, "foo");
 			assert.equal(calledWith, "https://registry.npmjs.com/foo");
 		});
 		it("installs a pinned version", async function() {
@@ -306,25 +306,25 @@ describe("lib/rce_ops", function() {
 				return { ok: true };
 			};
 
-			assert.equal(await lib.handlePluginInstall(lib.logger, "foo@1.2.3"), "foo");
+			assert.equal(await lib.handlePluginInstall(testLogger, "foo@1.2.3"), "foo");
 			assert.equal(calledWith, "https://registry.npmjs.com/foo/1.2.3");
-			assert.equal(await lib.handlePluginInstall(lib.logger, "@scope/foo@1.0.0-alpha.1"), "@scope/foo");
+			assert.equal(await lib.handlePluginInstall(testLogger, "@scope/foo@1.0.0-alpha.1"), "@scope/foo");
 			assert.equal(calledWith, "https://registry.npmjs.com/@scope/foo/1.0.0-alpha.1");
-			await lib.handlePluginInstall(lib.logger, "@scope/foo");
+			await lib.handlePluginInstall(testLogger, "@scope/foo");
 			assert.equal(calledWith, "https://registry.npmjs.com/@scope/foo");
 		});
 		it("rejects unregistered versions", async function() {
 			global.fetch = function() { return { ok: false }; };
-			await assert.rejects(lib.handlePluginInstall(lib.logger, "foo@9.9.9"), /Unknown plugin: foo@9.9.9/);
+			await assert.rejects(lib.handlePluginInstall(testLogger, "foo@9.9.9"), /Unknown plugin: foo@9.9.9/);
 		});
 		it("rejects invalid versions", async function() {
-			await assert.rejects(lib.handlePluginInstall(lib.logger, "foo@"), /Invalid plugin version: /);
-			await assert.rejects(lib.handlePluginInstall(lib.logger, "foo@-1"), /Invalid plugin version: -1/);
+			await assert.rejects(lib.handlePluginInstall(testLogger, "foo@"), /Invalid plugin version: /);
+			await assert.rejects(lib.handlePluginInstall(testLogger, "foo@-1"), /Invalid plugin version: -1/);
 		});
 		it("rejects when name too long", async function() {
 			const pluginName = "a".repeat(215);
 			await assert.rejects(
-				lib.handlePluginInstall(lib.logger, pluginName),
+				lib.handlePluginInstall(testLogger, pluginName),
 				{ message: `Invalid plugin name: ${pluginName}` }
 			);
 		});
@@ -338,14 +338,14 @@ describe("lib/rce_ops", function() {
 				".", "..", "./foo", "../foo", "foo/latest", "@clusterio/lib/latest", "-/ping", "-foo", ".foo",
 				"_foo", "@scope", "@scope/", "@/foo", "@scope/foo/bar", "foo/bar@1.0.0", "github:foo/bar",
 			]) {
-				await assert.rejects(lib.handlePluginInstall(lib.logger, spec), /Invalid plugin name/, spec);
+				await assert.rejects(lib.handlePluginInstall(testLogger, spec), /Invalid plugin name/, spec);
 			}
 			assert.equal(fetched, false);
 		});
 		it("rejects when invalid symbol present", async function() {
 			const pluginName = "?";
 			await assert.rejects(
-				lib.handlePluginInstall(lib.logger, pluginName),
+				lib.handlePluginInstall(testLogger, pluginName),
 				{ message: `Invalid plugin name: ${pluginName}` },
 			);
 		});
@@ -356,7 +356,7 @@ describe("lib/rce_ops", function() {
 				return { ok: false };
 			};
 
-			await assert.rejects(lib.handlePluginInstall(lib.logger, "foo"), /Unknown plugin: foo/);
+			await assert.rejects(lib.handlePluginInstall(testLogger, "foo"), /Unknown plugin: foo/);
 			assert.equal(calledWith, "https://registry.npmjs.com/foo");
 		});
 
@@ -366,9 +366,9 @@ describe("lib/rce_ops", function() {
 			it("rejects pinned installs of dependencies not from the registry", async function() {
 				for (const name of ["linked", "aliased", "from-git", "optional"]) {
 					const error = new RegExp(`${name} is not installed from npm on this machine`);
-					await assert.rejects(lib.handlePluginInstall(lib.logger, `${name}@2.0.0`), error);
+					await assert.rejects(lib.handlePluginInstall(testLogger, `${name}@2.0.0`), error);
 				}
-				await lib.handlePluginInstall(lib.logger, "published@2.0.0");
+				await lib.handlePluginInstall(testLogger, "published@2.0.0");
 			});
 			it("checks the source again once it holds the lock", async function() {
 				const packageJsonPath = path.join(dir, "package.json");
@@ -382,7 +382,7 @@ describe("lib/rce_ops", function() {
 				};
 				try {
 					const error = /published is not installed from npm on this machine/;
-					await assert.rejects(lib.handlePluginInstall(lib.logger, "published@2.0.0"), error);
+					await assert.rejects(lib.handlePluginInstall(testLogger, "published@2.0.0"), error);
 				} finally {
 					global.fetch = function() { return { ok: true }; };
 					await fs.writeFile(packageJsonPath, original);

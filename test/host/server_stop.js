@@ -4,6 +4,7 @@ import path from "node:path";
 
 import * as lib from "@clusterio/lib";
 import { FactorioServer } from "@clusterio/host/dist/node/src/server.js";
+import { testLogger } from "../setup_logging.js";
 
 
 // Stand-in for the Factorio child process, only exit and kill are used here.
@@ -17,7 +18,7 @@ class FakeProcess extends events.EventEmitter {
 function createStartedServer() {
 	const server = new FactorioServer(
 		path.join("test", "file", "factorio"), path.join("temp", "test", "server"),
-		path.join("test", "file", "factorio", "0.1.2", "data"), "0.1.2", { logger: lib.logger, rconPassword: "" },
+		path.join("test", "file", "factorio", "0.1.2", "data"), "0.1.2", { logger: testLogger, rconPassword: "" },
 	);
 	server._state = "running";
 	server._rconReady = false;

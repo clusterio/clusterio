@@ -6,7 +6,7 @@ import * as lib from "@clusterio/lib";
 import { Controller, ControlConnection } from "@clusterio/controller";
 import { Host } from "@clusterio/host";
 
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 import { testRoundTripJsonSerialisable } from "../common.js";
 
 describe("messages/plugin", function() {
@@ -23,7 +23,7 @@ describe("messages/plugin", function() {
 			lib.Address.fromShorthand("controller"),
 			lib.Address.fromShorthand({ controlId: 1 }),
 		);
-		controller = new Controller(lib.logger, lib.logger, [], controllerConfig);
+		controller = new Controller(testLogger, testLogger, [], controllerConfig);
 		const user = controller.users.getOrCreateUser("test");
 		controlConnection = new ControlConnection({ version: "2.0.0" }, connection, controller, user, 1);
 
@@ -32,7 +32,7 @@ describe("messages/plugin", function() {
 			lib.Address.fromShorthand({ hostId: 1 }),
 			lib.Address.fromShorthand("controller"),
 		);
-		host = new Host(lib.logger, hostConnector, hostConfig, []);
+		host = new Host(testLogger, hostConnector, hostConfig, []);
 	});
 
 	describe("PluginDetails", function() {

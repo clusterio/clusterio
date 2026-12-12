@@ -67,9 +67,9 @@ t.test("ConsoleTransport", async t1 => {
 		const calls: unknown[] = [];
 		t2.intercept(console, "warn", { value: (message: unknown) => { calls.push(message); } });
 		const transport = new lib.ConsoleTransport({ format: new lib.WebConsoleFormat() });
-		lib.logger.add(transport);
-		t2.teardown(() => { lib.logger.remove(transport); });
-		lib.logger.warn("careful", { plugin: "test" });
+		const logger = lib.createLogger();
+		logger.add(transport);
+		logger.warn("careful", { plugin: "test" });
 		await new Promise(resolve => setImmediate(resolve));
 		t2.strictSame(calls, ["[warn] test: careful"]);
 	});
@@ -157,10 +157,11 @@ t.test("logFilter()", async t1 => {
 	});
 });
 
-t.test("logger", async t1 => {
+t.test("createLogger", async t1 => {
 	t1.test("has a method for each level", async t2 => {
+		const logger = lib.createLogger();
 		for (const level of Object.keys(lib.levels)) {
-			t2.type((lib.logger as any)[level], "function", level);
+			t2.type((logger as any)[level], "function", level);
 		}
 	});
 });

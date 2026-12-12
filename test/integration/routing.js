@@ -7,6 +7,7 @@ import { MockServer } from "../mock.js";
 
 // Although there are no imports, the file has side-effects such as "before" which can effect tests
 import "./index.js";
+import { testLogger } from "../setup_logging.js";
 
 const addr = lib.Address.fromShorthand;
 
@@ -25,7 +26,7 @@ function connectHost(controller, hostId, plugins) {
 	controller.wsServer.hostConnections.set(hostId, hostConnection);
 	const hostConfig = new lib.HostConfig("host");
 	hostConfig.set("host.id", hostId);
-	return new Host(lib.logger, hostSide, hostConfig, []);
+	return new Host(testLogger, hostSide, hostConfig, []);
 }
 
 /**
@@ -59,7 +60,7 @@ function connectControl(controller, controlId) {
 	const user = controller.users.getOrCreateUser("test");
 	const controlConnection = new ControlConnection(registerData, controllerSide, controller, user, controlId);
 	controller.wsServer.controlConnections.set(controlId, controlConnection);
-	return new Control(lib.logger, controlSide);
+	return new Control(testLogger, controlSide);
 }
 
 class TestRequest {
@@ -107,7 +108,7 @@ describe("Integration of link routing", function() {
 	let controlB;
 
 	beforeEach(function() {
-		controller = new Controller(lib.logger, {}, [], new lib.ControllerConfig("controller"));
+		controller = new Controller(testLogger, {}, [], new lib.ControllerConfig("controller"));
 		hostA = connectHost(controller, 10, []);
 		hostB = connectHost(controller, 20, []);
 		instanceA1 = connectInstance(controller, hostA, 11);

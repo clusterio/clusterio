@@ -6,11 +6,11 @@ import path from "node:path";
 import * as lib from "@clusterio/lib";
 import { InstanceManager } from "@clusterio/controller";
 import { FactorioServer, _getFactorioVersion } from "@clusterio/host/dist/node/src/server.js";
-import { logger } from "@clusterio/lib";
 
 import { factorioDir, requiresFactorio } from "./index.js";
 import { slowTest } from "../common.js";
 import { getTestRconPort } from "./rcon_port.js";
+import { testLogger } from "../setup_logging.js";
 
 
 describe("Integration of host/src/server", function() {
@@ -45,7 +45,7 @@ describe("Integration of host/src/server", function() {
 
 		// A server runs Factorio once, tests after a stop need a new one
 		async function newServer() {
-			server = await FactorioServer.fromOptions(factorioDir, writePath, { logger });
+			server = await FactorioServer.fromOptions(factorioDir, writePath, { logger: testLogger });
 			// Let Factorio bind an OS-assigned UDP port instead of guessing a free one.
 			server.gamePort = 0;
 			server.on("output", function(output) {
@@ -55,7 +55,7 @@ describe("Integration of host/src/server", function() {
 					// the server has closed for mysterious reasons.
 					// I have no idea what causes it, but it causes a write
 					// after end error if not handled.
-					logger.error(`Factorio stderr: ${JSON.stringify(output)}`);
+					testLogger.error(`Factorio stderr: ${JSON.stringify(output)}`);
 					return;
 				}
 				logFile.write(`${JSON.stringify(output)}\n`);

@@ -3,7 +3,7 @@ import events from "node:events";
 
 import * as lib from "@clusterio/lib";
 import { MockConnector, MockControl } from "../mock.js";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 import { HostPairingSubscriber } from "../../packages/web_ui/src/util/host_pairing.ts";
 
@@ -15,7 +15,7 @@ describe("web_ui/util/host_pairing", function() {
 		let subscriber;
 
 		beforeEach(function() {
-			mockControl = new MockControl(lib.logger, new MockConnector(addr({ controlId: 0 }), addr("controller")));
+			mockControl = new MockControl(testLogger, new MockConnector(addr({ controlId: 0 }), addr("controller")));
 			subscriber = new HostPairingSubscriber(mockControl, () => true);
 		});
 

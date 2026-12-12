@@ -97,8 +97,8 @@ describe("create installer CLI", function() {
 				await execFileAsync(process.execPath, [
 					"--input-type=module", "--eval",
 					`import { loadPluginList } from ${JSON.stringify(discoveryUrl)};
-					import { logger } from ${JSON.stringify(loggingUrl)};
-					await loadPluginList({ logger, pluginListPath: "plugin-list.json" });`,
+					import { createLogger } from ${JSON.stringify(loggingUrl)};
+					await loadPluginList({ logger: createLogger(), pluginListPath: "plugin-list.json" });`,
 				], { cwd: directory });
 				assert.deepEqual(JSON.parse(await fs.readFile(listPath)), [
 					...previousEntries,

@@ -101,7 +101,7 @@ async function setup(t1: Test, checkIntervalMs = 1000, burstAllowanceBytes = 0) 
 	const config = new lib.ControllerConfig("controller");
 	config.set("controller.auth_secret", authSecret);
 	config.set("controller.mods_directory", path.join(dir, "mods"));
-	const controller = new Controller(nullLogger(), lib.logger as any, [], config) as any;
+	const controller = new Controller(nullLogger(), nullLogger() as any, [], config) as any;
 	// Keeps express from printing errors to stderr
 	controller.app.set("env", "test");
 	controller.roles.set(new lib.Role(5, "Admin", "", new Set(["core.admin"])));

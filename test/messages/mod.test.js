@@ -5,7 +5,7 @@ import { ModDependencyResolveRequest, ModDependency, ModInfo } from "@clusterio/
 import { Controller, ControlConnection } from "@clusterio/controller";
 
 import { externalTest, testMatrix, testRoundTripJsonSerialisable } from "../common.js";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 describe("messages/mod", function() {
 	/** @type {Controller} */
@@ -55,7 +55,7 @@ describe("messages/mod", function() {
 			lib.Address.fromShorthand("controller"),
 			lib.Address.fromShorthand({ controlId: 1 }),
 		);
-		controller = new Controller(lib.logger, lib.logger, [], controllerConfig);
+		controller = new Controller(testLogger, testLogger, [], controllerConfig);
 		const user = controller.users.getOrCreateUser("test");
 		controlConnection = new ControlConnection({ version: "2.0.0" }, connection, controller, user, 1);
 	});

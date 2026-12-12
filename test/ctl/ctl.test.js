@@ -3,6 +3,7 @@ import * as lib from "@clusterio/lib";
 import { Ctl, connectToController } from "@clusterio/ctl/dist/node/ctl.js";
 import { CommandOutput } from "@clusterio/ctl/dist/node/src/command_ops.js";
 import * as mock from "../mock.js";
+import { testLogger } from "../setup_logging.js";
 
 /** Run fn and return the lines it printed with console.log */
 async function captureLog(fn) {
@@ -25,7 +26,7 @@ describe("ctl/ctl", function() {
 				lib.Address.fromShorthand({ controlId: 1 }),
 				lib.Address.fromShorthand("controller"),
 			);
-			ctl = new Ctl(lib.logger, connector, new lib.CtlConfig("control"));
+			ctl = new Ctl(testLogger, connector, new lib.CtlConfig("control"));
 		});
 
 		it("prints log events as JSON lines only when streaming the log", async function() {

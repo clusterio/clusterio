@@ -3,12 +3,12 @@ import events from "node:events";
 
 import * as lib from "@clusterio/lib";
 import * as mock from "../../mock.js";
-import "../../setup_logging.js";
+import { testLogger } from "../../setup_logging.js";
 
 
 describe("lib/link/connectors", function() {
 	describe("class WebSocketBaseConnector", function() {
-		let testConnector = new lib.WebSocketBaseConnector(lib.logger);
+		let testConnector = new lib.WebSocketBaseConnector(testLogger);
 
 		describe("._dropSendBufferSeq()", function() {
 			beforeEach(function() {
@@ -36,7 +36,7 @@ describe("lib/link/connectors", function() {
 	});
 
 	describe("class WebSocketClientConnector", function() {
-		let testConnector = new lib.WebSocketClientConnector(lib.logger, "url", 1);
+		let testConnector = new lib.WebSocketClientConnector(testLogger, "url", 1);
 		testConnector._socket = new mock.MockSocket();
 
 		describe(".sendHandshake()", function() {
@@ -126,7 +126,7 @@ describe("lib/link/connectors", function() {
 				assert.equal(testConnector._sendBufferSize, 0);
 			});
 			it("should clear the byte count when the session is invalidated or reset", function() {
-				const connector = new lib.WebSocketClientConnector(lib.logger, "url", 1);
+				const connector = new lib.WebSocketClientConnector(testLogger, "url", 1);
 				connector._socket = new mock.MockSocket();
 				clearBuffer(connector);
 				connector.send(textEvent(1, "\u20ac"));
@@ -179,7 +179,7 @@ describe("lib/link/connectors", function() {
 		describe(".reconnect()", function() {
 			let connector;
 			beforeEach(function() {
-				connector = new lib.WebSocketClientConnector(lib.logger, "url", 1);
+				connector = new lib.WebSocketClientConnector(testLogger, "url", 1);
 				connector._backoff.delay = () => 60000;
 			});
 			afterEach(function() {

@@ -5,10 +5,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import * as hostServer from "@clusterio/host/dist/node/src/server.js";
-import { InvalidStateTransitionError, Link, logger, wait } from "@clusterio/lib";
+import { InvalidStateTransitionError, Link, wait } from "@clusterio/lib";
 import { testLines } from "../lib/factorio/lines.js";
 import { slowTest, externalTest } from "../common.js";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 
 describe("host/server", function() {
@@ -268,7 +268,7 @@ describe("host/server", function() {
 		let server;
 		before(async function() {
 			server = await hostServer.FactorioServer.fromOptions(
-				path.join("test", "file", "factorio"), writePath, { logger }
+				path.join("test", "file", "factorio"), writePath, { logger: testLogger }
 			);
 		});
 
@@ -310,7 +310,7 @@ describe("host/server", function() {
 		describe(".fromOptions()", function() {
 			it("should resolve the requested version", async function() {
 				const found = await hostServer.FactorioServer.fromOptions(
-					path.join("test", "file", "factorio"), writePath, { logger, version: "0.1.1" }
+					path.join("test", "file", "factorio"), writePath, { logger: testLogger, version: "0.1.1" }
 				);
 				assert.equal(found.version, "0.1.1");
 				assert.equal(found.dataPath(), path.join("test", "file", "factorio", "0.1.1", "data"));
@@ -320,14 +320,14 @@ describe("host/server", function() {
 				assert.equal(typeof server.rconPassword, "string");
 				assert.equal(server.rconPassword.length, 10);
 				const given = await hostServer.FactorioServer.fromOptions(
-					path.join("test", "file", "factorio"), writePath, { logger, rconPassword: "secret" }
+					path.join("test", "file", "factorio"), writePath, { logger: testLogger, rconPassword: "secret" }
 				);
 				assert.equal(given.rconPassword, "secret");
 			});
 			it("should reject if the version is not installed", async function() {
 				await assert.rejects(
 					hostServer.FactorioServer.fromOptions(
-						path.join("test", "file", "factorio"), writePath, { logger, version: "0.1.5" }
+						path.join("test", "file", "factorio"), writePath, { logger: testLogger, version: "0.1.5" }
 					),
 					/Unable to find Factorio version 0.1.5/
 				);
@@ -394,7 +394,8 @@ describe("host/server", function() {
 				await fs.mkdir(createPath, { recursive: true });
 				const created = new hostServer.FactorioServer(
 					path.join("test", "file", "factorio"), createPath,
-					path.join("test", "file", "factorio", "0.1.2", "data"), "0.1.2", { logger, rconPassword: "" }
+					path.join("test", "file", "factorio", "0.1.2", "data"), "0.1.2",
+					{ logger: testLogger, rconPassword: "" },
 				);
 				// Node rejects the Factorio arguments and exits
 				created.binaryPath = () => process.execPath;
@@ -870,7 +871,7 @@ describe("host/server", function() {
 					// A target that matches the 0.1.5 download but not the installed 0.1.1
 					const newerTarget = target === "0.1.1" ? "0.1.5" : target;
 					it("should do nothing when there are no versions", async function() {
-						await hostServer.checkForUpdates(factorioDir, target, [], logger);
+						await hostServer.checkForUpdates(factorioDir, target, [], testLogger);
 
 						assert.equal(fetchCalledWith, null);
 					});
@@ -884,7 +885,7 @@ describe("host/server", function() {
 								stable: false,
 								version: "0.2.0",
 								headlessUrl: "test2",
-							}], logger);
+							}], testLogger);
 
 							assert.equal(fetchCalledWith, null);
 						});
@@ -898,7 +899,7 @@ describe("host/server", function() {
 							stable: false,
 							version: "0.1.0",
 							headlessUrl: "test2",
-						}], logger);
+						}], testLogger);
 
 						assert.equal(fetchCalledWith, null);
 					});
@@ -915,7 +916,7 @@ describe("host/server", function() {
 							stable: false,
 							version: "0.1.0",
 							headlessUrl: "test2",
-						}], logger);
+						}], testLogger);
 
 						assert.equal(fetchCalledWith, null);
 					});
@@ -985,19 +986,19 @@ describe("host/server", function() {
 				];
 				it("should download the linux-arm64 build", async function() {
 					await assert.rejects(
-						hostServer.checkForUpdates(factorioDir, "latest", versions, logger), /Fetch called/
+						hostServer.checkForUpdates(factorioDir, "latest", versions, testLogger), /Fetch called/
 					);
 					assert.equal(fetchCalledWith, "https://www.factorio.com/get-download/2.1.25/headless/linux-arm64");
 				});
 				it("should reject versions older than 2.1.18", async function() {
 					await assert.rejects(
-						hostServer.checkForUpdates(factorioDir, "2.1.17", versions, logger),
+						hostServer.checkForUpdates(factorioDir, "2.1.17", versions, testLogger),
 						/Factorio 2.1.17 has no ARM64 Linux headless build to download, ARM64 builds start at 2.1.18/
 					);
 					assert.equal(fetchCalledWith, null);
 				});
 				it("should accept an older version that is already installed", async function() {
-					await hostServer.checkForUpdates(factorioDir, "0.1", versions, logger);
+					await hostServer.checkForUpdates(factorioDir, "0.1", versions, testLogger);
 					assert.equal(fetchCalledWith, null);
 				});
 			});
@@ -1072,7 +1073,7 @@ describe("host/server", function() {
 					stable: true,
 					version: "2.0.73",
 					headlessUrl: "https://www.factorio.com/get-download/2.0.73/headless/linux64",
-				}], logger);
+				}], testLogger);
 			});
 		});
 	});

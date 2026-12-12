@@ -179,8 +179,6 @@ export function createLogger() {
 	}) as unknown as Logger;
 }
 
-export const logger = createLogger();
-
 // Who in their right mind thought that log levels should be hard coded
 // into the type when you can define custom levels you want to support?
 export type Logger = Omit<winston.Logger,

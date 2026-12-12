@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import path from "node:path";
 
 import { _exportLocale } from "@clusterio/host/dist/node/src/export.js";
-import { logger } from "@clusterio/lib";
 import { FactorioServer } from "@clusterio/host/dist/node/src/server.js";
 
 import { factorioDir, requiresFactorio } from "./index.js";
+import { testLogger } from "../setup_logging.js";
 
 
 describe("Integration of lib/factorio/export", function() {
@@ -13,7 +13,7 @@ describe("Integration of lib/factorio/export", function() {
 		requiresFactorio(this);
 		it("returns a nested Map with base game locale information", async function() {
 			let writePath = path.join("temp", "test", "server");
-			let testServer = await FactorioServer.fromOptions(factorioDir, writePath, { logger });
+			let testServer = await FactorioServer.fromOptions(factorioDir, writePath, { logger: testLogger });
 
 			let locale = await _exportLocale(testServer, new Map(), new Map(), ["base"], "en");
 
