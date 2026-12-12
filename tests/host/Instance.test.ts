@@ -302,6 +302,19 @@ t.test("Instance", async t1 => {
 			await tick();
 			t3.match(logs.error.args(), [[/^Error handling save-finished in instance test:\nError: no saves/]]);
 		});
+		t2.test("handles a finished autosave", async t3 => {
+			const { instance, server } = await makeInstance(t3);
+			const autosave = t3.capture(instance, "_autosave", async () => {});
+			server.emit("autosave-finished", "_autosave1");
+			t3.same(autosave.args(), [["_autosave1"]]);
+		});
+		t2.test("logs a failed autosave", async t3 => {
+			const { instance, server, logs } = await makeInstance(t3);
+			t3.intercept(instance, "_autosave", { value: async () => { throw new Error("no link"); } });
+			server.emit("autosave-finished", "_autosave1");
+			await tick();
+			t3.match(logs.error.args(), [[/^Error handling autosave-finished in instance test:\nError: no link/]]);
+		});
 		t2.test("records player events from ipc", async t3 => {
 			const { instance, server, sent, logs } = await makeInstance(t3);
 			server.emit("ipc-player_event", { type: "join", name: "alice" });
