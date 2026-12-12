@@ -128,6 +128,21 @@ describe("create installer CLI", function() {
 		});
 	});
 
+	it("writes a plugin template", async function() {
+		await execFileAsync(process.execPath, [
+			installer, "--mode", "plugin-template", "--plugin-name", "my_plugin",
+			"--plugin-template", "controller", "instance", "module", "web",
+		], { cwd: directory });
+		const files = await fs.readdir(directory, { recursive: true });
+		const globals = path.join("module", "globals.lua");
+		for (const file of ["index.ts", "messages.ts", "controller.ts", "instance.ts", globals]) {
+			assert(files.includes(file), `${file} was not written`);
+		}
+		const index = await fs.readFile(path.join(directory, "index.ts"), "utf8");
+		assert.match(index, /"my_plugin\.max_announcements"/);
+		assert.match(index, /"my_plugin\.show_on_join"/);
+	});
+
 	describe("host setup", function() {
 		const scriptExt = process.platform === "win32" ? ".cmd" : "";
 		const hostBin = path.join("node_modules", ".bin", `clusteriohost${scriptExt}`);
