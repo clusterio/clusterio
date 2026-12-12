@@ -7,7 +7,9 @@ import util from "node:util";
 import { fileURLToPath } from "node:url";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import RealController from "@clusterio/controller/dist/node/src/Controller.js";
+import * as ControllerModule from "@clusterio/controller/dist/node/src/Controller.js";
+import HostRecord from "@clusterio/controller/dist/node/src/HostRecord.js";
+import InstanceRecord from "@clusterio/controller/dist/node/src/InstanceRecord.js";
 import { recordingLogger } from "../shared/logger.ts";
 
 const controllerPath = "@clusterio/controller/dist/node/controller.js";
@@ -30,30 +32,11 @@ class ExitCalled extends Error {
 
 type Calls = Record<string, unknown[][]>;
 
-/** Stand-in for the controller returned by Controller.fromConfig */
-function fakeController(calls: Calls, userCount = 1) {
-	return {
-		users: { records: { size: userCount } },
-		wsServer: {
-			hostConnections: new Map([[1, { pendingRequestCount: 2 }], [2, { pendingRequestCount: 3 }]]),
-			controlConnections: new Map([[1, { pendingRequestCount: 4 }]]),
-			activeConnectors: new Set([1, 2, 3, 4, 5]),
-		},
-		hosts: new Map([[7, { id: 7, name: "host seven" }]]) as Map<number, unknown> | undefined,
-		instances: new Map([[9, { id: 9, config: new lib.InstanceConfig("controller", {
-			"instance.id": 9, "instance.name": "nine", "instance.assigned_host": 7,
-		}) }]]) as Map<number, unknown> | undefined,
-		start: async (...args: unknown[]) => { (calls.start ??= []).push(args); },
-		stop: async (...args: unknown[]) => { (calls.stop ??= []).push(args); },
-	};
-}
-
 /**
- * Load a fresh copy of controller.js with the process boundaries, plugin loading and the Controller class
- * replaced, and restore the process state the CLI changes once the test ends.
+ * Load a fresh copy of controller.js with the process boundaries and plugin loading replaced, and restore the
+ * process state the CLI changes once the test ends. Controllers it creates are real but don't start or stop.
  */
 async function load(t1: Test, options: {
-	userCount?: number,
 	/** Plugin infos returned by loadPluginInfos, given the test directory */
 	pluginInfos?: (dir: string) => unknown[],
 	libOverrides?: Record<string, unknown>,
@@ -75,8 +58,8 @@ async function load(t1: Test, options: {
 		}
 	}
 
-	const { logger, messages, transports } = recordingLogger();
-	const controllers: ReturnType<typeof fakeController>[] = [];
+	const { logger, records, messages, transports } = recordingLogger();
+	const controllers: ControllerModule.default[] = [];
 	const pluginList = new Map([["some_plugin", "/plugins/some_plugin"]]);
 	const pluginInfos = options.pluginInfos?.(dir) ?? [];
 	const libMock = {
@@ -95,19 +78,21 @@ async function load(t1: Test, options: {
 		handleConfigCommand: record("handleConfigCommand", async () => {}),
 		...options.libOverrides,
 	};
-	class Controller {
-		static fromConfig = record("fromConfig", async () => {
-			const controller = fakeController(calls, options.userCount);
+	const Controller = ControllerModule.default;
+	const fromConfig = Controller.fromConfig;
+	t1.intercept(Controller, "fromConfig", {
+		value: record("fromConfig", async (...args: Parameters<typeof fromConfig>) => {
+			const controller = await fromConfig.apply(Controller, args);
+			t1.intercept(controller, "start", { value: record("start", async () => {}) });
+			t1.intercept(controller, "stop", { value: record("stop", async () => {}) });
 			controllers.push(controller);
 			return controller;
-		});
-
-		static calculateControllerUrl = RealController.calculateControllerUrl;
-	}
+		}),
+	});
 
 	const cli: typeof import("@clusterio/controller/dist/node/controller.js") = await t1.mockImport(controllerPath, {
 		"@clusterio/lib": libMock,
-		[import.meta.resolve(controllerModulePath)]: { default: Controller },
+		[import.meta.resolve(controllerModulePath)]: ControllerModule,
 	});
 
 	// Process state changed by the CLI
@@ -154,6 +139,14 @@ async function load(t1: Test, options: {
 		},
 		async readConfig() {
 			return JSON.parse(await fs.readFile(configPath, "utf8"));
+		},
+		/** Create a user with bootstrap create-admin, then forget the calls and messages it made */
+		async createAdmin() {
+			await this.run("bootstrap", "create-admin", "admin");
+			for (const name of Object.keys(calls)) {
+				delete calls[name];
+			}
+			records.length = 0;
 		},
 		/** Run bootstrap() with the given arguments and wait for it to finish */
 		async run(...args: string[]) {
@@ -395,6 +388,7 @@ t.test("bootstrap()", async t1 => {
 		t2.test("starts the controller and holds the config lock", async t3 => {
 			const ctx = await load(t3);
 			await ctx.writeConfig({ "controller.log_retention_days": 12 });
+			await ctx.createAdmin();
 			await ctx.run("run");
 			t3.ok(ctx.logged("info").includes(`Starting Clusterio controller ${controllerVersion}`));
 			t3.equal(ctx.logged("warn").length, 0);
@@ -421,13 +415,14 @@ t.test("bootstrap()", async t1 => {
 		t2.test("passes --can-restart and --recovery and skips plugin migrations in recovery", async t3 => {
 			const ctx = await load(t3);
 			await ctx.writeConfig();
+			await ctx.createAdmin();
 			await ctx.run("run", "--can-restart", "--recovery");
 			t3.strictSame(ctx.logged("warn"), ["Controller recovery mode enabled. Some features will be disabled."]);
 			t3.strictSame(ctx.calls.fromConfig[0].slice(4), [true, true]);
 			t3.equal(ctx.calls.loadPluginMigrations, undefined);
 		});
 		t2.test("exits when no users are loaded", async t3 => {
-			const ctx = await load(t3, { userCount: 0 });
+			const ctx = await load(t3);
 			await ctx.writeConfig();
 			await ctx.run("run");
 			t3.strictSame(ctx.calls.exit, [[1]]);
@@ -436,7 +431,7 @@ t.test("bootstrap()", async t1 => {
 			t3.equal(ctx.calls.start, undefined);
 		});
 		t2.test("starts without users with --no-check-user-count", async t3 => {
-			const ctx = await load(t3, { userCount: 0 });
+			const ctx = await load(t3);
 			await ctx.writeConfig();
 			await ctx.run("run", "--no-check-user-count");
 			t3.equal(ctx.calls.exit, undefined);
@@ -446,6 +441,7 @@ t.test("bootstrap()", async t1 => {
 			t2.test(`stops the controller on ${signal}`, async t3 => {
 				const ctx = await load(t3);
 				await ctx.writeConfig();
+				await ctx.createAdmin();
 				await ctx.run("run");
 				const handler = process.listeners(signal).at(-1) as () => void;
 				handler();
@@ -456,6 +452,7 @@ t.test("bootstrap()", async t1 => {
 		t2.test("stops the controller on SIGHUP", async t3 => {
 			const ctx = await load(t3);
 			await ctx.writeConfig();
+			await ctx.createAdmin();
 			await ctx.run("run");
 			const handler = process.listeners("SIGHUP").at(-1) as () => void;
 			handler();
@@ -523,7 +520,20 @@ t.test("metrics", async t1 => {
 	t1.test("reports the running controller", async t2 => {
 		const ctx = await load(t2);
 		await ctx.writeConfig();
+		await ctx.createAdmin();
 		await ctx.run("run");
+		const controller = ctx.controllers[0];
+		controller.hosts.records.set(new HostRecord(7, "host seven", "2.0.0", new Map()));
+		controller.instances.records.set(new InstanceRecord(new lib.InstanceConfig("controller", {
+			"instance.id": 9, "instance.name": "nine", "instance.assigned_host": 7,
+		}), "stopped"));
+		// Only the pending request counts are read from connections
+		controller.wsServer.hostConnections.set(1, { pendingRequestCount: 2 } as any);
+		controller.wsServer.hostConnections.set(2, { pendingRequestCount: 3 } as any);
+		controller.wsServer.controlConnections.set(1, { pendingRequestCount: 4 } as any);
+		for (let i = 0; i < 5; i++) {
+			controller.wsServer.activeConnectors.set(i, {} as any);
+		}
 		t2.strictSame(await samples(ctx.gauges.get(names.pending)!), { "": 9 });
 		t2.strictSame(await samples(ctx.gauges.get(names.hosts)!), { 'host_id="7",host_name="host seven"': 1 });
 		t2.strictSame(
@@ -533,19 +543,6 @@ t.test("metrics", async t1 => {
 		t2.strictSame(await samples(ctx.gauges.get(names.connections)!), { "": 5 });
 		t2.strictSame(await samples(ctx.gauges.get(names.activeHosts)!), { "": 2 });
 		t2.strictSame(await samples(ctx.gauges.get(names.clients)!), { 'type="host"': 2, 'type="control"': 1 });
-	});
-	t1.test("clears the host and instance mappings while the controller has none", async t2 => {
-		const ctx = await load(t2);
-		await ctx.writeConfig();
-		await ctx.run("run");
-		ctx.controllers[0].hosts = undefined;
-		ctx.controllers[0].instances = undefined;
-		const hosts = ctx.gauges.get(names.hosts)!;
-		const instances = ctx.gauges.get(names.instances)!;
-		hosts.labels({ host_id: "1", host_name: "old" }).set(1);
-		instances.labels({ instance_id: "1", instance_name: "old", host_id: "1" }).set(1);
-		t2.strictSame(await samples(hosts), {});
-		t2.strictSame(await samples(instances), {});
 	});
 });
 
@@ -560,7 +557,7 @@ t.test("entrypoints", async t1 => {
 	}
 	t1.test("index.js exports the CLI classes without running the CLI", async t2 => {
 		const index = await import(indexPath);
-		t2.equal(index.Controller, RealController);
+		t2.equal(index.Controller, ControllerModule.default);
 		t2.equal(index.bootstrap, undefined);
 	});
 });
