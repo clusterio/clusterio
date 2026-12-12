@@ -2,6 +2,7 @@ import stream from "node:stream";
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { fakeClock } from "../shared/clock.ts";
+import { recordingLogger } from "../shared/logger.ts";
 
 const nbsp = "\u{A0}";
 
@@ -71,14 +72,10 @@ t.test("timeout()", async t1 => {
 t.test("createShutdownGuard()", async t1 => {
 	// process.exit never returns, so the stand-in can throw to stop the guard
 	function setup(t2: any, callback: () => Promise<unknown>, exitImpl = () => undefined as never) {
-		const messages: [string, string][] = [];
-		const logger = {
-			info: (message: string) => { messages.push(["info", message]); },
-			fatal: (message: string) => { messages.push(["fatal", message]); },
-		} as unknown as lib.Logger;
+		const { logger, records } = recordingLogger();
 		const exit = t2.capture(process, "exit", exitImpl);
 		const guard = lib.createShutdownGuard(logger, "SIGINT", callback);
-		return { guard, messages, exit };
+		return { guard, messages: records, exit };
 	}
 
 	t1.test("calls the callback on the first signal", async t2 => {

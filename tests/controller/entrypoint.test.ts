@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import RealController from "@clusterio/controller/dist/node/src/Controller.js";
+import { recordingLogger } from "../shared/logger.ts";
 
 const controllerPath = "@clusterio/controller/dist/node/controller.js";
 const indexPath = "@clusterio/controller/dist/node/index.js";
@@ -28,21 +29,6 @@ class ExitCalled extends Error {
 }
 
 type Calls = Record<string, unknown[][]>;
-
-/** Logger that records each message logged and transport added */
-function recordingLogger() {
-	const messages: { level: string, message: string }[] = [];
-	const transports: unknown[] = [];
-	const logger: Record<string, unknown> = {
-		add: (transport: unknown) => { transports.push(transport); },
-		child: () => logger,
-		log: (level: string, message: string) => { messages.push({ level, message }); },
-	};
-	for (const level of ["fatal", "error", "warn", "audit", "info", "http", "server", "verbose"]) {
-		logger[level] = (message: string) => { messages.push({ level, message }); };
-	}
-	return { logger: logger as unknown as lib.Logger, messages, transports };
-}
 
 /** Stand-in for the controller returned by Controller.fromConfig */
 function fakeController(calls: Calls, userCount = 1) {
@@ -155,7 +141,7 @@ async function load(t1: Test, options: {
 	const configPath = path.join(dir, "config-controller.json");
 	const authSecret = crypto.randomBytes(32).toString("base64");
 	return {
-		dir, cli, calls, gauges, logger, messages, transports, controllers,
+		dir, cli, calls, gauges, logger, transports, controllers,
 		pluginList, pluginInfos, configPath, authSecret,
 		/** Write the controller config file with the test's database directory and auth secret */
 		async writeConfig(fields: Record<string, unknown> = {}) {
@@ -180,9 +166,7 @@ async function load(t1: Test, options: {
 			] });
 			await cli.bootstrap();
 		},
-		logged(level: string) {
-			return messages.filter(entry => entry.level === level).map(entry => entry.message);
-		},
+		logged: messages,
 	};
 }
 
