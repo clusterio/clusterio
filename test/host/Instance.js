@@ -486,6 +486,39 @@ describe("class Instance", function() {
 		});
 	});
 
+	describe("._autosave()", function() {
+		const dir = path.join("temp", "test", "instance_autosave");
+		let saves;
+		beforeEach(async function() {
+			await fs.rm(dir, { recursive: true, force: true });
+			saves = path.join(dir, "saves");
+			await fs.mkdir(saves, { recursive: true });
+			await fs.writeFile(path.join(saves, "_autosave1.zip"), "autosave");
+			instance.path = (...parts) => path.join(dir, ...parts);
+			instance.sendSaveListUpdate = async () => {};
+			instance._hadPlayersOnline = true;
+		});
+		it("should hard link the autosave and invoke autosaveFinished", async function() {
+			const names = [];
+			instance.hooks.autosaveFinished.attach("test", async name => { names.push(name); });
+			await instance._autosave("_autosave1");
+			const save = await fs.stat(path.join(saves, "_autosave1.zip"));
+			assert.equal((await fs.stat(path.join(saves, "_autosave_po1.zip"))).ino, save.ino);
+			assert.deepEqual(names, ["_autosave1.zip"]);
+		});
+		it("should copy the autosave if hard linking fails", async function() {
+			const link = fs.link;
+			fs.link = async () => { throw new Error("EPERM"); };
+			try {
+				await instance._autosave("_autosave1");
+			} finally {
+				fs.link = link;
+			}
+			assert.equal(await fs.readFile(path.join(saves, "_autosave_po1.zip"), "utf8"), "autosave");
+			assert.equal((await fs.stat(path.join(saves, "_autosave1.zip"))).nlink, 1);
+		});
+	});
+
 	describe(".sendUdp()", function() {
 		it("should throw when Lua UDP is disabled", async function() {
 			await assert.rejects(instance.sendUdp("data"), /Lua UDP is disabled/);

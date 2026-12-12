@@ -673,13 +673,15 @@ Defaults to null.
 ### factorio.player_online_autosave_slots
 
 Keeps a separate pool for autosaves where at least on player has been online since the previous autosave was done.
-This requires regular autosaving to be enabled and will rename autosaves to `_autosave_poN.zip` (where N is a slot number) whenever a player has been online for that save.
-The slot numbers start at 1, are incremented by 1 after each autosave that is renamed and reset back to 1 whenever this value is exceeded.
+This requires regular autosaving to be enabled and will hard link autosaves to `_autosave_poN.zip` (where N is a slot number) whenever a player has been online for that save.
+If the saves directory doesn't support hard links the autosave is copied instead.
+The autosave itself stays in its slot.
+The slot numbers start at 1, are incremented by 1 after each autosave that is linked and reset back to 1 whenever this value is exceeded.
 Setting this to a value lower than `autosave_slots` in factorio.settings is rejected, unless it is 0.
 The same check is done when factorio.settings is changed.
 Useful for preventing the loss of all progress when nobody is around on always online servers with auto pause disabled.
 
-If 0 no autosave renaming takes place.
+If 0 no player online autosaves are kept.
 
 Defaults to 5.
 

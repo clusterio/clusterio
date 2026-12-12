@@ -754,7 +754,7 @@ export class InstanceConfig extends classes.Config<InstanceConfigFields> {
 		},
 		"factorio.player_online_autosave_slots": {
 			description:
-				"Rename autosaves where players have been online since the previous autosave into a separate " +
+				"Copy autosaves where players have been online since the previous autosave into a separate " +
 				"autosave pool with this many slots. Requires autosaves to be enabled to work. Set to 0 to disable.",
 			type: "number",
 			initialValue: 5,

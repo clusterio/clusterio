@@ -416,6 +416,13 @@ export interface ProxyStream {
 	closed: boolean;
 	/** Bytes the receiver has taken, set once the stream is flowing */
 	bytesTaken?: () => number;
+	/**
+	 * Receive the upload on the controller instead of a GET request
+	 *
+	 * Resolves with the upload once the sender connects. The stream
+	 * closes when the upload ends or is destroyed.
+	 */
+	receive: () => Promise<nodeStream.Readable>;
 }
 
 export async function createProxyStream(app: Application): Promise<ProxyStream> {
@@ -433,6 +440,7 @@ export async function createProxyStream(app: Application): Promise<ProxyStream> 
 			stream.events.emit("timeout");
 		}, app.locals.controller.config.get("controller.proxy_stream_timeout") * 1000),
 		closed: false,
+		receive: () => receiveStream(stream),
 	};
 	stream.events.on("close", () => {
 		stream.closed = true;
@@ -444,6 +452,51 @@ export async function createProxyStream(app: Application): Promise<ProxyStream> 
 	});
 	app.locals.streams.set(id, stream);
 	return stream;
+}
+
+async function receiveStream(stream: ProxyStream) {
+	if (stream.flowing) {
+		throw new Error("Stream is already being received");
+	}
+	if (!stream.source) {
+		if (stream.closed) {
+			throw new Error("Stream is closed");
+		}
+		await new Promise<void>((resolve, reject) => {
+			const settle = (err?: Error) => {
+				stream.events.off("source", onSource);
+				stream.events.off("timeout", onTimeout);
+				stream.events.off("close", onClose);
+				if (err) {
+					reject(err);
+				} else {
+					resolve();
+				}
+			};
+			const onSource = () => settle();
+			const onTimeout = () => settle(new lib.TimeoutError("Timed out waiting for the sender"));
+			const onClose = () => settle(new Error("Stream closed before the sender connected"));
+			stream.events.on("source", onSource);
+			// Before the listener that closes the stream on timeout
+			stream.events.prependListener("timeout", onTimeout);
+			stream.events.on("close", onClose);
+		});
+	}
+	const source = stream.source!;
+	if (source.destroyed) {
+		stream.events.emit("close");
+		throw new Error("Sender disconnected");
+	}
+	clearTimeout(stream.timeout);
+	stream.flowing = true;
+	const close = () => {
+		if (!stream.closed) {
+			stream.events.emit("close");
+		}
+	};
+	source.once("end", close);
+	source.once("close", close);
+	return source;
 }
 
 /**

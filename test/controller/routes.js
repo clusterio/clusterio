@@ -138,6 +138,33 @@ describe("controller/src/routes", function() {
 			assert.equal(result.status, 500);
 			assertNotRead(result);
 		});
+		it("should hand the upload to receive()", async function() {
+			const stream = await routes.createProxyStream(controller.app);
+			const received = stream.receive();
+			const push = fetch(`${endpoint}/${stream.id}`, { method: "PUT", body: "save" });
+			const source = await received;
+			let body = "";
+			for await (const chunk of source) {
+				body += chunk;
+			}
+			assert.equal(body, "save");
+			assert.equal((await push).status, 200);
+			assert.equal(stream.closed, true);
+			await assert.rejects(stream.receive(), /already being received/);
+		});
+		it("should reject receive() on timeout, close and a gone sender", async function() {
+			controller.mockConfigEntries.set("controller.proxy_stream_timeout", 0.01);
+			const timedOut = await routes.createProxyStream(controller.app);
+			await assert.rejects(timedOut.receive(), lib.TimeoutError);
+			await assert.rejects(timedOut.receive(), /Stream is closed/);
+			const closed = await routes.createProxyStream(controller.app);
+			const received = closed.receive();
+			closed.events.emit("close");
+			await assert.rejects(received, /closed before the sender connected/);
+			const gone = await routes.createProxyStream(controller.app);
+			gone.source = { destroyed: true };
+			await assert.rejects(gone.receive(), /Sender disconnected/);
+		});
 		it("should close the receiver when the upload is cut short", async function() {
 			const stream = await routes.createProxyStream(controller.app);
 			const request = http.request(
