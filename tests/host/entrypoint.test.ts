@@ -1,6 +1,9 @@
 import t, { type Test } from "tap";
+import child_process from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import util from "node:util";
 import * as lib from "@clusterio/lib";
 import packageConfig from "@clusterio/host/package.json" with { type: "json" };
 import * as HostModule from "@clusterio/host/dist/node/src/Host.js";
@@ -8,9 +11,10 @@ import * as pairing from "@clusterio/host/dist/node/src/pairing.js";
 import { PatchInfo } from "@clusterio/host/dist/node/src/patch.js";
 import type * as hostEntry from "@clusterio/host/dist/node/host.js";
 import { HostConnector } from "@clusterio/host/dist/node/host.js";
-import { nullLogger } from "../shared/logger.ts";
+import { nullLogger, recordingLogger } from "../shared/logger.ts";
 
 const hostPath = "@clusterio/host/dist/node/host.js";
+const execFile = util.promisify(child_process.execFile);
 const gaugeName = "clusterio_host_pending_requests";
 const processEvents = new Set(["SIGINT", "SIGTERM", "SIGHUP", "uncaughtException"]);
 const version = packageConfig.version;
@@ -94,16 +98,8 @@ async function start(t1: Test, argv: string[], options: StartOptions = {}) {
 	});
 	const print = t1.capture(console, "log", () => {});
 
-	const records: [string, string][] = [];
-	const transports: any[] = [];
-	const logger: Record<string, unknown> = {
-		add: (transport: unknown) => { transports.push(transport); },
-		child: () => logger,
-		log: () => {},
-	};
-	for (const level of ["fatal", "error", "warn", "audit", "info", "http", "server", "verbose"]) {
-		logger[level] = (message: string) => { records.push([level, message]); };
-	}
+	const { logger, records, messages, ...recorded } = recordingLogger();
+	const transports = recorded.transports as any[];
 
 	const calls = {
 		ensurePaired: [] as Parameters<typeof pairing.ensurePaired>[],
@@ -154,8 +150,7 @@ async function start(t1: Test, argv: string[], options: StartOptions = {}) {
 	return {
 		dir, records, transports, handlers, print, calls, gauge, connect, HostConnector: mod.HostConnector,
 		get host() { return host; },
-		/** Messages logged at a level */
-		messages: (level: string) => records.filter(([l]) => l === level).map(([, m]) => m),
+		messages,
 		/** Wait for a message to be logged at a level */
 		logged: (level: string, match: string) => until(
 			() => records.some(([l, m]) => l === level && m.includes(match)),
@@ -571,4 +566,14 @@ t.test("host.ts", async t1 => {
 			t3.strictSame(await collect(run.gauge), new Map([["host_id=\"42\"", 15]]));
 		});
 	});
+});
+
+t.test("entrypoints", async t1 => {
+	for (const modulePath of [hostPath, "@clusterio/host/dist/node/index.js"]) {
+		const file = fileURLToPath(import.meta.resolve(modulePath));
+		t1.test(`${path.basename(file)} runs the CLI when executed`, async t2 => {
+			const { stdout } = await execFile(process.execPath, [file, "--help"], { cwd: t2.testdir() });
+			t2.match(stdout, /^host <command> \[options\]/);
+		});
+	}
 });
