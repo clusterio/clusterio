@@ -63,7 +63,7 @@ void new lib.Gauge(
 		labels: ["host_id", "host_name"],
 		callback: function(gauge:lib.Gauge) {
 			gauge.clear();
-			if (!controller || !controller.hosts) {
+			if (!controller) {
 				return;
 			}
 			for (const host of controller.hosts.values()) {
@@ -83,7 +83,7 @@ void new lib.Gauge(
 		labels: ["instance_id", "instance_name", "host_id"],
 		callback: function(gauge:lib.Gauge) {
 			gauge.clear();
-			if (!controller || !controller.instances) {
+			if (!controller) {
 				return;
 			}
 			for (const instance of controller.instances.values()) {
