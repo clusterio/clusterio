@@ -57,6 +57,24 @@ async function moveSaveExclusive(sourcePath: string, targetPath: string) {
 }
 
 /**
+ * Run an exclusive create
+ *
+ * @param create - Creates the target, fails with EEXIST if it exists.
+ * @returns false if the target already existed.
+ */
+async function createdExclusive(create: () => Promise<unknown>) {
+	try {
+		await create();
+		return true;
+	} catch (err: any) {
+		if (err.code === "EEXIST") {
+			return false;
+		}
+		throw err;
+	}
+}
+
+/**
  * Checks that no socket is bound to the given UDP port, on IPv4 or IPv6
  *
  * Factorio binds the game port on both 0.0.0.0 and [::].
@@ -531,25 +549,12 @@ export default class Host extends lib.Link {
 
 	async _createNewInstanceDir(name: string) {
 		name = lib.cleanFilename(name);
-		try {
-			lib.checkFilename(name);
-		} catch (err: any) {
-			throw new Error(`Instance folder was unepectedly invalid: name ${err.message}`);
-		}
-
 		let instancesDir = this.config.get("host.instances_directory");
-		for (let i = 1; ; i++) {
-			let candidateDir = path.join(instancesDir, i === 1 ? name : `${name}-${i}`);
-			try {
-				await fs.mkdir(candidateDir);
-			} catch (err: any) {
-				if (err.code === "EEXIST") {
-					continue;
-				}
-				throw err;
-			}
-			return candidateDir;
+		let candidateDir = path.join(instancesDir, name);
+		for (let i = 2; !await createdExclusive(() => fs.mkdir(candidateDir)); i++) {
+			candidateDir = path.join(instancesDir, `${name}-${i}`);
 		}
+		return candidateDir;
 	}
 
 	async broadcastEventToInstance<T>(event: lib.Event<T>) {
@@ -1012,7 +1017,7 @@ export default class Host extends lib.Link {
 				}
 			}
 		} catch (err: any) {
-			this.logger.warn(`Failed to read package.json for ${packageName}:\n${err.stack ?? err.message}`);
+			this.logger.warn(`Failed to read package.json for ${packageName}:\n${err.stack}`);
 		}
 
 		return false;
@@ -1037,7 +1042,7 @@ export default class Host extends lib.Link {
 				return { installedVersion, runningVersion };
 			}
 		} catch (err: any) {
-			this.logger.warn(`Failed to check host version before restart:\n${err.stack ?? err.message}`);
+			this.logger.warn(`Failed to check host version before restart:\n${err.stack}`);
 		}
 
 		return null;
@@ -1049,11 +1054,11 @@ export default class Host extends lib.Link {
 			requests.push(instanceConnection.send(new lib.InstanceMetricsRequest()));
 		}
 
-		let results = [];
+		let results: ReturnType<typeof lib.serializeResult>[] = [];
 		let pluginResults = await this.hooks.metrics.collect();
 		for (let metricIterator of pluginResults) {
 			for await (let metric of metricIterator) {
-				results.push(metric);
+				results.push(lib.serializeResult(metric));
 			}
 		}
 
@@ -1125,6 +1130,9 @@ export default class Host extends lib.Link {
 				fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE
 			);
 		} catch (err: any) {
+			if (err.code === "EEXIST") {
+				throw new lib.ConflictError(`${destination} already exists`);
+			}
 			if (err.code === "ENOENT") {
 				throw new lib.NotFoundError(`${source} does not exist`);
 			}
@@ -1135,21 +1143,11 @@ export default class Host extends lib.Link {
 
 	async _moveOrCopySave(sourcePath: string, targetPath: string, copy: boolean) {
 		const { dir, name, ext } = path.parse(targetPath);
-		for (let i = 1; ; i++) {
-			targetPath = path.format({ dir, name: i === 1 ? name : `${name}-${i}`, ext });
-			try {
-				if (copy) {
-					await copySaveExclusive(sourcePath, targetPath);
-				} else {
-					await moveSaveExclusive(sourcePath, targetPath);
-				}
-				return path.basename(targetPath);
-			} catch (err: any) {
-				if (err.code !== "EEXIST") {
-					throw err;
-				}
-			}
+		const transfer = copy ? copySaveExclusive : moveSaveExclusive;
+		for (let i = 2; !await createdExclusive(() => transfer(sourcePath, targetPath)); i++) {
+			targetPath = path.format({ dir, name: `${name}-${i}`, ext });
 		}
+		return path.basename(targetPath);
 	}
 
 	async handleInstanceTransferSaveRequest(request: lib.InstanceTransferSaveRequest) {

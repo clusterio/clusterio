@@ -482,6 +482,15 @@ describe("host/src/Host", function() {
 				assert.equal(result, true);
 				assert.equal(host.config.restartRequired, true);
 			});
+			it("warns and returns false when a plugin package.json can't be read", async function() {
+				host.pluginInfos[0].hostEntrypoint = true;
+				host.pluginInfos[0].packagePath = path.join("temp", "test", "missing", "package.json");
+				const warnings = [];
+				host.logger = { warn: text => warnings.push(text) };
+				assert.equal(await host.checkRestartRequired(), false);
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], /^Failed to read package.json for restart_test:\nError: ENOENT/);
+			});
 		});
 		describe(".loadPlugins()", function() {
 			let dir;
@@ -635,12 +644,31 @@ describe("host/src/Host", function() {
 				host.config.set("host.version", "0.0.0");
 				assert.equal(await host.checkRestartDowngrade(), null);
 			});
+			it("warns and returns null when the check fails", async function() {
+				const warnings = [];
+				host.logger = { warn: text => warnings.push(text) };
+				host.config.get = () => { throw new Error("broken config"); };
+				assert.equal(await host.checkRestartDowngrade(), null);
+				assert.equal(warnings.length, 1);
+				assert.match(warnings[0], /^Failed to check host version before restart:\nError: broken config/);
+			});
 			it("returns both versions when the installed version is older", async function() {
 				host.config.set("host.version", "999.0.0");
 				assert.deepEqual(await host.checkRestartDowngrade(), {
 					installedVersion: hostVersion,
 					runningVersion: "999.0.0",
 				});
+			});
+		});
+		describe("._createNewInstanceDir()", function() {
+			it("numbers the folder when the name is taken", async function() {
+				const instancesDir = path.join("temp", "test", "host_new_instance_dir");
+				await fs.rm(instancesDir, { recursive: true, force: true });
+				await fs.mkdir(path.join(instancesDir, "taken"), { recursive: true });
+				const hostConfig = new lib.HostConfig("host", { "host.instances_directory": instancesDir });
+				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				assert.equal(await host._createNewInstanceDir("taken"), path.join(instancesDir, "taken-2"));
+				await fs.access(path.join(instancesDir, "taken-2"));
 			});
 		});
 		describe(".handleInstanceAssignInternalRequest()", function() {
@@ -738,6 +766,44 @@ describe("host/src/Host", function() {
 				} finally {
 					host.logger.error = originalError;
 				}
+			});
+		});
+		describe(".handleHostMetricsRequest()", function() {
+			it("serializes metrics from plugins", async function() {
+				const hostConfig = new lib.HostConfig("host");
+				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				const result = {
+					metric: new lib.Gauge("test_plugin_metric", "Plugin", { register: false }).metric,
+					samples: new Map([["", new Map([["", 2]])]]),
+				};
+				async function* collect() { yield result; }
+				host.hooks.metrics.attach("test", async () => collect());
+				const { results } = await host.handleHostMetricsRequest();
+				assert.deepEqual(
+					results.find(entry => entry.metric.name === "test_plugin_metric"),
+					lib.serializeResult(result),
+				);
+			});
+		});
+		describe(".handleInstanceCopySaveRequest()", function() {
+			const instanceDir = path.join("temp", "test", "host_copy_save");
+			it("rejects an existing destination as a conflict", async function() {
+				await fs.rm(instanceDir, { recursive: true, force: true });
+				const savesDir = path.join(instanceDir, "saves");
+				await fs.mkdir(savesDir, { recursive: true });
+				await fs.writeFile(path.join(savesDir, "a.zip"), "a");
+				await fs.writeFile(path.join(savesDir, "b.zip"), "b");
+				const hostConfig = new lib.HostConfig("host");
+				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				host.assignedInstances.set(7, {
+					path: instanceDir,
+					config: new lib.InstanceConfig("host", { "instance.id": 7, "instance.name": "test 7" }),
+				});
+				await assert.rejects(
+					host.handleInstanceCopySaveRequest(new lib.InstanceCopySaveRequest(7, "a.zip", "b.zip")),
+					new lib.ConflictError("b.zip already exists"),
+				);
+				assert.equal(await fs.readFile(path.join(savesDir, "b.zip"), "utf8"), "b");
 			});
 		});
 		describe(".handleHostRestartRequest()", function() {
