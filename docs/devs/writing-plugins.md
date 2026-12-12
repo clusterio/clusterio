@@ -416,7 +416,7 @@ Adding your permission names to it gives you autocomplete and a compile error on
 In JavaScript the `declare module` block is not needed.
 
 Permissions declared this way are registered when the plugin is loaded.
-The older `lib.definePermission()` function still works, but a plugin should not use both for the same permission name.
+`lib.definePermission()` is deprecated and will be removed in a future version.
 Controller-side permission checks are authoritative; hiding a web UI control does not authorize or protect its underlying request.
 Declare the [permission on control-origin messages](#static-permission) and test denied requests as well as allowed ones.
 

@@ -51,11 +51,9 @@ export type PermissionDefinition = {
  * granted to roles, and checked on users.  Name should be `lower_case`
  * style and start with the plugin name followed by a dot.
  *
- * Plugins should prefer declaring permissions in the `permissions` array
- * of their {@link PluginDeclaration}, which is registered by
- * {@link registerPluginPermissions}.
- *
  * @param def - The definition for the permission.
+ * @deprecated Declare permissions in the `permissions` array of the
+ *     {@link PluginDeclaration} instead.
  */
 export function definePermission({
 	name,
