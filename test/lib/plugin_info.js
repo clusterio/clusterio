@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 import * as mock from "../mock.js";
 import * as lib from "@clusterio/lib";
 import { computePluginStatuses, planUpdate } from "../../packages/web_ui/src/util/plugin_status.ts";
+import { testLogger } from "../setup_logging.js";
+import { nullLogger } from "../../tests/shared/logger.ts";
 
 
 describe("lib/plugin_info", function() {
@@ -35,7 +37,7 @@ describe("lib/plugin_info", function() {
 		});
 
 		it("should ignore missing plugins", async function() {
-			const result = await lib.loadPluginInfos(lib.logger, new Map([
+			const result = await lib.loadPluginInfos(testLogger, new Map([
 				["missing", path.resolve(missingPlugin)],
 				["no_index", path.resolve(baseDir)],
 			]), []);
@@ -43,7 +45,7 @@ describe("lib/plugin_info", function() {
 		});
 		it("should load test plugin", async function() {
 			assert.deepEqual(
-				await lib.loadPluginInfos(lib.logger, new Map([["test", path.resolve(testPlugin)]])),
+				await lib.loadPluginInfos(testLogger, new Map([["test", path.resolve(testPlugin)]])),
 				[{
 					name: "test",
 					version: "0.0.1",
@@ -57,7 +59,7 @@ describe("lib/plugin_info", function() {
 		});
 		it("should record the npm package skipped for a plugin", async function() {
 			const [pluginInfo] = await lib.loadPluginInfos(
-				lib.logger,
+				testLogger,
 				new Map([["test", path.resolve(testPlugin)]]),
 				new Map([["test", "/skipped"], ["other", "/other"]]),
 			);
@@ -71,7 +73,7 @@ describe("lib/plugin_info", function() {
 				brokenMessage = err.message;
 			}
 			await assert.rejects(
-				lib.loadPluginInfos(lib.logger, new Map([["broken", path.resolve(brokenPlugin)]])),
+				lib.loadPluginInfos(testLogger, new Map([["broken", path.resolve(brokenPlugin)]])),
 				{ message: `PluginError: ${brokenMessage}` }
 			);
 		});
@@ -98,7 +100,7 @@ describe("lib/plugin_info", function() {
 
 			it("should load the plugin and its entrypoints", async function() {
 				const [pluginInfo] = await lib.loadPluginInfos(
-					lib.logger,
+					testLogger,
 					new Map([["npm_plugin", "@clusterio-test/npm_plugin"]])
 				);
 				assert.equal(pluginInfo.name, "npm_plugin");
@@ -109,7 +111,7 @@ describe("lib/plugin_info", function() {
 				await lib.PluginLoader.load({
 					type: "controller",
 					context: { controller },
-					logger: new mock.MockLogger(),
+					logger: nullLogger(),
 					installed: [pluginInfo],
 					load: [pluginInfo],
 				});
@@ -118,7 +120,7 @@ describe("lib/plugin_info", function() {
 		});
 		it("should reject on invalid plugin", async function() {
 			await assert.rejects(
-				lib.loadPluginInfos(lib.logger, new Map([["invalid", path.resolve(invalidPlugin)]])),
+				lib.loadPluginInfos(testLogger, new Map([["invalid", path.resolve(invalidPlugin)]])),
 				{ message: `Expected plugin at ${path.resolve(invalidPlugin)} to be named invalid but got wrong` }
 			);
 		});
@@ -219,7 +221,7 @@ describe("lib/plugin_info", function() {
 			);
 
 			process.chdir(baseDir);
-			pluginList = await lib.loadPluginList({ logger: lib.logger, pluginListPath });
+			pluginList = await lib.loadPluginList({ logger: testLogger, pluginListPath });
 		});
 
 		beforeEach(async function() {
@@ -309,7 +311,7 @@ describe("lib/plugin_info", function() {
 			await fs.writeFile(pluginListPath, JSON.stringify([["npm", localPluginPathAbs]]));
 			const skipped = new Map();
 			const list = await lib.loadPluginList({
-				logger: lib.logger, pluginListPath, findLocal: false, skippedNpmPlugins: skipped,
+				logger: testLogger, pluginListPath, findLocal: false, skippedNpmPlugins: skipped,
 			});
 			assert.equal(list.get("npm"), localPluginPathAbs);
 			assert.deepEqual([...skipped], [["npm", await fs.realpath(npmPluginPathAbs)]]);
@@ -319,7 +321,7 @@ describe("lib/plugin_info", function() {
 			await fs.writeFile(pluginListPath, JSON.stringify([["npm", "plugin-npm"]]));
 			const skipped = new Map();
 			await lib.loadPluginList({
-				logger: lib.logger, pluginListPath, findLocal: false, skippedNpmPlugins: skipped,
+				logger: testLogger, pluginListPath, findLocal: false, skippedNpmPlugins: skipped,
 			});
 			assert.deepEqual([...skipped], []);
 		});
@@ -351,7 +353,7 @@ describe("lib/plugin_info", function() {
 			await fs.writeFile(pluginListPath, JSON.stringify([["npm", gone], ["aliased", "plugin-gone"]]));
 			const skipped = new Map();
 			const list = await lib.loadPluginList({
-				logger: lib.logger, pluginListPath, findLocal: false, skippedNpmPlugins: skipped,
+				logger: testLogger, pluginListPath, findLocal: false, skippedNpmPlugins: skipped,
 			});
 			assert.equal(list.get("npm"), "plugin-npm");
 			assert.equal(list.get("aliased"), "plugin-aliased");
@@ -608,7 +610,7 @@ describe("lib/plugin_info", function() {
 		it("should load existing plugin list", async function() {
 			const existingList = new Map([["test", "/test/path"]]);
 			await fs.writeFile(pluginListPath, JSON.stringify([...existingList]));
-			const loadedPlugins = await lib.loadPluginList({ logger: lib.logger, pluginListPath, findLocal: false });
+			const loadedPlugins = await lib.loadPluginList({ logger: testLogger, pluginListPath, findLocal: false });
 			assert.ok(loadedPlugins.has("test"));
 			assert.strictEqual(loadedPlugins.get("test"), "/test/path");
 		});
@@ -630,7 +632,7 @@ describe("lib/plugin_info", function() {
 
 			// Should not throw
 			await assert.doesNotReject(async () => {
-				await lib.loadPluginList({ logger: lib.logger, pluginListPath });
+				await lib.loadPluginList({ logger: testLogger, pluginListPath });
 			});
 		});
 	});

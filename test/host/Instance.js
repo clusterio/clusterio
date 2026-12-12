@@ -5,9 +5,10 @@ import path from "node:path";
 import * as lib from "@clusterio/lib";
 import { PlayerStats, wait } from "@clusterio/lib";
 import Instance from "@clusterio/host/dist/node/src/Instance.js";
-import { MockConnector, MockLogger, MockServer } from "../mock.js";
+import { MockConnector, MockServer } from "../mock.js";
 
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
+import { nullLogger } from "../../tests/shared/logger.ts";
 
 const addr = lib.Address.fromShorthand;
 
@@ -34,7 +35,7 @@ describe("class Instance", function() {
 			saveListUpdates = [];
 			requests = [];
 			host = {
-				logger: lib.logger,
+				logger: testLogger,
 				assignFreeGamePort: async () => 34100,
 				send(event) { sent.push(event); },
 				async sendTo(dst, request) {
@@ -97,7 +98,7 @@ describe("class Instance", function() {
 		src = addr({ instanceId: instanceConfig.get("instance.id") });
 		connector = new MockConnector(src, dst);
 		instance = new Instance(
-			{ logger: lib.logger, _crashRetryAttempts: new Map() }, connector, "dir", instanceConfig, new MockServer()
+			{ logger: testLogger, _crashRetryAttempts: new Map() }, connector, "dir", instanceConfig, new MockServer()
 		);
 	});
 
@@ -124,7 +125,7 @@ describe("class Instance", function() {
 		beforeEach(function() {
 			errors = [];
 			rejections = [];
-			instance.logger = new MockLogger();
+			instance.logger = nullLogger();
 			instance.logger.error = message => errors.push(message);
 			instance.server.exampleSettings = async () => ({});
 			instance.notifyStatus("running");
@@ -241,7 +242,7 @@ describe("class Instance", function() {
 		let errors;
 		beforeEach(function() {
 			errors = [];
-			instance.logger = new MockLogger();
+			instance.logger = nullLogger();
 			instance.logger.error = message => errors.push(message);
 		});
 
@@ -402,7 +403,7 @@ describe("class Instance", function() {
 		beforeEach(function() {
 			errors = [];
 			starts = [];
-			instance.logger = new MockLogger();
+			instance.logger = nullLogger();
 			instance.logger.error = message => errors.push(message);
 			instance._saveStats = async () => {};
 			instance._host._connectInstance = async id => {

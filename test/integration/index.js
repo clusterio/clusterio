@@ -8,13 +8,13 @@ import util from "node:util";
 import events from "node:events";
 
 import * as lib from "@clusterio/lib";
-import { LineSplitter, logger } from "@clusterio/lib";
+import { LineSplitter } from "@clusterio/lib";
 
 import { runCommand, initialize as initializeCtl } from "@clusterio/ctl";
 import { _listFactorioVersions } from "@clusterio/host/dist/node/src/server.js";
 import { pairHost } from "@clusterio/host";
 
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 // Make sure permissions from plugins are loaded
 import "../../plugins/global_chat/dist/node/index.js";
@@ -25,7 +25,7 @@ import "../../plugins/subspace_storage/dist/node/index.js";
 
 export class TestControl extends lib.Link {
 	constructor(connector, subscribe = true) {
-		super(lib.logger, connector);
+		super(testLogger, connector);
 		this.hostUpdates = [];
 		this.hostPairingUpdates = [];
 		this.instanceUpdates = [];
@@ -40,25 +40,25 @@ export class TestControl extends lib.Link {
 			}
 			this.send(
 				new lib.SubscriptionRequest(lib.HostUpdatesEvent.name, true)
-			).catch(err => logger.error(`Error setting host subscriptions:\n${err.stack}`));
+			).catch(err => testLogger.error(`Error setting host subscriptions:\n${err.stack}`));
 			this.send(
 				new lib.SubscriptionRequest(lib.HostPairingUpdatesEvent.name, true)
-			).catch(err => logger.error(`Error setting host pairing subscriptions:\n${err.stack}`));
+			).catch(err => testLogger.error(`Error setting host pairing subscriptions:\n${err.stack}`));
 			this.send(
 				new lib.SubscriptionRequest(lib.InstanceDetailsUpdatesEvent.name, true)
-			).catch(err => logger.error(`Error setting instance subscriptions:\n${err.stack}`));
+			).catch(err => testLogger.error(`Error setting instance subscriptions:\n${err.stack}`));
 			this.send(
 				new lib.SubscriptionRequest(lib.InstanceSaveDetailsUpdatesEvent.name, true)
-			).catch(err => logger.error(`Error setting save subscriptions:\n${err.stack}`));
+			).catch(err => testLogger.error(`Error setting save subscriptions:\n${err.stack}`));
 			this.send(
 				new lib.SubscriptionRequest(lib.ModUpdatesEvent.name, true)
-			).catch(err => logger.error(`Error setting mod subscriptions:\n${err.stack}`));
+			).catch(err => testLogger.error(`Error setting mod subscriptions:\n${err.stack}`));
 			this.send(
 				new lib.SubscriptionRequest(lib.ModPackUpdatesEvent.name, true)
-			).catch(err => logger.error(`Error setting mod pack subscriptions:\n${err.stack}`));
+			).catch(err => testLogger.error(`Error setting mod pack subscriptions:\n${err.stack}`));
 			this.send(
 				new lib.SubscriptionRequest(lib.UserUpdatesEvent.name, true)
-			).catch(err => logger.error(`Error setting user subscriptions:\n${err.stack}`));
+			).catch(err => testLogger.error(`Error setting user subscriptions:\n${err.stack}`));
 		});
 
 		this.handle(lib.AccountUpdateEvent);
@@ -236,7 +236,7 @@ export async function execCtl(command) {
 	inExecCtl = true;
 	process.chdir("temp/test");
 	try {
-		const initArgs = await initializeCtl(lib.logger, command, control.hooks, true);
+		const initArgs = await initializeCtl(testLogger, command, control.hooks, true);
 		if (!initArgs.shouldRun) {
 			return;
 		}
@@ -409,12 +409,12 @@ before(async function() {
 
 	hostProcess = await spawnNode("host:", "../../packages/host run", /Started host/);
 
-	const controlConnector = new TestControlConnector(lib.logger, url, 2);
+	const controlConnector = new TestControlConnector(testLogger, url, 2);
 	controlConnector.token = controlToken;
 	control = new TestControl(controlConnector);
 	await controlConnector.connect();
 
-	const initArgs = await initializeCtl(lib.logger, `--plugin-list ${pluginListPath} config create`, undefined, true);
+	const initArgs = await initializeCtl(testLogger, `--plugin-list ${pluginListPath} config create`, undefined, true);
 	control.config = initArgs.ctlConfig;
 	control.hooks = initArgs.ctlHooks;
 

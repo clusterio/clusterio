@@ -8,6 +8,7 @@ import {
 } from "@clusterio/host/dist/node/src/create_scenario.js";
 import { SaveModule, PatchInfo } from "@clusterio/host/dist/node/src/patch.js";
 import { createZipBuffer } from "../common.js";
+import { testLogger } from "../setup_logging.js";
 
 
 describe("host/create_scenario", function() {
@@ -62,7 +63,7 @@ describe("host/create_scenario", function() {
 	it("should patch a scenario directory", async function() {
 		const output = path.join(tempDir, "from_dir");
 		await createScenario({
-			logger: lib.logger,
+			logger: testLogger,
 			scenarioPath: path.join(tempDir, "scenario"),
 			outputPath: output,
 			modules: [module],
@@ -73,7 +74,7 @@ describe("host/create_scenario", function() {
 	it("should patch a zipped scenario", async function() {
 		const output = path.join(tempDir, "from_zip");
 		await createScenario({
-			logger: lib.logger,
+			logger: testLogger,
 			scenarioPath: path.join(tempDir, "scenario.zip"),
 			outputPath: output,
 			modules: [module],
@@ -84,7 +85,7 @@ describe("host/create_scenario", function() {
 	it("should write a zip file when asked to", async function() {
 		const output = path.join(tempDir, "zipped.zip");
 		await createScenario({
-			logger: lib.logger,
+			logger: testLogger,
 			scenarioPath: path.join(tempDir, "scenario"),
 			outputPath: output,
 			modules: [module],
@@ -113,7 +114,7 @@ describe("host/create_scenario", function() {
 		const output = path.join(tempDir, "from_dir");
 		await assert.rejects(
 			createScenario({
-				logger: lib.logger,
+				logger: testLogger,
 				scenarioPath: path.join(tempDir, "scenario"),
 				outputPath: output,
 				modules: [module],
@@ -127,7 +128,7 @@ describe("host/create_scenario", function() {
 		await fs.writeFile(path.join(tempDir, "unknown", "control.lua"), "-- unknown\n");
 		await assert.rejects(
 			createScenario({
-				logger: lib.logger,
+				logger: testLogger,
 				scenarioPath: path.join(tempDir, "unknown"),
 				outputPath: path.join(tempDir, "from_unknown"),
 				modules: [module],
@@ -150,7 +151,7 @@ describe("host/create_scenario", function() {
 		}
 		await assert.rejects(
 			createScenario({
-				logger: lib.logger,
+				logger: testLogger,
 				scenarioPath: scenario,
 				outputPath: path.join(tempDir, "from_unreadable"),
 				modules: [module],
@@ -183,7 +184,7 @@ describe("host/create_scenario", function() {
 			await fs.cp(path.join("test", "file", "factorio", "0.1.2"), factorioDir, { recursive: true });
 			const freeplay = path.join(factorioDir, "data", "base", "scenarios", "freeplay");
 			await fs.cp(scenario, freeplay, { recursive: true });
-			pluginInfos = await lib.loadPluginInfos(lib.logger, new Map([
+			pluginInfos = await lib.loadPluginInfos(testLogger, new Map([
 				["research_sync", path.resolve("plugins/research_sync")],
 				["test_plugin_no_module", path.resolve("test/file/test_plugin_no_module")],
 			]));
@@ -194,7 +195,7 @@ describe("host/create_scenario", function() {
 		it("should patch freeplay with the enabled plugins by default", async function() {
 			const output = path.join(tempDir, "default");
 			await handleCreateScenarioCommand(
-				lib.logger, { output, factorioVersion: "latest" }, hostConfig, pluginInfos
+				testLogger, { output, factorioVersion: "latest" }, hostConfig, pluginInfos
 			);
 			const files = await readDir(output);
 			assert.equal(files.get("scenario.lua"), scenarioFiles.get("scenario.lua"));
@@ -207,7 +208,7 @@ describe("host/create_scenario", function() {
 			hostConfig.set("research_sync.load_plugin", false);
 			try {
 				await handleCreateScenarioCommand(
-					lib.logger, { output, factorioVersion: "latest" }, hostConfig, pluginInfos
+					testLogger, { output, factorioVersion: "latest" }, hostConfig, pluginInfos
 				);
 			} finally {
 				hostConfig.set("research_sync.load_plugin", true);
@@ -219,7 +220,7 @@ describe("host/create_scenario", function() {
 		it("should use the given scenario and plugins", async function() {
 			const output = path.join(tempDir, "selected");
 			await handleCreateScenarioCommand(
-				lib.logger,
+				testLogger,
 				{ output, scenario, plugins: ["research_sync"] }, hostConfig, pluginInfos
 			);
 			const info = JSON.parse((await readDir(output)).get("clusterio.json"));
@@ -229,7 +230,7 @@ describe("host/create_scenario", function() {
 		it("should throw on unknown plugin", async function() {
 			await assert.rejects(
 				handleCreateScenarioCommand(
-					lib.logger,
+					testLogger,
 					{ output: path.join(tempDir, "unknown_plugin"), scenario, plugins: ["nope"] },
 					hostConfig,
 					pluginInfos,
@@ -241,7 +242,7 @@ describe("host/create_scenario", function() {
 		it("should throw on invalid Factorio version", async function() {
 			await assert.rejects(
 				handleCreateScenarioCommand(
-					lib.logger,
+					testLogger,
 					{ output: path.join(tempDir, "bad_version"), factorioVersion: "1..2" }, hostConfig, pluginInfos
 				),
 				new Error("Invalid Factorio version 1..2")

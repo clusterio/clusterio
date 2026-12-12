@@ -6,7 +6,7 @@ import * as lib from "@clusterio/lib";
 
 import { Controller, ControlConnection } from "@clusterio/controller";
 import { testMatrix, testRoundTripJsonSerialisable } from "../common.js";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 describe("messages/controller", function() {
 	/** @type {Controller} */
@@ -22,7 +22,7 @@ describe("messages/controller", function() {
 			lib.Address.fromShorthand("controller"),
 			lib.Address.fromShorthand({ controlId: 1 }),
 		);
-		controller = new Controller(lib.logger, lib.logger, [], controllerConfig);
+		controller = new Controller(testLogger, testLogger, [], controllerConfig);
 		instanceConfig = new lib.InstanceConfig("controller");
 		controller.instances.createInstance(instanceConfig);
 		const user = controller.users.getOrCreateUser("test");

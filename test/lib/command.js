@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import * as lib from "@clusterio/lib";
 import * as mock from "../mock.js";
+import { testLogger } from "../setup_logging.js";
 
 const addr = lib.Address.fromShorthand;
 
@@ -12,8 +13,8 @@ describe("lib/command", function() {
 	let [controlConnector, controllerConnector] = lib.VirtualConnector.makePair(
 		addr({ controlId: 1}), addr("controller")
 	);
-	let testControl = new mock.MockControl(lib.logger, controlConnector);
-	let testController = new lib.Link(lib.logger, controllerConnector);
+	let testControl = new mock.MockControl(testLogger, controlConnector);
+	let testController = new lib.Link(testLogger, controllerConnector);
 	testController.handle(
 		lib.HostListRequest, () => [
 			new lib.HostDetails("0.1", "Test Host", 11, false),

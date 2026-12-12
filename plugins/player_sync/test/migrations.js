@@ -4,12 +4,13 @@ import * as lib from "@clusterio/lib";
 import { Controller } from "@clusterio/controller";
 
 import { plugin as info } from "../dist/node/index.js";
+import { testLogger } from "../../../test/setup_logging.js";
 
 describe("player_sync migrations", function() {
 	before(async function() {
 		lib.addPluginConfigFields([info]);
 		const packagePath = fileURLToPath(new URL("../package.json", import.meta.url));
-		await lib.loadPluginMigrations(lib.logger, [{ ...info, packagePath }]);
+		await lib.loadPluginMigrations(testLogger, [{ ...info, packagePath }]);
 	});
 	after(function() {
 		for (const hook of [

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
 import { MockController, MockConnector, MockControl } from "../mock.js";
 import { testMatrix, testRoundTripJsonSerialisable } from "../common.js";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 const addr = lib.Address.fromShorthand;
 
@@ -389,7 +389,7 @@ describe("lib/subscriptions", function() {
 			mockController.wsServer = {
 				controlConnections: new Map(connectorSetupDate.map(function (connectorData) {
 					const connector = new MockConnector(connectorData.src, connectorData.dst);
-					return [connectorData.id, new lib.Link(lib.logger, connector)];
+					return [connectorData.id, new lib.Link(testLogger, connector)];
 				})),
 			};
 			subscriptions = new lib.SubscriptionController();
@@ -988,7 +988,7 @@ describe("lib/subscriptions", function() {
 		let eventSubscriber;
 
 		beforeEach(function() {
-			mockControl = new MockControl(lib.logger, new MockConnector(
+			mockControl = new MockControl(testLogger, new MockConnector(
 				addr({ controlId: 0 }),
 				addr("controller"),
 			));
@@ -1052,7 +1052,7 @@ describe("lib/subscriptions", function() {
 			});
 
 			it("should only pass events to subscribers on the same connector", function() {
-				const otherControl = new MockControl(lib.logger, new MockConnector(
+				const otherControl = new MockControl(testLogger, new MockConnector(
 					addr({ controlId: 1 }),
 					addr("controller"),
 				));
@@ -1298,7 +1298,7 @@ describe("lib/subscriptions", function() {
 
 			beforeEach(function() {
 				mockControl = new MockControl(
-					lib.logger, new MockConnector(addr({ controlId: 0 }), addr("controller"))
+					testLogger, new MockConnector(addr({ controlId: 0 }), addr("controller"))
 				);
 				permitted = false;
 				subscriber = new lib.EventSubscriber(RegisteredEvent, mockControl, undefined, () => permitted);
@@ -1366,7 +1366,7 @@ describe("lib/subscriptions", function() {
 
 			it("should be called on account updates from the control", async function() {
 				const handlers = [];
-				mockControl = new MockControl(lib.logger, new MockConnector(
+				mockControl = new MockControl(testLogger, new MockConnector(
 					addr({ controlId: 0 }),
 					addr("controller"),
 				));
@@ -1428,8 +1428,8 @@ describe("lib/subscriptions", function() {
 
 			it("should log error when sendTo throws", async function() {
 				let logged;
-				const originalError = lib.logger.error;
-				lib.logger.error = msg => { logged = msg; };
+				const originalError = testLogger.error;
+				testLogger.error = msg => { logged = msg; };
 
 				// Mock sendTo to throw generic error
 				mockControl.sendTo = async function() {
@@ -1440,15 +1440,15 @@ describe("lib/subscriptions", function() {
 					eventSubscriber.subscribe(() => {});
 					await new Promise(r => setImmediate(r));
 				} finally {
-					lib.logger.error = originalError;
+					testLogger.error = originalError;
 				}
 				assert.notEqual(logged, undefined);
 			});
 
 			it("should not log error when sendTo throws SessionLost", async function() {
 				let logged;
-				const originalError = lib.logger.error;
-				lib.logger.error = msg => { logged = msg; };
+				const originalError = testLogger.error;
+				testLogger.error = msg => { logged = msg; };
 
 				mockControl.sendTo = async function() {
 					throw new lib.SessionLost("Session lost");
@@ -1458,7 +1458,7 @@ describe("lib/subscriptions", function() {
 					eventSubscriber.subscribe(() => {});
 					await new Promise(r => setImmediate(r));
 				} finally {
-					lib.logger.error = originalError;
+					testLogger.error = originalError;
 				}
 				assert.equal(logged, undefined);
 			});
@@ -1521,7 +1521,7 @@ describe("lib/subscriptions", function() {
 		}
 
 		beforeEach(function() {
-			mockControl = new MockControl(lib.logger, new MockConnector(
+			mockControl = new MockControl(testLogger, new MockConnector(
 				addr({ controlId: 0 }),
 				addr("controller"),
 			));
@@ -1581,7 +1581,7 @@ describe("lib/subscriptions", function() {
 		}
 
 		beforeEach(function() {
-			mockControl = new MockControl(lib.logger, new MockConnector(
+			mockControl = new MockControl(testLogger, new MockConnector(
 				addr({ controlId: 0 }),
 				addr("controller"),
 			));
@@ -1703,8 +1703,8 @@ describe("lib/subscriptions", function() {
 
 		it("should warn on same timestamp but different content", async function() {
 			let logged = false;
-			const originalWarn = lib.logger.warn;
-			lib.logger.warn = msg => { logged = msg; };
+			const originalWarn = testLogger.warn;
+			testLogger.warn = msg => { logged = msg; };
 
 			try {
 				await subscriber._handleEvent(new MapEvent([
@@ -1715,7 +1715,7 @@ describe("lib/subscriptions", function() {
 					{ id: 1, updatedAtMs: 10, isDeleted: false, foo: "b" },
 				]));
 			} finally {
-				lib.logger.warn = originalWarn;
+				testLogger.warn = originalWarn;
 			}
 			assert.notEqual(logged, undefined);
 		});

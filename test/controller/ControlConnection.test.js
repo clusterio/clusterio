@@ -4,8 +4,9 @@ import * as lib from "@clusterio/lib";
 import {
 	Controller, ControlConnection, ControllerHooks, HostConnection, HostRecord, InstanceManager, InstanceRecord,
 } from "@clusterio/controller";
-import { MockConnector, MockController, MockLogger } from "../mock.js";
-import "../setup_logging.js";
+import { MockConnector, MockController } from "../mock.js";
+import { testLogger } from "../setup_logging.js";
+import { nullLogger } from "../../tests/shared/logger.ts";
 
 const addr = lib.Address.fromShorthand;
 
@@ -18,7 +19,7 @@ describe("controller/src/ControlConnection", function() {
 				lib.Address.fromShorthand({ controlId: 1 }),
 			);
 			connector._socket = {};
-			const controller = new Controller(lib.logger, lib.logger, [], controllerConfig);
+			const controller = new Controller(testLogger, testLogger, [], controllerConfig);
 			const user = controller.users.getOrCreateUser("test");
 			return new ControlConnection({ version: "2.0.0" }, connector, controller, user, 1);
 		}
@@ -85,7 +86,7 @@ describe("controller/src/ControlConnection", function() {
 
 		beforeEach(function() {
 			mockController = {
-				logger: lib.logger,
+				logger: testLogger,
 				config: new lib.ControllerConfig("controller", { "controller.allow_plugin_install": true }),
 				pluginInfos: [{ name: "restart_test", npmPackage: "restart_test", version: "1.0.0" }],
 			};
@@ -131,7 +132,7 @@ describe("controller/src/ControlConnection", function() {
 
 		beforeEach(function() {
 			mockController = {
-				logger: lib.logger,
+				logger: testLogger,
 				config: new lib.ControllerConfig("controller"),
 				modPortalCache: new Map(),
 			};
@@ -148,7 +149,7 @@ describe("controller/src/ControlConnection", function() {
 
 		async function getAll(request) {
 			return await ControlConnection.prototype.handleModPortalGetAllRequest.call(
-				{ logger: lib.logger, _controller: mockController }, request,
+				{ logger: testLogger, _controller: mockController }, request,
 			);
 		}
 
@@ -361,7 +362,7 @@ describe("controller/src/ControlConnection", function() {
 			connector._socket = {};
 			const transports = new Set();
 			mockController = {
-				hooks: new ControllerHooks(new MockLogger()),
+				hooks: new ControllerHooks(nullLogger()),
 				router: null,
 				_registeredRequests: new Map(),
 				_fallbackedRequests: new Map(),
@@ -432,7 +433,7 @@ describe("controller/src/ControlConnection", function() {
 		let sent;
 
 		beforeEach(function() {
-			controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
+			controller = new Controller(testLogger, testLogger, [], new lib.ControllerConfig("controller"));
 			controller.roles.set(new lib.Role(1, "Admin", "", new Set(["core.admin"])));
 			controller.roles.set(new lib.Role(2, "Viewer", "", new Set(["core.log.follow"])));
 			const user = controller.users.getOrCreateUser("test");
@@ -460,7 +461,7 @@ describe("controller/src/ControlConnection", function() {
 
 	describe(".handleUserBulkImportRequest()", function() {
 		it("keeps the ban reason of a mixed case user on the restored list", async function() {
-			const controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
+			const controller = new Controller(testLogger, testLogger, [], new lib.ControllerConfig("controller"));
 			controller.sendTo = () => {};
 			const user = controller.users.getOrCreateUser("Mixed");
 			user.isBanned = true;
@@ -539,16 +540,16 @@ describe("controller/src/ControlConnection", function() {
 		beforeEach(function() {
 			const config = new lib.ControllerConfig("controller");
 			config.set("controller.auth_secret", Buffer.from("TestSecretDoNotUse").toString("base64"));
-			controller = new Controller(lib.logger, lib.logger, [], config);
+			controller = new Controller(testLogger, testLogger, [], config);
 			const connector = new lib.VirtualConnector(addr("controller"), addr({ controlId: 1 }));
 			const user = controller.users.getOrCreateUser("admin");
 			connection = new ControlConnection({ version: "2.0.0" }, connector, controller, user, 1);
 			audits = [];
-			originalAudit = lib.logger.audit;
-			lib.logger.audit = msg => { audits.push(msg); };
+			originalAudit = testLogger.audit;
+			testLogger.audit = msg => { audits.push(msg); };
 		});
 		afterEach(function() {
-			lib.logger.audit = originalAudit;
+			testLogger.audit = originalAudit;
 		});
 
 		describe(".handleHostRevokeRequest()", function() {

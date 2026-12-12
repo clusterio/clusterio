@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import * as mock from "../mock.js";
 import * as lib from "@clusterio/lib";
+import { nullLogger } from "../../tests/shared/logger.ts";
 
 
 describe("lib/AsyncHook", function() {
@@ -9,7 +10,7 @@ describe("lib/AsyncHook", function() {
 		let logger;
 		let hook;
 		beforeEach(function() {
-			logger = new mock.MockLogger();
+			logger = nullLogger();
 			logger.errors = [];
 			logger.error = msg => logger.errors.push(msg);
 			hook = new lib.AsyncHook(logger);
@@ -104,7 +105,7 @@ describe("lib/AsyncHook", function() {
 
 		let hooks;
 		beforeEach(function() {
-			hooks = new TestHooks(new mock.MockLogger());
+			hooks = new TestHooks(nullLogger());
 		});
 
 		it("should count each name once across hooks", function() {

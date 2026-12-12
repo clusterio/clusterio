@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
 import { Controller, ControlConnection } from "@clusterio/controller";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 describe("controller/src/BaseConnection", function() {
 	describe(".disconnect()", function() {
@@ -10,7 +10,7 @@ describe("controller/src/BaseConnection", function() {
 				lib.Address.fromShorthand("controller"),
 				lib.Address.fromShorthand({ controlId: 1 }),
 			);
-			const controller = new Controller(lib.logger, lib.logger, [], new lib.ControllerConfig("controller"));
+			const controller = new Controller(testLogger, testLogger, [], new lib.ControllerConfig("controller"));
 			const user = controller.users.getOrCreateUser("test");
 			const connection = new ControlConnection({ version: "2.0.0" }, connector, controller, user, 1);
 			const err = new Error("boom");

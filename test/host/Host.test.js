@@ -12,13 +12,13 @@ import Instance from "@clusterio/host/dist/node/src/Instance.js";
 import { HostConnector } from "@clusterio/host/dist/node/host.js";
 import { MockServer } from "../mock.js";
 import { computePluginStatuses } from "../../packages/web_ui/src/util/plugin_status.ts";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 describe("host/src/Host", function() {
 	describe("discoverInstances()", function() {
 		it("should discover test instance", async function() {
 			const instancePath = path.join("test", "file", "instances");
-			const instances = await _discoverInstances(lib.logger, instancePath);
+			const instances = await _discoverInstances(testLogger, instancePath);
 
 			const configPath = path.join(instancePath, "test", "instance.json");
 			const referenceConfig = new lib.InstanceConfig("host", {
@@ -69,7 +69,7 @@ describe("host/src/Host", function() {
 			it("should create the mods directory and load the mod store", async function() {
 				const hostConfig = new lib.HostConfig("host", { "host.mods_directory": modsDirectory });
 				const host = await Host.fromConfig(
-					lib.logger, hostConfig, [], new HostConnector(lib.logger, hostConfig, []), true, false
+					testLogger, hostConfig, [], new HostConnector(testLogger, hostConfig, []), true, false
 				);
 				assert(host instanceof Host);
 				assert.equal(host.canRestart, true);
@@ -85,7 +85,7 @@ describe("host/src/Host", function() {
 			});
 			it("should reject a second start while the instance is starting", async function() {
 				const hostConfig = new lib.HostConfig("host");
-				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				const host = new Host(testLogger, new HostConnector(testLogger, hostConfig, []), hostConfig, []);
 				const instanceConfig = new lib.InstanceConfig("host", { "instance.id": 7 });
 				host.assignedInstances.set(7, { path: "dir", config: instanceConfig });
 				let fail;
@@ -102,7 +102,7 @@ describe("host/src/Host", function() {
 			});
 			it("should reject while the host is shutting down", async function() {
 				const hostConfig = new lib.HostConfig("host");
-				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				const host = new Host(testLogger, new HostConnector(testLogger, hostConfig, []), hostConfig, []);
 				host.assignedInstances.set(7, { path: "dir", config: new lib.InstanceConfig("host") });
 				host._shuttingDown = true;
 				await assert.rejects(host._connectInstance(7), /Host is shutting down/);
@@ -118,7 +118,7 @@ describe("host/src/Host", function() {
 			beforeEach(async function() {
 				await fs.mkdir(instanceDir, { recursive: true });
 				const hostConfig = new lib.HostConfig("host");
-				host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				host = new Host(testLogger, new HostConnector(testLogger, hostConfig, []), hostConfig, []);
 				host.send = () => {};
 				host.connector.forward = () => {};
 				for (const id of [7, 8]) {
@@ -266,12 +266,12 @@ describe("host/src/Host", function() {
 					await instance._startSave();
 					instance.server.stop = async () => { throw new Error("stop failed"); };
 					const logged = [];
-					const originalError = lib.logger.error;
-					lib.logger.error = text => { logged.push(text); };
+					const originalError = testLogger.error;
+					testLogger.error = text => { logged.push(text); };
 					try {
 						await host.shutdown();
 					} finally {
-						lib.logger.error = originalError;
+						testLogger.error = originalError;
 					}
 					assert.equal(logged.length, 1);
 					assert.match(logged[0], /stop failed/);
@@ -286,7 +286,7 @@ describe("host/src/Host", function() {
 				await fs.rm(instancesDirectory, { recursive: true, force: true });
 				await fs.mkdir(instancesDirectory, { recursive: true });
 				const hostConfig = new lib.HostConfig("host", { "host.instances_directory": instancesDirectory });
-				host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				host = new Host(testLogger, new HostConnector(testLogger, hostConfig, []), hostConfig, []);
 				calls = [];
 				host.send = async message => { calls.push(message.constructor.name); };
 				host.hooks.ready.attach("test", () => { calls.push("ready"); });
@@ -436,8 +436,8 @@ describe("host/src/Host", function() {
 					version: hostVersion,
 				}];
 				const hostConfig = new lib.HostConfig("host", { "host.version": hostVersion });
-				const hostConnector = new HostConnector(lib.logger, hostConfig, pluginInfos);
-				host = new Host(lib.logger, hostConnector, hostConfig, pluginInfos);
+				const hostConnector = new HostConnector(testLogger, hostConfig, pluginInfos);
+				host = new Host(testLogger, hostConnector, hostConfig, pluginInfos);
 			});
 			it("returns false when no changes are present", async function() {
 				host.pluginInfos[0].hostEntrypoint = true;
@@ -521,7 +521,7 @@ describe("host/src/Host", function() {
 				);
 				const hostConfig = new lib.HostConfig("host");
 				const host = new Host(
-					lib.logger, new HostConnector(lib.logger, hostConfig, pluginInfos), hostConfig, pluginInfos
+					testLogger, new HostConnector(testLogger, hostConfig, pluginInfos), hostConfig, pluginInfos
 				);
 				await host.loadPlugins();
 				assert.deepEqual(host.lateApi, { late: true });
@@ -534,7 +534,7 @@ describe("host/src/Host", function() {
 			let instanceConfig;
 			beforeEach(async function() {
 				const hostConfig = new lib.HostConfig("host");
-				host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				host = new Host(testLogger, new HostConnector(testLogger, hostConfig, []), hostConfig, []);
 				instanceConfig = new lib.InstanceConfig("host", { "instance.id": 1 });
 				host.assignedInstances.set(1, { config: instanceConfig, path: "" });
 				held = dgram.createSocket("udp4");
@@ -577,7 +577,7 @@ describe("host/src/Host", function() {
 				for (let restart = 0; restart < 2; restart++) {
 					const hostConfig = new lib.HostConfig("host");
 					const host = new Host(
-						lib.logger, new HostConnector(lib.logger, hostConfig, pluginInfos), hostConfig, pluginInfos
+						testLogger, new HostConnector(testLogger, hostConfig, pluginInfos), hostConfig, pluginInfos
 					);
 					await host.loadPlugins();
 					const plugins = await host.handlePluginListRequest(new lib.PluginListRequest());
@@ -597,8 +597,8 @@ describe("host/src/Host", function() {
 			beforeEach(function() {
 				const pluginInfos = [{ name: "restart_test", npmPackage: "restart_test", version: "1.0.0" }];
 				const hostConfig = new lib.HostConfig("host", { "host.allow_plugin_install": true });
-				const hostConnector = new HostConnector(lib.logger, hostConfig, pluginInfos);
-				host = new Host(lib.logger, hostConnector, hostConfig, pluginInfos);
+				const hostConnector = new HostConnector(testLogger, hostConfig, pluginInfos);
+				host = new Host(testLogger, hostConnector, hostConfig, pluginInfos);
 				_fetch = global.fetch;
 				global.fetch = async () => ({ ok: true });
 			});
@@ -634,8 +634,8 @@ describe("host/src/Host", function() {
 			).default.version;
 			beforeEach(function() {
 				const hostConfig = new lib.HostConfig("host", { "host.version": hostVersion });
-				const hostConnector = new HostConnector(lib.logger, hostConfig, []);
-				host = new Host(lib.logger, hostConnector, hostConfig, []);
+				const hostConnector = new HostConnector(testLogger, hostConfig, []);
+				host = new Host(testLogger, hostConnector, hostConfig, []);
 			});
 			it("returns null when the installed version matches", async function() {
 				assert.equal(await host.checkRestartDowngrade(), null);
@@ -666,7 +666,7 @@ describe("host/src/Host", function() {
 				await fs.rm(instancesDir, { recursive: true, force: true });
 				await fs.mkdir(path.join(instancesDir, "taken"), { recursive: true });
 				const hostConfig = new lib.HostConfig("host", { "host.instances_directory": instancesDir });
-				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				const host = new Host(testLogger, new HostConnector(testLogger, hostConfig, []), hostConfig, []);
 				assert.equal(await host._createNewInstanceDir("taken"), path.join(instancesDir, "taken-2"));
 				await fs.access(path.join(instancesDir, "taken-2"));
 			});
@@ -678,8 +678,8 @@ describe("host/src/Host", function() {
 				await fs.rm(instancesDir, { recursive: true, force: true });
 				await fs.mkdir(instancesDir, { recursive: true });
 				const hostConfig = new lib.HostConfig("host", { "host.instances_directory": instancesDir });
-				const hostConnector = new HostConnector(lib.logger, hostConfig, []);
-				host = new Host(lib.logger, hostConnector, hostConfig, []);
+				const hostConnector = new HostConnector(testLogger, hostConfig, []);
+				host = new Host(testLogger, hostConnector, hostConfig, []);
 				host.send = () => {};
 			});
 			function assignRequest(id, name) {
@@ -724,7 +724,7 @@ describe("host/src/Host", function() {
 				await fs.mkdir(savesDir, { recursive: true });
 				await fs.writeFile(path.join(savesDir, "autosave.zip"), "save");
 				const hostConfig = new lib.HostConfig("host");
-				host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				host = new Host(testLogger, new HostConnector(testLogger, hostConfig, []), hostConfig, []);
 				host.assignedInstances.set(7, {
 					path: instanceDir,
 					config: new lib.InstanceConfig("host", { "instance.id": 7, "instance.name": "test 7" }),
@@ -771,7 +771,7 @@ describe("host/src/Host", function() {
 		describe(".handleHostMetricsRequest()", function() {
 			it("serializes metrics from plugins", async function() {
 				const hostConfig = new lib.HostConfig("host");
-				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				const host = new Host(testLogger, new HostConnector(testLogger, hostConfig, []), hostConfig, []);
 				const result = {
 					metric: new lib.Gauge("test_plugin_metric", "Plugin", { register: false }).metric,
 					samples: new Map([["", new Map([["", 2]])]]),
@@ -794,7 +794,7 @@ describe("host/src/Host", function() {
 				await fs.writeFile(path.join(savesDir, "a.zip"), "a");
 				await fs.writeFile(path.join(savesDir, "b.zip"), "b");
 				const hostConfig = new lib.HostConfig("host");
-				const host = new Host(lib.logger, new HostConnector(lib.logger, hostConfig, []), hostConfig, []);
+				const host = new Host(testLogger, new HostConnector(testLogger, hostConfig, []), hostConfig, []);
 				host.assignedInstances.set(7, {
 					path: instanceDir,
 					config: new lib.InstanceConfig("host", { "instance.id": 7, "instance.name": "test 7" }),

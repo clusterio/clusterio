@@ -3,7 +3,7 @@ import * as lib from "@clusterio/lib";
 
 import { Host } from "@clusterio/host";
 import { testMatrix, testRoundTripJsonSerialisable } from "../common.js";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 describe("messages/host", function() {
 	/** @type {Host} */
@@ -15,7 +15,7 @@ describe("messages/host", function() {
 			lib.Address.fromShorthand({ hostId: 1 }),
 			lib.Address.fromShorthand("controller"),
 		);
-		host = new Host(lib.logger, hostConnector, hostConfig, []);
+		host = new Host(testLogger, hostConnector, hostConfig, []);
 	});
 
 	describe("HostRevokeRequest", function() {

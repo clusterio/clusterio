@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import * as mock from "../mock.js";
 
 import * as host from "@clusterio/host";
+import { nullLogger } from "../../tests/shared/logger.ts";
 
 describe("host/src/BaseHostPlugin", function() {
 	describe("class BaseHostPlugin", function() {
@@ -12,12 +13,12 @@ describe("host/src/BaseHostPlugin", function() {
 		});
 
 		it("should be constructible", async function() {
-			const plugin = new host.BaseHostPlugin(info, mockHost, new mock.MockLogger());
+			const plugin = new host.BaseHostPlugin(info, mockHost, nullLogger());
 			await plugin.init();
 			assert.equal(mockHost.hooks.size, 0);
 		});
 		it("should be constructible from a load context", async function() {
-			const logger = new mock.MockLogger();
+			const logger = nullLogger();
 			const plugin = host.BaseHostPlugin.fromContext({ plugin: info, host: mockHost, logger });
 			assert.equal(plugin.info, info);
 			assert.equal(plugin.host, mockHost);
@@ -30,7 +31,7 @@ describe("host/src/BaseHostPlugin", function() {
 				async onReady() { calls.push(["ready", this]); }
 				async onShutdown() { calls.push(["shutdown", this]); }
 			}
-			const plugin = new HostPlugin(info, mockHost, new mock.MockLogger());
+			const plugin = new HostPlugin(info, mockHost, nullLogger());
 			assert.deepEqual([...mockHost.hooks.attached], ["test"]);
 			assert.equal(mockHost.hooks.metrics.size, 0);
 
@@ -45,7 +46,7 @@ describe("host/src/BaseHostPlugin", function() {
 			class HostPlugin extends host.BaseHostPlugin {
 				async onShutdown() { }
 			}
-			const plugin = new HostPlugin(info, mockHost, new mock.MockLogger());
+			const plugin = new HostPlugin(info, mockHost, nullLogger());
 			assert.equal(mockHost.hooks.size, 1);
 			plugin.detachHooks();
 			assert.equal(mockHost.hooks.size, 0);

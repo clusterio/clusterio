@@ -5,6 +5,7 @@ import * as lib from "@clusterio/lib";
 import { Controller, ControlConnection } from "@clusterio/controller";
 
 import { testRoundTripJsonSerialisable } from "../common.js";
+import { testLogger } from "../setup_logging.js";
 
 describe("messages/note", function() {
 	/** @type {Controller} */
@@ -19,7 +20,7 @@ describe("messages/note", function() {
 			lib.Address.fromShorthand("controller"),
 			lib.Address.fromShorthand({ controlId: 1 }),
 		);
-		controller = new Controller(lib.logger, lib.logger, [], controllerConfig);
+		controller = new Controller(testLogger, testLogger, [], controllerConfig);
 		broadcasts = [];
 		controller.subscriptions.broadcast = event => {
 			if (event instanceof lib.NoteUpdatesEvent) {
@@ -144,7 +145,7 @@ describe("messages/note", function() {
 			let lastRequest;
 			const link = { sendTo: (address, event) => { deliver(event); } };
 			const control = {
-				logger: lib.logger,
+				logger: testLogger,
 				connector: Object.assign(new events.EventEmitter(), { valid: true }),
 				handle(Event, handler) { deliver = handler; },
 				sendTo: (target, request) => {

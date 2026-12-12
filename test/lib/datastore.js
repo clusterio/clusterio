@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
 import fs from "node:fs/promises";
 import path from "node:path";
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 class MockDatastoreProvider extends lib.DatastoreProvider {
 	constructor() {
@@ -102,19 +102,19 @@ describe("lib/datastore", function() {
 
 		beforeEach(async function() {
 			await fs.copyFile(path.join(testFiles, "json", "load_map.json"), dataPath);
-			datastoreProvider = new lib.JsonDatastoreProvider({ logger: lib.logger, filePath: dataPath });
+			datastoreProvider = new lib.JsonDatastoreProvider({ logger: testLogger, filePath: dataPath });
 		});
 
 		describe("constructor", function() {
 			it("has default values", async function() {
-				datastoreProvider = new lib.JsonDatastoreProvider({ logger: lib.logger, filePath: dataPath });
+				datastoreProvider = new lib.JsonDatastoreProvider({ logger: testLogger, filePath: dataPath });
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map(initialData));
 			});
 			it("can accept a fromJson method", async function() {
 				datastoreProvider = new lib.JsonDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: dataPath,
 					fromJson: json => [json],
 				});
@@ -124,7 +124,7 @@ describe("lib/datastore", function() {
 			});
 			it("can accept a migration method", async function() {
 				datastoreProvider = new lib.JsonDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: dataPath,
 					migrations: rawJson => ({ c: "foo", ...rawJson }),
 				});
@@ -134,7 +134,7 @@ describe("lib/datastore", function() {
 			});
 			it("can accept a finalise method", async function() {
 				datastoreProvider = new lib.JsonDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: dataPath,
 					finalise: obj => [obj],
 				});
@@ -160,7 +160,7 @@ describe("lib/datastore", function() {
 			});
 			it("has a default value", async function() {
 				datastoreProvider = new lib.JsonDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: path.join(baseDir, "not_exists.json"),
 				});
 				const loadedData = await datastoreProvider.load();
@@ -172,7 +172,7 @@ describe("lib/datastore", function() {
 			});
 			it("writes a backup if size changes after load", async function() {
 				datastoreProvider = new lib.JsonDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: dataPath,
 					finalise: () => undefined, // Throw away all data
 				});
@@ -198,19 +198,19 @@ describe("lib/datastore", function() {
 
 		beforeEach(async function() {
 			await fs.copyFile(path.join(testFiles, "json", "load_array_map.json"), dataPath);
-			datastoreProvider = new lib.JsonIdDatastoreProvider({ logger: lib.logger, filePath: dataPath });
+			datastoreProvider = new lib.JsonIdDatastoreProvider({ logger: testLogger, filePath: dataPath });
 		});
 
 		describe("constructor", function() {
 			it("has default values", async function() {
-				datastoreProvider = new lib.JsonIdDatastoreProvider({ logger: lib.logger, filePath: dataPath });
+				datastoreProvider = new lib.JsonIdDatastoreProvider({ logger: testLogger, filePath: dataPath });
 
 				const value = await datastoreProvider.load();
 				assert.deepEqual(value, new Map(initialData));
 			});
 			it("can accept a fromJson method", async function() {
 				datastoreProvider = new lib.JsonIdDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: dataPath,
 					fromJson: json => ({...json, foo: true}),
 				});
@@ -220,7 +220,7 @@ describe("lib/datastore", function() {
 			});
 			it("can accept a migration method", async function() {
 				datastoreProvider = new lib.JsonIdDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: dataPath,
 					migrations: rawJson => ([{ id: "c" }, ...rawJson]),
 				});
@@ -230,7 +230,7 @@ describe("lib/datastore", function() {
 			});
 			it("can accept a finalise method", async function() {
 				datastoreProvider = new lib.JsonIdDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: dataPath,
 					finalise: obj => ({...obj, foo: true}),
 				});
@@ -257,7 +257,7 @@ describe("lib/datastore", function() {
 			});
 			it("has a default value", async function() {
 				datastoreProvider = new lib.JsonIdDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: path.join(baseDir, "not_exists.json"),
 				});
 				const loadedData = await datastoreProvider.load();
@@ -269,7 +269,7 @@ describe("lib/datastore", function() {
 			});
 			it("writes a backup if size changes after load", async function() {
 				datastoreProvider = new lib.JsonIdDatastoreProvider({
-					logger: lib.logger,
+					logger: testLogger,
 					filePath: dataPath,
 					finalise: () => undefined, // Throw away all data
 				});

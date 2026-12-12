@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
 import * as lib from "@clusterio/lib";
 import { Controller, HostManager, HostRecord } from "@clusterio/controller";
 
-import "../setup_logging.js";
+import { testLogger } from "../setup_logging.js";
 
 describe("controller/src/HostManager", function() {
 	/** @type {Controller} */
@@ -16,7 +16,7 @@ describe("controller/src/HostManager", function() {
 	beforeEach(function() {
 		const config = new lib.ControllerConfig("controller");
 		config.set("controller.auth_secret", Buffer.from("TestSecretDoNotUse").toString("base64"));
-		controller = new Controller(lib.logger, lib.logger, [], config);
+		controller = new Controller(testLogger, testLogger, [], config);
 		hosts = controller.hosts;
 	});
 

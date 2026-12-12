@@ -5,10 +5,13 @@ import path from "node:path";
 import * as mock from "../mock.js";
 import * as lib from "@clusterio/lib";
 import { BaseControllerPlugin } from "@clusterio/controller";
+import { testLogger } from "../setup_logging.js";
+import { recordingLogger } from "../../tests/shared/logger.ts";
 
 describe("lib/PluginLoader", function() {
 	let dir;
 	let logger;
+	let recording;
 	let controller;
 	before(async function() {
 		// Inside the repo so the class entrypoints can import @clusterio/controller
@@ -53,9 +56,8 @@ describe("lib/PluginLoader", function() {
 	});
 	beforeEach(function() {
 		controller = new mock.MockController();
-		logger = new mock.MockLogger();
-		logger.warnings = [];
-		logger.warn = msg => logger.warnings.push(msg);
+		recording = recordingLogger();
+		logger = recording.logger;
 	});
 
 	function info(name, entrypoint, extra = {}) {
@@ -92,7 +94,7 @@ describe("lib/PluginLoader", function() {
 			assert.equal(controller.loadedWith.plugin, pluginInfo);
 			assert.equal(controller.loadedWith.logger, logger);
 			assert.equal(typeof controller.loadedWith.plugins.waitFor, "function");
-			assert.deepEqual(logger.warnings, []);
+			assert.deepEqual(recording.messages("warn"), []);
 		});
 		it("should build the context per plugin when given a function", async function() {
 			const pluginInfo = info("test", "function.js");
@@ -105,7 +107,7 @@ describe("lib/PluginLoader", function() {
 			assert(controller.loadedWith instanceof BaseControllerPlugin);
 			assert.equal(controller.loadedWith.info, pluginInfo);
 			assert.deepEqual([...controller.hooks.save.attached], ["test"]);
-			assert.deepEqual(logger.warnings, ["Plugin test is using deprecated class export"]);
+			assert.deepEqual(recording.messages("warn"), ["Plugin test is using deprecated class export"]);
 		});
 		it("should not accept class exports without exportName", async function() {
 			await assert.rejects(
@@ -167,7 +169,7 @@ describe("lib/PluginLoader", function() {
 			const { loaded } = await load([info("a", "waiting.js", { waitFor: "b" }), info("b", "waiting.js")]);
 			const b = { name: "b", got: undefined };
 			assert.deepEqual([...loaded.values()], [{ name: "a", got: b }, b]);
-			assert.deepEqual(logger.warnings, []);
+			assert.deepEqual(recording.messages("warn"), []);
 		});
 		it("should resolve after loading finished", async function() {
 			const pluginInfo = info("test", "function.js");
@@ -175,20 +177,20 @@ describe("lib/PluginLoader", function() {
 			const { plugins } = controller.loadedWith;
 			assert.deepEqual(await plugins.waitFor("b"), { name: "b", got: undefined });
 			assert.equal(await plugins.waitFor("missing"), undefined);
-			assert.deepEqual(logger.warnings, ["Plugin test waited for plugin missing which is not loaded"]);
+			assert.deepEqual(recording.messages("warn"), ["Plugin test waited for plugin missing which is not loaded"]);
 		});
 		it("should resolve undefined with a warning once loading finishes without the plugin", async function() {
 			const installed = [info("off", "function.js")];
 			const waiting = info("a", "waiting.js", { waitFor: "off", timeoutMs: 60_000 });
 			const { loaded } = await load([waiting], { installed });
 			assert.deepEqual(loaded.get(waiting), { name: "a", got: undefined });
-			assert.deepEqual(logger.warnings, ["Plugin a waited for plugin off which is not loaded"]);
+			assert.deepEqual(recording.messages("warn"), ["Plugin a waited for plugin off which is not loaded"]);
 		});
 		it("should resolve undefined with a warning if the plugin failed", async function() {
 			const waiting = info("a", "waiting.js", { waitFor: "b", timeoutMs: 60_000 });
 			const { loaded } = await load([waiting, info("b", "throwing.js")], { continueOnError: true });
 			assert.deepEqual(loaded.get(waiting), { name: "a", got: undefined });
-			assert.deepEqual(logger.warnings, ["Plugin a waited for plugin b which is not loaded"]);
+			assert.deepEqual(recording.messages("warn"), ["Plugin a waited for plugin b which is not loaded"]);
 		});
 		it("should break a wait cycle with the timeout", async function() {
 			const { loaded } = await load([
@@ -197,7 +199,7 @@ describe("lib/PluginLoader", function() {
 			]);
 			const a = { name: "a", got: undefined };
 			assert.deepEqual([...loaded.values()], [a, { name: "b", got: a }]);
-			assert.deepEqual(logger.warnings, ["Plugin a timed out after 10ms waiting for plugin b"]);
+			assert.deepEqual(recording.messages("warn"), ["Plugin a timed out after 10ms waiting for plugin b"]);
 		});
 	});
 
@@ -253,18 +255,18 @@ describe("lib/PluginLoader", function() {
 		}
 
 		it("should attach migrations from the migration entrypoint", async function() {
-			await lib.loadPluginMigrations(lib.logger, [migrationInfo("migrations.js"), { name: "other" }]);
+			await lib.loadPluginMigrations(testLogger, [migrationInfo("migrations.js"), { name: "other" }]);
 			assert.deepEqual([...lib.ControllerConfig.pluginMigrations.attached], ["test"]);
 			assert.deepEqual(lib.ControllerConfig.pluginMigrations.reduce({}), { migratedBy: "test" });
 		});
 		it("should register the version of every plugin", async function() {
 			const infos = [migrationInfo("migrations.js"), { name: "other", version: "2.0.0" }];
-			await lib.loadPluginMigrations(lib.logger, infos);
+			await lib.loadPluginMigrations(testLogger, infos);
 			assert.deepEqual([...lib.Config.pluginVersions], [["test", "1.0.0"], ["other", "2.0.0"]]);
 		});
 		it("should reject with a PluginError if the entrypoint throws", async function() {
 			await assert.rejects(
-				lib.loadPluginMigrations(lib.logger, [migrationInfo("throwing.js")]),
+				lib.loadPluginMigrations(testLogger, [migrationInfo("throwing.js")]),
 				err => err instanceof lib.PluginError && err.pluginName === "test"
 			);
 		});

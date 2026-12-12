@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 
-import { logger } from "@clusterio/lib";
 import { FactorioServer } from "@clusterio/host/dist/node/src/server.js";
 import {
 	_checkMissingBuiltinIcons, _createSheetState, _exportIcons, _exportLocale, _loadLayeredIcon, _loadSimpleIcon,
 } from "@clusterio/host/dist/node/src/export.js";
+import { testLogger } from "../setup_logging.js";
 
 
 describe("host/src/export", function() {
 	let testServer;
 	before(async function() {
 		let writePath = path.join("temp", "test", "server");
-		testServer = await FactorioServer.fromOptions(path.join("test", "file", "factorio"), writePath, { logger });
+		testServer = await FactorioServer.fromOptions(
+			path.join("test", "file", "factorio"), writePath, { logger: testLogger }
+		);
 	});
 
 	let warnings;
