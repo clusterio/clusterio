@@ -222,9 +222,8 @@ export async function checkForUpdates(
 	logger: lib.Logger,
 ) {
 
-	const matchesTarget = (version: string) => matchesTargetVersion(version, targetVersion);
 	const arch = factorioArch();
-	const matching = availableVersions.filter(v => matchesTarget(v.version));
+	const matching = availableVersions.filter(v => matchesTargetVersion(v.version, targetVersion));
 	const latestVersion = matching
 		.filter(v => process.platform !== "linux" || lib.hasFactorioHeadless(v.version, "linux", arch))
 		.sort((v1, v2) => versionOrder(v1.version, v2.version))
@@ -233,7 +232,10 @@ export async function checkForUpdates(
 	if (!latestVersion) {
 		if (matching.length && arch === "arm64" && process.platform === "linux") {
 			const installed = await listFactorioVersions(factorioDir);
-			if (!installed.direct && ![...installed.versions].some(matchesTarget)) {
+			if (
+				!installed.direct
+				&& ![...installed.versions].some(version => matchesTargetVersion(version, targetVersion))
+			) {
 				throw new Error(
 					`Factorio ${targetVersion} has no ARM64 Linux headless build to download, ` +
 					`ARM64 builds start at ${lib.minimumArm64HeadlessVersion}. Install it manually ` +
