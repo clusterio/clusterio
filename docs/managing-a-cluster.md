@@ -139,7 +139,7 @@ Until then items are shown by their internal name without an icon, and the mod p
 This affects every page that shows items, including the plugin pages of Subspace Storage and Player Sync, which use the export of the default mod pack.
 
 To export the data, assign the mod pack to an instance, stop the instance, and click More -> Export data on the instance page.
-The export belongs to the mod pack the instance uses, so do this once for each mod pack.
+Export once per mod pack. All instances using that pack share the same export, including achievement icons.
 Run it again after adding or updating mods in the pack.
 
 ![Export mod configuration data](assets/export_mod_config_data.png)
@@ -150,6 +150,7 @@ To get the icons, put a full install of the same Factorio version into the `host
 Icons from mods are read from the mod files and are exported either way.
 
 The Icon reference link under Inspect exported data on the mod pack page shows everything in the export.
+To see achievement icons in an existing pack, export it again from a host with graphics and look under **achievement** in the Icon reference.
 
 ctl: [Export data](clusterioctl.md#export-data).
 

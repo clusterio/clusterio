@@ -54,6 +54,21 @@ describe("host/src/export", function() {
 	// test-icon.png is a red 64px icon followed by a blue 32px mipmap
 	const red = 0xff0000ff;
 	describe("exportIcons()", function() {
+		it("keeps achievement metadata on a headless host and uses available client artwork", async function() {
+			const icon = "__base__/graphics/icons/graphics-icon.png";
+			const prototype = { type: "build-entity-achievement", name: "getting-on-track", icon, icon_size: 64 };
+			const files = { zipCache: new Map() };
+			const headless = await _createSheetState();
+			await _exportIcons(testServer, new Map(), files, [prototype], "achievement", headless);
+			assert.equal(headless.metadata.achievement[0].name, prototype.name);
+			assert.equal(headless.metadata.achievement[0].icon, undefined);
+			assert.equal(headless.pos, 0);
+
+			const full = await _createSheetState();
+			await _exportIcons(testServer, new Map(), { ...files, graphicsDataDir }, [prototype], "achievement", full);
+			assert.deepEqual(full.metadata.achievement[0].icon, { x: 0, y: 0, size: 32, path: icon });
+			assert.equal(full.sheet.getPixelColor(16, 16), red);
+		});
 		it("skips icons that fail to load and exports the rest", async function() {
 			const state = await _createSheetState();
 			const icon = "__base__/graphics/icons/test-icon.png";

@@ -309,6 +309,7 @@ const prototypesWithIcon = [
 	"space-location",
 	"quality",
 	"entity",
+	"achievement",
 ] as const;
 
 function filterAndFixPrototypesWithIcons(prototypes: lib.FactorioPrototypes, allowedTypes: Set<string>) {

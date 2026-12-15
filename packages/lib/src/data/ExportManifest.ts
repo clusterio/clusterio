@@ -16,9 +16,9 @@ export default class ExportManifest {
 		 * - prototypes: JSON of all game prototypes except settings.
 		 * - locale: JSON of flattened Map entries of en locale strings from the game.
 		 * - spritesheet: Single PNG spritesheet containing all icon categories.
-		 * - metadata: JSON array of [name, {x, y, size, category, path?}] entries
-		 *   describing sprite coordinates and category membership. Categories:
-		 *   item, recipe, signal, technology, planet, quality, entity, static.
+		 * - metadata: JSON object mapping base prototype types to arrays of entries
+		 *   with optional sprite coordinates. Categories include item, fluid, recipe,
+		 *   virtual-signal, technology, space-location, quality, entity and achievement.
 		 */
 		public assets: Record<string, string>,
 		/** ISO 8601 timestamp of when the export was uploaded. */

@@ -1099,6 +1099,11 @@ describe("Integration of Clusterio", function() {
 				}
 				let prototypes = JSON.parse(await fs.readFile(path.join(exportPath, assets["prototypes"])));
 				assert(Object.keys(prototypes).length > 50, "Expected there to be more than 50 prototype types");
+				// Headless installs still export metadata when the icon artwork is unavailable.
+				const metadata = JSON.parse(await fs.readFile(path.join(exportPath, assets.metadata), "utf8"));
+				const achievement = metadata.achievement.find(entry => entry.name === "getting-on-track");
+				assert.equal(achievement.type, "build-entity-achievement");
+				if (achievement.icon) { assert.equal(achievement.icon.size, 32); }
 				await checkInstanceStatus(44, "stopped");
 			});
 		});
