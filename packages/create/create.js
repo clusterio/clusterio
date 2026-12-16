@@ -297,22 +297,26 @@ async function migrateRename(args) {
 
 	async function migrateLog(inputFile, outputFile) {
 		let lineStream = new LineSplitter({ readableObjectMode: true });
-		let fileStream = (await fs.open(inputFile)).createReadStream();
-		fileStream.pipe(lineStream);
+		let file = await fs.open(inputFile);
+		file.createReadStream({ autoClose: false }).pipe(lineStream);
 		let lines = [];
 
-		for await (let inputLine of lineStream) {
-			try {
-				lines.push(Buffer.from(JSON.stringify(renameLogLine(JSON.parse(inputLine)))));
-				lines.push(Buffer.from("\n"));
-			} catch (err) {
-				if (!(err instanceof SyntaxError)) {
-					throw err;
+		try {
+			for await (let inputLine of lineStream) {
+				try {
+					lines.push(Buffer.from(JSON.stringify(renameLogLine(JSON.parse(inputLine)))));
+					lines.push(Buffer.from("\n"));
+				} catch (err) {
+					if (!(err instanceof SyntaxError)) {
+						throw err;
+					}
+					logger.warn(`Invalid log line: ${inputLine.toString()}`);
+					lines.push(inputLine);
+					lines.push(Buffer.from("\n"));
 				}
-				logger.warn(`Invalid log line: ${inputLine.toString()}`);
-				lines.push(inputLine);
-				lines.push(Buffer.from("\n"));
 			}
+		} finally {
+			await file.close();
 		}
 		await atomicOverwriteFile(outputFile, Buffer.concat(lines));
 	}

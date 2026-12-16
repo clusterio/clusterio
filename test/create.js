@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { main } from "../packages/create/create.js";
 import { escapeArg } from "../packages/create/escape_arg.js";
 import { copyTemplateFile } from "../packages/create/template.js";
 
@@ -153,6 +154,23 @@ describe("create installer CLI", function() {
 			await fs.readFile(path.join(directory, "logs", "controller", "controller.log"), "utf8"),
 			"{\"host_id\":1}\nnot json\n{\"controller\":true}\n",
 		);
+	});
+
+	it("closes the log file when migrating a log line fails", async function() {
+		if (process.platform !== "linux") {
+			this.skip();
+		}
+		await fs.mkdir(path.join(directory, "logs", "master"), { recursive: true });
+		await fs.writeFile(path.join(directory, "logs", "master", "master.log"), "null\n");
+		const cwd = process.cwd();
+		process.chdir(directory);
+		try {
+			const openFiles = (await fs.readdir("/proc/self/fd")).length;
+			await assert.rejects(main(["--dev", "--migrate-rename", "--log-level", "none"]), TypeError);
+			assert.equal((await fs.readdir("/proc/self/fd")).length, openFiles);
+		} finally {
+			process.chdir(cwd);
+		}
 	});
 
 	["a - b", "a + b"].forEach(condition => {
