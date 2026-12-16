@@ -54,6 +54,21 @@ describe("host/src/export", function() {
 	// test-icon.png is a red 64px icon followed by a blue 32px mipmap
 	const red = 0xff0000ff;
 	describe("exportIcons()", function() {
+		it("keeps achievement metadata on a headless host and uses available client artwork", async function() {
+			const icon = "__base__/graphics/icons/graphics-icon.png";
+			const prototype = { type: "build-entity-achievement", name: "getting-on-track", icon, icon_size: 64 };
+			const files = { zipCache: new Map() };
+			const headless = await _createSheetState();
+			await _exportIcons(testServer, new Map(), files, [prototype], "achievement", headless);
+			assert.equal(headless.metadata.achievement[0].name, prototype.name);
+			assert.equal(headless.metadata.achievement[0].icon, undefined);
+			assert.equal(headless.pos, 0);
+
+			const full = await _createSheetState();
+			await _exportIcons(testServer, new Map(), { ...files, graphicsDataDir }, [prototype], "achievement", full);
+			assert.deepEqual(full.metadata.achievement[0].icon, { x: 0, y: 0, size: 32, path: icon });
+			assert.equal(full.sheet.getPixelColor(16, 16), red);
+		});
 		it("skips icons that fail to load and exports the rest", async function() {
 			const state = await _createSheetState();
 			const icon = "__base__/graphics/icons/test-icon.png";
@@ -112,6 +127,25 @@ describe("host/src/export", function() {
 			assert.equal(icon.bitmap.height, 32);
 			assert.equal(icon.getPixelColor(0, 0), red);
 			assert.equal(icon.getPixelColor(31, 31), red);
+		});
+		it("scales layers without a scale by the expected icon size", async function() {
+			// The black overlay is 8px with its centre shifted 8px right and down at an
+			// expected size of 128, assuming 64 would make it 16px and shift it 16px.
+			const item = { icons: [
+				{ icon: "__base__/graphics/icons/test-icon.png" },
+				{
+					icon: "__base__/graphics/icons/test-icon.png",
+					scale: 0.25, shift: [16, 16], tint: { r: 0, g: 0, b: 0, a: 1 },
+				},
+			] };
+			const icon = await _loadLayeredIcon(
+				testServer, new Map(), { zipCache: new Map() }, item, 32, new Map(), 128,
+			);
+			const black = 0x000000ff;
+			assert.equal(icon.getPixelColor(19, 19), red);
+			assert.equal(icon.getPixelColor(20, 20), black);
+			assert.equal(icon.getPixelColor(27, 27), black);
+			assert.equal(icon.getPixelColor(28, 28), red);
 		});
 		it("returns null when a layer is missing", async function() {
 			const icon = await _loadLayeredIcon(
