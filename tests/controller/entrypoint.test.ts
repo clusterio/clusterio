@@ -15,6 +15,9 @@ import { recordingLogger } from "../shared/logger.ts";
 const controllerPath = "@clusterio/controller/dist/node/controller.js";
 const indexPath = "@clusterio/controller/dist/node/index.js";
 const controllerModulePath = "@clusterio/controller/dist/node/src/Controller.js";
+// import.meta.resolve after t.mockImport hangs on Node.js 22, resolve everything up front
+const controllerModuleUrl = import.meta.resolve(controllerModulePath);
+const entrypointFiles = [controllerPath, indexPath].map(p => fileURLToPath(import.meta.resolve(p)));
 const distDir = path.dirname(fileURLToPath(import.meta.resolve(controllerPath)));
 const staticDir = path.join(distDir, "..", "web", "static");
 const packageJsonPath = fileURLToPath(import.meta.resolve("@clusterio/controller/package.json"));
@@ -92,7 +95,7 @@ async function load(t1: Test, options: {
 
 	const cli: typeof import("@clusterio/controller/dist/node/controller.js") = await t1.mockImport(controllerPath, {
 		"@clusterio/lib": libMock,
-		[import.meta.resolve(controllerModulePath)]: ControllerModule,
+		[controllerModuleUrl]: ControllerModule,
 	});
 
 	// Process state changed by the CLI
@@ -547,8 +550,7 @@ t.test("metrics", async t1 => {
 });
 
 t.test("entrypoints", async t1 => {
-	for (const modulePath of [controllerPath, indexPath]) {
-		const file = fileURLToPath(import.meta.resolve(modulePath));
+	for (const file of entrypointFiles) {
 		t1.test(`${path.basename(file)} runs the CLI when executed`, async t2 => {
 			const dir = t2.testdir();
 			const { stdout } = await execFile(process.execPath, [file, "--help"], { cwd: dir });

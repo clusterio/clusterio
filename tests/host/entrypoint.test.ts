@@ -14,6 +14,9 @@ import { HostConnector } from "@clusterio/host/dist/node/host.js";
 import { nullLogger, recordingLogger } from "../shared/logger.ts";
 
 const hostPath = "@clusterio/host/dist/node/host.js";
+// import.meta.resolve after t.mockImport hangs on Node.js 22, resolve everything up front
+const entrypointFiles = [hostPath, "@clusterio/host/dist/node/index.js"]
+	.map(p => fileURLToPath(import.meta.resolve(p)));
 const execFile = util.promisify(child_process.execFile);
 const gaugeName = "clusterio_host_pending_requests";
 const processEvents = new Set(["SIGINT", "SIGTERM", "SIGHUP", "uncaughtException"]);
@@ -569,8 +572,7 @@ t.test("host.ts", async t1 => {
 });
 
 t.test("entrypoints", async t1 => {
-	for (const modulePath of [hostPath, "@clusterio/host/dist/node/index.js"]) {
-		const file = fileURLToPath(import.meta.resolve(modulePath));
+	for (const file of entrypointFiles) {
 		t1.test(`${path.basename(file)} runs the CLI when executed`, async t2 => {
 			const { stdout } = await execFile(process.execPath, [file, "--help"], { cwd: t2.testdir() });
 			t2.match(stdout, /^host <command> \[options\]/);
