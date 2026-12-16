@@ -54,7 +54,7 @@ const factorioLocations = {
 };
 
 
-class LineSplitter extends stream.Transform {
+export class LineSplitter extends stream.Transform {
 	constructor(options) {
 		super(options);
 		this._partial = null;
@@ -95,9 +95,9 @@ class LineSplitter extends stream.Transform {
 	}
 }
 
-class InstallError extends Error { }
+export class InstallError extends Error { }
 
-async function pathExists(filePath) {
+export async function pathExists(filePath) {
 	try {
 		await fs.access(filePath);
 	} catch (err) {
@@ -718,8 +718,8 @@ async function promptMissingArgs(args) {
 	return answers;
 }
 
-async function main() {
-	let yarg = yargs(process.argv.slice(2))
+export async function main(argv) {
+	let yarg = yargs(argv)
 		.option("log-level", {
 			nargs: 1, describe: "Log level to print to stdout", default: "info",
 			choices: ["none"].concat(Object.keys(levels)), type: "string",
@@ -858,8 +858,10 @@ async function main() {
 	/* eslint-enable no-console */
 }
 
-if (import.meta.main) {
-	main().catch(err => {
+export async function cli(argv) {
+	try {
+		await main(argv);
+	} catch (err) {
 		process.exitCode = 1;
 		if (err.name === "ExitPromptError") {
 			// Ctrl+C at a prompt
@@ -875,5 +877,9 @@ if (import.meta.main) {
 ${err.stack}`
 			);
 		}
-	});
+	}
+}
+
+if (import.meta.main) {
+	cli(process.argv.slice(2));
 }
