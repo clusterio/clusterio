@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { main } from "../packages/create/create.js";
 import { escapeArg } from "../packages/create/escape_arg.js";
+import { copyTemplateFile } from "../packages/create/template.js";
 
 const execFileAsync = promisify(execFile);
 const installer = path.resolve(import.meta.dirname, "../packages/create/create.js");
@@ -141,6 +143,45 @@ describe("create installer CLI", function() {
 		const index = await fs.readFile(path.join(directory, "index.ts"), "utf8");
 		assert.match(index, /"my_plugin\.max_announcements"/);
 		assert.match(index, /"my_plugin\.show_on_join"/);
+	});
+
+	it("keeps invalid log lines on their own line when migrating logs", async function() {
+		const logs = path.join(directory, "logs", "master");
+		await fs.mkdir(logs, { recursive: true });
+		await fs.writeFile(path.join(logs, "master.log"), "{\"slave_id\":1}\nnot json\n{\"master\":true}\n");
+		await execFileAsync(process.execPath, [installer, "--dev", "--migrate-rename"], { cwd: directory });
+		assert.equal(
+			await fs.readFile(path.join(directory, "logs", "controller", "controller.log"), "utf8"),
+			"{\"host_id\":1}\nnot json\n{\"controller\":true}\n",
+		);
+	});
+
+	it("closes the log file when migrating a log line fails", async function() {
+		if (process.platform !== "linux") {
+			this.skip();
+		}
+		await fs.mkdir(path.join(directory, "logs", "master"), { recursive: true });
+		await fs.writeFile(path.join(directory, "logs", "master", "master.log"), "null\n");
+		const cwd = process.cwd();
+		process.chdir(directory);
+		try {
+			const openFiles = (await fs.readdir("/proc/self/fd")).length;
+			await assert.rejects(main(["--dev", "--migrate-rename", "--log-level", "none"]), TypeError);
+			assert.equal((await fs.readdir("/proc/self/fd")).length, openFiles);
+		} finally {
+			process.chdir(cwd);
+		}
+	});
+
+	["a - b", "a + b"].forEach(condition => {
+		it(`rejects template condition "${condition}"`, async function() {
+			const src = path.join(directory, "template.txt");
+			await fs.writeFile(src, `//%if ${condition}\nx\n//%endif\n`);
+			await assert.rejects(copyTemplateFile(src, path.join(directory, "out.txt"), { a: true, b: false }), {
+				message: "Preprocessor condition can only contain logical operators " +
+					"such as & | or ! it can not have arithmetic, comparisons or parenthesis",
+			});
+		});
 	});
 
 	describe("host setup", function() {

@@ -20,6 +20,7 @@ export const colors = {
 };
 
 let maxLogLevel = levels.info;
+/** @type {Record<keyof typeof levels, (message: string) => void>} */
 export const logger = {};
 for (let [name, level] of Object.entries(levels)) {
 	// eslint-disable-next-line no-loop-func

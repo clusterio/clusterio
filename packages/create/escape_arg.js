@@ -8,7 +8,7 @@ export function escapeArg(arg) {
 	// https://stackoverflow.com/a/4095133
 	// https://ss64.com/nt/syntax-esc.html
 	if (process.platform === "win32") {
-		if (!/[\t "%&<>\\^|]/.test(arg)) {
+		if (arg !== "" && !/[\t "%&<>\\^|]/.test(arg)) {
 			return arg;
 		}
 
@@ -49,7 +49,7 @@ export function escapeArg(arg) {
 	// The command and its arguments are passed as a single argument to the shell.
 	// See https://pubs.opengroup.org/onlinepubs/9699919799/utilities/V3_chap02.html#tag_18_02
 
-	if (!/[|&;<>()$`\\"' \t*?\[#~=%]/.test(arg)) {
+	if (arg !== "" && !/[|&;<>()$`\\"' \t\n*?\[#~=%]/.test(arg)) {
 		return arg;
 	}
 	return `"${arg.replace(/[$`"\\]/g, "\\$&")}"`;

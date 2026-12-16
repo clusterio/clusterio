@@ -54,7 +54,7 @@ const factorioLocations = {
 };
 
 
-class LineSplitter extends stream.Transform {
+export class LineSplitter extends stream.Transform {
 	constructor(options) {
 		super(options);
 		this._partial = null;
@@ -95,9 +95,9 @@ class LineSplitter extends stream.Transform {
 	}
 }
 
-class InstallError extends Error { }
+export class InstallError extends Error { }
 
-async function pathExists(filePath) {
+export async function pathExists(filePath) {
 	try {
 		await fs.access(filePath);
 	} catch (err) {
@@ -297,23 +297,28 @@ async function migrateRename(args) {
 
 	async function migrateLog(inputFile, outputFile) {
 		let lineStream = new LineSplitter({ readableObjectMode: true });
-		let fileStream = (await fs.open(inputFile)).createReadStream();
-		fileStream.pipe(lineStream);
+		let file = await fs.open(inputFile);
+		file.createReadStream({ autoClose: false }).pipe(lineStream);
 		let lines = [];
 
-		for await (let inputLine of lineStream) {
-			try {
-				lines.push(Buffer.from(JSON.stringify(renameLogLine(JSON.parse(inputLine)))));
-				lines.push(Buffer.from("\n"));
-			} catch (err) {
-				if (!(err instanceof SyntaxError)) {
-					throw err;
+		try {
+			for await (let inputLine of lineStream) {
+				try {
+					lines.push(Buffer.from(JSON.stringify(renameLogLine(JSON.parse(inputLine)))));
+					lines.push(Buffer.from("\n"));
+				} catch (err) {
+					if (!(err instanceof SyntaxError)) {
+						throw err;
+					}
+					logger.warn(`Invalid log line: ${inputLine.toString()}`);
+					lines.push(inputLine);
+					lines.push(Buffer.from("\n"));
 				}
-				logger.warn(`Invalid log line: ${inputLine.toString()}`);
-				lines.push(inputLine);
 			}
+		} finally {
+			await file.close();
 		}
-		atomicOverwriteFile(outputFile, Buffer.concat(lines));
+		await atomicOverwriteFile(outputFile, Buffer.concat(lines));
 	}
 
 	async function migrateLogsDir(inputLogs, outputLogs) {
@@ -717,8 +722,8 @@ async function promptMissingArgs(args) {
 	return answers;
 }
 
-async function main() {
-	let yarg = yargs(process.argv.slice(2))
+export async function main(argv) {
+	let yarg = yargs(argv)
 		.option("log-level", {
 			nargs: 1, describe: "Log level to print to stdout", default: "info",
 			choices: ["none"].concat(Object.keys(levels)), type: "string",
@@ -857,8 +862,10 @@ async function main() {
 	/* eslint-enable no-console */
 }
 
-if (import.meta.main) {
-	main().catch(err => {
+export async function cli(argv) {
+	try {
+		await main(argv);
+	} catch (err) {
 		process.exitCode = 1;
 		if (err.name === "ExitPromptError") {
 			// Ctrl+C at a prompt
@@ -868,11 +875,15 @@ if (import.meta.main) {
 		} else {
 			logger.fatal(`
 +------------------------------------------------------------+
-| Unexpected error occured installing clusterio, please      |
+| Unexpected error occurred installing clusterio, please     |
 | report it to https://github.com/clusterio/clusterio/issues |
 +------------------------------------------------------------+
 ${err.stack}`
 			);
 		}
-	});
+	}
+}
+
+if (import.meta.main) {
+	cli(process.argv.slice(2));
 }

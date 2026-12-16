@@ -4,7 +4,7 @@ import path from "node:path";
 
 import _package from "./package.json" with { type: "json" };
 
-async function copyTemplateFile(src, dst, properties) {
+export async function copyTemplateFile(src, dst, properties) {
 	logger.verbose(`Writing ${dst} from template ${src}`);
 
 	// Closure, get the property value or throw
@@ -32,7 +32,7 @@ async function copyTemplateFile(src, dst, properties) {
 	}
 
 	// Process the the template file
-	const badChars = /[\(\)-+/*<>=]/;
+	const badChars = /[()+\-/*<>=]/;
 	const templateData = await fs.readFile(src, "utf8");
 	const outputData = templateData
 		// match preprocessor comments: //%//
@@ -45,7 +45,7 @@ async function copyTemplateFile(src, dst, properties) {
 			const conjunctions = condition.split("|");
 			for (const conjunct of conjunctions) {
 				if (badChars.test(conjunct)) {
-					throw new Error("Preprocessor condition can only contain logical operators" +
+					throw new Error("Preprocessor condition can only contain logical operators " +
 						"such as & | or ! it can not have arithmetic, comparisons or parenthesis"
 					);
 				}
@@ -79,7 +79,7 @@ async function copyTemplateFile(src, dst, properties) {
 }
 
 export async function copyPluginTemplates(pluginName, templates) {
-	logger.info(`Please wait, coping templates for ${templates.join(", ")}`);
+	logger.info(`Please wait, copying templates for ${templates.join(", ")}`);
 	const files = new Map();
 	const prepare = [];
 
