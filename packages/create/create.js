@@ -869,7 +869,7 @@ if (import.meta.main) {
 		} else {
 			logger.fatal(`
 +------------------------------------------------------------+
-| Unexpected error occured installing clusterio, please      |
+| Unexpected error occurred installing clusterio, please     |
 | report it to https://github.com/clusterio/clusterio/issues |
 +------------------------------------------------------------+
 ${err.stack}`

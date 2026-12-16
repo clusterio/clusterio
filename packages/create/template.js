@@ -79,7 +79,7 @@ export async function copyTemplateFile(src, dst, properties) {
 }
 
 export async function copyPluginTemplates(pluginName, templates) {
-	logger.info(`Please wait, coping templates for ${templates.join(", ")}`);
+	logger.info(`Please wait, copying templates for ${templates.join(", ")}`);
 	const files = new Map();
 	const prepare = [];
 
