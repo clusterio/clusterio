@@ -214,6 +214,17 @@ async function loadSimpleIcon(
 	return icon;
 }
 
+/**
+ * Icon size Factorio expects for each base type, layers without a scale
+ * default to (expected / 2) / icon_size. Types not listed expect 64.
+ *
+ * @see https://lua-api.factorio.com/latest/types/IconData.html
+ */
+const expectedIconSizes: Record<string, number> = {
+	"technology": 256,
+	"achievement": 128,
+};
+
 async function loadLayeredIcon(
 	server: FactorioServer,
 	modVersions: Map<string, string>,
@@ -221,12 +232,13 @@ async function loadLayeredIcon(
 	item: LayeredIconSpecification,
 	size: number,
 	iconCache: IconCache,
+	expectedIconSize = 64,
 ): Promise<Image | null> {
 	let baseLayerSize = (item.icons[0].icon_size || item.icon_size) ?? 64;
 	let icon = new Jimp({ width: size, height: size });
 
 	// The scaling factor of the base layer
-	let baseLayerScale = item.icons[0].scale || 32 / baseLayerSize;
+	let baseLayerScale = item.icons[0].scale || expectedIconSize / 2 / baseLayerSize;
 
 	// The size in pixels of one unit
 	let baseUnit = size / (baseLayerSize * baseLayerScale);
@@ -251,7 +263,7 @@ async function loadLayeredIcon(
 			tint = { r: 1, b: 1, g: 1, a: 1 };
 		}
 
-		let layerScale = layer.scale || 32 / layerSize;
+		let layerScale = layer.scale || expectedIconSize / 2 / layerSize;
 		let [xs, ys] = layer.shift || [0, 0];
 		let realScale = layerScale * baseUnit;
 		let sizeShift = (size - layerSize * realScale) / 2;
@@ -358,6 +370,7 @@ async function exportIcon(
 	files: ExportFiles,
 	state: SheetState,
 	prototype: PrototypeWithIcon,
+	expectedIconSize: number,
 ) {
 	let icon: Image | null = null;
 	let iconPos: number | undefined;
@@ -366,7 +379,7 @@ async function exportIcon(
 
 	if (prototype.icons) {
 		icon = await loadLayeredIcon(
-			server, modVersions, files, prototype, SHEET_ICON_SIZE, state.iconCache,
+			server, modVersions, files, prototype, SHEET_ICON_SIZE, state.iconCache, expectedIconSize,
 		);
 		if (icon) {
 			iconPos = state.pos;
@@ -429,13 +442,14 @@ async function exportIcons(
 	baseName: string,
 	state: SheetState,
 ) {
+	const expectedIconSize = expectedIconSizes[baseName] ?? 64;
 	const metadata = state.metadata[baseName] ?? [];
 	state.metadata[baseName] ??= metadata;
 	let count = 0;
 	for (let prototype of prototypes) {
 		let icon: lib.ExportMetadataEntry["icon"];
 		try {
-			icon = await exportIcon(server, modVersions, files, state, prototype);
+			icon = await exportIcon(server, modVersions, files, state, prototype, expectedIconSize);
 		} catch (err: any) {
 			// One broken icon should not stop the rest of the export
 			server._logger.warn(`Skipping icon of ${prototype.type} ${prototype.name}: ${err.message}`);
