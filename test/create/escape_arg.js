@@ -27,7 +27,12 @@ const strings = [
 	"%OS%",
 	"!OS!",
 	"😮",
+	"",
 ];
+if (process.platform !== "win32") {
+	// cmd.exe can't pass newlines in arguments
+	strings.push("line\nbreak");
+}
 for (let i=1; i < 128; i++) {
 	const char = String.fromCodePoint(i);
 	// Skip newline and carriage return because those are difficult to escape
