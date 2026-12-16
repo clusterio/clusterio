@@ -20,7 +20,46 @@ jobs:
   changes:
     uses: ./.github/workflows/ci-changes.yml
 
-  test:
+  unit:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build_and_test != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The TAP unit tests need no Factorio install and run on every
+        # supported Node.js, with coverage on the oldest.
+        # Node.js release schedule: https://nodejs.org/en/about/releases/
+        node-version: [22.x, 24.x, 26.x]
+        include:
+          - node-version: 22.x
+            coverage: true
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Prepare and install
+      uses: ./.github/actions/pnpm-install
+      with:
+        node-version: ${{ matrix.node-version }}
+    - name: Type check tests
+      if: ${{ matrix.coverage }}
+      run: pnpm run test:typecheck
+    - name: Run tests
+      if: ${{ !matrix.coverage }}
+      run: pnpm run test:tap
+    - name: Run coverage
+      if: ${{ matrix.coverage }}
+      run: pnpm run test:ci-coverage
+    - name: Upload coverage to Codecov
+      if: ${{ matrix.coverage }}
+      uses: codecov/codecov-action@v7
+      with:
+        files: ./.tap/report/lcov.info
+        disable_search: true
+        token: ${{ secrets.CODECOV_TOKEN }}
+
+  integration:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.build_and_test != 'false' }}
     runs-on: ubuntu-latest
@@ -28,28 +67,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # To stay within the concurrent job limit, every Factorio version is
-        # tested on the latest Node.js, and the oldest supported Node.js only
-        # with the latest Factorio. Versions in between are not tested.
-        # Coverage is performed on the oldest supported Node.js.
-        # Node.js release schedule: https://nodejs.org/en/about/releases/
+        # The Mocha integration and CLI tests run on the latest Node.js with
+        # every supported Factorio version, without coverage.
         # Supported factorio versions are latest stable and one minor version before stable (even if from a previous major)
         node-version: [26.x]
         factorio-version: [1.1.110, 2.0.77, 2.1.17]
-
-        # The tests run in two halves of similar length on separate runners,
-        # the clusterioctl, plugin system and instance integration tests and the rest.
-        tests: [ctl, other]
-
-        include:
-          - node-version: 22.x
-            factorio-version: 2.1.17
-            tests: ctl
-            coverage: true
-          - node-version: 22.x
-            factorio-version: 2.1.17
-            tests: other
-            coverage: true
 
     steps:
     - uses: actions/checkout@v7
@@ -60,30 +82,15 @@ jobs:
     - name: Use Factorio ${{ matrix.factorio-version }}
       run: wget -q -O factorio.tar.gz https://www.factorio.com/get-download/${{ matrix.factorio-version }}/headless/linux64 && tar -xf factorio.tar.gz && rm factorio.tar.gz
     - name: Run tests
-      if: ${{ !matrix.coverage }}
       env:
         # Re-run with debug logging to see output from passing tests
         TEST_OUTPUT: ${{ runner.debug == '1' && 'verbose' || 'normal' }}
-      run: pnpm test --grep "^(Integration of Clusterio (clusterioctl|plugin system)|Clusterio Instance) " ${{ matrix.tests == 'other' && '--invert' || '' }}
-    - name: Run coverage
-      if: ${{ matrix.coverage }}
-      env:
-        # Re-run with debug logging to see output from passing tests
-        TEST_OUTPUT: ${{ runner.debug == '1' && 'verbose' || 'normal' }}
-      run: pnpm run ci-cover --grep "^(Integration of Clusterio (clusterioctl|plugin system)|Clusterio Instance) " ${{ matrix.tests == 'other' && '--invert' || '' }}
-    - name: Upload coverage to Codecov
-      if: ${{ matrix.coverage }}
-      uses: codecov/codecov-action@v7
-      with:
-        files: ./coverage/lcov.info
-        # Otherwise the raw V8 coverage in coverage/tmp is uploaded as well
-        disable_search: true
-        token: ${{ secrets.CODECOV_TOKEN }}
+      run: pnpm run integration-test
     - name: Upload test logs for debugging
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v7
       with:
-        name: logs-${{ matrix.node-version }}-${{ matrix.factorio-version }}-${{ matrix.tests }}
+        name: logs-${{ matrix.node-version }}-${{ matrix.factorio-version }}
         path: temp/test/logs
 
   version-compat:

@@ -97,6 +97,7 @@ Leave out `terminal` for a machine that cycles, then every state must lead back 
 | `pnpm test:integration` | `tests/integrations/`. |
 | `pnpm test:plugins` | `plugins/*/test/**/*.test.ts`. |
 | `pnpm test:coverage` | Every TAP test with a text and HTML coverage report in `.tap/report/`. |
+| `pnpm test:ci-coverage` | Every TAP test with the lcov report CI uploads to Codecov, `.tap/report/lcov.info`. |
 | `pnpm test:typecheck` | `tsc` over the tests. |
 
 These scripts build first.
@@ -116,5 +117,6 @@ Run tap from the root rather than through `pnpm -r`, which would run a worker po
 Keep tap's default plugins.
 Changing the plugin list in `.taprc` makes tap rebuild itself with `tap build`, which needs an admin terminal on Windows.
 
-CI runs this suite in `.github/workflows/tap.yml` on the latest Node.js and Factorio only.
-Coverage reported to Codecov still comes from the Mocha suite.
+CI runs this suite in `.github/workflows/node.js.yml` on every supported Node.js without Factorio.
+Coverage reported to Codecov comes from this suite on the oldest supported Node.js.
+CI still runs the Mocha integration and CLI tests with `pnpm integration-test`, but not the other Mocha tests.
