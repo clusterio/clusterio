@@ -10,6 +10,8 @@
 		"allowImportingTsExtensions": true,
 		"erasableSyntaxOnly": true,
 		"verbatimModuleSyntax": true,
+		"allowJs": true,
+		"rootDir": "..",
 	},
 	"include": ["./**/*.ts", "../plugins/*/test/**/*.test.ts"],
 }
