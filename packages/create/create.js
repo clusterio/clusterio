@@ -311,9 +311,10 @@ async function migrateRename(args) {
 				}
 				logger.warn(`Invalid log line: ${inputLine.toString()}`);
 				lines.push(inputLine);
+				lines.push(Buffer.from("\n"));
 			}
 		}
-		atomicOverwriteFile(outputFile, Buffer.concat(lines));
+		await atomicOverwriteFile(outputFile, Buffer.concat(lines));
 	}
 
 	async function migrateLogsDir(inputLogs, outputLogs) {

@@ -143,6 +143,17 @@ describe("create installer CLI", function() {
 		assert.match(index, /"my_plugin\.show_on_join"/);
 	});
 
+	it("keeps invalid log lines on their own line when migrating logs", async function() {
+		const logs = path.join(directory, "logs", "master");
+		await fs.mkdir(logs, { recursive: true });
+		await fs.writeFile(path.join(logs, "master.log"), "{\"slave_id\":1}\nnot json\n{\"master\":true}\n");
+		await execFileAsync(process.execPath, [installer, "--dev", "--migrate-rename"], { cwd: directory });
+		assert.equal(
+			await fs.readFile(path.join(directory, "logs", "controller", "controller.log"), "utf8"),
+			"{\"host_id\":1}\nnot json\n{\"controller\":true}\n",
+		);
+	});
+
 	describe("host setup", function() {
 		const scriptExt = process.platform === "win32" ? ".cmd" : "";
 		const hostBin = path.join("node_modules", ".bin", `clusteriohost${scriptExt}`);
