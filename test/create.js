@@ -6,6 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { escapeArg } from "../packages/create/escape_arg.js";
+import { copyTemplateFile } from "../packages/create/template.js";
 
 const execFileAsync = promisify(execFile);
 const installer = path.resolve(import.meta.dirname, "../packages/create/create.js");
@@ -152,6 +153,17 @@ describe("create installer CLI", function() {
 			await fs.readFile(path.join(directory, "logs", "controller", "controller.log"), "utf8"),
 			"{\"host_id\":1}\nnot json\n{\"controller\":true}\n",
 		);
+	});
+
+	["a - b", "a + b"].forEach(condition => {
+		it(`rejects template condition "${condition}"`, async function() {
+			const src = path.join(directory, "template.txt");
+			await fs.writeFile(src, `//%if ${condition}\nx\n//%endif\n`);
+			await assert.rejects(copyTemplateFile(src, path.join(directory, "out.txt"), { a: true, b: false }), {
+				message: "Preprocessor condition can only contain logical operators " +
+					"such as & | or ! it can not have arithmetic, comparisons or parenthesis",
+			});
+		});
 	});
 
 	describe("host setup", function() {
