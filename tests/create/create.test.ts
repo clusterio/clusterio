@@ -15,6 +15,9 @@ const clusterioPackage = JSON.stringify({ name: "clusterio-install", private: tr
 const rootFlag = ["--allow-install-as-root"];
 const bin = (name: string) => path.join("node_modules", ".bin", name);
 
+// The dev tests run the real CLIs, which is slow on loaded CI runners
+t.setTimeout(120_000);
+
 type PromptConfig = {
 	message: string,
 	default?: unknown,
