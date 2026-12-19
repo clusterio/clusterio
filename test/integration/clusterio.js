@@ -8,7 +8,7 @@ import * as lib from "@clusterio/lib";
 import { wait } from "@clusterio/lib";
 import * as libBuildMod from "@clusterio/lib/build_mod.js";
 
-import * as testStrings from "../lib/factorio/test_strings.js";
+import * as testStrings from "./test_strings.js";
 import {
 	TestControl, TestControlConnector, TestHostConnector, url, controlToken, hostId,
 	execCtl, execCtlProcess, execController, execHost, sendRcon, getControl,

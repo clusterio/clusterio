@@ -60,8 +60,6 @@
 		"oxlint": "^1.88.0",
 		"tap": "^21.8.1",
 		"typescript": "catalog:",
-		"yargs": "catalog:",
-		"yauzl": "catalog:",
-		"yazl": "catalog:"
+		"yargs": "catalog:"
 	}
 }
