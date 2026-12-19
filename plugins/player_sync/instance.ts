@@ -34,12 +34,18 @@ type IpcAcquireResponse = {
 
 /**
  * Splits string into array of strings with max of a certain length
- * @param chunkSize - Max length of each chunk
+ * @param chunkSize - Max number of code points in each chunk
  * @param string - String to split into chunks
  * @returns array of substrings
  */
 function chunkify(chunkSize: number, string: string): string[] {
-	return string.match(new RegExp(`.{1,${chunkSize}}`, "g")) || [];
+	// By code point, so a chunk never ends in half a surrogate pair
+	const codePoints = [...string];
+	const chunks: string[] = [];
+	for (let i = 0; i < codePoints.length; i += chunkSize) {
+		chunks.push(codePoints.slice(i, i + chunkSize).join(""));
+	}
+	return chunks;
 }
 
 const inflate = util.promisify(zlib.inflate);
@@ -160,7 +166,7 @@ export default async function(context: InstancePluginContext) {
 				};
 			} catch (err: any) {
 				if (!(err instanceof lib.SessionLost)) {
-					logger.error(`Unexpected error sending aquire request:\n${err.stack}`);
+					logger.error(`Unexpected error sending acquire request:\n${err.stack}`);
 					response.message = err.message;
 				}
 			}
@@ -350,7 +356,7 @@ export default async function(context: InstancePluginContext) {
 					);
 				}
 			})().catch(
-				err => logger.error(`Unpexpected error releasing queued up players:\n${err.stack}`)
+				err => logger.error(`Unexpected error releasing queued up players:\n${err.stack}`)
 			);
 		}
 	});

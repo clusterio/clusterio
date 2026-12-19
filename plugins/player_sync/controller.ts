@@ -223,7 +223,6 @@ export default async function(context: ControllerPluginContext) {
 			acquiredPlayers.delete(playerName);
 		}
 
-		acquiredPlayers.delete(playerName);
 		let stored = storedVersion(playerName);
 		if (playerData.epoch === undefined) {
 			// Instances from before epochs were added never send one, they keep the rules they had before
