@@ -66,7 +66,7 @@ export class NeuralDole {
 				}
 
 				this.dole[name+quality] = magicData[0];
-				prometheusNNDoleGauge.labels(name+quality).set(magicData[1] || 0);
+				prometheusNNDoleGauge.labels(name, quality).set(magicData[1]);
 			}
 		}
 		this.itemsLastTick = new Map();
@@ -103,7 +103,9 @@ export class NeuralDole {
 		this.debt[`${object.name} ${object.quality} ${object.instanceId}`] = magicData[3];
 
 		// Remove item from DB and send it
-		this.items.removeItem(object.name, magicData[0], object.quality);
+		if (magicData[0] > 0) {
+			this.items.removeItem(object.name, magicData[0], object.quality);
+		}
 
 		return magicData[0];
 	}
@@ -163,6 +165,6 @@ export function doleDivider(
 	_doleDivisionFactor[key] = Math.min(maxDoleDivision, Math.max(_doleDivisionFactor[key] || 1, 1) * 2);
 	prometheusDoleFactorGauge
 		.labels(object.name, object.quality)
-		.set(_doleDivisionFactor[key] || 0);
+		.set(_doleDivisionFactor[key]);
 	return 0;
 }

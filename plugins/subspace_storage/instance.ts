@@ -16,7 +16,8 @@ export default async function(context: InstancePluginContext) {
 	const pendingTasks = new Set<Promise<unknown>>();
 	let pingId: ReturnType<typeof setInterval> | undefined;
 	let timeUpdateId: ReturnType<typeof setInterval> | undefined;
-	let cachedInventoryItems: Item[] = [];
+	// Storage changes not yet sent to Factorio, by name and quality
+	let pendingItems = new Map<string, Item>();
 
 	function unexpectedError(err: Error) {
 		logger.error(`Unexpected error:\n${err.stack}`);
@@ -80,11 +81,9 @@ export default async function(context: InstancePluginContext) {
 
 	// combinator signals ---------------------------------------------------------
 	instance.handle(UpdateStorageEvent, async (event: UpdateStorageEvent) => {
-		if (instance.status !== "running") {
-			return;
+		for (const item of event.items) {
+			pendingItems.set(`${item.name}:${item.quality}`, item);
 		}
-		// Cache latest inventory from controller
-		cachedInventoryItems = event.items;
 	});
 
 	function sendPing() {
@@ -94,14 +93,24 @@ export default async function(context: InstancePluginContext) {
 	}
 
 	function sendInventory() {
+		const sending = pendingItems;
+		pendingItems = new Map();
 		const payloadItems = [
-			...cachedInventoryItems,
+			...sending.values(),
 			new Item("signal-unixtime", Math.floor(Date.now() / 1000), "normal"),
 		];
 		const payloadJson = lib.escapeString(JSON.stringify(payloadItems));
 		const task = instance.sendRcon(
 			`/sc __subspace_storage__ UpdateInvData("${payloadJson}")`, true, plugin.name
-		).catch(err => unexpectedError(err));
+		).catch(err => {
+			// Retry with the next send unless a newer change replaced it
+			for (const [key, item] of sending) {
+				if (!pendingItems.has(key)) {
+					pendingItems.set(key, item);
+				}
+			}
+			unexpectedError(err);
+		});
 		pendingTasks.add(task);
 		task.finally(() => { pendingTasks.delete(task); });
 	}
@@ -116,8 +125,9 @@ export default async function(context: InstancePluginContext) {
 		}, 5000);
 
 		let items = await instance.sendTo("controller", new GetStorageRequest());
+		// Changes received before the response are already in it
+		pendingItems = new Map();
 
-		// Send the full inventory before a delta update can replace the cached items.
 		const itemsJson = lib.escapeString(JSON.stringify(items));
 		await instance.sendRcon(`/sc __subspace_storage__ UpdateInvData("${itemsJson}", true)`, true, plugin.name);
 

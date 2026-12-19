@@ -6,4 +6,4 @@ timeout: 120
 include:
   - "packages/*/tests/**/*.test.ts"
   - "tests/integrations/**/*.test.ts"
-  - "plugins/*/test/**/*.test.ts"
+  - "plugins/*/tests/**/*.test.ts"

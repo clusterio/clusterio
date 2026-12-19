@@ -122,7 +122,7 @@ describe("subspace_storage plugin", function() {
 				assert.deepEqual(startedInstance.server.rconCommands, [
 					updateCommand(items, true),
 					updateCommand([...changedItems, new Item("signal-unixtime", 1001)]),
-					updateCommand([...changedItems, new Item("signal-unixtime", 1002)]),
+					updateCommand([new Item("signal-unixtime", 1002)]),
 				]);
 			} finally {
 				await startedInstance.hooks.stop.invoke();

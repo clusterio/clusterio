@@ -57,15 +57,15 @@ async function loadDatabase(
 
 async function saveDatabase(
 	controllerConfig: lib.ControllerConfig,
-	items: lib.ItemDatabase | undefined,
+	items: lib.ItemDatabase,
 	logger: lib.Logger,
 ) {
-	if (items && items.size < 50000) {
+	if (items.size < 50000) {
 		let file = path.resolve(controllerConfig.get("controller.database_directory"), "items.json");
 		logger.verbose(`writing ${file}`);
 		let content = JSON.stringify(items.serialize());
 		await lib.atomicOverwriteFile(file, content);
-	} else if (items) {
+	} else {
 		logger.error(`Item database too large, not saving (${items.size})`);
 	}
 }
@@ -214,12 +214,12 @@ export default async function(context: ControllerPluginContext) {
 
 		if (itemsRemoved.length) {
 			for (let item of itemsRemoved) {
-				importCounter.labels(String(instanceId), item.name, item.quality || "normal").inc(item.count);
+				importCounter.labels(String(instanceId), item.name, item.quality).inc(item.count);
 			}
 
 			updateStorage();
 
-			if (itemsRemoved.length && controller.config.get("subspace_storage.log_item_transfers")) {
+			if (controller.config.get("subspace_storage.log_item_transfers")) {
 				logger.verbose(`Exported the following to ${instanceId}:\n${JSON.stringify(itemsRemoved)}`);
 			}
 		}
@@ -248,7 +248,7 @@ export default async function(context: ControllerPluginContext) {
 	controller.hooks.metrics.attach(plugin.name, async () => {
 		for (const [name, qualities] of items.getEntries()) {
 			for (const [quality, count] of Object.entries(qualities)) {
-				controllerInventoryGauge.labels(name, quality).set(Number(count) || 0);
+				controllerInventoryGauge.labels(name, quality).set(count);
 			}
 		}
 	});
