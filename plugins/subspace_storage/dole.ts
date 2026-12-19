@@ -66,7 +66,7 @@ export class NeuralDole {
 				}
 
 				this.dole[name+quality] = magicData[0];
-				prometheusNNDoleGauge.labels(name+quality).set(magicData[1] || 0);
+				prometheusNNDoleGauge.labels(name, quality).set(magicData[1] || 0);
 			}
 		}
 		this.itemsLastTick = new Map();
