@@ -1,9 +1,9 @@
 import type { Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { addr, nullLogger } from "@clusterio/lib/dist/node/testing.js";
-import type Host from "../Host.js";
-import Instance from "../Instance.js";
-import { FactorioServer } from "../server.js";
+import { addr, nullLogger } from "@clusterio/lib/testing";
+import type Host from "../src/Host.js";
+import Instance from "../src/Instance.js";
+import { FactorioServer } from "../src/server.js";
 
 // Methods that spawn or talk to the Factorio process
 const processMethods = [

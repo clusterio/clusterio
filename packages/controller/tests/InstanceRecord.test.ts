@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import InstanceRecord from "@clusterio/controller/dist/node/src/InstanceRecord.js";
-import { testJsonSerialisable } from "@clusterio/lib/dist/node/testing.js";
+import InstanceRecord from "../dist/node/src/InstanceRecord.js";
+import { testJsonSerialisable } from "@clusterio/lib/testing";
 
 function makeConfig(fields: Partial<lib.InstanceConfigFields> = {}) {
 	return new lib.InstanceConfig("controller", { "instance.id": 1, "instance.name": "Test", ...fields });

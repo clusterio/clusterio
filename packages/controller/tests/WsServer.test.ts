@@ -3,11 +3,11 @@ import http from "node:http";
 import jwt from "jsonwebtoken";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import Controller from "@clusterio/controller/dist/node/src/Controller.js";
-import HostRecord from "@clusterio/controller/dist/node/src/HostRecord.js";
-import type WsServer from "@clusterio/controller/dist/node/src/WsServer.js";
+import Controller from "../dist/node/src/Controller.js";
+import HostRecord from "../dist/node/src/HostRecord.js";
+import type WsServer from "../dist/node/src/WsServer.js";
 import packageJson from "@clusterio/controller/package.json" with { type: "json" };
-import { fakeClock, nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { fakeClock, nullLogger } from "@clusterio/lib/testing";
 
 const secret = Buffer.from("TestSecretDoNotUse");
 const version = packageJson.version;

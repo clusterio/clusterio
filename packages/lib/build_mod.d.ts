@@ -1,6 +1,7 @@
 export interface BuildArgs {
 	factorioVersion?: string;
-	dependencies?: Record<string, string>;
+	dependencies?: string[];
+	modName?: string;
 	clean?: boolean;
 	pack?: boolean;
 	build?: boolean;

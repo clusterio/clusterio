@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
-import { CommandOutput, errorToJson, pickFields, toPlain } from "@clusterio/ctl/dist/node/src/command_ops.js";
+import { CommandOutput, errorToJson, pickFields, toPlain } from "../../packages/ctl/dist/node/src/command_ops.js";
 
 /** Run fn and return the lines it printed with console.log */
 function captureLog(fn) {

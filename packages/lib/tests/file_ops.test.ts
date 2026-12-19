@@ -4,7 +4,7 @@ import http from "node:http";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
 
-const fileOpsPath = "@clusterio/lib/dist/node/src/file_ops.js";
+const fileOpsPath = "../dist/node/src/file_ops.js";
 
 // Files in dir other than the expected names, such as temporaries left behind
 async function strayFiles(dir: string, expected: string[]) {

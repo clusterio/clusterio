@@ -9,11 +9,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Readable } from "node:stream";
 import * as lib from "@clusterio/lib";
-import Host, { _discoverInstances } from "@clusterio/host/dist/node/src/Host.js";
-import Instance from "@clusterio/host/dist/node/src/Instance.js";
-import type InstanceConnection from "@clusterio/host/dist/node/src/InstanceConnection.js";
-import { testHost, type testInstance } from "@clusterio/host/dist/node/testing.js";
-import { addr, nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import Host, { _discoverInstances } from "../dist/node/src/Host.js";
+import Instance from "../dist/node/src/Instance.js";
+import type InstanceConnection from "../dist/node/src/InstanceConnection.js";
+import { testHost, type testInstance } from "@clusterio/host/testing";
+import { addr, nullLogger } from "@clusterio/lib/testing";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const unassign = (id: number) => new lib.InstanceUnassignInternalRequest(id);
@@ -313,7 +313,7 @@ t.test("Host", async t1 => {
 			await fs.mkdir(modsDir);
 			await fs.writeFile(path.join(modsDir, "a_1.0.0.zip"), await modZip("a", "1.0.0"));
 			const config = new lib.HostConfig("host", { "host.mods_directory": modsDir });
-			const { HostConnector } = await import("@clusterio/host/dist/node/host.js");
+			const { HostConnector } = await import("../dist/node/host.js");
 			const connector = new HostConnector(nullLogger(), config, []);
 			const host = await Host.fromConfig(nullLogger(), config, [], connector, true);
 			t3.equal(host.canRestart, true);
@@ -324,7 +324,7 @@ t.test("Host", async t1 => {
 		t2.test("creates a missing mods directory", async t3 => {
 			const modsDir = path.join(t3.testdir(), "nested", "mods");
 			const config = new lib.HostConfig("host", { "host.mods_directory": modsDir });
-			const { HostConnector } = await import("@clusterio/host/dist/node/host.js");
+			const { HostConnector } = await import("../dist/node/host.js");
 			const host = await Host.fromConfig(nullLogger(), config, [], new HostConnector(nullLogger(), config, []));
 			t3.same([...host.modStore.files.keys()], []);
 			await fs.access(modsDir);

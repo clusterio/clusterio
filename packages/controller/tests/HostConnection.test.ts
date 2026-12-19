@@ -1,10 +1,10 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import Controller from "@clusterio/controller/dist/node/src/Controller.js";
-import HostConnection from "@clusterio/controller/dist/node/src/HostConnection.js";
-import HostRecord from "@clusterio/controller/dist/node/src/HostRecord.js";
-import InstanceRecord from "@clusterio/controller/dist/node/src/InstanceRecord.js";
-import { addr, JsonVirtualConnector, nullLogger, settle } from "@clusterio/lib/dist/node/testing.js";
+import Controller from "../dist/node/src/Controller.js";
+import HostConnection from "../dist/node/src/HostConnection.js";
+import HostRecord from "../dist/node/src/HostRecord.js";
+import InstanceRecord from "../dist/node/src/InstanceRecord.js";
+import { addr, JsonVirtualConnector, nullLogger, settle } from "@clusterio/lib/testing";
 
 type Options = {
 	plugins?: Record<string, string>,

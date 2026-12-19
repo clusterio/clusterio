@@ -8,6 +8,7 @@ Tests are TypeScript, run by Node.js directly with type stripping.
 `type-strip-only` in `.taprc` keeps tap from compiling them with ts-node, so only [erasable syntax](https://www.typescriptlang.org/tsconfig/#erasableSyntaxOnly) works: no enums, parameter properties or namespaces.
 Relative imports use the `.ts` extension.
 Packages are imported by name, which resolves to their compiled output, so build before running.
+Packages only export their entry points, so a test reaches the internals of its own package with a relative path such as `../dist/node/src/Instance.js`.
 
 
 ## Layout
@@ -74,15 +75,16 @@ Tests that need an exclusive resource such as a fixed port go in a directory mar
 
 ### Test helpers
 
-`@clusterio/lib/dist/node/testing.js` and `@clusterio/host/dist/node/testing.js` export helpers for tap tests.
+`@clusterio/lib/testing` and `@clusterio/host/testing` export helpers for tap tests.
+Their sources are in `packages/lib/testing/` and `packages/host/testing/`.
 Plugins can use them too, with tap installed as a dev dependency.
 Neither the main `@clusterio/lib` entry point nor the web UI bundle imports them.
 The helpers only import types from tap and take the test object `t` as an argument, so tap is an optional peer dependency and production installs don't get it.
 
 ```ts
 import t from "tap";
-import { nullLogger, recordedLink, addr } from "@clusterio/lib/dist/node/testing.js";
-import { testInstance } from "@clusterio/host/dist/node/testing.js";
+import { nullLogger, recordedLink, addr } from "@clusterio/lib/testing";
+import { testInstance } from "@clusterio/host/testing";
 ```
 
 From lib:

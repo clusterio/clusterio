@@ -195,7 +195,7 @@ t.test("readMapExchangeString()", async t1 => {
 	t1.test("passes on errors from inflate that are not from zlib", async t2 => {
 		const error = Object.assign(new Error("Other"), { code: "ERR_OTHER" });
 		const { readMapExchangeString }: typeof lib = await t2.mockImport(
-			"@clusterio/lib/dist/node/src/factorio/exchange_string.js",
+			"../../dist/node/src/factorio/exchange_string.js",
 			{ "#zlib_sync": { inflateSync: () => { throw error; } } },
 		);
 		t2.throws(() => readMapExchangeString(strings.default), error);

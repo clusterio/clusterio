@@ -7,14 +7,14 @@ import util from "node:util";
 import { fileURLToPath } from "node:url";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import * as ControllerModule from "@clusterio/controller/dist/node/src/Controller.js";
-import HostRecord from "@clusterio/controller/dist/node/src/HostRecord.js";
-import InstanceRecord from "@clusterio/controller/dist/node/src/InstanceRecord.js";
-import { recordingLogger } from "@clusterio/lib/dist/node/testing.js";
+import * as ControllerModule from "../dist/node/src/Controller.js";
+import HostRecord from "../dist/node/src/HostRecord.js";
+import InstanceRecord from "../dist/node/src/InstanceRecord.js";
+import { recordingLogger } from "@clusterio/lib/testing";
 
-const controllerPath = "@clusterio/controller/dist/node/controller.js";
-const indexPath = "@clusterio/controller/dist/node/index.js";
-const controllerModulePath = "@clusterio/controller/dist/node/src/Controller.js";
+const controllerPath = "../dist/node/controller.js";
+const indexPath = "../dist/node/index.js";
+const controllerModulePath = "../dist/node/src/Controller.js";
 // import.meta.resolve after t.mockImport hangs on Node.js 22, resolve everything up front
 const controllerModuleUrl = import.meta.resolve(controllerModulePath);
 const entrypointFiles = [controllerPath, indexPath].map(p => fileURLToPath(import.meta.resolve(p)));
@@ -93,7 +93,7 @@ async function load(t1: Test, options: {
 		}),
 	});
 
-	const cli: typeof import("@clusterio/controller/dist/node/controller.js") = await t1.mockImport(controllerPath, {
+	const cli: typeof import("../dist/node/controller.js") = await t1.mockImport(controllerPath, {
 		"@clusterio/lib": libMock,
 		[controllerModuleUrl]: ControllerModule,
 	});

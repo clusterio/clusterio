@@ -1,4 +1,4 @@
-import type * as lib from "../../index.js";
+import type * as lib from "../index.js";
 
 /** Logger that discards everything logged to it */
 export function nullLogger(): lib.Logger {

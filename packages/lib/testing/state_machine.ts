@@ -1,5 +1,5 @@
 import type { Test } from "tap";
-import * as lib from "../../index.js";
+import * as lib from "../index.js";
 
 export type TransitionMapOptions<S extends string> = {
 	/** State the machine starts in */

@@ -1,7 +1,7 @@
 import stream from "node:stream";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { fakeClock, recordingLogger } from "@clusterio/lib/dist/node/testing.js";
+import { fakeClock, recordingLogger } from "@clusterio/lib/testing";
 
 const nbsp = "\u{A0}";
 

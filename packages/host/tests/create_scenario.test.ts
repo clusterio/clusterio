@@ -5,9 +5,9 @@ import path from "node:path";
 import * as lib from "@clusterio/lib";
 import {
 	createScenario, createScenarioCommand, handleCreateScenarioCommand,
-} from "@clusterio/host/dist/node/src/create_scenario.js";
-import { SaveModule, PatchInfo } from "@clusterio/host/dist/node/src/patch.js";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+} from "../dist/node/src/create_scenario.js";
+import { SaveModule, PatchInfo } from "../dist/node/src/patch.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 // Hashes to the known freeplay scenario of Factorio 2.0.29
 const freeplayControl = "require('__base__/script/freeplay/control.lua')\n";

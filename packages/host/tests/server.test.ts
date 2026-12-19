@@ -8,13 +8,13 @@ import net from "node:net";
 import path from "node:path";
 import stream from "node:stream";
 import * as lib from "@clusterio/lib";
-import * as hostServer from "@clusterio/host/dist/node/src/server.js";
+import * as hostServer from "../dist/node/src/server.js";
 import {
 	FactorioServer, type FactorioServerOptions, factorioServerStateTransitions as transitions,
-} from "@clusterio/host/dist/node/src/server.js";
-import { assertTransitionPath, fakeClock, nullLogger, testTransitionMap } from "@clusterio/lib/dist/node/testing.js";
+} from "../dist/node/src/server.js";
+import { assertTransitionPath, fakeClock, nullLogger, testTransitionMap } from "@clusterio/lib/testing";
 
-const serverPath = "@clusterio/host/dist/node/src/server.js";
+const serverPath = "../dist/node/src/server.js";
 
 function testServer(t1: Test, options: Partial<FactorioServerOptions> = {}) {
 	const dir = t1.testdir();

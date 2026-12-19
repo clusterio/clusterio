@@ -2,11 +2,11 @@ import t from "tap";
 import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import * as lib from "@clusterio/lib";
-import Controller from "@clusterio/controller/dist/node/src/Controller.js";
-import HostManager from "@clusterio/controller/dist/node/src/HostManager.js";
-import HostRecord from "@clusterio/controller/dist/node/src/HostRecord.js";
-import InstanceRecord from "@clusterio/controller/dist/node/src/InstanceRecord.js";
-import { fakeClock, nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import Controller from "../dist/node/src/Controller.js";
+import HostManager from "../dist/node/src/HostManager.js";
+import HostRecord from "../dist/node/src/HostRecord.js";
+import InstanceRecord from "../dist/node/src/InstanceRecord.js";
+import { fakeClock, nullLogger } from "@clusterio/lib/testing";
 
 const secret = Buffer.from("test secret");
 

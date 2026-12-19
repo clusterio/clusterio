@@ -2,7 +2,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 // Entrypoints shared by every test, they are only read
 const dir = t.testdir({

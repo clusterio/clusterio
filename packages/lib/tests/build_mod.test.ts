@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import t from "tap";
 import * as lib from "@clusterio/lib";
 
-const buildModPath = fileURLToPath(import.meta.resolve("@clusterio/lib/build_mod.js"));
+const buildModPath = fileURLToPath(import.meta.resolve("../build_mod.js"));
 
 function modFixture(info: Record<string, unknown>, files: Record<string, any> = {}) {
 	return {

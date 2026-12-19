@@ -1,5 +1,5 @@
 import events from "node:events";
-import * as lib from "../../index.js";
+import * as lib from "../index.js";
 import { nullLogger } from "./logger.js";
 
 export const addr = lib.Address.fromShorthand;

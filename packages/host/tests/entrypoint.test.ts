@@ -6,16 +6,16 @@ import { fileURLToPath } from "node:url";
 import util from "node:util";
 import * as lib from "@clusterio/lib";
 import packageConfig from "@clusterio/host/package.json" with { type: "json" };
-import * as HostModule from "@clusterio/host/dist/node/src/Host.js";
-import * as pairing from "@clusterio/host/dist/node/src/pairing.js";
-import { PatchInfo } from "@clusterio/host/dist/node/src/patch.js";
-import type * as hostEntry from "@clusterio/host/dist/node/host.js";
-import { HostConnector } from "@clusterio/host/dist/node/host.js";
-import { nullLogger, recordingLogger } from "@clusterio/lib/dist/node/testing.js";
+import * as HostModule from "../dist/node/src/Host.js";
+import * as pairing from "../dist/node/src/pairing.js";
+import { PatchInfo } from "../dist/node/src/patch.js";
+import type * as hostEntry from "../dist/node/host.js";
+import { HostConnector } from "../dist/node/host.js";
+import { nullLogger, recordingLogger } from "@clusterio/lib/testing";
 
-const hostPath = "@clusterio/host/dist/node/host.js";
+const hostPath = "../dist/node/host.js";
 // import.meta.resolve after t.mockImport hangs on Node.js 22, resolve everything up front
-const entrypointFiles = [hostPath, "@clusterio/host/dist/node/index.js"]
+const entrypointFiles = [hostPath, "../dist/node/index.js"]
 	.map(p => fileURLToPath(import.meta.resolve(p)));
 const execFile = util.promisify(child_process.execFile);
 const gaugeName = "clusterio_host_pending_requests";

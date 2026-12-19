@@ -1,9 +1,9 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { BaseInstancePlugin } from "@clusterio/host/dist/node/src/BaseInstancePlugin.js";
-import type Host from "@clusterio/host/dist/node/src/Host.js";
-import { testInstance } from "@clusterio/host/dist/node/testing.js";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { BaseInstancePlugin } from "../dist/node/src/BaseInstancePlugin.js";
+import type Host from "../dist/node/src/Host.js";
+import { testInstance } from "@clusterio/host/testing";
+import { nullLogger } from "@clusterio/lib/testing";
 
 const info = { name: "test" } as lib.PluginNodeEnvInfo;
 const host = {} as Host;

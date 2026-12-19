@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 type Fixture = Record<string, any>;
 

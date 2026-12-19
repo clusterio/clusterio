@@ -2,7 +2,7 @@ import t from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 type Value = { id: number, name: string, updatedAtMs: number, isDeleted: boolean };
 

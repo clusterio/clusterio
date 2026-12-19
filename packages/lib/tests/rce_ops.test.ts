@@ -3,9 +3,9 @@ import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
-const rceOpsPath = "@clusterio/lib/dist/node/src/rce_ops.js";
+const rceOpsPath = "../dist/node/src/rce_ops.js";
 const lockName = "npm-operation.lock";
 const inProgress = /^Another package operation is already in progress on this machine/;
 const ownContent = `${process.pid} ${performance.timeOrigin}\n`;

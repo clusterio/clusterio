@@ -2,7 +2,7 @@ import t from "tap";
 import * as lib from "@clusterio/lib";
 import {
 	jsonSamples, jsonSerialisableClasses, type KnownSamples, testJsonSerialisable,
-} from "@clusterio/lib/dist/node/testing.js";
+} from "@clusterio/lib/testing";
 
 // Every JSON serialisable class exported by lib gets the common tests, so new
 // classes are covered without adding anything here. Schemas the sample

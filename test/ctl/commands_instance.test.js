@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
-import { instanceCommands } from "@clusterio/ctl/dist/node/src/commands_instance.js";
-import { CommandOutput } from "@clusterio/ctl/dist/node/src/command_ops.js";
+import { instanceCommands } from "../../packages/ctl/dist/node/src/commands_instance.js";
+import { CommandOutput } from "../../packages/ctl/dist/node/src/command_ops.js";
 
 /** Run fn and return the lines it printed with console.log */
 async function captureLog(fn) {

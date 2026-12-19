@@ -9,8 +9,8 @@ import * as lib from "@clusterio/lib";
 import { HostRecord, InstanceRecord, UserRecord } from "@clusterio/controller";
 import Controller, {
 	controllerStateTransitions as transitions,
-} from "@clusterio/controller/dist/node/src/Controller.js";
-import { assertTransitionPath, nullLogger, settle, testTransitionMap } from "@clusterio/lib/dist/node/testing.js";
+} from "../dist/node/src/Controller.js";
+import { assertTransitionPath, nullLogger, settle, testTransitionMap } from "@clusterio/lib/testing";
 
 const controllerPackageJson = fileURLToPath(import.meta.resolve("@clusterio/controller/package.json"));
 const controllerVersion: string = JSON.parse(await fs.readFile(controllerPackageJson, "utf8")).version;

@@ -1,10 +1,10 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import Controller from "@clusterio/controller/dist/node/src/Controller.js";
+import Controller from "../dist/node/src/Controller.js";
 import {
 	BaseControllerPlugin, ControllerHooks,
-} from "@clusterio/controller/dist/node/src/BaseControllerPlugin.js";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+} from "../dist/node/src/BaseControllerPlugin.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 const hookNames = [
 	"save", "metrics", "shutdown", "instanceStatusChanged", "instanceConfigFieldChanged",

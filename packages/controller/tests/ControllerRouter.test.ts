@@ -4,7 +4,7 @@ import * as lib from "@clusterio/lib";
 import {
 	ControlConnection, Controller, ControllerRouter, HostConnection, HostRecord, InstanceRecord,
 } from "@clusterio/controller";
-import { addr, JsonVirtualConnector, nullLogger, settle } from "@clusterio/lib/dist/node/testing.js";
+import { addr, JsonVirtualConnector, nullLogger, settle } from "@clusterio/lib/testing";
 
 class PluginEvent {
 	declare ["constructor"]: typeof PluginEvent;

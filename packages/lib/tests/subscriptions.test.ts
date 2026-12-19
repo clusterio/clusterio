@@ -2,7 +2,7 @@ import t from "tap";
 import * as lib from "@clusterio/lib";
 import {
 	addr, linkPair, nullLogger, recordedLink, settle, TestWebSocketConnector,
-} from "@clusterio/lib/dist/node/testing.js";
+} from "@clusterio/lib/testing";
 
 const controller = addr("controller");
 const control1 = addr({ controlId: 1 });

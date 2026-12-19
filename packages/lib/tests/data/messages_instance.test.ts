@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { permissionRecorder } from "@clusterio/lib/dist/node/testing.js";
+import { permissionRecorder } from "@clusterio/lib/testing";
 
 function save(overrides: Partial<lib.SaveDetails> = {}) {
 	const s = new lib.SaveDetails(1, "file", "world.zip", 100, 2000, false, true, 3000, false);

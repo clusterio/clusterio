@@ -2,9 +2,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import t from "tap";
-import { isDevInstall } from "@clusterio/lib/dist/node/src/dev_install.js";
+import { isDevInstall } from "../dist/node/src/dev_install.js";
 
-const modulePath = fileURLToPath(import.meta.resolve("@clusterio/lib/dist/node/src/dev_install.js"));
+const modulePath = fileURLToPath(import.meta.resolve("../dist/node/src/dev_install.js"));
 
 t.test("isDevInstall()", async t1 => {
 	t1.test("is true in a source checkout", async t2 => {

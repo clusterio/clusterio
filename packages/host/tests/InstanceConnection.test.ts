@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { testHost } from "@clusterio/host/dist/node/testing.js";
+import { testHost } from "@clusterio/host/testing";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 

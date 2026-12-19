@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { permissionRecorder } from "@clusterio/lib/dist/node/testing.js";
+import { permissionRecorder } from "@clusterio/lib/testing";
 
 function request(dst: lib.Address) {
 	return new lib.MessageRequest(1, new lib.Address(lib.Address.control, 1), dst, "UpdateAllRequest");

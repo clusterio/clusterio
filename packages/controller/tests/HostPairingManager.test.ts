@@ -4,8 +4,8 @@ import * as lib from "@clusterio/lib";
 import { Controller } from "@clusterio/controller";
 import HostPairingManager, {
 	HostPairingError, addressKey, normaliseCode, pollTimeoutMs, maxPendingPerAddress, maxNameLength,
-} from "@clusterio/controller/dist/node/src/HostPairingManager.js";
-import { fakeClock, nullLogger } from "@clusterio/lib/dist/node/testing.js";
+} from "../dist/node/src/HostPairingManager.js";
+import { fakeClock, nullLogger } from "@clusterio/lib/testing";
 
 const codePattern = /^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$/;
 const timeoutMs = 3600e3;

@@ -2,7 +2,7 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 // ControlConnection.js imported first hits an import cycle through BaseConnection
 import { ControlConnection, Controller, HostRecord, InstanceRecord } from "@clusterio/controller";
-import { addr, fakeClock, JsonVirtualConnector, nullLogger, settle } from "@clusterio/lib/dist/node/testing.js";
+import { addr, fakeClock, JsonVirtualConnector, nullLogger, settle } from "@clusterio/lib/testing";
 
 const v1 = "1.0.0" as lib.SourceVersion;
 const authSecret = Buffer.from("TestSecretDoNotUse").toString("base64");

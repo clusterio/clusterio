@@ -4,7 +4,7 @@ import t from "tap";
 import jwt from "jsonwebtoken";
 import * as lib from "@clusterio/lib";
 import { User, UserManager, UserRecord } from "@clusterio/controller";
-import { fakeClock, nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { fakeClock, nullLogger } from "@clusterio/lib/testing";
 
 const secret = Buffer.from("test secret");
 

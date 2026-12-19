@@ -9,9 +9,9 @@ import nodeStream from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as lib from "@clusterio/lib";
 import * as controllerPackage from "@clusterio/controller";
-import Controller from "@clusterio/controller/dist/node/src/Controller.js";
-import * as routes from "@clusterio/controller/dist/node/src/routes.js";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import Controller from "../dist/node/src/Controller.js";
+import * as routes from "../dist/node/src/routes.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 const authSecret = Buffer.from("TestSecretDoNotUse").toString("base64");
 const modInfo = JSON.stringify({

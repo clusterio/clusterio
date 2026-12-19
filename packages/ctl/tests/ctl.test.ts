@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { connectToController } from "@clusterio/ctl/dist/node/ctl.js";
-import { fakeClock, FakeSocket, nullLogger, settle, TestClientConnector } from "@clusterio/lib/dist/node/testing.js";
+import { connectToController } from "../dist/node/ctl.js";
+import { fakeClock, FakeSocket, nullLogger, settle, TestClientConnector } from "@clusterio/lib/testing";
 
 const url = "http://controller.invalid/";
 

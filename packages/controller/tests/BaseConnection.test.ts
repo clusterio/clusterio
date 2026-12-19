@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import Controller from "@clusterio/controller/dist/node/src/Controller.js";
-import BaseConnection from "@clusterio/controller/dist/node/src/BaseConnection.js";
+import Controller from "../dist/node/src/Controller.js";
+import BaseConnection from "../dist/node/src/BaseConnection.js";
 import {
 	addr, JsonVirtualConnector, nullLogger, settle, TestWebSocketConnector,
-} from "@clusterio/lib/dist/node/testing.js";
+} from "@clusterio/lib/testing";
 
 class TestRequest {
 	declare ["constructor"]: typeof TestRequest;

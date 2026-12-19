@@ -1,5 +1,5 @@
 import type { Test } from "tap";
-import { compile } from "../../index.js";
+import { compile } from "../index.js";
 
 /** A class following the JSON serialisable data class pattern, see docs/devs/json-serialisable-classes.md */
 export interface JsonSerialisableClass {

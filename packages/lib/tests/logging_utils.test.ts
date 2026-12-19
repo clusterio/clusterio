@@ -4,7 +4,7 @@ import path from "node:path";
 import util from "node:util";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { addr, nullLogger, recordedLink } from "@clusterio/lib/dist/node/testing.js";
+import { addr, nullLogger, recordedLink } from "@clusterio/lib/testing";
 
 const LEVEL = Symbol.for("level");
 const MESSAGE = Symbol.for("message");

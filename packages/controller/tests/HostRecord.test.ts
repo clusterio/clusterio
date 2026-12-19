@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import HostRecord from "@clusterio/controller/dist/node/src/HostRecord.js";
-import { jsonSamples, testJsonSerialisable } from "@clusterio/lib/dist/node/testing.js";
+import HostRecord from "../dist/node/src/HostRecord.js";
+import { jsonSamples, testJsonSerialisable } from "@clusterio/lib/testing";
 
 const fullJson = {
 	id: 7,

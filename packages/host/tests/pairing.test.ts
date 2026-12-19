@@ -5,10 +5,10 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import type * as pairing from "@clusterio/host/dist/node/src/pairing.js";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import type * as pairing from "../dist/node/src/pairing.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
-const pairingPath = "@clusterio/host/dist/node/src/pairing.js";
+const pairingPath = "../dist/node/src/pairing.js";
 
 type Entry = { method: string, url: string, headers: http.IncomingHttpHeaders, body: any };
 // Status, JSON body (undefined for none, a string for raw text), extra headers. Null destroys the socket.

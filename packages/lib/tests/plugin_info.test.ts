@@ -3,12 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 type Fixture = Record<string, any>;
 
 // Specs that are not absolute paths resolve from plugin_info.js
-const pluginInfoDir = path.dirname(fileURLToPath(import.meta.resolve("@clusterio/lib/dist/node/src/plugin_info.js")));
+const pluginInfoDir = path.dirname(fileURLToPath(import.meta.resolve("../dist/node/src/plugin_info.js")));
 function specFor(dir: string) {
 	return path.relative(pluginInfoDir, dir).split(path.sep).join("/");
 }

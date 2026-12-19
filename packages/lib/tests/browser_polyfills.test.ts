@@ -3,7 +3,7 @@
 // for the browser packages, and puts the real globals back afterwards.
 import t from "tap";
 
-const modulePath = "@clusterio/lib/dist/browser/src/browser_polyfills.js";
+const modulePath = "../dist/browser/src/browser_polyfills.js";
 
 const realProcess = globalThis.process;
 const realBuffer = globalThis.Buffer;

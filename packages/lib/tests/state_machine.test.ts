@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { testTransitionMap } from "@clusterio/lib/dist/node/testing.js";
+import { testTransitionMap } from "@clusterio/lib/testing";
 
 type Switch = "off" | "on" | "broken";
 const transitions = {

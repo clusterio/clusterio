@@ -1,6 +1,6 @@
 import path from "node:path";
 import t from "tap";
-import importPlugin from "@clusterio/lib/dist/node/src/import_plugin.node.js";
+import importPlugin from "../dist/node/src/import_plugin.node.js";
 
 t.test("importPlugin()", async t1 => {
 	const dir = t1.testdir({

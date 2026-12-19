@@ -1,10 +1,10 @@
 import path from "node:path";
 import type { Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
-import Host from "../Host.js";
-import Instance from "../Instance.js";
-import { HostConnector } from "../../host.js";
+import { nullLogger } from "@clusterio/lib/testing";
+import Host from "../src/Host.js";
+import Instance from "../src/Instance.js";
+import { HostConnector } from "../host.js";
 import { testInstance } from "./instance.js";
 
 /**

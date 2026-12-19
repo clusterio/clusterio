@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { fakeClock } from "@clusterio/lib/dist/node/testing.js";
+import { fakeClock } from "@clusterio/lib/testing";
 
 // Cache whose fetches return 1, 2, 3, ... and count calls
 function counting() {

@@ -6,8 +6,8 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { WebSocket as BrowserWebSocket } from "@clusterio/lib/dist/browser/src/link/WebSocket.browser.js";
-import { WebSocket as NodeWebSocket } from "@clusterio/lib/dist/node/src/link/WebSocket.node.js";
+import { WebSocket as BrowserWebSocket } from "../../dist/browser/src/link/WebSocket.browser.js";
+import { WebSocket as NodeWebSocket } from "../../dist/node/src/link/WebSocket.node.js";
 
 // ws is a dependency of lib, not of the tests.
 const require = createRequire(import.meta.resolve("@clusterio/lib/package.json"));

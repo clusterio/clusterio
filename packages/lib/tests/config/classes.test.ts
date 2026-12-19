@@ -2,7 +2,7 @@ import t, { type Test } from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { testJsonSerialisable } from "@clusterio/lib/dist/node/testing.js";
+import { testJsonSerialisable } from "@clusterio/lib/testing";
 
 const CA = lib.ConfigAccess;
 

@@ -1,4 +1,4 @@
-import * as lib from "../../index.js";
+import * as lib from "../index.js";
 
 /** User that records permission checks and denies the given permission */
 export function permissionRecorder(denied?: string) {

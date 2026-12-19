@@ -4,7 +4,7 @@ import path from "node:path";
 import stream from "node:stream";
 import yargs from "yargs";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 // Stand-in for npm on PATH. Installs a local package directory the way npm does for a path
 // spec: symlinks it into node_modules and records it in package.json.

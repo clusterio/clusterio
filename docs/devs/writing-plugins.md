@@ -1105,12 +1105,12 @@ export default async function(context) {
 ## Testing Plugins
 
 Clusterio's own unit tests use [tap](https://node-tap.org/), and the helpers they share are exported for plugins.
-Install tap as a dev dependency and import them from `@clusterio/lib/dist/node/testing.js` and `@clusterio/host/dist/node/testing.js`:
+Install tap as a dev dependency and import them from `@clusterio/lib/testing` and `@clusterio/host/testing`:
 
 ```js
 import t from "tap";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
-import { testInstance } from "@clusterio/host/dist/node/testing.js";
+import { nullLogger } from "@clusterio/lib/testing";
+import { testInstance } from "@clusterio/host/testing";
 
 t.test("instance plugin", async t1 => {
     const { instance } = testInstance(t1);

@@ -4,12 +4,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import stream from "node:stream";
 import * as lib from "@clusterio/lib";
-import type Host from "@clusterio/host/dist/node/src/Host.js";
-import { BaseInstancePlugin } from "@clusterio/host/dist/node/src/BaseInstancePlugin.js";
-import Instance from "@clusterio/host/dist/node/src/Instance.js";
-import * as patchModule from "@clusterio/host/dist/node/src/patch.js";
-import { testInstance, type TestInstanceOptions } from "@clusterio/host/dist/node/testing.js";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import type Host from "../dist/node/src/Host.js";
+import { BaseInstancePlugin } from "../dist/node/src/BaseInstancePlugin.js";
+import Instance from "../dist/node/src/Instance.js";
+import * as patchModule from "../dist/node/src/patch.js";
+import { testInstance, type TestInstanceOptions } from "@clusterio/host/testing";
+import { nullLogger } from "@clusterio/lib/testing";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 /** Wait for async work the code under test does not return a promise for */
@@ -161,7 +161,7 @@ function modPack(json: Record<string, unknown> = {}) {
 /** Copy of the Instance class with the given modules replaced, sharing this copy of lib */
 async function mockedInstance(tt: Test, mocks: Record<string, unknown>) {
 	const module = await tt.mockImport<{ default: typeof Instance }>(
-		"@clusterio/host/dist/node/src/Instance.js", { "@clusterio/lib": lib, ...mocks },
+		"../dist/node/src/Instance.js", { "@clusterio/lib": lib, ...mocks },
 	);
 	return module.default;
 }

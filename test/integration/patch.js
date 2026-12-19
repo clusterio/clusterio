@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 
-import { patch, SaveModule } from "@clusterio/host/dist/node/src/patch.js";
+import { patch, SaveModule } from "../../packages/host/dist/node/src/patch.js";
 import * as lib from "@clusterio/lib";
 
 import { slowTest } from "../common.js";

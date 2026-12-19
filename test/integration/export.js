@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 
-import { _exportLocale } from "@clusterio/host/dist/node/src/export.js";
-import { FactorioServer } from "@clusterio/host/dist/node/src/server.js";
+import { _exportLocale } from "../../packages/host/dist/node/src/export.js";
+import { FactorioServer } from "../../packages/host/dist/node/src/server.js";
 
 import { factorioDir, requiresFactorio } from "./index.js";
 import { testLogger } from "../setup_logging.js";

@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { User, UserRecord } from "@clusterio/controller";
-import { fakeClock } from "@clusterio/lib/dist/node/testing.js";
+import { fakeClock } from "@clusterio/lib/testing";
 
 /** Datastores with a connect role (1) and an admin role (2), and an update recorder */
 function setup() {

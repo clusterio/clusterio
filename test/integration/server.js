@@ -5,7 +5,7 @@ import path from "node:path";
 
 import * as lib from "@clusterio/lib";
 import { InstanceManager } from "@clusterio/controller";
-import { FactorioServer, _getFactorioVersion } from "@clusterio/host/dist/node/src/server.js";
+import { FactorioServer, _getFactorioVersion } from "../../packages/host/dist/node/src/server.js";
 
 import { factorioDir, requiresFactorio } from "./index.js";
 import { slowTest } from "../common.js";

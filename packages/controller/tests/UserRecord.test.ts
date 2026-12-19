@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import UserRecord from "@clusterio/controller/dist/node/src/UserRecord.js";
-import { fakeClock, jsonSamples, testJsonSerialisable } from "@clusterio/lib/dist/node/testing.js";
+import UserRecord from "../dist/node/src/UserRecord.js";
+import { fakeClock, jsonSamples, testJsonSerialisable } from "@clusterio/lib/testing";
 
 const fullJson = {
 	token_valid_after: 12345,

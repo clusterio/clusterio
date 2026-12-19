@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { fakeClock } from "@clusterio/lib/dist/node/testing.js";
+import { fakeClock } from "@clusterio/lib/testing";
 
 // Fix the clock and Math.random so delays are exact
 function fixed(t1: Test, random = 0.5) {

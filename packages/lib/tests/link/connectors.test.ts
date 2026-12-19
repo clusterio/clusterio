@@ -7,7 +7,7 @@ import * as lib from "@clusterio/lib";
 import {
 	addr, assertTransitionPath, fakeClock, FakeSocket, nullLogger, settle, TestClientConnector, testTransitionMap,
 	TestWebSocketConnector,
-} from "@clusterio/lib/dist/node/testing.js";
+} from "@clusterio/lib/testing";
 
 const control = addr({ controlId: 1 });
 const controller = addr("controller");

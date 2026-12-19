@@ -1,5 +1,5 @@
 import t from "tap";
-import importPlugin from "@clusterio/lib/dist/browser/src/import_plugin.browser.js";
+import importPlugin from "../dist/browser/src/import_plugin.browser.js";
 
 // Stands in for the container the web interface imports from a plugin's static files.
 function makeContainer(modules: Record<string, Record<string, any>>) {

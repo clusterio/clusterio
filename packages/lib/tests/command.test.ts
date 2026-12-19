@@ -1,7 +1,7 @@
 import t from "tap";
 import yargs from "yargs";
 import * as lib from "@clusterio/lib";
-import { addr, linkPair } from "@clusterio/lib/dist/node/testing.js";
+import { addr, linkPair } from "@clusterio/lib/testing";
 
 const control = addr({ controlId: 1 });
 const controller = addr("controller");

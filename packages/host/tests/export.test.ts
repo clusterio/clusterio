@@ -4,13 +4,13 @@ import path from "node:path";
 import util from "node:util";
 import zlib from "node:zlib";
 import * as lib from "@clusterio/lib";
-import { FactorioServer } from "@clusterio/host/dist/node/src/server.js";
+import { FactorioServer } from "../dist/node/src/server.js";
 import {
 	exportData, _checkMissingBuiltinIcons, _createSheetState, _exportIcons, _exportLocale,
 	_loadLayeredIcon, _loadSimpleIcon,
-} from "@clusterio/host/dist/node/src/export.js";
-import { definesPrototypesFallback } from "@clusterio/host/dist/node/src/export_fallback.js";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+} from "../dist/node/src/export.js";
+import { definesPrototypesFallback } from "../dist/node/src/export_fallback.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 const deflate = util.promisify(zlib.deflate);
 const inflate = util.promisify(zlib.inflate);

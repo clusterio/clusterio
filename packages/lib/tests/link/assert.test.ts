@@ -1,5 +1,5 @@
 import t from "tap";
-import { assert } from "@clusterio/lib/dist/node/src/link/assert.js";
+import { assert } from "../../dist/node/src/link/assert.js";
 
 t.test("assert()", async t1 => {
 	t1.test("returns for truthy values", async t2 => {

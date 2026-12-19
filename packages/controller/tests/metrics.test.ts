@@ -1,7 +1,7 @@
 import events from "node:events";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { endpointHitCounter } from "@clusterio/controller/dist/node/src/metrics.js";
+import { endpointHitCounter } from "../dist/node/src/metrics.js";
 
 t.test("metrics", async t1 => {
 	t1.test("endpointHitCounter", async t2 => {

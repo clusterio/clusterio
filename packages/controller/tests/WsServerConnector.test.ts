@@ -3,10 +3,10 @@ import events from "node:events";
 import * as lib from "@clusterio/lib";
 import WsServerConnector, {
 	wsServerConnectorStateTransitions as transitions,
-} from "@clusterio/controller/dist/node/src/WsServerConnector.js";
+} from "../dist/node/src/WsServerConnector.js";
 import {
 	addr, assertTransitionPath, fakeClock, nullLogger, settle, testTransitionMap,
-} from "@clusterio/lib/dist/node/testing.js";
+} from "@clusterio/lib/testing";
 
 /** Stands in for a ws WebSocket on the server, the connector listens with on() */
 class ServerSocket extends events.EventEmitter {

@@ -23,6 +23,11 @@
 	},
 
 	"type": "module",
+	"exports": {
+		".": "./dist/node/index.js",
+		"./testing": "./dist/node/testing/index.js",
+		"./package.json": "./package.json"
+	},
 	"main": "dist/node/index.js",
 	"scripts": {
 		"prepare": "tsc --build",

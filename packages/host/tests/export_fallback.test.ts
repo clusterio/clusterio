@@ -1,5 +1,5 @@
 import t from "tap";
-import { definesPrototypesFallback } from "@clusterio/host/dist/node/src/export_fallback.js";
+import { definesPrototypesFallback } from "../dist/node/src/export_fallback.js";
 
 t.test("definesPrototypesFallback", async t1 => {
 	t1.test("has the shape of defines.prototypes", async t2 => {

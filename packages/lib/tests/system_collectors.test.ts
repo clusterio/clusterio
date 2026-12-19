@@ -3,7 +3,7 @@ import os from "node:os";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 
-const collectorsPath = "@clusterio/lib/dist/node/src/system_collectors.js";
+const collectorsPath = "../dist/node/src/system_collectors.js";
 
 type Times = { user: number, nice: number, sys: number, idle: number, irq: number };
 

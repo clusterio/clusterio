@@ -1,8 +1,8 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { BaseHostPlugin, HostHooks } from "@clusterio/host/dist/node/src/BaseHostPlugin.js";
-import { testHost } from "@clusterio/host/dist/node/testing.js";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { BaseHostPlugin, HostHooks } from "../dist/node/src/BaseHostPlugin.js";
+import { testHost } from "@clusterio/host/testing";
+import { nullLogger } from "@clusterio/lib/testing";
 
 const info = { name: "test" } as lib.PluginNodeEnvInfo;
 

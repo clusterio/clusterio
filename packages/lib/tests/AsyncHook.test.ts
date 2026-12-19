@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { fakeClock, settle } from "@clusterio/lib/dist/node/testing.js";
+import { fakeClock, settle } from "@clusterio/lib/testing";
 
 // Logger stand-in that records error messages
 function recordingLogger() {

@@ -9,7 +9,6 @@ import type {} from "@jimp/types"; // needed to name jimp types in export.d.ts
 import yazl from "yazl";
 
 import * as lib from "@clusterio/lib";
-import * as libBuildMod from "@clusterio/lib/dist/node/build_mod.js";
 import { findVersion, isHeadless, type FactorioServer } from "./server.js";
 import { definesPrototypesFallback } from "./export_fallback.js";
 
@@ -56,13 +55,12 @@ async function generateExportMod(server: FactorioServer) {
 		}
 	}
 
-	await libBuildMod.build({
+	await lib.build({
 		clean: false,
 		build: true,
 		pack: true,
 		sourceDir: path.join(import.meta.dirname, "..", "..", "..", "lua", "export"),
 		outputDir: server.writePath("mods"),
-		bumpPatch: false,
 		factorioVersion: server.version?.replace(/\.\d+$/, ""),
 		dependencies,
 	});

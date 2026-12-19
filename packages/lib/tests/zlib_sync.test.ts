@@ -2,8 +2,8 @@
 // The browser variant must behave like the node variant, so every case runs against both.
 import t from "tap";
 import zlib from "node:zlib";
-import * as browserZlib from "@clusterio/lib/dist/browser/src/zlib_sync.browser.js";
-import * as nodeZlib from "@clusterio/lib/dist/node/src/zlib_sync.node.js";
+import * as browserZlib from "../dist/browser/src/zlib_sync.browser.js";
+import * as nodeZlib from "../dist/node/src/zlib_sync.node.js";
 
 const variants = [["node", nodeZlib], ["browser", browserZlib]] as const;
 

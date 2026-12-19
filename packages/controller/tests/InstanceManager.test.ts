@@ -1,7 +1,7 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { Controller, InstanceRecord } from "@clusterio/controller";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 /** Controller with instance 1 and a recorder on the instanceStatusChanged hook */
 function setup(status: lib.InstanceStatus = "unassigned", assignedHost: number | null = null) {

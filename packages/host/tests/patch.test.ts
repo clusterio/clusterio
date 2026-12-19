@@ -5,8 +5,8 @@ import * as lib from "@clusterio/lib";
 import {
 	SaveModule, PatchInfo, loadModules, patch, unpatch, _generateLoader as generateLoader,
 	_reorderDependencies as reorderDependencies,
-} from "@clusterio/host/dist/node/src/patch.js";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+} from "../dist/node/src/patch.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 const testModuleDir = path.join(import.meta.dirname, "..", "..", "..", "test", "file", "modules", "test");
 // Hashes to the known freeplay scenario of Factorio 2.0.29

@@ -2,7 +2,7 @@ import t from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
+import { nullLogger } from "@clusterio/lib/testing";
 
 function args(config: string, overrides: Partial<Parameters<typeof lib.loadConfigFromArgs>[1]> = {}) {
 	return { config, bypassLockFile: false, createConfig: false, _: ["run"], ...overrides };

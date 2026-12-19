@@ -5,7 +5,7 @@ import https from "node:https";
 import type { AddressInfo, Socket } from "node:net";
 import path from "node:path";
 import t, { type Test } from "tap";
-import HttpCloser from "@clusterio/controller/dist/node/src/HttpCloser.js";
+import HttpCloser from "../dist/node/src/HttpCloser.js";
 
 const tlsDir = path.join(import.meta.dirname, "tls");
 const key = await fs.readFile(path.join(tlsDir, "key.pem"));

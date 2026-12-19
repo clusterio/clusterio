@@ -1,7 +1,7 @@
 // The browser variant must behave like the node variant, so every case runs against both.
 import t from "tap";
-import browserIsDeepStrictEqual from "@clusterio/lib/dist/browser/src/is_deep_strict_equal.browser.js";
-import nodeIsDeepStrictEqual from "@clusterio/lib/dist/node/src/is_deep_strict_equal.node.js";
+import browserIsDeepStrictEqual from "../dist/browser/src/is_deep_strict_equal.browser.js";
+import nodeIsDeepStrictEqual from "../dist/node/src/is_deep_strict_equal.node.js";
 
 const variants = [["node", nodeIsDeepStrictEqual], ["browser", browserIsDeepStrictEqual]] as const;
 
