@@ -213,6 +213,18 @@ t.test("controller.ts", async t1 => {
 			]);
 		});
 
+		t2.test("puts IPv6 addresses in brackets before adding the port", async t3 => {
+			const { config, controller, url } = await setup(t3);
+			config.set("player_auth.show_connect_address", true);
+			controller.hosts.records.set(new HostRecord(1, "host", "2.0.0", new Map(), true, "", "2001:db8::1"));
+			addInstance(controller, 1, { name: "port" });
+			addInstance(controller, 2, { name: "no port", gamePort: undefined });
+			t3.strictSame(await listServers(url), [
+				{ name: "port", factorioVersion: "2.0.0", address: "[2001:db8::1]:34197" },
+				{ name: "no port", factorioVersion: "2.0.0", address: "2001:db8::1" },
+			]);
+		});
+
 		t2.test("hides addresses unless show_connect_address is set", async t3 => {
 			const { controller, url } = await setup(t3);
 			controller.hosts.records.set(new HostRecord(1, "host", "2.0.0", new Map(), true, "", "203.0.113.1"));
