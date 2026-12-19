@@ -21,7 +21,7 @@
 		"test:plugins": "pnpm run build && tap --disable-coverage \"plugins/*/test/**/*.test.ts\"",
 		"test:coverage": "pnpm run build && tap --allow-incomplete-coverage --coverage-report=text --coverage-report=html --no-browser",
 		"test:ci-coverage": "pnpm run build && tap --allow-incomplete-coverage --coverage-report=lcovonly",
-		"test:typecheck": "tsc -p packages/controller/tests && tsc -p packages/create/tests && tsc -p packages/ctl/tests && tsc -p packages/host/tests && tsc -p packages/lib/tests && tsc -p packages/web_ui/tests",
+		"test:typecheck": "tsc -p packages/controller/tests && tsc -p packages/create/tests && tsc -p packages/ctl/tests && tsc -p packages/host/tests && tsc -p packages/lib/tests && tsc -p packages/web_ui/tests && tsc -p tsconfig.plugin-tests.json",
 		"lint": "oxlint packages plugins test",
 		"lint-fix": "oxlint --fix packages plugins test",
 		"clean": "node ./scripts/clean.js",
