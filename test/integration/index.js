@@ -11,7 +11,7 @@ import * as lib from "@clusterio/lib";
 import { LineSplitter } from "@clusterio/lib";
 
 import { runCommand, initialize as initializeCtl } from "@clusterio/ctl";
-import { _listFactorioVersions } from "@clusterio/host/dist/node/src/server.js";
+import { _listFactorioVersions } from "../../packages/host/dist/node/src/server.js";
 import { pairHost } from "@clusterio/host";
 
 import { testLogger } from "../setup_logging.js";

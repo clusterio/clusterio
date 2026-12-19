@@ -50,7 +50,7 @@ Clusterio manages distributed Factorio servers through a controller, hosts, and 
 | `packages/host/modules/` | Lua modules injected into saves. |
 | `packages/host/lua/` | Factorio mod sources, including `clusterio_lib`. |
 | `test/` | Root test suite, fixtures, helpers, integration harness, and manual tests. Plugin tests also live under `plugins/*/test/`. |
-| `tests/` | TAP test suite replacing `test/`, see [its readme](tests/README.md). |
+| `packages/*/tests/` | TAP unit tests replacing `test/`, see [testing](/docs/devs/testing.md). |
 
 Start with [how it works](../how-it-works.md), [communication](communication.md), and the [config system](config-system.md) for architecture.
 See [writing plugins](writing-plugins.md) and [developing for Clusterio](developing-for-clusterio.md) for plugin and Factorio contracts.
@@ -215,8 +215,8 @@ NODE_EXTRA_CA_CERTS="$PWD/test/file/tls/cert.pem" pnpm exec mocha \
 
 Replace the example file with the relevant test; use `--grep` to narrow it further.
 
-A TAP suite in `tests/` is replacing the Mocha suite one area at a time.
-New unit tests go there; see [the TAP test readme](tests/README.md) for layout, conventions and commands.
+A TAP suite in `packages/*/tests/` is replacing the Mocha suite one area at a time.
+New unit tests go there; see [testing](/docs/devs/testing.md) for layout, conventions and commands.
 CI runs the TAP suite and only the Mocha integration and CLI tests (`pnpm integration-test`), so a change covered only by other Mocha tests is untested in CI.
 Preserve the test TLS CA configuration for HTTPS integration tests.
 Use `--require ./test/setup_logging.js` when an isolated test needs the shared logger configured.

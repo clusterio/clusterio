@@ -23,6 +23,14 @@
 	},
 
 	"browser": "src/index.ts",
+	"exports": {
+		".": {
+			"browser": "./src/index.ts",
+			"default": "./dist/browser/src/index.js"
+		},
+		"./vite.mjs": "./vite.mjs",
+		"./package.json": "./package.json"
+	},
 	"main": "dist/browser/src/index.js",
 	"scripts": {
 		"prepare": "tsc --build",

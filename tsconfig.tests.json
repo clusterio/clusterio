@@ -1,0 +1,17 @@
+// Base for packages/*/tests/tsconfig.json, which type check the TAP tests.
+// Node.js runs the tests directly by stripping the types.
+{
+	"extends": "./tsconfig.node.json",
+	"compilerOptions": {
+		"composite": false,
+		"declaration": false,
+		"declarationMap": false,
+		"incremental": false,
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"erasableSyntaxOnly": true,
+		"verbatimModuleSyntax": true,
+		"allowJs": true,
+		"rootDir": "${configDir}/..",
+	},
+}

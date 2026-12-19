@@ -6,7 +6,7 @@ import events from "node:events";
 
 import * as lib from "@clusterio/lib";
 import { wait } from "@clusterio/lib";
-import * as libBuildMod from "@clusterio/lib/build_mod.js";
+import * as libBuildMod from "../../packages/lib/build_mod.js";
 
 import * as testStrings from "./test_strings.js";
 import {

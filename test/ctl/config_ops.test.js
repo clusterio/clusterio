@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
-import { configToKeyVal, serializedConfigToString } from "@clusterio/ctl/dist/node/src/config_ops.js";
+import { configToKeyVal, serializedConfigToString } from "../../packages/ctl/dist/node/src/config_ops.js";
 
 describe("ctl/config_ops", function() {
 	it("preserves full field names with LF and CRLF input", async function() {

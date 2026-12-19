@@ -12,7 +12,7 @@ import * as msg from "../dist/node/messages.js";
 import { summarizeInventory, summarizePlayerInventories } from "../dist/node/player_data.js";
 import ctlEntrypoint from "../dist/node/ctl.js";
 import { plugin as info } from "../dist/node/index.js";
-import { nullLogger } from "../../../tests/shared/logger.ts";
+import { nullLogger } from "@clusterio/lib/testing";
 
 
 function playerData(name, generation, extra = {}) {

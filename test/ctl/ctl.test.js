@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
-import { Ctl, connectToController } from "@clusterio/ctl/dist/node/ctl.js";
-import { CommandOutput } from "@clusterio/ctl/dist/node/src/command_ops.js";
+import { Ctl, connectToController } from "../../packages/ctl/dist/node/ctl.js";
+import { CommandOutput } from "../../packages/ctl/dist/node/src/command_ops.js";
 import * as mock from "../mock.js";
 import { testLogger } from "../setup_logging.js";
 
