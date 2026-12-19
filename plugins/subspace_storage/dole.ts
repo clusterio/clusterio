@@ -103,7 +103,9 @@ export class NeuralDole {
 		this.debt[`${object.name} ${object.quality} ${object.instanceId}`] = magicData[3];
 
 		// Remove item from DB and send it
-		this.items.removeItem(object.name, magicData[0], object.quality);
+		if (magicData[0] > 0) {
+			this.items.removeItem(object.name, magicData[0], object.quality);
+		}
 
 		return magicData[0];
 	}
