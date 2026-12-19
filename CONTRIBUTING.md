@@ -217,6 +217,7 @@ Replace the example file with the relevant test; use `--grep` to narrow it furth
 
 A TAP suite in `tests/` is replacing the Mocha suite one area at a time.
 New unit tests go there; see [the TAP test readme](tests/README.md) for layout, conventions and commands.
+CI runs the TAP suite and only the Mocha integration and CLI tests (`pnpm integration-test`), so a change covered only by other Mocha tests is untested in CI.
 Preserve the test TLS CA configuration for HTTPS integration tests.
 Use `--require ./test/setup_logging.js` when an isolated test needs the shared logger configured.
 Some tests import `test/integration/index.js`, which installs root hooks and starts a controller and host even for a targeted invocation.

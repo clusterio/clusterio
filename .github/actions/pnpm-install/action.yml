@@ -15,6 +15,8 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version }}
+        # The runner's cached Node.js can lag a patch release behind
+        check-latest: true
         package-manager-cache: false
 
     # pnpm/action-setup installs a bootstrap pnpm and then switches to the
