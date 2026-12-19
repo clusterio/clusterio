@@ -24,6 +24,12 @@
 	},
 
 	"type": "module",
+	"files": [
+		"*.ts",
+		"dist/node",
+		"dist/web",
+		"web"
+	],
 	"main": "dist/node/index.js",
 	"scripts": {
 		"prepare": "tsc --build && vite build",

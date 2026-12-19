@@ -53,6 +53,15 @@
 			"import": "./src/is_deep_strict_equal.browser.ts"
 		}
 	},
+	"files": [
+		"browser.ts",
+		"build_mod.d.ts",
+		"build_mod.js",
+		"dist/node",
+		"index.ts",
+		"src",
+		"testing"
+	],
 	"exports": {
 		".": {
 			"browser": "./browser.ts",

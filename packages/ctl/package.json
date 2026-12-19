@@ -23,6 +23,12 @@
 	},
 
 	"type": "module",
+	"files": [
+		"ctl.ts",
+		"dist/node",
+		"index.ts",
+		"src"
+	],
 	"exports": {
 		".": "./dist/node/index.js",
 		"./package.json": "./package.json"

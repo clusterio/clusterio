@@ -23,6 +23,14 @@
 	},
 
 	"type": "module",
+	"files": [
+		"controller.ts",
+		"dist/node",
+		"dist/web",
+		"index.ts",
+		"src",
+		"web"
+	],
 	"exports": {
 		".": "./dist/node/index.js",
 		"./package.json": "./package.json"
