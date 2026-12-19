@@ -1,0 +1,8 @@
+// Type checks the TAP tests in plugins/*/tests, see tsconfig.tests.json
+{
+	"extends": "./tsconfig.tests.json",
+	"compilerOptions": {
+		"rootDir": "${configDir}",
+	},
+	"include": ["plugins/*/tests/**/*.ts"],
+}
