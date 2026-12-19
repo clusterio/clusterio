@@ -23,6 +23,13 @@
 	},
 
 	"browser": "src/index.ts",
+	"files": [
+		"dist/browser",
+		"global.d.ts",
+		"src",
+		"vite.d.mts",
+		"vite.mjs"
+	],
 	"exports": {
 		".": {
 			"browser": "./src/index.ts",

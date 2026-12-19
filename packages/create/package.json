@@ -23,6 +23,13 @@
 	},
 
 	"type": "module",
+	"files": [
+		"create.js",
+		"escape_arg.js",
+		"logging.js",
+		"template.js",
+		"templates"
+	],
 	"main": "create.js",
 	"bin": {
 		"clusteriocreate": "./create.js"

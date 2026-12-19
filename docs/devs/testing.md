@@ -28,7 +28,7 @@ plugins/
 
 Only files ending in `.test.ts` are run.
 For example the tests for `packages/lib/src/link/link.ts` are in `packages/lib/tests/link/link.test.ts`.
-Each package lists `tests/` in its `.npmignore`, so the tests are not published.
+The `files` list in each package.json leaves out `tests/`, so the tests are not published.
 Fixtures used by one package's tests live in that package's `tests/` folder, without the `.test.ts` suffix.
 
 
