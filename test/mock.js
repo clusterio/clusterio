@@ -231,23 +231,6 @@ export class MockController {
 	}
 }
 
-export async function createControllerPlugin(ControllerPluginClass, info) {
-	let controller = new MockController();
-	let metrics = {};
-	let logger = nullLogger();
-	let plugin = new ControllerPluginClass(info, controller, metrics, logger);
-	await plugin.init();
-	return plugin;
-}
-
-export async function createInstancePlugin(InstancePluginClass, info) {
-	let instance = new MockInstance();
-	let host = new MockHost();
-	let plugin = new InstancePluginClass(info, instance, host, nullLogger());
-	await plugin.init();
-	return plugin;
-}
-
 export async function loadControllerPlugin(entrypoint, info) {
 	const controller = new MockController();
 	await entrypoint({ controller, metrics: {}, logger: nullLogger(), plugin: info });

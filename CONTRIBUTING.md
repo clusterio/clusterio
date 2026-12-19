@@ -210,7 +210,7 @@ For a focused test, build first and select the file explicitly instead of append
 ```sh
 pnpm build
 NODE_EXTRA_CA_CERTS="$PWD/test/file/tls/cert.pem" pnpm exec mocha \
-  --enable-source-maps --check-leaks test/lib/helpers.js
+  --enable-source-maps --check-leaks test/web_ui/poll.js
 ```
 
 Replace the example file with the relevant test; use `--grep` to narrow it further.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as lib from "@clusterio/lib";
 
 import * as mock from "../../../test/mock.js";
-import * as lines from "../../../test/lib/factorio/lines.js";
+import * as lines from "./lines.js";
 import * as instance from "../dist/node/instance.js";
 import { plugin as info } from "../dist/node/index.js";
 import { ChatEvent } from "../dist/node/messages.js";
