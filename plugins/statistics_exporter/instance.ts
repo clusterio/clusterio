@@ -89,7 +89,7 @@ function setForceFlowStatistic(
 
 	// For item and fluid statistics it's useful to compare the input flow with the
 	// output flow, to simplify the comparison ensure both directions have a value.
-	if (["item_production_statistics", "fluid_production_statistic"].includes(statisticName)) {
+	if (["item_production_statistics", "fluid_production_statistics"].includes(statisticName)) {
 		let reverseDirection = direction === "input" ? "output" : "input";
 		instanceForceFlowStatistics.labels(
 			String(instanceId),
@@ -116,10 +116,12 @@ export async function gatherMetrics(instance: Instance, pluginName: string) {
 	instanceGameTicksTotal.labels(String(instanceId)).set(stats.game_tick);
 	instancePlayerCount.labels(String(instanceId)).set(stats.player_count);
 
-	// Remove existing platform mappings and stats for this instance
+	// Remove series of surfaces, forces and platforms that no longer exist
 	instancePlatformMapping.removeAll({ instance_id: String(instanceId) });
 	instancePlatformSpeed.removeAll({ instance_id: String(instanceId) });
 	instancePlatformWeight.removeAll({ instance_id: String(instanceId) });
+	instanceForceFlowStatistics.removeAll({ instance_id: String(instanceId) });
+	instanceGameFlowStatistics.removeAll({ instance_id: String(instanceId) });
 
 	// Set new platform mappings and stats
 	for (let [platformName, platform] of Object.entries(stats.platforms)) {
