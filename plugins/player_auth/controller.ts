@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import net from "net";
 import express, { type Request, type Response } from "express";
 import util from "util";
 import jwt from "jsonwebtoken";
@@ -59,8 +60,9 @@ export default async function loadControllerPlugin(context: ControllerPluginCont
 				continue;
 			}
 
+			const hostAddress = net.isIPv6(host.publicAddress) ? `[${host.publicAddress}]` : host.publicAddress;
 			const address = instance.gamePort !== undefined
-				? `${host.publicAddress}:${instance.gamePort}`
+				? `${hostAddress}:${instance.gamePort}`
 				: host.publicAddress;
 
 			const settings = instance.config.get("factorio.settings");
