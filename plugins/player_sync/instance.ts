@@ -166,7 +166,7 @@ export default async function(context: InstancePluginContext) {
 				};
 			} catch (err: any) {
 				if (!(err instanceof lib.SessionLost)) {
-					logger.error(`Unexpected error sending aquire request:\n${err.stack}`);
+					logger.error(`Unexpected error sending acquire request:\n${err.stack}`);
 					response.message = err.message;
 				}
 			}
@@ -356,7 +356,7 @@ export default async function(context: InstancePluginContext) {
 					);
 				}
 			})().catch(
-				err => logger.error(`Unpexpected error releasing queued up players:\n${err.stack}`)
+				err => logger.error(`Unexpected error releasing queued up players:\n${err.stack}`)
 			);
 		}
 	});
