@@ -31,6 +31,7 @@ catalog:
   react-router-dom: ^7.18.4
   semver: ^7.8.5
   set-blocking: ^2.0.0
+  tap: ^21.8.1
   typescript: ^7.0.2
   vite: ^8.3.4
   winston: ^3.19.0

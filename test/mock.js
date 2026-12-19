@@ -5,7 +5,7 @@ import express from "express";
 import * as lib from "@clusterio/lib";
 import { User, UserManager, UserRecord, HostManager, InstanceManager, ControllerHooks } from "@clusterio/controller";
 import { HostHooks, InstanceHooks } from "@clusterio/host";
-import { nullLogger } from "../tests/shared/logger.ts";
+import { nullLogger } from "@clusterio/lib/dist/node/testing.js";
 
 const addr = lib.Address.fromShorthand;
 

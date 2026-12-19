@@ -36,6 +36,14 @@
 		"node": "^22.18.0 || >=24.2.0"
 	},
 
+	"peerDependencies": {
+		"tap": "catalog:"
+	},
+	"peerDependenciesMeta": {
+		"tap": {
+			"optional": true
+		}
+	},
 	"dependencies": {
 		"@clusterio/lib": "workspace:^",
 		"@jimp/core": "^1.6.1",
@@ -59,6 +67,7 @@
 		"@types/set-blocking": "catalog:",
 		"@types/yargs": "catalog:",
 		"@types/yazl": "catalog:",
+		"tap": "catalog:",
 		"typescript": "catalog:"
 	}
 }

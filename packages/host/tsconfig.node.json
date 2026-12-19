@@ -3,5 +3,5 @@
 	"references": [
 		{ "path": "../lib/tsconfig.node.json" },
 	],
-	"include": ["index.ts", "host.ts", "package.json", "src/**/*.ts", "src/**/*.js"],
+	"include": ["index.ts", "host.ts", "testing.ts", "package.json", "src/**/*.ts", "src/**/*.js"],
 }

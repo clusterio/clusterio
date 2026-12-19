@@ -63,6 +63,14 @@
 		"node": "^22.18.0 || >=24.2.0"
 	},
 
+	"peerDependencies": {
+		"tap": "catalog:"
+	},
+	"peerDependenciesMeta": {
+		"tap": {
+			"optional": true
+		}
+	},
 	"dependencies": {
 		"@sinclair/typebox": "catalog:",
 		"ajv": "^8.20.0",
@@ -85,6 +93,7 @@
 		"@types/yargs": "catalog:",
 		"@types/yauzl": "catalog:",
 		"@types/yazl": "catalog:",
+		"tap": "catalog:",
 		"typescript": "catalog:"
 	}
 }

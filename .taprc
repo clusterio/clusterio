@@ -1,8 +1,9 @@
-# Node.js strips the types itself instead of ts-node, see tests/README.md
+# Node.js strips the types itself instead of ts-node, see docs/devs/testing.md
 type-strip-only: true
 # Seconds per test file. Several files spawn CLIs and take 20 to 70 s on CI
 # runners with coverage, past tap's 30 s default.
 timeout: 120
 include:
-  - "tests/**/*.test.ts"
+  - "packages/*/tests/**/*.test.ts"
+  - "tests/integrations/**/*.test.ts"
   - "plugins/*/test/**/*.test.ts"
