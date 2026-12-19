@@ -273,7 +273,7 @@ export default async function(context: ControllerPluginContext) {
 				if (progress) {
 					progressToBroadcast.add(name);
 				} else if (researched || baseLevel(name) !== level) {
-					controller.sendTo("allInstances", new FinishedEvent(name, level));
+					controller.sendTo("allInstances", new FinishedEvent(name, level - Number(!researched)));
 					// One queue entry per level unlocked
 					let levels = Math.max(level - Number(!researched) - baseLevel(name) + 1, 1);
 					removed = removeFinished(name, levels) || removed;
