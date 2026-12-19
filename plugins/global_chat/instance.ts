@@ -27,7 +27,7 @@ export default async function(context: InstancePluginContext) {
 	});
 
 	instance.hooks.controllerConnectionEvent.attach(plugin.name, (event) => {
-		if (event === "connect") {
+		if (event === "connect" || event === "resume") {
 			for (let message of messageQueue) {
 				sendChat(message);
 			}
