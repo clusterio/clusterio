@@ -9,9 +9,6 @@ const create = path.resolve(import.meta.dirname, "../../packages/create/create.j
 
 const options = ["controller", "host", "instance", "module", "ctl", "web", "js", "no_config"];
 
-// Spawns create once per template combination, which can pass tap's 30 s default on CI runners
-t.setTimeout(120_000);
-
 async function exists(file: string) {
 	return fs.access(file).then(() => true, () => false);
 }
