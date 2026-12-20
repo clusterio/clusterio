@@ -5,7 +5,7 @@ import { Controller } from "@clusterio/controller";
 import HostPairingManager, {
 	HostPairingError, addressKey, normaliseCode, pollTimeoutMs, maxPendingPerAddress, maxNameLength,
 } from "../dist/node/src/HostPairingManager.js";
-import { fakeClock, nullLogger } from "@clusterio/lib/testing";
+import { mockClock, nullLogger } from "@clusterio/lib/testing";
 
 const codePattern = /^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$/;
 const timeoutMs = 3600e3;
@@ -16,9 +16,9 @@ function notPending(code: string) {
 	return `No pending host request with code ${code}`;
 }
 
-/** Controller on a fake clock with a recorder on pairing record updates */
+/** Controller on a mock clock with a recorder on pairing record updates */
 function setup(t1: Test) {
-	const clock = fakeClock(t1);
+	const clock = mockClock(t1);
 	const config = new lib.ControllerConfig("controller");
 	config.set("controller.auth_secret", Buffer.from("TestSecretDoNotUse").toString("base64"));
 	const controller = new Controller(nullLogger(), {} as any, [], config);
@@ -132,7 +132,7 @@ t.test("HostPairingManager", async t1 => {
 			);
 		});
 		t2.test("refuses control and bidirectional override characters", async t3 => {
-			for (const name of ["x\u001b]0;title\u0007", "line\nfaked", "a\rb", "del\u007f", "c1\u009b", "x‮y"]) {
+			for (const name of ["x\u001b]0;title\u0007", "line\nbreak", "a\rb", "del\u007f", "c1\u009b", "x‮y"]) {
 				assertPairingError(
 					t3, () => HostPairingManager.validateName(name),
 					400, "Host name may not contain control characters",

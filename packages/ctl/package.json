@@ -27,10 +27,12 @@
 		"ctl.ts",
 		"dist/node",
 		"index.ts",
-		"src"
+		"src",
+		"testing"
 	],
 	"exports": {
 		".": "./dist/node/index.js",
+		"./testing": "./dist/node/testing/index.js",
 		"./package.json": "./package.json"
 	},
 	"main": "dist/node/index.js",
@@ -45,6 +47,14 @@
 		"node": "^22.18.0 || >=24.2.0"
 	},
 
+	"peerDependencies": {
+		"tap": "catalog:"
+	},
+	"peerDependenciesMeta": {
+		"tap": {
+			"optional": true
+		}
+	},
 	"dependencies": {
 		"@clusterio/lib": "workspace:^",
 		"as-table": "^1.0.55",
@@ -54,6 +64,7 @@
 	"devDependencies": {
 		"@types/node": "catalog:",
 		"@types/yargs": "catalog:",
+		"tap": "catalog:",
 		"typescript": "catalog:"
 	}
 }

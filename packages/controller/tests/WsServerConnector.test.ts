@@ -5,7 +5,7 @@ import WsServerConnector, {
 	wsServerConnectorStateTransitions as transitions,
 } from "../dist/node/src/WsServerConnector.js";
 import {
-	addr, assertTransitionPath, fakeClock, nullLogger, settle, testTransitionMap,
+	addr, assertTransitionPath, mockClock, nullLogger, settle, testTransitionMap,
 } from "@clusterio/lib/testing";
 
 /** Stands in for a ws WebSocket on the server, the connector listens with on() */
@@ -44,7 +44,7 @@ function manualIntervals(t1: Test) {
 }
 
 function newConnector(t1: Test, maxSendBufferSize?: number) {
-	const clock = fakeClock(t1);
+	const clock = mockClock(t1);
 	const heartbeats = manualIntervals(t1);
 	const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 7, 60, 15, maxSendBufferSize);
 	const emitted: string[] = [];
@@ -229,7 +229,7 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(connector._state, "closed");
 			t3.equal(connector._closing, false);
 			t3.same(emitted, ["reset", "close"]);
-			t3.equal(clock.timers.size, 0);
+			t3.equal(clock.pending().length, 0);
 		});
 	});
 
@@ -246,7 +246,7 @@ t.test("WsServerConnector", async t1 => {
 			connector.continue(newSocket as any, 1);
 			t3.equal(connector._state, "connected");
 			t3.equal(connector._socket, newSocket as any);
-			t3.equal(clock.timers.size, 0, "session timeout is stopped");
+			t3.equal(clock.pending().length, 0, "session timeout is stopped");
 			t3.equal(connector._timeoutId, null);
 			const [continueMessage, ...resent] = newSocket.sent;
 			t3.same(
@@ -280,7 +280,7 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(connector._state, "connected");
 			t3.equal(connector._socket, newSocket as any);
 			t3.equal(newSocket.sentJson()[0].type, "continue");
-			t3.equal(clock.timers.size, 0);
+			t3.equal(clock.pending().length, 0);
 			t3.same(emitted, ["drop", "resume"]);
 		});
 	});
@@ -314,7 +314,7 @@ t.test("WsServerConnector", async t1 => {
 			await connector.close(1000, "Bye");
 			t3.equal(connector._state, "closed");
 			t3.same(emitted, ["drop", "reset", "close"]);
-			t3.equal(clock.timers.size, 0, "session timeout is stopped");
+			t3.equal(clock.pending().length, 0, "session timeout is stopped");
 		});
 		t2.test("closes the socket and waits for it to close", async t3 => {
 			const { connector, socket } = readyConnector(t3);
@@ -374,7 +374,7 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(connector._state, "closed");
 			t3.equal(connector._closing, false);
 			t3.same(emitted, ["drop", "reset", "close"]);
-			t3.equal(clock.timers.size, 0);
+			t3.equal(clock.pending().length, 0);
 		});
 	});
 

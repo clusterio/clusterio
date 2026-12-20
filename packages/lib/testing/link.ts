@@ -65,7 +65,7 @@ export class TestWebSocketConnector extends lib.WebSocketBaseConnector {
 }
 
 /** Stands in for a ws WebSocket, the connector assigns the on* handlers */
-export class FakeSocket {
+export class MockSocket {
 	sent: string[] = [];
 	closed: [number, string][] = [];
 	terminated = false;
@@ -89,9 +89,4 @@ export class TestClientConnector extends lib.WebSocketClientConnector {
 export async function nextMessage(connector: lib.BaseConnector): Promise<any> {
 	const [message] = await events.once(connector as events.EventEmitter, "message");
 	return message;
-}
-
-/** Resolves once pending promise callbacks and I/O callbacks have run */
-export function settle() {
-	return new Promise(resolve => { setImmediate(resolve); });
 }

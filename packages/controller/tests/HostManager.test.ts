@@ -6,7 +6,7 @@ import Controller from "../dist/node/src/Controller.js";
 import HostManager from "../dist/node/src/HostManager.js";
 import HostRecord from "../dist/node/src/HostRecord.js";
 import InstanceRecord from "../dist/node/src/InstanceRecord.js";
-import { fakeClock, nullLogger } from "@clusterio/lib/testing";
+import { mockClock, nullLogger } from "@clusterio/lib/testing";
 
 const secret = Buffer.from("test secret");
 
@@ -29,7 +29,7 @@ function addInstance(controller: Controller, id: number, hostId: number | null, 
 	return controller.instances.getMutable(id)!;
 }
 
-/** Fake connection for a host that records requests and terminations, terminate sets closing like the real one */
+/** Mock connection for a host that records requests and terminations, terminate sets closing like the real one */
 function addConnection(controller: Controller, id: number) {
 	const sent: unknown[] = [];
 	let terminated = 0;
@@ -91,7 +91,7 @@ t.test("HostManager", async t1 => {
 
 	t1.test("createHost()", async t2 => {
 		t2.test("stores a new host with tokens valid from now", async t3 => {
-			const clock = fakeClock(t3, 1_234_567);
+			const clock = mockClock(t3, 1_234_567);
 			const { hosts } = setup();
 			const updates: HostRecord[] = [];
 			hosts.records.on("update", (changed: HostRecord[]) => updates.push(...changed));
@@ -193,7 +193,7 @@ t.test("HostManager", async t1 => {
 
 	t1.test("signHostToken()", async t2 => {
 		t2.test("signs a host token with the auth secret", async t3 => {
-			const clock = fakeClock(t3, 5_000_000);
+			const clock = mockClock(t3, 5_000_000);
 			const { hosts } = setup();
 			const payload = jwt.verify(hosts.signHostToken(10), secret);
 			t3.same(payload, { aud: "host", host: 10, iat: Math.floor(clock.now / 1000) });

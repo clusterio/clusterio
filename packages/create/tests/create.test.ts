@@ -65,7 +65,7 @@ async function prepare(tt: Test, options: RunOptions = {}) {
 	const calls: { command: string, env?: NodeJS.ProcessEnv }[] = [];
 	const respond = options.respond ?? (() => {});
 	const realExecFile = child_process.execFile;
-	const fakeExecFile = (
+	const mockExecFile = (
 		command: string,
 		execOptions: { env?: NodeJS.ProcessEnv },
 		callback: (err: Error | null, stdout: string, stderr: string) => void,
@@ -85,7 +85,7 @@ async function prepare(tt: Test, options: RunOptions = {}) {
 		setImmediate(() => callback(err, out, ""));
 		return { stdout, stderr };
 	};
-	tt.intercept(child_process, "execFile", { value: fakeExecFile as unknown as typeof child_process.execFile });
+	tt.intercept(child_process, "execFile", { value: mockExecFile as unknown as typeof child_process.execFile });
 	tt.intercept(globalThis, "fetch", { value: async () => new Response("203.0.113.5") });
 
 	const output: string[] = [];

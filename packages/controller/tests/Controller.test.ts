@@ -125,7 +125,7 @@ function subscription(action: string, lastRequestTimeMs = 0) {
 	return { action, lastRequestTimeMs } as any;
 }
 
-/** Fake control connection recording what is sent to it */
+/** Mock control connection recording what is sent to it */
 function controlConnection(user: any) {
 	const sent: any[] = [];
 	return {
@@ -139,7 +139,7 @@ function controlConnection(user: any) {
 	};
 }
 
-/** Fake host connection recording what is sent to it */
+/** Mock host connection recording what is sent to it */
 function hostConnection(id: number, plugins: string[] = [], send = async (_message: any): Promise<any> => {}) {
 	const sent: any[] = [];
 	return {

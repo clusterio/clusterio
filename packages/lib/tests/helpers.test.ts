@@ -1,7 +1,7 @@
 import stream from "node:stream";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { fakeClock, recordingLogger } from "@clusterio/lib/testing";
+import { mockClock, recordingLogger } from "@clusterio/lib/testing";
 
 const nbsp = "\u{A0}";
 
@@ -29,11 +29,11 @@ t.test("basicType()", async t1 => {
 
 t.test("wait()", async t1 => {
 	t1.test("resolves after a timer of the given duration", async t2 => {
-		const clock = fakeClock(t2);
+		const clock = mockClock(t2);
 		const waiting = lib.wait(100);
-		t2.strictSame([...clock.timers.values()].map(timer => timer.at - clock.now), [100]);
+		t2.strictSame(clock.delays(), [100]);
 		clock.advance(99);
-		t2.equal(clock.timers.size, 1);
+		t2.equal(clock.pending().length, 1);
 		clock.advance(1);
 		t2.equal(await waiting, undefined);
 	});

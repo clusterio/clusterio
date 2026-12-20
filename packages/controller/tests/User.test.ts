@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { User, UserRecord } from "@clusterio/controller";
-import { fakeClock } from "@clusterio/lib/testing";
+import { mockClock } from "@clusterio/lib/testing";
 
 /** Datastores with a connect role (1) and an admin role (2), and an update recorder */
 function setup() {
@@ -77,7 +77,7 @@ t.test("User", async t1 => {
 
 	t1.test("saveRecord()", async t2 => {
 		t2.test("stores the user and bumps updatedAtMs", async t3 => {
-			const clock = fakeClock(t3, 50_000);
+			const clock = mockClock(t3, 50_000);
 			const { user, users, updates } = makeUser({ name: "Alice" });
 			user.saveRecord();
 			t3.equal(users.get("alice"), user);
@@ -110,7 +110,7 @@ t.test("User", async t1 => {
 
 	t1.test("invalidateToken()", async t2 => {
 		t2.test("sets tokenValidAfter to the current second and saves", async t3 => {
-			const clock = fakeClock(t3, 1_000_000);
+			const clock = mockClock(t3, 1_000_000);
 			const { user, updates } = makeUser({ name: "Alice", token_valid_after: 10 });
 			clock.advance(2_999);
 			user.invalidateToken();

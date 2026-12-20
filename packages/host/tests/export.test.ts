@@ -193,8 +193,8 @@ interface RunOptions {
 	during?: () => Promise<void>;
 }
 
-/** Fake the Factorio run by emitting what the export mod sends */
-function fakeRun(t1: Test, server: FactorioServer, options: RunOptions) {
+/** Mock the Factorio run by emitting what the export mod sends */
+function mockFactorioRun(t1: Test, server: FactorioServer, options: RunOptions) {
 	t1.capture(console, "log");
 	const kill = t1.capture(server, "kill", async () => {});
 	const start = t1.capture(server, "startScenario", async () => {
@@ -259,7 +259,7 @@ t.test("exportData()", async t1 => {
 				"virtual-signal": { "virtual-signal": 0 }, "tile": { tile: 0 },
 			},
 		};
-		fakeRun(t2, server, {
+		mockFactorioRun(t2, server, {
 			prototypes,
 			defines,
 			modList: { base: "2.0.0", mymod: "1.0.0", export: "0.0.0" },
@@ -322,7 +322,7 @@ t.test("exportData()", async t1 => {
 		await fs.mkdir(path.join(modsDir, "dirmod_0.1.0"));
 		await fs.writeFile(path.join(modsDir, "mod-list.json"), "{}");
 		let info: any;
-		const { start, kill } = fakeRun(t2, server, {
+		const { start, kill } = mockFactorioRun(t2, server, {
 			async during() {
 				const zip = await lib.ZipArchive.fromFile(path.join(modsDir, "export_0.0.0.zip"));
 				try {
@@ -343,7 +343,7 @@ t.test("exportData()", async t1 => {
 		const { server, modsDir } = await testServer(t2);
 		await fs.writeFile(path.join(modsDir, "export_0.0.0.zip"), "stale");
 		let info: any;
-		fakeRun(t2, server, {
+		mockFactorioRun(t2, server, {
 			async during() {
 				const zip = await lib.ZipArchive.fromFile(path.join(modsDir, "export_0.0.0.zip"));
 				info = json((await zip.readFile("export_0.0.0/info.json"))!);
@@ -362,7 +362,7 @@ t.test("exportData()", async t1 => {
 		await fs.writeFile(path.join(modsDir, "old_01.0.0.zip"), await zipBuffer([
 			["old/locale/en/old.cfg", "[test]\nold=1\n"],
 		]));
-		fakeRun(t2, server, {
+		mockFactorioRun(t2, server, {
 			modList: { base: "2.0.0", mymod: "1.0.0", lz: "1.2.0", old: "2.0.0" },
 			modOrder: ["core", "base", "lz"],
 		});
@@ -371,7 +371,7 @@ t.test("exportData()", async t1 => {
 	});
 	t1.test("uses the fallback for defines without prototypes", async t2 => {
 		const { server } = await testServer(t2);
-		fakeRun(t2, server, {
+		mockFactorioRun(t2, server, {
 			prototypes: [{ type: "item", name: "iron", icon: redIcon }],
 			defines: { direction: { north: 0 } },
 		});
@@ -383,7 +383,7 @@ t.test("exportData()", async t1 => {
 	});
 	t1.test("writes an empty spritesheet when there are no icons", async t2 => {
 		const { server, info } = await testServer(t2);
-		fakeRun(t2, server, { prototypes: [{ type: "item", name: "iron" }] });
+		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron" }] });
 		const files = await readExport(await exportData(server));
 		const sheet = await decodePng(files["export/spritesheet.png"]);
 		t2.same([sheet.width, sheet.height], [1024, 1]);
@@ -397,7 +397,7 @@ t.test("exportData()", async t1 => {
 			const layer = i === 32 ? { icon: blueIcon, icon_size: 32 } : { icon: redIcon };
 			prototypes.push({ type: "item", name: `item-${i}`, icons: [layer] });
 		}
-		fakeRun(t2, server, { prototypes, modList: { mymod: "1.0.0" } });
+		mockFactorioRun(t2, server, { prototypes, modList: { mymod: "1.0.0" } });
 		const files = await readExport(await exportData(server));
 		const sheet = await decodePng(files["export/spritesheet.png"]);
 		t2.same([sheet.width, sheet.height], [1024, 64]);
@@ -409,14 +409,14 @@ t.test("exportData()", async t1 => {
 	});
 	t1.test("reads base game icons from a full install on a headless server", async t2 => {
 		const { server, warn } = await testServer(t2, { full: false, extraInstalls: [["2.0.7", true]] });
-		fakeRun(t2, server, { prototypes: [{ type: "item", name: "iron", icon: redIcon }] });
+		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron", icon: redIcon }] });
 		const files = await readExport(await exportData(server));
 		t2.same((await decodePng(files["export/spritesheet.png"])).pixel(0, 0), red);
 		t2.same(warn(), []);
 	});
 	t1.test("explains missing base game icons on a headless server without a full install", async t2 => {
 		const { server, warn } = await testServer(t2, { full: false });
-		fakeRun(t2, server, { prototypes: [{ type: "item", name: "iron", icon: redIcon }] });
+		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron", icon: redIcon }] });
 		const files = await readExport(await exportData(server));
 		t2.same(json(files["export/metadata.json"]).item, [{ name: "iron", type: "item" }]);
 		const messages = warn().map(c => c.args[0]);
@@ -428,13 +428,13 @@ t.test("exportData()", async t1 => {
 	});
 	t1.test("throws if no prototypes got exported", async t2 => {
 		const { server, modsDir } = await testServer(t2);
-		fakeRun(t2, server, { prototypes: [] });
+		mockFactorioRun(t2, server, { prototypes: [] });
 		await t2.rejects(exportData(server), new Error("No prototypes got exported"));
 		t2.notOk((await fs.readdir(modsDir)).includes("export_0.0.0.zip"));
 	});
 	t1.test("throws if no defines got exported", async t2 => {
 		const { server } = await testServer(t2);
-		fakeRun(t2, server, { prototypes: [{ type: "item", name: "iron" }], defines: null });
+		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron" }], defines: null });
 		await t2.rejects(exportData(server), new Error("No defines got exported"));
 	});
 	t1.test("removes the export mod when Factorio fails", async t2 => {
@@ -447,7 +447,7 @@ t.test("exportData()", async t1 => {
 	t1.test("closes the mod zips it opened", async t2 => {
 		const { server } = await testServer(t2);
 		const close = t2.capture(lib.ZipArchive.prototype, "close", lib.ZipArchive.prototype.close);
-		fakeRun(t2, server, {
+		mockFactorioRun(t2, server, {
 			prototypes: [{ type: "item", name: "gem", icon: blueIcon, icon_size: 32 }],
 			modList: { mymod: "1.0.0" },
 			modOrder: ["core", "mymod"],

@@ -2,7 +2,7 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 // ControlConnection.js imported first hits an import cycle through BaseConnection
 import { ControlConnection, Controller, HostRecord, InstanceRecord } from "@clusterio/controller";
-import { addr, fakeClock, JsonVirtualConnector, nullLogger, settle } from "@clusterio/lib/testing";
+import { addr, mockClock, JsonVirtualConnector, nullLogger, settle } from "@clusterio/lib/testing";
 
 const v1 = "1.0.0" as lib.SourceVersion;
 const authSecret = Buffer.from("TestSecretDoNotUse").toString("base64");
@@ -884,7 +884,7 @@ t.test("ControlConnection", async t1 => {
 			t3.equal(controller.app.locals.streams.get(streamId)!.filename, "a.zip");
 		});
 		t2.test("rejects when the stream times out", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { controller, connection } = setup(t3);
 			t3.intercept(controller, "sendToHostByInstanceId", { value: async () => {} });
 			const download = connection.handleInstanceDownloadSaveRequest(
@@ -1000,7 +1000,7 @@ t.test("ControlConnection", async t1 => {
 			t3.match(sent[2][1], { instanceId: 1, name: "a.zip" });
 		});
 		t2.test("destroys the source and rejects when the stream times out", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { controller, connection, sent, noSource } = hosts(t3);
 			noSource();
 			const result = connection.handleInstanceTransferSaveRequest(transfer());
@@ -1014,7 +1014,7 @@ t.test("ControlConnection", async t1 => {
 			t3.equal(sent.length, 1, "no pull was sent");
 		});
 		t2.test("rejects without a source to destroy when the stream times out", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { controller, connection, noSource } = hosts(t3);
 			noSource();
 			const result = connection.handleInstanceTransferSaveRequest(transfer());
@@ -1243,7 +1243,7 @@ t.test("ControlConnection", async t1 => {
 			t3.same(fetches().map(call => call.args[3]), [false, true]);
 		});
 		t2.test("fetches again once the cache expires", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { connection } = setup(t3);
 			const fetches = t3.capture(lib.ModStore, "fetchAllModsFromPortal", (async () => portalMods) as any);
 			await connection.handleModPortalGetAllRequest(new lib.ModPortalGetAllRequest("2.0"));
@@ -1606,7 +1606,7 @@ t.test("ControlConnection", async t1 => {
 			const other = addUser(controller, "Other");
 			const otherConnection = connect(controller, other, 2);
 			const before = controller.users.getByName("Other")!.tokenValidAfter;
-			const clock = fakeClock(t3, (before + 10) * 1000);
+			const clock = mockClock(t3, (before + 10) * 1000);
 			await connection.handleUserRevokeTokenRequest(new lib.UserRevokeTokenRequest("other"));
 			t3.equal(controller.users.getByName("Other")!.tokenValidAfter, Math.floor(clock.now / 1000));
 			t3.equal(otherConnection.connector.terminated, true);

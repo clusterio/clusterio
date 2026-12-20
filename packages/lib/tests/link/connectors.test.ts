@@ -5,7 +5,7 @@ import type net from "node:net";
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import {
-	addr, assertTransitionPath, fakeClock, FakeSocket, nullLogger, settle, TestClientConnector, testTransitionMap,
+	addr, assertTransitionPath, mockClock, MockSocket, nullLogger, settle, TestClientConnector, testTransitionMap,
 	TestWebSocketConnector,
 } from "@clusterio/lib/testing";
 
@@ -51,10 +51,10 @@ class PluginDataEvent {
 
 type State = lib.WebSocketClientConnector["_state"];
 
-// Client connector with a fake socket attached, in the given state
+// Client connector with a MockSocket attached, in the given state
 function client(state: State = "connecting") {
 	const connector = new TestClientConnector(nullLogger(), "http://localhost/", 1);
-	const socket = new FakeSocket();
+	const socket = new MockSocket();
 	connector._socket = socket as any;
 	connector._attachSocketHandlers();
 	connector._state = state;
@@ -70,10 +70,10 @@ function browser(t1: any) {
 	});
 }
 
-// Base connector with a fake socket, in the given state
+// Base connector with a MockSocket, in the given state
 function base(state: State = "connected") {
 	const connector = new TestWebSocketConnector(control, controller);
-	const socket = new FakeSocket();
+	const socket = new MockSocket();
 	connector._socket = socket as any;
 	connector._state = state;
 	return { connector, socket };
@@ -622,9 +622,9 @@ t.test("WebSocketBaseConnector", async t1 => {
 		t2.test("closes after 10 seconds without an answer", async t3 => {
 			const { connector } = base();
 			const close = t3.capture(connector, "close", async () => {});
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const done = connector.disconnect();
-			t3.strictSame([...clock.timers.values()].map(timer => timer.at - clock.now), [10000]);
+			t3.strictSame(clock.delays(), [10000]);
 			clock.advance(9999);
 			await settle();
 			t3.equal(close.calls.length, 0);
@@ -864,10 +864,10 @@ t.test("WebSocketClientConnector", async t1 => {
 			connector._state = "connecting";
 			connector._doConnect();
 			await events.once(connector._socket as any, "open");
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const closed = events.once(connector, "close");
 			connector.setClosing();
-			const delays = [...clock.timers.values()].map(timer => timer.at - clock.now);
+			const delays = clock.delays();
 			clock.advance(Math.max(0, ...delays));
 			await closed;
 			t3.equal(connector._state, "closed");

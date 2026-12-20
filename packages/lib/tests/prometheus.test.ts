@@ -25,7 +25,7 @@ function labeledGauge() {
 }
 
 // Stub process.hrtime.bigint so durations are exact
-function fakeHrtime(t1: any, ...times: bigint[]) {
+function mockHrtime(t1: any, ...times: bigint[]) {
 	const queue = [...times];
 	return t1.capture(process.hrtime, "bigint", () => queue.shift());
 }
@@ -426,7 +426,7 @@ t.test("Gauge", async t1 => {
 
 	t1.test("startTimer()", async t2 => {
 		t2.test("sets the duration in seconds when the returned function is called", async t3 => {
-			fakeHrtime(t3, 1_000_000_000n, 3_500_000_000n);
+			mockHrtime(t3, 1_000_000_000n, 3_500_000_000n);
 			const g = gauge();
 			const setDuration = g.startTimer();
 			t3.equal(g.get(), 0, "unchanged until called");
@@ -434,7 +434,7 @@ t.test("Gauge", async t1 => {
 			t3.equal(g.get(), 2.5);
 		});
 		t2.test("sets the duration on a labeled child", async t3 => {
-			fakeHrtime(t3, 0n, 250_000_000n);
+			mockHrtime(t3, 0n, 250_000_000n);
 			const g = labeled();
 			g.labels("x").startTimer()();
 			t3.equal(g.labels("x").get(), 0.25);
@@ -495,7 +495,7 @@ t.test("Summary", async t1 => {
 
 	t1.test("startTimer()", async t2 => {
 		t2.test("observes the duration each time the returned function is called", async t3 => {
-			fakeHrtime(t3, 0n, 1_000_000_000n, 3_000_000_000n);
+			mockHrtime(t3, 0n, 1_000_000_000n, 3_000_000_000n);
 			const s = summary();
 			const observe = s.startTimer();
 			t3.equal(s.count, 0);
@@ -505,7 +505,7 @@ t.test("Summary", async t1 => {
 			t3.equal(s.sum, 4);
 		});
 		t2.test("observes into a labeled child", async t3 => {
-			fakeHrtime(t3, 0n, 500_000_000n);
+			mockHrtime(t3, 0n, 500_000_000n);
 			const s = labeled();
 			s.labels("1", "2").startTimer()();
 			t3.equal(s.labels("1", "2").sum, 0.5);
@@ -659,7 +659,7 @@ t.test("Histogram", async t1 => {
 
 	t1.test("startTimer()", async t2 => {
 		t2.test("observes the duration each time the returned function is called", async t3 => {
-			fakeHrtime(t3, 0n, 1_500_000_000n, 2_500_000_000n);
+			mockHrtime(t3, 0n, 1_500_000_000n, 2_500_000_000n);
 			const h = histogram();
 			const observe = h.startTimer();
 			t3.equal(h.count, 0);
@@ -670,7 +670,7 @@ t.test("Histogram", async t1 => {
 			t3.strictSame(h.buckets, new Map([[1, 0], [2, 1], [3, 2], [4, 2], [Infinity, 2]]));
 		});
 		t2.test("observes into a labeled child", async t3 => {
-			fakeHrtime(t3, 0n, 500_000_000n);
+			mockHrtime(t3, 0n, 500_000_000n);
 			const h = labeled();
 			h.labels("1", "2").startTimer()();
 			t3.strictSame(h.labels("1", "2").buckets, new Map([[1, 1], [Infinity, 1]]));

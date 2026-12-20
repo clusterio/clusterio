@@ -8,10 +8,10 @@ import { nullLogger } from "@clusterio/lib/testing";
 
 // Stand-in for npm on PATH. Installs a local package directory the way npm does for a path
 // spec: symlinks it into node_modules and records it in package.json.
-const fakeNpm = `#!/usr/bin/env node
+const mockNpm = `#!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");
-const mode = process.env.FAKE_NPM_MODE;
+const mode = process.env.MOCK_NPM_MODE;
 console.log("args " + process.argv.slice(2).join(" "));
 console.log("");
 console.error("npm warn something");
@@ -34,7 +34,7 @@ if (mode !== "noop") {
 `;
 
 // Stand-in for cmd.exe that runs the quoted command with sh
-const fakeCmdExe = `#!/bin/sh
+const mockCmdExe = `#!/bin/sh
 [ "$1 $2 $3" = "/d /s /c" ] || exit 99
 command="$4"
 command="\${command#\\"}"
@@ -66,17 +66,17 @@ function setEnv(t1: Test, name: string, value: string | undefined) {
 	t1.teardown(() => set(old));
 }
 
-// Run the test in a fresh directory with the fake npm first on PATH
+// Run the test in a fresh directory with the mock npm first on PATH
 async function setup(t1: Test, files: Record<string, any> = {}, mode?: string) {
 	const dir = t1.testdir({
-		bin: { npm: fakeNpm },
+		bin: { npm: mockNpm },
 		...files,
 	});
 	await fs.chmod(path.join(dir, "bin", "npm"), 0o755);
 	const oldCwd = process.cwd();
 	process.chdir(dir);
 	setEnv(t1, "PATH", `${path.join(dir, "bin")}${path.delimiter}${process.env.PATH}`);
-	setEnv(t1, "FAKE_NPM_MODE", mode);
+	setEnv(t1, "MOCK_NPM_MODE", mode);
 	t1.teardown(() => {
 		process.chdir(oldCwd);
 		process.exitCode = undefined;
@@ -284,7 +284,7 @@ t.test("handlePluginCommand()", async t1 => {
 			const npmCmd = '#!/bin/sh\nexec node "$(dirname "$0")/npm.js" "$@"\n';
 			await fs.writeFile(path.join(dir, "bin", "npm.cmd"), npmCmd, { mode: 0o755 });
 			// Node runs shell commands on Windows as: cmd.exe /d /s /c "<command>"
-			await fs.writeFile(path.join(dir, "bin", "cmd.exe"), fakeCmdExe, { mode: 0o755 });
+			await fs.writeFile(path.join(dir, "bin", "cmd.exe"), mockCmdExe, { mode: 0o755 });
 			t3.intercept(process, "platform", { value: "win32" });
 			const print = capturePrint(t3);
 			const pluginList = new Map();

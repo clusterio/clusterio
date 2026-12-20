@@ -7,7 +7,7 @@ import Controller from "../dist/node/src/Controller.js";
 import HostRecord from "../dist/node/src/HostRecord.js";
 import type WsServer from "../dist/node/src/WsServer.js";
 import packageJson from "@clusterio/controller/package.json" with { type: "json" };
-import { fakeClock, nullLogger } from "@clusterio/lib/testing";
+import { mockClock, nullLogger } from "@clusterio/lib/testing";
 
 const secret = Buffer.from("TestSecretDoNotUse");
 const version = packageJson.version;
@@ -281,7 +281,7 @@ t.test("WsServer", async t1 => {
 
 	t1.test("attachHandler()", async t2 => {
 		t2.test("terminates sockets that do not handshake within 30 seconds", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { wsServer } = setup(t3);
 			const before = metric("rejected_connections");
 			const socket = new MockSocket();
@@ -295,13 +295,13 @@ t.test("WsServer", async t1 => {
 			t3.equal(metric("rejected_connections"), before + 1);
 		});
 		t2.test("stops the handshake timeout when a message arrives", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { wsServer } = setup(t3);
 			const socket = new MockSocket();
 			wsServer.attachHandler(socket as any, req());
 			socket.emit("message", "not json");
 			t3.equal(wsServer.pendingSockets.size, 0);
-			t3.equal(clock.timers.size, 0);
+			t3.equal(clock.pending().length, 0);
 		});
 		t2.test("closes the socket on an unexpected handshake error", async t3 => {
 			const { wsServer, logger } = setup(t3);
@@ -688,14 +688,14 @@ t.test("WsServer", async t1 => {
 
 	t1.test("resumeSession()", async t2 => {
 		function failedResume(t3: Test, wsServer: WsServer, token: string) {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const before = metric("failed_resume");
 			const socket = new MockSocket();
 			wsServer.resumeSession(new lib.ResumeData(token, 0), socket as any, req());
 			t3.same(socket.types(), ["invalidate"]);
 			t3.equal(metric("failed_resume"), before + 1);
 			t3.ok(wsServer.pendingSockets.has(socket as any), "socket waits for a new handshake");
-			t3.equal(clock.timers.size, 1);
+			t3.equal(clock.pending().length, 1);
 			return socket;
 		}
 
