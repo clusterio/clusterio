@@ -4,13 +4,6 @@ function sigmoid0(x: number): number {
 	return x / (1 + Math.abs(x));
 }
 
-function sigmoid1(x: number): number {
-	if (x >= 0.0) {
-		return 1.0;
-	}
-	return 0.0;
-}
-
 function sigmoid2(x: number): number {
 	if (x >= 0.0) {
 		return x;
@@ -149,7 +142,6 @@ export function tick(
 		avg = 1;
 	}
 	if (avg > 1) { avg=1; }
-	if (avg < 0) { avg=0; }
 
 	return [sigmoid0(outputs[0]), avg];
 }
