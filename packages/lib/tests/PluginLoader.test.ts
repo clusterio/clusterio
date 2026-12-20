@@ -2,7 +2,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { mockClock, nullLogger, pluginInfo, recordingLogger } from "@clusterio/lib/testing";
+import { mockClock, nullLogger, pluginInfo, recordingLogger, waitFor } from "@clusterio/lib/testing";
 
 // Entrypoints shared by every test, they are only read
 const dir = t.testdir({
@@ -309,8 +309,15 @@ t.test("PluginLoader", async t1 => {
 		t2.test("defaults to a 30 second timeout", async t3 => {
 			const { load } = setup(t3);
 			const clock = mockClock(t3);
-			await load([info("a", "waiting.js", { waitFor: "b" }), info("b", "waiting.js")]);
-			t3.ok(clock.timers.some(timer => timer.ms === 30_000), String(clock.timers.map(timer => timer.ms)));
+			// A cycle so a waits on b whichever plugin loads first
+			const loading = load([
+				info("a", "waiting.js", { waitFor: "b" }),
+				info("b", "waiting.js", { waitFor: "a", timeoutMs: 10 }),
+			]);
+			await waitFor(() => clock.pending().length === 2, "both waits");
+			clock.advance(10);
+			await loading;
+			t3.strictSame(clock.timers.map(timer => timer.ms).sort(), [10, 30_000]);
 		});
 	});
 
