@@ -15,7 +15,7 @@ type Entry = { method: string, url: string, headers: http.IncomingHttpHeaders, b
 type Reply = [number, unknown?, Record<string, string>?] | null;
 
 /** Controller stub on a local port that records requests and replies with what the handler returns */
-async function startStub(t1: Test) {
+async function mockPairingServer(t1: Test) {
 	const stub = {
 		requests: [] as Entry[],
 		handler: (_entry: Entry): Reply | Promise<Reply> => [500, { error: "No handler" }],
@@ -58,7 +58,7 @@ async function startStub(t1: Test) {
  *
  * @returns the module and the delays it slept for.
  */
-async function loadPairing(t1: Test) {
+async function setupPairing(t1: Test) {
 	const delays: number[] = [];
 	const mod: typeof pairing = await t1.mockImport(pairingPath, {
 		"node:timers/promises": {
@@ -113,8 +113,8 @@ const invalidResponse = (status: number) => ({
 t.test("pairing.ts", async t1 => {
 	t1.test("pairHost()", async t2 => {
 		async function setup(t3: Test) {
-			const stub = await startStub(t3);
-			const mod = await loadPairing(t3);
+			const stub = await mockPairingServer(t3);
+			const mod = await setupPairing(t3);
 			const pair = (options: Partial<pairing.PairHostOptions> = {}) => mod.pairHost({
 				controllerUrl: stub.url, name: "Host", pollIntervalMs: 10, retryDelayMs: 20, ...options,
 			});
@@ -313,8 +313,8 @@ t.test("pairing.ts", async t1 => {
 
 	t1.test("checkHostToken()", async t2 => {
 		t2.test("returns whether the controller accepts the token", async t3 => {
-			const stub = await startStub(t3);
-			const { checkHostToken } = await loadPairing(t3);
+			const stub = await mockPairingServer(t3);
+			const { checkHostToken } = await setupPairing(t3);
 			stub.handler = ({ url, headers }) => (
 				url === "/api/host-pairing/check" && headers.authorization === "Bearer host-token"
 					? [200, { valid: true }]
@@ -326,16 +326,16 @@ t.test("pairing.ts", async t1 => {
 			t3.equal(stub.requests[0].headers["content-type"], undefined);
 		});
 		t2.test("throws on other responses", async t3 => {
-			const stub = await startStub(t3);
-			const { checkHostToken } = await loadPairing(t3);
+			const stub = await mockPairingServer(t3);
+			const { checkHostToken } = await setupPairing(t3);
 			stub.handler = () => [404];
 			await t3.rejects(checkHostToken(stub.url, "host-token"), {
 				name: "PairingError", message: "Unexpected response from controller: 404", status: 404,
 			});
 		});
 		t2.test("rejects when aborted", async t3 => {
-			const stub = await startStub(t3);
-			const { checkHostToken } = await loadPairing(t3);
+			const stub = await mockPairingServer(t3);
+			const { checkHostToken } = await setupPairing(t3);
 			await t3.rejects(checkHostToken(stub.url, "host-token", AbortSignal.abort()), { name: "AbortError" });
 			t3.equal(stub.requests.length, 0);
 		});
@@ -343,8 +343,8 @@ t.test("pairing.ts", async t1 => {
 
 	t1.test("ensurePaired()", async t2 => {
 		async function setup(t3: Test) {
-			const stub = await startStub(t3);
-			const mod = await loadPairing(t3);
+			const stub = await mockPairingServer(t3);
+			const mod = await setupPairing(t3);
 			const dir = t3.testdir();
 			const config = new lib.HostConfig("host", undefined, path.join(dir, "config-host.json"));
 			config.set("host.name", "My Host");

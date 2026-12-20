@@ -49,7 +49,7 @@ function withInstances() {
 }
 
 /** Controller whose shutdown waits until finishStop is called */
-function runningController(t1: Test) {
+function setupRunningController(t1: Test) {
 	const controller = newController();
 	let finishStop!: () => void;
 	t1.intercept(controller, "_stopInternal", {
@@ -72,7 +72,7 @@ function keepExitCode(t1: Test) {
  * Controller with its database in a test dir that listens on a free port
  * on localhost instead of the configured one.
  */
-function startable(t1: Test, fields: Record<string, unknown> = {}, pluginInfos: any[] = []) {
+function setupStartable(t1: Test, fields: Record<string, unknown> = {}, pluginInfos: any[] = []) {
 	const dir = t1.testdir();
 	const config = new lib.ControllerConfig("controller", {
 		"controller.version": controllerVersion,
@@ -125,7 +125,7 @@ function subscription(action: string, lastRequestTimeMs = 0) {
 	return { action, lastRequestTimeMs } as any;
 }
 
-/** Fake control connection recording what is sent to it */
+/** Mock control connection recording what is sent to it */
 function controlConnection(user: any) {
 	const sent: any[] = [];
 	return {
@@ -139,7 +139,7 @@ function controlConnection(user: any) {
 	};
 }
 
-/** Fake host connection recording what is sent to it */
+/** Mock host connection recording what is sent to it */
 function hostConnection(id: number, plugins: string[] = [], send = async (_message: any): Promise<any> => {}) {
 	const sent: any[] = [];
 	return {
@@ -385,7 +385,7 @@ t.test("Controller", async t1 => {
 
 	t1.test("start()", async t2 => {
 		t2.test("serves the web interface and API on HTTP", async t3 => {
-			const { controller, logger, args } = startable(t3);
+			const { controller, logger, args } = setupStartable(t3);
 			const infos = t3.capture(logger, "info");
 			await controller.start(args);
 			t3.equal(controller._state, "running");
@@ -402,17 +402,17 @@ t.test("Controller", async t1 => {
 			t3.equal(controller.systemMetricsInterval, undefined);
 		});
 		t2.test("listens on the configured port and address", async t3 => {
-			const { controller, args, listens } = startable(t3, { "controller.http_port": 8090 });
+			const { controller, args, listens } = setupStartable(t3, { "controller.http_port": 8090 });
 			await controller.start(args);
 			t3.same(listens, [[8090, "127.0.0.1"]]);
 		});
 		t2.test("listens on every address without a bind_address", async t3 => {
-			const { controller, args, listens } = startable(t3, { "controller.bind_address": null });
+			const { controller, args, listens } = setupStartable(t3, { "controller.bind_address": null });
 			await controller.start(args);
 			t3.same(listens, [[8080, ""]]);
 		});
 		t2.test("logs HTTP requests with credentials redacted", async t3 => {
-			const { controller, logger, args } = startable(t3);
+			const { controller, logger, args } = setupStartable(t3);
 			await controller.start(args);
 			const logs = t3.capture(logger, "log");
 			const url = `http://127.0.0.1:${port(controller.httpServer)}`;
@@ -430,7 +430,7 @@ t.test("Controller", async t1 => {
 			]);
 		});
 		t2.test("logs errors thrown by routes and responds with 500", async t3 => {
-			const { controller, logger, args } = startable(t3);
+			const { controller, logger, args } = setupStartable(t3);
 			await controller.start(args);
 			controller.app.locals.webBundle = undefined;
 			const logs = t3.capture(logger, "log");
@@ -447,7 +447,7 @@ t.test("Controller", async t1 => {
 			});
 		});
 		t2.test("hands WebSocket upgrades to the WebSocket server", async t3 => {
-			const { controller, args } = startable(t3);
+			const { controller, args } = setupStartable(t3);
 			await controller.start(args);
 			const upgrades = t3.capture(controller.wsServer, "handleUpgrade", (_req: any, socket: net.Socket) => {
 				socket.destroy();
@@ -464,7 +464,7 @@ t.test("Controller", async t1 => {
 			t3.equal(upgrades.args().length, 1);
 		});
 		t2.test("listens for HTTPS with the configured certificate", async t3 => {
-			const { controller, logger, args } = startable(t3, {
+			const { controller, logger, args } = setupStartable(t3, {
 				"controller.http_port": null,
 				"controller.https_port": 4443,
 				"controller.tls_certificate": path.join(tlsDir, "cert.pem"),
@@ -479,7 +479,7 @@ t.test("Controller", async t1 => {
 			t3.notOk(controller.httpsServer.listening);
 		});
 		t2.test("throws when HTTPS is missing the certificate", async t3 => {
-			const { controller, args } = startable(t3, { "controller.https_port": 4443 });
+			const { controller, args } = setupStartable(t3, { "controller.https_port": 4443 });
 			await t3.rejects(controller.start(args), {
 				name: "StartupError",
 				message: "tls_certificate and tls_private_key must be configure in order to use https_port",
@@ -487,7 +487,7 @@ t.test("Controller", async t1 => {
 			t3.equal(controller._state, "stopped");
 		});
 		t2.test("throws when the certificate cannot be read", async t3 => {
-			const { controller, dir, args } = startable(t3, {
+			const { controller, dir, args } = setupStartable(t3, {
 				"controller.https_port": 4443,
 				"controller.tls_certificate": "missing-cert.pem",
 				"controller.tls_private_key": "missing-key.pem",
@@ -501,7 +501,7 @@ t.test("Controller", async t1 => {
 			await fs.access(path.join(dir, "logs", "cluster", "index.json"));
 		});
 		t2.test("stops with an error when no port is configured", async t3 => {
-			const { controller, args } = startable(t3, { "controller.http_port": null });
+			const { controller, args } = setupStartable(t3, { "controller.http_port": null });
 			await t3.rejects(
 				controller.start(args),
 				new lib.StartupError("at least one of http_port and https_port must be configured"),
@@ -509,7 +509,7 @@ t.test("Controller", async t1 => {
 			t3.equal(controller._state, "stopped");
 		});
 		t2.test("logs a missing main entry in the web manifest", async t3 => {
-			const { controller, logger, args } = startable(t3);
+			const { controller, logger, args } = setupStartable(t3);
 			t3.intercept(Controller, "loadJsonObject", { value: async () => ({}) });
 			const errors = t3.capture(logger, "error");
 			await controller.start(args);
@@ -517,19 +517,19 @@ t.test("Controller", async t1 => {
 			t3.same(controller.app.locals.webBundle, { main: "no_web_build", imports: {} });
 		});
 		t2.test("uses the configured static_url", async t3 => {
-			const { controller, args } = startable(t3, { "controller.static_url": "https://cdn.example/static/" });
+			const { controller, args } = setupStartable(t3, { "controller.static_url": "https://cdn.example/static/" });
 			await controller.start(args);
 			t3.equal(controller.app.locals.staticRoot, "https://cdn.example/static/");
 		});
 		t2.test("collects system metrics when the interval is set", async t3 => {
-			const { controller, args } = startable(t3, { "controller.system_metrics_interval": 60 });
+			const { controller, args } = setupStartable(t3, { "controller.system_metrics_interval": 60 });
 			const updates = t3.capture(controller, "updateSystems");
 			await controller.start(args);
 			t3.equal(updates.args().length, 1);
 			t3.ok(controller.systemMetricsInterval);
 		});
 		t2.test("warns when downloading mods required by plugins fails", async t3 => {
-			const { controller, logger, args } = startable(t3);
+			const { controller, logger, args } = setupStartable(t3);
 			t3.intercept(controller, "downloadRequiredMods", { value: async () => { throw new Error("offline"); } });
 			const warns = t3.capture(logger, "warn");
 			await controller.start(args);
@@ -537,7 +537,7 @@ t.test("Controller", async t1 => {
 			t3.same(warns.args(), [["Unable to download mods required by plugins: offline"]]);
 		});
 		t2.test("reacts to config changes", async t3 => {
-			const { controller, config, args } = startable(t3);
+			const { controller, config, args } = setupStartable(t3);
 			await controller.start(args);
 			const autosave = t3.capture(controller, "onAutosaveIntervalChanged");
 			const metrics = t3.capture(controller, "onSystemMetricsIntervalChanged");
@@ -561,7 +561,7 @@ t.test("Controller", async t1 => {
 			]);
 		});
 		t2.test("rebuilds the cluster log index on an interval", async t3 => {
-			const { controller, logger, args } = startable(t3);
+			const { controller, logger, args } = setupStartable(t3);
 			const realSetInterval = setInterval;
 			const intervals = t3.capture(
 				globalThis, "setInterval", (fn: () => void, ms: number) => realSetInterval(fn, ms),
@@ -581,7 +581,7 @@ t.test("Controller", async t1 => {
 			t3.same(errors.args(), []);
 		});
 		t2.test("reports the log size as a metric", async t3 => {
-			const { controller, dir, args } = startable(t3);
+			const { controller, dir, args } = setupStartable(t3);
 			await fs.mkdir(path.join(dir, "logs", "host"), { recursive: true });
 			await fs.writeFile(path.join(dir, "logs", "host", "host-2026-01-01.log"), "12345");
 			await controller.start(args);
@@ -621,7 +621,7 @@ t.test("Controller", async t1 => {
 				controllerEntrypoint: "controller.js",
 				webStaticPath: pluginDir,
 			};
-			const { controller, logger, args } = startable(t3, { "dev_plugin.load_plugin": false }, [pluginInfo]);
+			const { controller, logger, args } = setupStartable(t3, { "dev_plugin.load_plugin": false }, [pluginInfo]);
 			const warns = t3.capture(logger, "warn");
 			await controller.start({ ...args, devPlugin: ["dev_plugin"] });
 			t3.ok(controller.devServer);
@@ -639,12 +639,12 @@ t.test("Controller", async t1 => {
 		});
 		t2.test("serves no plugins from source with only --dev", async t3 => {
 			viteOnFreePort(t3);
-			const { controller, args } = startable(t3);
+			const { controller, args } = setupStartable(t3);
 			await controller.start({ ...args, dev: true });
 			t3.same([...controller.app.locals.devPlugins], []);
 		});
 		t2.test("throws for a development plugin that does not exist", async t3 => {
-			const { controller, args } = startable(t3);
+			const { controller, args } = setupStartable(t3);
 			await t3.rejects(controller.start({ ...args, devPlugin: ["missing"] }), {
 				name: "StartupError", message: "No plugin named missing",
 			});
@@ -654,7 +654,7 @@ t.test("Controller", async t1 => {
 
 	t1.test("stop()", async t2 => {
 		t2.test("waits for a stop in progress", async t3 => {
-			const { controller, finishStop } = runningController(t3);
+			const { controller, finishStop } = setupRunningController(t3);
 			const order: string[] = [];
 			const first = controller.stop().then(() => order.push("first"));
 			const second = controller.stop().then(() => order.push("second"));
@@ -1762,7 +1762,7 @@ t.test("Controller", async t1 => {
 	});
 
 	t1.test("permission updates", async t2 => {
-		function permissionSetup(t3: Test) {
+		function setupPermission(t3: Test) {
 			const controller = newController();
 			const role = new lib.Role(1, "Test", "", new Set(["core.log.follow"]));
 			const otherRole = new lib.Role(2, "Other", "", new Set());
@@ -1781,7 +1781,7 @@ t.test("Controller", async t1 => {
 		}
 
 		t2.test("userPermissionsUpdated() updates connections of the user", async t3 => {
-			const { controller, role, user, connection, other, checks } = permissionSetup(t3);
+			const { controller, role, user, connection, other, checks } = setupPermission(t3);
 			controller.userPermissionsUpdated(user);
 			assertAccountUpdate(t3, connection.sent, role);
 			t3.same(other.sent, []);
@@ -1789,7 +1789,7 @@ t.test("Controller", async t1 => {
 			t3.equal(connection.logChecked, 1);
 		});
 		t2.test("rolesUpdated() updates connections with the role", async t3 => {
-			const { controller, role, user, connection, other, checks } = permissionSetup(t3);
+			const { controller, role, user, connection, other, checks } = setupPermission(t3);
 			controller.rolesUpdated([role]);
 			assertAccountUpdate(t3, connection.sent, role);
 			t3.same(other.sent, []);

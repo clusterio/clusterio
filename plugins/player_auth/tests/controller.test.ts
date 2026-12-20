@@ -1,24 +1,19 @@
 import crypto from "node:crypto";
-import events from "node:events";
 import http from "node:http";
-import type net from "node:net";
 import t, { type Test } from "tap";
 import jwt from "jsonwebtoken";
 import * as lib from "@clusterio/lib";
-import { Controller, HostRecord, InstanceRecord } from "@clusterio/controller";
-import { nullLogger } from "@clusterio/lib/testing";
-import loadControllerPlugin, { _generateCode } from "../dist/node/controller.js";
+import type { Controller } from "@clusterio/controller";
+import { addHost, addInstance, testAuthSecret, setupControllerPlugin } from "@clusterio/controller/testing";
+import { listen, mockClock } from "@clusterio/lib/testing";
+import controllerEntrypoint, { _generateCode } from "../dist/node/controller.js";
 import { plugin } from "../dist/node/index.js";
 import { FetchPlayerCodeRequest, SetVerifyCodeRequest } from "../dist/node/messages.js";
 
-lib.registerPluginMessages([plugin as lib.PluginNodeEnvInfo]);
-lib.addPluginConfigFields([plugin as lib.PluginNodeEnvInfo]);
-
-const authSecret = Buffer.from("TestSecretDoNotUse").toString("base64");
 const letters = "abcdefghkmnpqrstuvwxyzABCDEFGHJKLMNPRSTUVWXY3456789";
 
 /** Replace crypto.randomBytes with one returning the given bytes or error */
-function fakeRandomBytes(t1: Test, result: Buffer | Error) {
+function mockRandomBytes(t1: Test, result: Buffer | Error) {
 	t1.intercept(crypto, "randomBytes", {
 		value: (size: number, callback: (err: Error | null, buf?: Buffer) => void) => {
 			if (result instanceof Error) {
@@ -30,61 +25,25 @@ function fakeRandomBytes(t1: Test, result: Buffer | Error) {
 	});
 }
 
-/**
- * Controller with the plugin loaded and its app listening on a random port.
- *
- * Date.now returns `clock.now`, which the test sets.
- */
+/** Controller with the plugin loaded and its app listening on a random port */
 async function setup(t1: Test) {
-	const clock = { now: 1_000_000 };
-	t1.capture(Date, "now", () => clock.now);
-
-	const config = new lib.ControllerConfig("controller");
-	config.set("controller.auth_secret", authSecret);
-	config.set("controller.public_url", "https://controller.example/");
-	config.set("controller.mods_directory", t1.testdir());
-	const controller = new Controller(nullLogger(), nullLogger() as any, [], config);
-	// Keeps express from printing errors to stderr
-	controller.app.set("env", "test");
-
-	// Grab the cleanup interval instead of letting it run
-	const intervals: { fn: () => void, ms: number, unref: boolean }[] = [];
-	const realSetInterval = globalThis.setInterval;
-	globalThis.setInterval = ((fn: () => void, ms: number) => {
-		const interval = { fn, ms, unref: false };
-		intervals.push(interval);
-		return { unref() { interval.unref = true; } };
-	}) as any;
-	try {
-		await loadControllerPlugin({ controller, plugin, logger: nullLogger(), metrics: {} } as any);
-	} finally {
-		globalThis.setInterval = realSetInterval;
-	}
-
-	const server = http.createServer(controller.app);
-	const sockets: net.Socket[] = [];
-	server.on("connection", socket => { sockets.push(socket); });
-	server.listen(0, "127.0.0.1");
-	await events.once(server, "listening");
-	t1.teardown(() => {
-		server.closeAllConnections();
-		server.close();
+	const clock = mockClock(t1, 1_000_000);
+	const loaded = await setupControllerPlugin(t1, {
+		plugin,
+		entrypoint: controllerEntrypoint,
+		config: { "controller.public_url": "https://controller.example/" },
 	});
-	const url = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
-
-	const fetchPlayerCode = controller._registeredRequests.get(FetchPlayerCodeRequest)!;
-	const setVerifyCode = controller._registeredRequests.get(SetVerifyCodeRequest)!;
-	const src = lib.Address.fromShorthand({ instanceId: 1 });
-	const dst = lib.Address.fromShorthand("controller");
+	const { handle } = loaded;
+	const url = `http://127.0.0.1:${await listen(t1, http.createServer(loaded.controller.app))}`;
 
 	/** Run the FetchPlayerCodeRequest handler for a player */
 	async function playerCodeFor(player: string) {
-		return await fetchPlayerCode(new FetchPlayerCodeRequest(player), src, dst) as { playerCode: string };
+		return await handle(new FetchPlayerCodeRequest(player));
 	}
 
 	/** Run the SetVerifyCodeRequest handler */
 	async function setCode(player: string, verifyCode: string) {
-		return await setVerifyCode(new SetVerifyCodeRequest(player, verifyCode), src, dst);
+		return await handle(new SetVerifyCodeRequest(player, verifyCode));
 	}
 
 	/** POST a JSON body to a plugin route */
@@ -109,10 +68,10 @@ async function setup(t1: Test) {
 		return { player_code: playerCode, verify_code: response.verify_code, verify_token: response.verify_token };
 	}
 
-	return { clock, config, controller, url, intervals, playerCodeFor, setCode, post, postJson, login };
+	return { ...loaded, clock, url, playerCodeFor, setCode, post, postJson, login };
 }
 
-function signVerifyToken(claims: Record<string, unknown>, secret = authSecret) {
+function signVerifyToken(claims: Record<string, unknown>, secret = testAuthSecret) {
 	return jwt.sign({ aud: "player_auth.verify_code", ...claims }, Buffer.from(secret, "base64"));
 }
 
@@ -128,7 +87,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("maps each random byte to a letter that is easy to read", async t3 => {
-			fakeRandomBytes(t3, Buffer.from(Array.from({ length: 256 }, (_, i) => i)));
+			mockRandomBytes(t3, Buffer.from(Array.from({ length: 256 }, (_, i) => i)));
 			const code = await _generateCode(256);
 			t3.equal(code.slice(0, letters.length), letters);
 			t3.equal(code[letters.length], "a", "wraps around");
@@ -138,21 +97,22 @@ t.test("controller.ts", async t1 => {
 
 	t1.test("cleanup interval", async t2 => {
 		t2.test("runs every minute without keeping the process alive", async t3 => {
-			const { intervals } = await setup(t3);
+			const { clock } = await setup(t3);
+			const intervals = clock.intervals();
 			t3.equal(intervals.length, 1);
 			t3.equal(intervals[0].ms, 60e3);
-			t3.equal(intervals[0].unref, true);
+			t3.equal(intervals[0].hasRef(), false);
 		});
 
 		t2.test("removes only expired codes", async t3 => {
-			const { clock, config, intervals, playerCodeFor, setCode } = await setup(t3);
+			const { clock, config, playerCodeFor, setCode } = await setup(t3);
 			config.set("player_auth.code_timeout", 10);
 			await playerCodeFor("old");
 			clock.now += 5e3;
 			await playerCodeFor("new");
 			clock.now += 6e3;
 
-			intervals[0].fn();
+			clock.run(clock.intervals()[0]);
 			// Back to when the old code was valid, so only deletion makes it fail
 			clock.now -= 6e3;
 			t3.ok(await rejection(setCode("old", "code")) instanceof lib.NotFoundError, "old entry deleted");
@@ -162,7 +122,7 @@ t.test("controller.ts", async t1 => {
 
 	t1.test("GET /api/player_auth/servers", async t2 => {
 		/** Add an instance record that would be listed with the given changes */
-		function addInstance(
+		function addServer(
 			controller: Controller,
 			id: number,
 			fields: {
@@ -170,21 +130,17 @@ t.test("controller.ts", async t1 => {
 				gamePort?: number, factorioVersion?: string,
 			} = {},
 		) {
-			const config = new lib.InstanceConfig("controller");
-			config.set("instance.id", id);
-			config.set("instance.assigned_host", fields.host === undefined ? 1 : fields.host);
-			config.set("player_auth.load_plugin", fields.load ?? true);
+			const record = addInstance(controller, id, {
+				hostId: fields.host === undefined ? 1 : fields.host,
+				status: fields.status ?? "running",
+				gamePort: "gamePort" in fields ? fields.gamePort : 34197,
+				factorioVersion: ("factorioVersion" in fields ? fields.factorioVersion : "2.0.0") as lib.TargetVersion,
+				config: { "player_auth.load_plugin": fields.load ?? true },
+			});
 			if (fields.name !== undefined) {
-				config.set("factorio.settings", { ...config.get("factorio.settings"), name: fields.name });
+				const settings = record.config.get("factorio.settings");
+				record.config.set("factorio.settings", { ...settings, name: fields.name });
 			}
-			controller.instances.records.set(
-				new InstanceRecord(
-					config,
-					fields.status ?? "running",
-					"gamePort" in fields ? fields.gamePort : 34197,
-					("factorioVersion" in fields ? fields.factorioVersion : "2.0.0") as lib.TargetVersion | undefined,
-				),
-			);
 		}
 
 		async function listServers(url: string) {
@@ -195,15 +151,15 @@ t.test("controller.ts", async t1 => {
 		t2.test("lists running instances with the plugin loaded on a known host", async t3 => {
 			const { config, controller, url } = await setup(t3);
 			config.set("player_auth.show_connect_address", true);
-			controller.hosts.records.set(new HostRecord(1, "host", "2.0.0", new Map(), true, "", "203.0.113.1"));
-			addInstance(controller, 1, { name: "listed" });
-			addInstance(controller, 2, { name: "stopped", status: "stopped" });
-			addInstance(controller, 3, { name: "not loaded", load: false });
-			addInstance(controller, 4, { name: "unassigned", host: null });
-			addInstance(controller, 5, { name: "unknown host", host: 2 });
-			addInstance(controller, 6, {});
-			addInstance(controller, 7, { name: "no port", gamePort: undefined });
-			addInstance(controller, 8, { name: "no version", factorioVersion: undefined });
+			addHost(controller, 1, { publicAddress: "203.0.113.1" });
+			addServer(controller, 1, { name: "listed" });
+			addServer(controller, 2, { name: "stopped", status: "stopped" });
+			addServer(controller, 3, { name: "not loaded", load: false });
+			addServer(controller, 4, { name: "unassigned", host: null });
+			addServer(controller, 5, { name: "unknown host", host: 2 });
+			addServer(controller, 6, {});
+			addServer(controller, 7, { name: "no port", gamePort: undefined });
+			addServer(controller, 8, { name: "no version", factorioVersion: undefined });
 
 			t3.strictSame(await listServers(url), [
 				{ name: "listed", factorioVersion: "2.0.0", address: "203.0.113.1:34197" },
@@ -216,9 +172,9 @@ t.test("controller.ts", async t1 => {
 		t2.test("puts IPv6 addresses in brackets before adding the port", async t3 => {
 			const { config, controller, url } = await setup(t3);
 			config.set("player_auth.show_connect_address", true);
-			controller.hosts.records.set(new HostRecord(1, "host", "2.0.0", new Map(), true, "", "2001:db8::1"));
-			addInstance(controller, 1, { name: "port" });
-			addInstance(controller, 2, { name: "no port", gamePort: undefined });
+			addHost(controller, 1, { publicAddress: "2001:db8::1" });
+			addServer(controller, 1, { name: "port" });
+			addServer(controller, 2, { name: "no port", gamePort: undefined });
 			t3.strictSame(await listServers(url), [
 				{ name: "port", factorioVersion: "2.0.0", address: "[2001:db8::1]:34197" },
 				{ name: "no port", factorioVersion: "2.0.0", address: "2001:db8::1" },
@@ -227,16 +183,16 @@ t.test("controller.ts", async t1 => {
 
 		t2.test("hides addresses unless show_connect_address is set", async t3 => {
 			const { controller, url } = await setup(t3);
-			controller.hosts.records.set(new HostRecord(1, "host", "2.0.0", new Map(), true, "", "203.0.113.1"));
-			addInstance(controller, 1, { name: "server" });
+			addHost(controller, 1, { publicAddress: "203.0.113.1" });
+			addServer(controller, 1, { name: "server" });
 			t3.strictSame(await listServers(url), [{ name: "server", factorioVersion: "2.0.0" }]);
 		});
 
 		t2.test("leaves out the address of a host without a public address", async t3 => {
 			const { config, controller, url } = await setup(t3);
 			config.set("player_auth.show_connect_address", true);
-			controller.hosts.records.set(new HostRecord(1, "host", "2.0.0", new Map()));
-			addInstance(controller, 1, { name: "server" });
+			addHost(controller, 1);
+			addServer(controller, 1, { name: "server" });
 			t3.strictSame(await listServers(url), [{ name: "server", factorioVersion: "2.0.0" }]);
 		});
 
@@ -274,7 +230,7 @@ t.test("controller.ts", async t1 => {
 			const body = await postJson("player_code", { player_code: playerCode });
 			t3.strictSame(Object.keys(body).sort(), ["verify_code", "verify_token"]);
 			t3.equal(body.verify_code.length, 8);
-			const payload = jwt.verify(body.verify_token, Buffer.from(authSecret, "base64"), {
+			const payload = jwt.verify(body.verify_token, Buffer.from(testAuthSecret, "base64"), {
 				clockTimestamp: Math.floor(clock.now / 1000),
 			}) as jwt.JwtPayload;
 			t3.equal(payload.aud, "player_auth.verify_code");
@@ -295,7 +251,7 @@ t.test("controller.ts", async t1 => {
 		t2.test("responds with 500 when the verify code cannot be made", async t3 => {
 			const { playerCodeFor, post } = await setup(t3);
 			const { playerCode } = await playerCodeFor("Alice");
-			fakeRandomBytes(t3, new Error("no entropy"));
+			mockRandomBytes(t3, new Error("no entropy"));
 			t3.equal((await post("player_code", { player_code: playerCode })).status, 500);
 		});
 	});

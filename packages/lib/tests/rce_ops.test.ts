@@ -26,7 +26,7 @@ function setup(t1: any, files: Record<string, any> = {}) {
 }
 
 // Stub fetch so registry lookups return ok, recording the urls requested
-function stubRegistry(t1: any, ok = true) {
+function mockRegistry(t1: any, ok = true) {
 	const urls: string[] = [];
 	t1.intercept(globalThis, "fetch", {
 		value: async (url: string) => {
@@ -234,14 +234,14 @@ t.test("handlePluginUpdate()", async t1 => {
 
 	t1.test("updates an installed plugin", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = stubRegistry(t2);
+		const urls = mockRegistry(t2);
 		await lib.handlePluginUpdate(logger, "foo", plugins("foo"));
 		t2.strictSame(audits, ["RCE | npm update --save foo"]);
 		t2.strictSame(urls, []);
 	});
 	t1.test("installs a pinned version", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = stubRegistry(t2);
+		const urls = mockRegistry(t2);
 		await lib.handlePluginUpdate(logger, "@scope/foo@1.2.3", plugins("@scope/foo"));
 		t2.strictSame(urls, ["https://registry.npmjs.com/@scope/foo/1.2.3"]);
 		t2.strictSame(audits, ["RCE | npm install --save @scope/foo@1.2.3"]);
@@ -257,7 +257,7 @@ t.test("handlePluginUpdate()", async t1 => {
 	});
 	t1.test("rejects a version not on the registry", async t2 => {
 		const { logger, audits } = setup(t2);
-		stubRegistry(t2, false);
+		mockRegistry(t2, false);
 		await t2.rejects(
 			lib.handlePluginUpdate(logger, "foo@9.9.9", plugins("foo")),
 			new lib.NotFoundError("Unknown plugin: foo@9.9.9"),
@@ -266,7 +266,7 @@ t.test("handlePluginUpdate()", async t1 => {
 	});
 	t1.test("rejects pinned updates of dependencies not from the registry", async t2 => {
 		const { logger, audits } = setup(t2, localDependencies);
-		stubRegistry(t2);
+		mockRegistry(t2);
 		for (const name of ["linked", "aliased", "from-git", "optional"]) {
 			await t2.rejects(
 				lib.handlePluginUpdate(logger, `${name}@2.0.0`, plugins(name)),
@@ -285,7 +285,7 @@ t.test("handlePluginUpdate()", async t1 => {
 				"child": pluginPackage("child"),
 			},
 		});
-		stubRegistry(t2);
+		mockRegistry(t2);
 		await t2.rejects(
 			lib.handlePluginUpdate(logger, "child@2.0.0", plugins("child")),
 			new lib.ConflictError("child is not installed from npm on this machine"),
@@ -302,7 +302,7 @@ t.test("handlePluginUpdate()", async t1 => {
 				"child": pluginPackage("child"),
 			},
 		});
-		stubRegistry(t2);
+		mockRegistry(t2);
 		await t2.rejects(
 			lib.handlePluginUpdate(logger, "child@2.0.0", plugins("child")),
 			new lib.ConflictError("child is not installed from npm on this machine"),
@@ -316,7 +316,7 @@ t.test("handlePluginUpdate()", async t1 => {
 				"child": pluginPackage("child"),
 			},
 		});
-		stubRegistry(t2);
+		mockRegistry(t2);
 		await lib.handlePluginUpdate(logger, "child@2.0.0", plugins("child"));
 		t2.strictSame(audits, ["RCE | npm install --save child@2.0.0"]);
 	});
@@ -342,14 +342,14 @@ t.test("handlePluginUpdate()", async t1 => {
 t.test("handlePluginInstall()", async t1 => {
 	t1.test("installs the latest version and returns the name", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = stubRegistry(t2);
+		const urls = mockRegistry(t2);
 		t2.equal(await lib.handlePluginInstall(logger, "foo"), "foo");
 		t2.strictSame(urls, ["https://registry.npmjs.com/foo"]);
 		t2.strictSame(audits, ["RCE | npm install --save foo"]);
 	});
 	t1.test("installs a pinned version", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = stubRegistry(t2);
+		const urls = mockRegistry(t2);
 		t2.equal(await lib.handlePluginInstall(logger, "foo@1.2.3"), "foo");
 		t2.equal(await lib.handlePluginInstall(logger, "@scope/foo@1.0.0-alpha.1"), "@scope/foo");
 		t2.equal(await lib.handlePluginInstall(logger, "@scope/foo"), "@scope/foo");
@@ -366,7 +366,7 @@ t.test("handlePluginInstall()", async t1 => {
 	});
 	t1.test("rejects packages not on the registry", async t2 => {
 		const { logger, audits } = setup(t2);
-		stubRegistry(t2, false);
+		mockRegistry(t2, false);
 		await t2.rejects(lib.handlePluginInstall(logger, "foo"), new lib.NotFoundError("Unknown plugin: foo"));
 		await t2.rejects(
 			lib.handlePluginInstall(logger, "foo@9.9.9"),
@@ -376,7 +376,7 @@ t.test("handlePluginInstall()", async t1 => {
 	});
 	t1.test("rejects invalid versions", async t2 => {
 		const { logger } = setup(t2);
-		const urls = stubRegistry(t2);
+		const urls = mockRegistry(t2);
 		await t2.rejects(lib.handlePluginInstall(logger, "foo@"), new lib.ValidationError("Invalid plugin version: "));
 		await t2.rejects(
 			lib.handlePluginInstall(logger, "foo@-1"),
@@ -386,7 +386,7 @@ t.test("handlePluginInstall()", async t1 => {
 	});
 	t1.test("rejects invalid names without looking them up", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = stubRegistry(t2);
+		const urls = mockRegistry(t2);
 		for (const spec of [
 			"a".repeat(215), "?", ".", "..", "./foo", "../foo", "foo/latest", "@clusterio/lib/latest", "-/ping",
 			"-foo", ".foo", "_foo", "@scope", "@scope/", "@/foo", "@scope/foo/bar", "foo/bar@1.0.0", "github:foo/bar",
@@ -402,7 +402,7 @@ t.test("handlePluginInstall()", async t1 => {
 	});
 	t1.test("rejects pinned installs of dependencies not from the registry", async t2 => {
 		const { logger, audits } = setup(t2, localDependencies);
-		stubRegistry(t2);
+		mockRegistry(t2);
 		for (const name of ["linked", "aliased", "from-git", "optional"]) {
 			await t2.rejects(
 				lib.handlePluginInstall(logger, `${name}@2.0.0`),

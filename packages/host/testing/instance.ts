@@ -1,8 +1,11 @@
 import type { Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { addr, nullLogger } from "@clusterio/lib/testing";
+import {
+	addr, interceptRcon, interceptSendTo, messageHandler, nullLogger, recordingLogger, registerPlugin,
+} from "@clusterio/lib/testing";
 import type Host from "../src/Host.js";
 import Instance from "../src/Instance.js";
+import type { InstancePluginContext } from "../src/BaseInstancePlugin.js";
 import { FactorioServer } from "../src/server.js";
 
 // Methods that spawn or talk to the Factorio process
@@ -18,12 +21,15 @@ export interface CapturedLog {
 	restore: () => void,
 }
 
-export type TestInstanceOptions = {
+export type SetupInstanceOptions = {
 	/** Called with the instance config before the instance is created */
 	configure?: (config: lib.InstanceConfig) => void,
 	/** Config to use instead of a new one named test */
 	config?: lib.InstanceConfig,
-	/** Host to create the instance on, defaults to a stub */
+	/**
+	 * Host to create the instance on, defaults to a stub whose connector
+	 * is connected. Set hostConnector.connected to false to disconnect it.
+	 */
 	host?: Host,
 	/** Connector to the host, defaults to one paired with a recorder */
 	connector?: lib.VirtualConnector,
@@ -43,7 +49,7 @@ export type TestInstanceOptions = {
  * @param options - Parts of the instance to supply instead of the defaults.
  * @returns the instance, its server, the messages it sent and its logs.
  */
-export function testInstance(t: Test, options: TestInstanceOptions = {}) {
+export function setupInstance(t: Test, options: SetupInstanceOptions = {}) {
 	const dir = options.dir ?? t.testdir();
 	let config = options.config;
 	if (!config) {
@@ -64,8 +70,17 @@ export function testInstance(t: Test, options: TestInstanceOptions = {}) {
 	const sent: lib.Message[] = [];
 	connector.other.on("message", message => { sent.push(message); });
 
-	const host = options.host
-		?? { logger: nullLogger(), _crashRetryAttempts: new Map(), _shuttingDown: false } as unknown as Host;
+	/** Connection state of the default host, set connected to false to disconnect it */
+	const hostConnector: { connected: boolean, hasSession: boolean } = options.host
+		? options.host.connector as any
+		: { connected: true, hasSession: true };
+	const host = options.host ?? {
+		logger: nullLogger(),
+		_crashRetryAttempts: new Map(),
+		_shuttingDown: false,
+		connector: hostConnector,
+		get connected() { return hostConnector.connected; },
+	} as unknown as Host;
 	const instance = new (options.Instance ?? Instance)(host, connector, dir, config, server);
 	// Not awaited by notifyExit, so writing it would race the test dir removal
 	t.intercept(instance, "_saveStats", { value: async () => {} });
@@ -83,5 +98,51 @@ export function testInstance(t: Test, options: TestInstanceOptions = {}) {
 			.map((m: any) => m.data.status);
 	}
 
-	return { instance, server, host, dir, sent, statuses, logs };
+	return { instance, server, host, hostConnector, dir, sent, statuses, logs };
+}
+
+export type SetupInstancePluginOptions = SetupInstanceOptions & {
+	/** Plugin info, the plugin export of the plugin's index */
+	plugin: lib.PluginDeclaration,
+	/** The plugin's instance entrypoint */
+	entrypoint: (context: InstancePluginContext) => unknown,
+	/** Status of the instance when the plugin loads, defaults to running */
+	status?: Instance["status"],
+};
+
+/**
+ * Instance from setupInstance with one plugin loaded from its entrypoint.
+ *
+ * RCON commands and messages sent are intercepted, handle() calls the
+ * handlers the plugin registered with messages from the controller and
+ * the plugin logs to a recording logger.
+ *
+ * @param t - Test the instance belongs to.
+ * @param options - Plugin, entrypoint and setupInstance options.
+ * @returns what setupInstance returns plus the interceptors, the plugin's
+ *     log, a handler caller and ipc() to emit IPC events from Factorio.
+ */
+export async function setupInstancePlugin(t: Test, options: SetupInstancePluginOptions) {
+	const info = options.plugin as lib.PluginNodeEnvInfo;
+	registerPlugin(info);
+	const made = setupInstance(t, options);
+	const { instance, host } = made;
+	instance._status = options.status ?? "running";
+	const rcon = interceptRcon(t, instance);
+	const sendTo = interceptSendTo(t, instance);
+	const log = recordingLogger();
+	const plugin = await options.entrypoint({
+		instance, host, logger: log.logger, plugin: info, plugins: {} as lib.PluginRegistry,
+	});
+	const handle = messageHandler(instance, { src: addr("controller"), dst: addr({ instanceId: instance.id }) });
+	/**
+	 * Emit an IPC event as if sent by the plugin's Lua code.
+	 *
+	 * @param channel - Channel the Lua code sends on, such as "my_plugin:event".
+	 * @param data - Event data.
+	 */
+	function ipc(channel: string, data: unknown) {
+		instance.server.emit(`ipc-${channel}`, data);
+	}
+	return { ...made, plugin, rcon, sendTo, log, handle, ipc };
 }

@@ -49,7 +49,7 @@ function spamModule() {
 	);
 }
 
-async function testModule() {
+async function makeModule() {
 	const result = new SaveModule(new lib.ModuleInfo("test", "1.0.0"));
 	await result.loadFiles(testModuleDir);
 	return result;
@@ -91,7 +91,7 @@ t.test("SaveModule", async t1 => {
 
 	t1.test("loadFiles()", async t2 => {
 		t2.test("reads every file and adds a module_exports shim", async t3 => {
-			const result = await testModule();
+			const result = await makeModule();
 			t3.strictSame(
 				new Map([...result.files].map(([name, content]) => [name, content.toString("utf8")])),
 				new Map([
@@ -423,7 +423,7 @@ t.test("patch()", async t1 => {
 	});
 	t1.test("replaces the modules of a patched save", async t2 => {
 		const savePath = await freeplaySave(t2);
-		await patch(nullLogger(), savePath, [spamModule(), await testModule()]);
+		await patch(nullLogger(), savePath, [spamModule(), await makeModule()]);
 		await patch(nullLogger(), savePath, [spamModule()]);
 		const files = await readZip(savePath);
 		t2.strictSame([...files.keys()].sort(), [
@@ -550,7 +550,7 @@ t.test("unpatch()", async t1 => {
 	});
 	t1.test("restores control.lua and removes the module files", async t2 => {
 		const savePath = await freeplaySave(t2);
-		await patch(nullLogger(), savePath, [await testModule()]);
+		await patch(nullLogger(), savePath, [await makeModule()]);
 		t2.equal(await unpatch(nullLogger(), savePath), true);
 		const files = await readZip(savePath);
 		t2.strictSame([...files.keys()], ["world/control.lua", "world/level.dat0", "world/clusterio.json"]);
@@ -576,7 +576,7 @@ t.test("unpatch()", async t1 => {
 		t2.equal(JSON.parse(files.get("world/clusterio.json")!).version, PatchInfo.currentVersion);
 	});
 	t1.test("keeps the loader of scenarios made for Clusterio", async t2 => {
-		const test = await testModule();
+		const test = await makeModule();
 		const scenario = new lib.ModuleInfo("custom", "1.0.0", [], ["custom"]);
 		const info = new PatchInfo(3, scenario, [test]);
 		const savePath = path.join(t2.testdir(), "save.zip");

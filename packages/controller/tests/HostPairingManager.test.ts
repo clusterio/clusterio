@@ -5,7 +5,7 @@ import { Controller } from "@clusterio/controller";
 import HostPairingManager, {
 	HostPairingError, addressKey, normaliseCode, pollTimeoutMs, maxPendingPerAddress, maxNameLength,
 } from "../dist/node/src/HostPairingManager.js";
-import { fakeClock, nullLogger } from "@clusterio/lib/testing";
+import { mockClock, nullLogger } from "@clusterio/lib/testing";
 
 const codePattern = /^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$/;
 const timeoutMs = 3600e3;
@@ -16,9 +16,9 @@ function notPending(code: string) {
 	return `No pending host request with code ${code}`;
 }
 
-/** Controller on a fake clock with a recorder on pairing record updates */
+/** Controller on a mock clock with a recorder on pairing record updates */
 function setup(t1: Test) {
-	const clock = fakeClock(t1);
+	const clock = mockClock(t1);
 	const config = new lib.ControllerConfig("controller");
 	config.set("controller.auth_secret", Buffer.from("TestSecretDoNotUse").toString("base64"));
 	const controller = new Controller(nullLogger(), {} as any, [], config);
@@ -31,7 +31,7 @@ function setup(t1: Test) {
 }
 
 /** Make crypto.randomInt return the given values before falling back to random ones */
-function stubRandomInt(t1: Test, values: number[]) {
+function mockRandomInt(t1: Test, values: number[]) {
 	const original = crypto.randomInt as (...args: unknown[]) => number;
 	t1.intercept(crypto, "randomInt", {
 		value: (...args: unknown[]) => (values.length ? values.shift() : original(...args)),
@@ -132,7 +132,7 @@ t.test("HostPairingManager", async t1 => {
 			);
 		});
 		t2.test("refuses control and bidirectional override characters", async t3 => {
-			for (const name of ["x\u001b]0;title\u0007", "line\nfaked", "a\rb", "del\u007f", "c1\u009b", "x‮y"]) {
+			for (const name of ["x\u001b]0;title\u0007", "line\nbreak", "a\rb", "del\u007f", "c1\u009b", "x‮y"]) {
 				assertPairingError(
 					t3, () => HostPairingManager.validateName(name),
 					400, "Host name may not contain control characters",
@@ -212,27 +212,27 @@ t.test("HostPairingManager", async t1 => {
 		});
 		t2.test("does not reuse the code of a pending request", async t3 => {
 			const { manager } = setup(t3);
-			stubRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
 			t3.equal(manager.create("Host A", "", "10.0.0.1").code, "222-222");
 			t3.equal(manager.create("Host B", "", "10.0.0.2").code, "333-333");
 		});
 		t2.test("does not reuse the code of an approved request not yet picked up", async t3 => {
 			const { manager } = setup(t3);
-			stubRandomInt(t3, [0, 0, 0, 0, 0, 0, 1234, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 1234, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
 			const { code } = manager.create("Host A", "", "10.0.0.1");
 			t3.equal(manager.approve(code, undefined, "admin"), 1234);
 			t3.equal(manager.create("Host B", "", "10.0.0.2").code, "333-333");
 		});
 		t2.test("does not reuse the code of a rejection not yet picked up", async t3 => {
 			const { manager } = setup(t3);
-			stubRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
 			const { code } = manager.create("Host A", "", "10.0.0.1");
 			manager.reject(code, "admin");
 			t3.equal(manager.create("Host B", "", "10.0.0.2").code, "333-333");
 		});
 		t2.test("reuses a code once its result was picked up", async t3 => {
 			const { manager } = setup(t3);
-			stubRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 			const first = manager.create("Host A", "", "10.0.0.1");
 			manager.reject(first.code, "admin");
 			assertPairingError(t3, () => manager.poll(first.requestId), 403, "Request was rejected");

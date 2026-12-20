@@ -177,7 +177,7 @@ function hostConfigFile(fields: Record<string, unknown> = {}) {
 }
 
 /** Record the hosts shutdown is called on instead of shutting down */
-function recordShutdown(t1: Test, host: HostModule.default, shutdowns: unknown[]) {
+function interceptShutdown(t1: Test, host: HostModule.default, shutdowns: unknown[]) {
 	t1.intercept(host, "shutdown", {
 		value: async function(this: unknown) { shutdowns.push(this); },
 	});
@@ -420,11 +420,11 @@ t.test("host.ts", async t1 => {
 			});
 
 			t3.test("signals", async t4 => {
-				async function started(t5: Test) {
+				async function setupStarted(t5: Test) {
 					const shutdowns: unknown[] = [];
 					const run = await start(t5, ["run"], {
 						files: { "config-host.json": hostConfigFile() },
-						onHost: host => { recordShutdown(t5, host, shutdowns); },
+						onHost: host => { interceptShutdown(t5, host, shutdowns); },
 					});
 					await run.logged("info", "Started host");
 					return { ...run, shutdowns };
@@ -435,7 +435,7 @@ t.test("host.ts", async t1 => {
 					["SIGHUP", "Terminal closed, shutting down"],
 				]) {
 					t4.test(`shuts down the host on ${signal}`, async t5 => {
-						const run = await started(t5);
+						const run = await setupStarted(t5);
 						// The last handler is the host's, the config lock attaches one first
 						run.handlersFor(signal).at(-1)!();
 						t5.strictSame(run.messages("info").slice(-1), [message]);
@@ -444,7 +444,7 @@ t.test("host.ts", async t1 => {
 					});
 				}
 				t4.test("stops listening for signals to cancel pairing after pairing", async t5 => {
-					const run = await started(t5);
+					const run = await setupStarted(t5);
 					for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 						t5.equal(run.handlersFor(signal).length, 2, `${signal} lock and host handler`);
 					}
@@ -506,7 +506,7 @@ t.test("host.ts", async t1 => {
 					const run = await start(t5, ["run"], {
 						files: { "config-host.json": hostConfigFile() },
 						onHost: host => {
-							recordShutdown(t5, host, shutdowns);
+							interceptShutdown(t5, host, shutdowns);
 							t5.intercept(host, "loadPlugins", {
 								value: async () => { throw new lib.PluginError("broken", new Error("init failed")); },
 							});

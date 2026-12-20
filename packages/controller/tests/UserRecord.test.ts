@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import UserRecord from "../dist/node/src/UserRecord.js";
-import { fakeClock, jsonSamples, testJsonSerialisable } from "@clusterio/lib/testing";
+import { mockClock, jsonSamples, testJsonSerialisable } from "@clusterio/lib/testing";
 
 const fullJson = {
 	token_valid_after: 12345,
@@ -101,20 +101,20 @@ t.test("UserRecord", async t1 => {
 			);
 		});
 		t2.test("matches names case insensitively", async t3 => {
-			fakeClock(t3);
+			mockClock(t3);
 			const user = new UserRecord(0, "Alice");
 			user.merge(new lib.UserDetails("ALICE", new Set([1])));
 			t3.same(user.roleIds, new Set([1]));
 		});
 		t2.test("unions roles and instances", async t3 => {
-			fakeClock(t3);
+			mockClock(t3);
 			const user = new UserRecord(0, "Alice", new Set([1, 2]), new Set([10]));
 			user.merge(new lib.UserDetails("Alice", new Set([2, 3]), new Set([11])));
 			t3.same([...user.roleIds], [1, 2, 3]);
 			t3.same([...user.instances], [10, 11]);
 		});
 		t2.test("keeps admin only if both are admin", async t3 => {
-			fakeClock(t3);
+			mockClock(t3);
 			for (const [mine, theirs, expected] of [
 				[true, true, true], [true, false, false], [false, true, false], [false, false, false],
 			]) {
@@ -124,7 +124,7 @@ t.test("UserRecord", async t1 => {
 			}
 		});
 		t2.test("bans and whitelists if either is", async t3 => {
-			fakeClock(t3);
+			mockClock(t3);
 			for (const [mine, theirs, expected] of [
 				[true, true, true], [true, false, true], [false, true, true], [false, false, false],
 			]) {
@@ -135,7 +135,7 @@ t.test("UserRecord", async t1 => {
 			}
 		});
 		t2.test("takes the ban reason of the newer user", async t3 => {
-			fakeClock(t3);
+			mockClock(t3);
 			const newer = new UserRecord(0, "Alice", undefined, undefined, false, true, false, "mine", 20);
 			newer.merge(new lib.UserDetails("Alice", undefined, undefined, false, true, false, "theirs", 10));
 			t3.equal(newer.banReason, "mine");
@@ -149,13 +149,13 @@ t.test("UserRecord", async t1 => {
 			t3.equal(tied.banReason, "theirs");
 		});
 		t2.test("sets updatedAtMs to now", async t3 => {
-			const clock = fakeClock(t3, 50_000);
+			const clock = mockClock(t3, 50_000);
 			const user = new UserRecord(0, "Alice", undefined, undefined, false, false, false, "", 10);
 			user.merge(new lib.UserDetails("Alice", undefined, undefined, false, false, false, "", 90_000));
 			t3.equal(user.updatedAtMs, clock.now);
 		});
 		t2.test("merges instance stats and recalculates player stats", async t3 => {
-			fakeClock(t3);
+			mockClock(t3);
 			const user = new UserRecord(
 				0, "Alice", undefined, undefined, false, false, false, "", 0, false,
 				new Map([

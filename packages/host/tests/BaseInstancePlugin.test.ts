@@ -2,7 +2,7 @@ import t from "tap";
 import * as lib from "@clusterio/lib";
 import { BaseInstancePlugin } from "../dist/node/src/BaseInstancePlugin.js";
 import type Host from "../dist/node/src/Host.js";
-import { testInstance } from "@clusterio/host/testing";
+import { setupInstance } from "@clusterio/host/testing";
 import { nullLogger } from "@clusterio/lib/testing";
 
 const info = { name: "test" } as lib.PluginNodeEnvInfo;
@@ -40,13 +40,13 @@ function deferred<T>() {
 t.test("BaseInstancePlugin", async t1 => {
 	t1.test("constructor", async t2 => {
 		t2.test("attaches no hooks for a plugin without handlers", async t3 => {
-			const { instance } = testInstance(t3);
+			const { instance } = setupInstance(t3);
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			await plugin.init();
 			t3.equal(instance.hooks.size, 0);
 		});
 		t2.test("attaches every overridden handler bound to the plugin", async t3 => {
-			const { instance } = testInstance(t3);
+			const { instance } = setupInstance(t3);
 			const plugin = new AllHooksPlugin(info, instance, host, nullLogger());
 			t3.same([...instance.hooks.attached], ["test"]);
 
@@ -78,7 +78,7 @@ t.test("BaseInstancePlugin", async t1 => {
 			class StartPlugin extends BaseInstancePlugin {
 				async onStart() {}
 			}
-			const { instance } = testInstance(t3);
+			const { instance } = setupInstance(t3);
 			void new StartPlugin(info, instance, host, nullLogger());
 			t3.equal(instance.hooks.start.size, 1);
 			t3.equal(instance.hooks.stop.size, 0);
@@ -88,7 +88,7 @@ t.test("BaseInstancePlugin", async t1 => {
 
 	t1.test("fromContext()", async t2 => {
 		t2.test("constructs the subclass from a load context", async t3 => {
-			const { instance } = testInstance(t3);
+			const { instance } = setupInstance(t3);
 			const logger = nullLogger();
 			const plugin = AllHooksPlugin.fromContext({ plugin: info, instance, host, logger } as any);
 			t3.ok(plugin instanceof AllHooksPlugin);
@@ -102,7 +102,7 @@ t.test("BaseInstancePlugin", async t1 => {
 
 	t1.test("detachHooks()", async t2 => {
 		t2.test("removes the plugin's handlers and leaves others", async t3 => {
-			const { instance } = testInstance(t3);
+			const { instance } = setupInstance(t3);
 			const plugin = new AllHooksPlugin(info, instance, host, nullLogger());
 			void new AllHooksPlugin({ name: "other" } as lib.PluginNodeEnvInfo, instance, host, nullLogger());
 			plugin.detachHooks();
@@ -114,14 +114,14 @@ t.test("BaseInstancePlugin", async t1 => {
 
 	t1.test("sendRcon()", async t2 => {
 		t2.test("sends through the instance", async t3 => {
-			const { instance, server } = testInstance(t3);
+			const { instance, server } = setupInstance(t3);
 			const calls = t3.capture(server, "sendRcon", async (message: string) => `reply ${message}`);
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			t3.equal(await plugin.sendRcon("/c 1", true), "reply /c 1");
 			t3.same(calls().map(c => c.args), [["/c 1", true]]);
 		});
 		t2.test("does not wait for earlier commands", async t3 => {
-			const { instance, server } = testInstance(t3);
+			const { instance, server } = setupInstance(t3);
 			const pending = new Map<string, ReturnType<typeof deferred<string>>>();
 			t3.intercept(server, "sendRcon", {
 				value: (message: string) => {
@@ -141,7 +141,7 @@ t.test("BaseInstancePlugin", async t1 => {
 			t3.equal(await a, "a");
 		});
 		t2.test("rejects with the error from the server", async t3 => {
-			const { instance, server } = testInstance(t3);
+			const { instance, server } = setupInstance(t3);
 			t3.intercept(server, "sendRcon", { value: async () => { throw new Error("ref"); } });
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			await t3.rejects(plugin.sendRcon("a"), new Error("ref"));
@@ -150,7 +150,7 @@ t.test("BaseInstancePlugin", async t1 => {
 
 	t1.test("sendUdp()", async t2 => {
 		t2.test("sends through the instance", async t3 => {
-			const { instance, server } = testInstance(t3, {
+			const { instance, server } = setupInstance(t3, {
 				configure: config => { config.set("factorio.enable_lua_udp", true); },
 			});
 			const calls = t3.capture(server, "sendUdp", async () => {});
@@ -159,7 +159,7 @@ t.test("BaseInstancePlugin", async t1 => {
 			t3.same(calls().map(c => c.args), [["payload"]]);
 		});
 		t2.test("rejects when the instance rejects", async t3 => {
-			const { instance } = testInstance(t3);
+			const { instance } = setupInstance(t3);
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			await t3.rejects(plugin.sendUdp("payload"), new Error("Lua UDP is disabled"));
 		});
@@ -167,7 +167,7 @@ t.test("BaseInstancePlugin", async t1 => {
 
 	t1.test("sendOrderedRcon()", async t2 => {
 		t2.test("sends the next command only after the previous one completed", async t3 => {
-			const { instance, server } = testInstance(t3);
+			const { instance, server } = setupInstance(t3);
 			const pending: [string, ReturnType<typeof deferred<string>>][] = [];
 			t3.intercept(server, "sendRcon", {
 				value: (message: string) => {
@@ -189,7 +189,7 @@ t.test("BaseInstancePlugin", async t1 => {
 			t3.equal(await b, "rb");
 		});
 		t2.test("passes expectEmpty through", async t3 => {
-			const { instance, server } = testInstance(t3);
+			const { instance, server } = setupInstance(t3);
 			const calls = t3.capture(server, "sendRcon", async () => "");
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			await plugin.sendOrderedRcon("a", true);
@@ -197,7 +197,7 @@ t.test("BaseInstancePlugin", async t1 => {
 			t3.same(calls().map(c => c.args), [["a", true], ["b", false]]);
 		});
 		t2.test("rejects a failed command and continues with the next", async t3 => {
-			const { instance, server } = testInstance(t3);
+			const { instance, server } = setupInstance(t3);
 			t3.intercept(server, "sendRcon", {
 				value: async (message: string) => {
 					if (message === "a") {
@@ -213,7 +213,7 @@ t.test("BaseInstancePlugin", async t1 => {
 			t3.equal(await b, "b");
 		});
 		t2.test("starts sending again after the queue emptied", async t3 => {
-			const { instance, server } = testInstance(t3);
+			const { instance, server } = setupInstance(t3);
 			t3.intercept(server, "sendRcon", { value: async (message: string) => message });
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			t3.equal(await plugin.sendOrderedRcon("a"), "a");

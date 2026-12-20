@@ -32,7 +32,7 @@ type RunOptions = {
 };
 
 /** Load create.js in a test dir with prompts answered and commands recorded instead of run */
-async function prepare(tt: Test, options: RunOptions = {}) {
+async function setup(tt: Test, options: RunOptions = {}) {
 	const dir = tt.testdir(options.files ?? { "package.json": clusterioPackage });
 	const cwd = process.cwd();
 	process.chdir(dir);
@@ -65,7 +65,7 @@ async function prepare(tt: Test, options: RunOptions = {}) {
 	const calls: { command: string, env?: NodeJS.ProcessEnv }[] = [];
 	const respond = options.respond ?? (() => {});
 	const realExecFile = child_process.execFile;
-	const fakeExecFile = (
+	const mockExecFile = (
 		command: string,
 		execOptions: { env?: NodeJS.ProcessEnv },
 		callback: (err: Error | null, stdout: string, stderr: string) => void,
@@ -85,7 +85,7 @@ async function prepare(tt: Test, options: RunOptions = {}) {
 		setImmediate(() => callback(err, out, ""));
 		return { stdout, stderr };
 	};
-	tt.intercept(child_process, "execFile", { value: fakeExecFile as unknown as typeof child_process.execFile });
+	tt.intercept(child_process, "execFile", { value: mockExecFile as unknown as typeof child_process.execFile });
 	tt.intercept(globalThis, "fetch", { value: async () => new Response("203.0.113.5") });
 
 	const output: string[] = [];
@@ -104,7 +104,7 @@ async function prepare(tt: Test, options: RunOptions = {}) {
 }
 
 async function run(tt: Test, args: string[], options: RunOptions = {}) {
-	const context = await prepare(tt, options);
+	const context = await setup(tt, options);
 	await context.create.main([...rootFlag, ...args]);
 	return context;
 }
@@ -192,13 +192,13 @@ t.test("main()", async t1 => {
 			t3.same(await readJson(path.join(dir, "package.json")), { name: "clusterio-install", private: true });
 		});
 		t2.test("refuses a non-empty directory without package.json", async t3 => {
-			const { create } = await prepare(t3, { files: { "file.txt": "" } });
+			const { create } = await setup(t3, { files: { "file.txt": "" } });
 			await t3.rejects(create.main([...rootFlag, "--mode", "plugins"]), {
 				constructor: create.InstallError, message: "Refusing to install to non-empty directory",
 			});
 		});
 		t2.test("refuses an invalid package.json", async t3 => {
-			const { create } = await prepare(t3, { files: { "package.json": "{" } });
+			const { create } = await setup(t3, { files: { "package.json": "{" } });
 			await t3.rejects(create.main([...rootFlag, "--mode", "plugins"]), {
 				constructor: create.InstallError, message: /^Failed to read package\.json: /,
 			});
@@ -208,21 +208,21 @@ t.test("main()", async t1 => {
 			["a public package", { name: "clusterio-install" }],
 		] as const) {
 			t2.test(`refuses ${name}`, async t3 => {
-				const { create } = await prepare(t3, { files: { "package.json": JSON.stringify(pkg) } });
+				const { create } = await setup(t3, { files: { "package.json": JSON.stringify(pkg) } });
 				await t3.rejects(create.main([...rootFlag, "--mode", "plugins"]), {
 					constructor: create.InstallError, message: "Refusing to run on non-clusterio installation",
 				});
 			});
 		}
 		t2.test("is not checked in dev mode", async t3 => {
-			const { create, dir } = await prepare(t3, { files: { "file.txt": "" } });
+			const { create, dir } = await setup(t3, { files: { "file.txt": "" } });
 			await create.main([
 				"--dev", "--mode", "plugin-template", "--plugin-name", "test", "--plugin-template", "js",
 			]);
 			t3.ok(await exists(path.join(dir, "index.js")));
 		});
 		t2.test("reports a package.json that cannot be written", async t3 => {
-			const { create } = await prepare(t3, { files: {} });
+			const { create } = await setup(t3, { files: {} });
 			const writeFile = fs.writeFile;
 			t3.intercept(fs, "writeFile", { value: async (...args: Parameters<typeof fs.writeFile>) => {
 				if (args[0] === "package.json") {
@@ -238,20 +238,20 @@ t.test("main()", async t1 => {
 
 	t1.test("root user", async t2 => {
 		t2.test("is refused", async t3 => {
-			const { create } = await prepare(t3);
+			const { create } = await setup(t3);
 			runAs(t3, 0);
 			await t3.rejects(create.main(["--mode", "plugins", "--plugins"]), {
 				constructor: create.InstallError, message: /^Refusing to install as root\./,
 			});
 		});
 		t2.test("is allowed with --allow-install-as-root", async t3 => {
-			const { create, output } = await prepare(t3);
+			const { create, output } = await setup(t3);
 			runAs(t3, 0);
 			await create.main([...rootFlag, "--mode", "plugins", "--plugins"]);
 			t3.ok(output.includes("Successfully installed plugins"));
 		});
 		t2.test("check passes for other users", async t3 => {
-			const { create, output } = await prepare(t3);
+			const { create, output } = await setup(t3);
 			runAs(t3, 1000);
 			await create.main(["--mode", "plugins", "--plugins"]);
 			t3.ok(output.includes("Successfully installed plugins"));
@@ -280,7 +280,7 @@ t.test("main()", async t1 => {
 			t3.match(output, [/info Please wait, installing plugins$/, "Successfully installed plugins"]);
 		});
 		t2.test("report a failed npm install", async t3 => {
-			const { create } = await prepare(t3, { respond: () => new Error("npm install failed") });
+			const { create } = await setup(t3, { respond: () => new Error("npm install failed") });
 			await t3.rejects(create.main([...rootFlag, "--mode", "plugins", "--plugins"]), {
 				constructor: create.InstallError, message: "Failed to install: npm install failed",
 			});
@@ -296,7 +296,7 @@ t.test("main()", async t1 => {
 			t3.ok(output.some(line => /verbose added 1 package$/.test(line)));
 		});
 		t2.test("verbose prints the error output of commands", async t3 => {
-			const { create, output } = await prepare(t3, { respond: () => new Error("npm ERR! 404") });
+			const { create, output } = await setup(t3, { respond: () => new Error("npm ERR! 404") });
 			await t3.rejects(create.main([...rootFlag, "--mode", "plugins", "--plugins", "--log-level", "verbose"]));
 			t3.ok(output.some(line => /verbose err: npm ERR! 404$/.test(line)));
 		});
@@ -345,7 +345,7 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("uses the group id when getent fails", async t3 => {
-			const context = await prepare(t3, { respond });
+			const context = await setup(t3, { respond });
 			t3.intercept(child_process, "exec", {
 				value: (_command: string, callback: (err: Error) => void) => callback(new Error("no getent")),
 			});
@@ -379,7 +379,7 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("fails when a controller command fails", async t3 => {
-			const { create, output } = await prepare(t3, {
+			const { create, output } = await setup(t3, {
 				respond: command => (command.includes("create-admin") ? new Error("create-admin failed") : undefined),
 			});
 			await t3.rejects(create.main([...rootFlag, ...controllerArgs, "--remote-npm"]), {
@@ -490,7 +490,7 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("refuses an invalid host name argument", async t3 => {
-			const { create } = await prepare(t3);
+			const { create } = await setup(t3);
 			const args = hostArgs.map(arg => (arg === "Test Host" ? "tab\there" : arg));
 			await t3.rejects(create.main([...rootFlag, ...args]), {
 				constructor: create.InstallError, message: "Host name may not contain control characters",
@@ -498,7 +498,7 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("refuses an invalid controller URL argument", async t3 => {
-			const { create } = await prepare(t3);
+			const { create } = await setup(t3);
 			const args = hostArgs.map(arg => (arg.startsWith("http:") ? "ftp://example.com/" : arg));
 			await t3.rejects(create.main([...rootFlag, ...args]), {
 				constructor: create.InstallError, message: "Controller URL must start with http:// or https://",
@@ -506,7 +506,7 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("defaults the public address to localhost when the lookup fails", async t3 => {
-			const { create, asked } = await prepare(t3, {
+			const { create, asked } = await setup(t3, {
 				answers: { "input Public DNS/IP address of this server": "localhost" },
 			});
 			t3.intercept(globalThis, "fetch", { value: async () => { throw new Error("offline"); } });
@@ -554,7 +554,7 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("refuses an invalid host name", async t3 => {
-			const { create } = await prepare(t3);
+			const { create } = await setup(t3);
 			await t3.rejects(create.main([...rootFlag, ...standaloneArgs, "--host-name", " "]), {
 				constructor: create.InstallError, message: "Host name may not be empty",
 			});
@@ -625,7 +625,7 @@ t.test("main()", async t1 => {
 			const home = path.join(t3.testdirName, "home");
 			t3.intercept(process, "platform", { value: "darwin" });
 			t3.intercept(os, "homedir", { value: () => home });
-			const { asked, create } = await prepare(t3, {
+			const { asked, create } = await setup(t3, {
 				answers: { "select Path to Factorio installation": "factorio" },
 				files: {
 					"package.json": clusterioPackage,
@@ -647,19 +647,19 @@ t.test("main()", async t1 => {
 	});
 
 	t1.test("win32", async t2 => {
-		async function prepareWin32(tt: Test, options?: RunOptions) {
+		async function setupWin32(tt: Test, options?: RunOptions) {
 			tt.intercept(process, "platform", { value: "win32" });
 			// Restored on teardown after create.js patches it
 			tt.intercept(readline.Interface.prototype, "close", {
 				value: readline.Interface.prototype.close, writable: true,
 			});
-			const context = await prepare(tt, options);
+			const context = await setup(tt, options);
 			runAs(tt, 1000);
 			return context;
 		}
 
 		t2.test("patches readline close to turn off terminal mode", async t3 => {
-			await prepareWin32(t3);
+			await setupWin32(t3);
 			const rl = readline.createInterface({
 				input: new PassThrough(), output: new PassThrough(), terminal: true,
 			});
@@ -669,7 +669,7 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("runs .cmd scripts with a pct environment variable", async t3 => {
-			const { calls, create } = await prepareWin32(t3);
+			const { calls, create } = await setupWin32(t3);
 			await create.main([
 				"--mode", "ctl", "--controller-url", "http://a/", "--controller-token", "100%", "--plugins",
 			]);
@@ -680,7 +680,7 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("writes cmd run scripts", async t3 => {
-			const { create, dir } = await prepareWin32(t3);
+			const { create, dir } = await setupWin32(t3);
 			await create.main(standaloneArgs);
 			const controller = await fs.readFile(path.join(dir, "run-controller.cmd"), "utf8");
 			t3.match(controller, "call .\\node_modules\\.bin\\clusteriocontroller.cmd run --can-restart");
@@ -690,7 +690,7 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("sets NODE_EXTRA_CA_CERTS in the host script", async t3 => {
-			const { create, dir } = await prepareWin32(t3);
+			const { create, dir } = await setupWin32(t3);
 			await create.main([...hostArgs, "--self-signed-cert", "C:\\cert.pem"]);
 			const host = await fs.readFile(path.join(dir, "run-host.cmd"), "utf8");
 			t3.match(host, "set \"NODE_EXTRA_CA_CERTS=C:\\cert.pem\"\n:restart\n");
@@ -859,7 +859,7 @@ t.test("main()", async t1 => {
 		}
 
 		t2.test("fails on a log line that is not an object", async t3 => {
-			const { create } = await prepare(t3, { files: {
+			const { create } = await setup(t3, { files: {
 				"package.json": oldPackage(),
 				"logs": { "master": { "master.log": "null\n" } },
 			} });
@@ -872,7 +872,7 @@ t.test("main()", async t1 => {
 
 t.test("cli()", async t1 => {
 	async function cli(tt: Test, args: string[], options: RunOptions) {
-		const context = await prepare(tt, options);
+		const context = await setup(tt, options);
 		const previous = process.exitCode;
 		await context.create.cli([...rootFlag, ...args]);
 		const exitCode = process.exitCode;

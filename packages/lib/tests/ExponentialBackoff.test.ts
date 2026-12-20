@@ -1,10 +1,10 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { fakeClock } from "@clusterio/lib/testing";
+import { mockClock } from "@clusterio/lib/testing";
 
 // Fix the clock and Math.random so delays are exact
 function fixed(t1: Test, random = 0.5) {
-	const clock = Object.assign(fakeClock(t1, 1_000_000), { random });
+	const clock = Object.assign(mockClock(t1, 1_000_000), { random });
 	t1.capture(Math, "random", () => clock.random);
 	return clock;
 }

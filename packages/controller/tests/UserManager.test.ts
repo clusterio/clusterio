@@ -4,7 +4,7 @@ import t from "tap";
 import jwt from "jsonwebtoken";
 import * as lib from "@clusterio/lib";
 import { User, UserManager, UserRecord } from "@clusterio/controller";
-import { fakeClock, nullLogger } from "@clusterio/lib/testing";
+import { mockClock, nullLogger } from "@clusterio/lib/testing";
 
 const secret = Buffer.from("test secret");
 
@@ -160,7 +160,7 @@ t.test("UserManager", async t1 => {
 
 	t1.test("createUser()", async t2 => {
 		t2.test("stores a new user with tokenValidAfter set to now", async t3 => {
-			const clock = fakeClock(t3, 1_234_567);
+			const clock = mockClock(t3, 1_234_567);
 			const { records, users, updates } = setup();
 			const user = users.createUser("Alice");
 			t3.equal(user.name, "Alice");
@@ -191,7 +191,7 @@ t.test("UserManager", async t1 => {
 			t3.same([...users.createUser("Alice").roleIds], []);
 		});
 		t2.test("rejects tokens for a deleted user of the same name", async t3 => {
-			const clock = fakeClock(t3, 1_000_000);
+			const clock = mockClock(t3, 1_000_000);
 			const { users } = setup();
 			const token = users.signUserToken(users.createUser("Alice"));
 			users.deleteUser(users.getByName("Alice")!);
@@ -230,7 +230,7 @@ t.test("UserManager", async t1 => {
 
 	t1.test("signUserToken()", async t2 => {
 		t2.test("signs a user audience token with the auth secret", async t3 => {
-			fakeClock(t3, 5_000_000);
+			mockClock(t3, 5_000_000);
 			const { users } = setup();
 			const token = users.signUserToken(users.createUser("Alice"));
 			t3.same(jwt.verify(token, secret), { aud: "user", user: "alice", iat: 5000 });
@@ -246,13 +246,13 @@ t.test("UserManager", async t1 => {
 			t3.equal(user.name, "Alice");
 		});
 		t2.test("accepts a token issued in the same second as tokenValidAfter", async t3 => {
-			fakeClock(t3, 7_000_500);
+			mockClock(t3, 7_000_500);
 			const { users } = setup();
 			const user = users.createUser("Alice");
 			t3.equal(users.verifyUserToken(users.signUserToken(user)).id, "alice");
 		});
 		t2.test("rejects a token issued before tokenValidAfter", async t3 => {
-			const clock = fakeClock(t3, 1_000_000);
+			const clock = mockClock(t3, 1_000_000);
 			const { users } = setup();
 			const user = users.createUser("Alice");
 			const token = users.signUserToken(user);

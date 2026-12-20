@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { fakeClock, settle } from "@clusterio/lib/testing";
+import { mockClock, settle } from "@clusterio/lib/testing";
 
 // Logger stand-in that records error messages
 function recordingLogger() {
@@ -12,12 +12,12 @@ function recordingLogger() {
 t.test("AsyncHook", async t1 => {
 	t1.test("constructor", async t2 => {
 		t2.test("times out handlers after 15 seconds by default", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { logger, errors } = recordingLogger();
 			const hook = new lib.AsyncHook(logger);
 			hook.attach("stuck", () => new Promise(() => {}));
 			const invoked = hook.invoke();
-			t3.strictSame([...clock.timers.values()].map(timer => timer.at - clock.now), [15_000]);
+			t3.strictSame(clock.delays(), [15_000]);
 			clock.advance(14_999);
 			await settle();
 			t3.strictSame(errors, []);

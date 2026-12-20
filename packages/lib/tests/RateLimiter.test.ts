@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { fakeClock } from "@clusterio/lib/testing";
+import { mockClock } from "@clusterio/lib/testing";
 
 function counter(options: { maxRate?: number } = {}) {
 	const state = { count: 0 };
@@ -25,13 +25,13 @@ t.test("RateLimiter", async t1 => {
 
 	t1.test("activate()", async t2 => {
 		t2.test("runs the action right away when within the limit", async t3 => {
-			fakeClock(t3);
+			mockClock(t3);
 			const { limiter, state } = counter();
 			t3.equal(limiter.activate(), true);
 			t3.equal(state.count, 1);
 		});
 		t2.test("delays activations over the limit to when they fit", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { limiter, state } = counter({ maxRate: 2 });
 			limiter.activate();
 			clock.advance(100);
@@ -43,18 +43,18 @@ t.test("RateLimiter", async t1 => {
 			t3.equal(state.count, 2, "run 500ms after the first");
 		});
 		t2.test("runs the action once for many activations over the limit", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { limiter, state } = counter();
 			for (let i = 0; i < 100; i++) {
 				limiter.activate();
 			}
 			t3.equal(state.count, 1);
-			t3.equal(clock.timers.size, 1);
+			t3.equal(clock.pending().length, 1);
 			clock.advance(1000);
 			t3.equal(state.count, 2);
 		});
 		t2.test("counts the delayed run against the limit", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { limiter, state } = counter();
 			limiter.activate();
 			limiter.activate();
@@ -65,7 +65,7 @@ t.test("RateLimiter", async t1 => {
 			t3.equal(state.count, 3);
 		});
 		t2.test("replaces the pending run when activated within the limit first", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { limiter, state } = counter();
 			limiter.activate();
 			limiter.activate();
@@ -73,21 +73,21 @@ t.test("RateLimiter", async t1 => {
 			clock.now += 100;
 			t3.equal(limiter.activate(), true);
 			t3.equal(state.count, 2);
-			t3.equal(clock.timers.size, 0, "pending run cleared");
+			t3.equal(clock.pending().length, 0, "pending run cleared");
 			clock.advance(1000);
 			t3.equal(state.count, 2);
 		});
 		t2.test("still rate limits without an action", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const limiter = new lib.RateLimiter();
 			t3.equal(limiter.activate(), true);
 			t3.equal(limiter.activate(), false);
-			t3.equal(clock.timers.size, 0, "nothing to schedule");
+			t3.equal(clock.pending().length, 0, "nothing to schedule");
 			clock.now += 1000;
 			t3.equal(limiter.activate(), true);
 		});
 		t2.test("skips the delayed run if the action was removed", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { limiter, state } = counter();
 			limiter.activate();
 			limiter.activate();
@@ -100,7 +100,7 @@ t.test("RateLimiter", async t1 => {
 
 	t1.test("cancel()", async t2 => {
 		t2.test("cancels the pending run", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { limiter, state } = counter();
 			limiter.activate();
 			limiter.activate();
@@ -109,7 +109,7 @@ t.test("RateLimiter", async t1 => {
 			t3.equal(state.count, 1);
 		});
 		t2.test("does nothing without a pending run", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { limiter, state } = counter();
 			limiter.cancel();
 			limiter.activate();
@@ -118,7 +118,7 @@ t.test("RateLimiter", async t1 => {
 			t3.equal(state.count, 1);
 		});
 		t2.test("allows activations over the limit to schedule a run again", async t3 => {
-			const clock = fakeClock(t3);
+			const clock = mockClock(t3);
 			const { limiter, state } = counter();
 			limiter.activate();
 			limiter.activate();

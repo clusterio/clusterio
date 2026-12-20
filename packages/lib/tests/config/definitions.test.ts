@@ -6,7 +6,7 @@ function pluginInfo(info: object) {
 }
 
 // Copy of InstanceConfig whose field definitions tests can add to
-function testInstanceConfig() {
+function makeInstanceConfigClass() {
 	class TestInstanceConfig extends lib.InstanceConfig {
 		static fieldDefinitions = { ...lib.InstanceConfig.fieldDefinitions };
 	}
@@ -257,7 +257,7 @@ t.test("InstanceConfig", async t1 => {
 
 t.test("addPluginFieldDefinitions()", async t1 => {
 	t1.test("adds hidden load_plugin and version fields", async t2 => {
-		const Config = testInstanceConfig();
+		const Config = makeInstanceConfigClass();
 		lib.addPluginFieldDefinitions(pluginInfo({ name: "plain" }), "instanceConfigFields", Config);
 		const config = new Config("controller");
 		t2.equal(config.get("plain.load_plugin"), true);
@@ -266,7 +266,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 		t2.equal(Config.fieldDefinitions["plain.version"].hidden, true);
 	});
 	t1.test("merges in the plugin's fields for the given kind", async t2 => {
-		const Config = testInstanceConfig();
+		const Config = makeInstanceConfigClass();
 		lib.addPluginFieldDefinitions(pluginInfo({
 			name: "fields",
 			instanceConfigFields: { "fields.a": { type: "string", initialValue: "a" } },
@@ -277,7 +277,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 		t2.notOk(Object.hasOwn(Config.fieldDefinitions, "fields.b"));
 	});
 	t1.test("rejects fields not named after the plugin", async t2 => {
-		const Config = testInstanceConfig();
+		const Config = makeInstanceConfigClass();
 		t2.throws(
 			() => lib.addPluginFieldDefinitions(pluginInfo({
 				name: "fields",
@@ -287,7 +287,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 		);
 	});
 	t1.test("ignores features outside of instance configs", async t2 => {
-		const Config = testInstanceConfig();
+		const Config = makeInstanceConfigClass();
 		lib.addPluginFieldDefinitions(
 			pluginInfo({ name: "feat", features: ["SavePatching"] }), "hostConfigFields", Config,
 		);
@@ -295,7 +295,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 		t2.equal(Config.fieldDefinitions["feat.load_plugin"].initialValue, true);
 	});
 	t1.test("ignores features without config requirements", async t2 => {
-		const Config = testInstanceConfig();
+		const Config = makeInstanceConfigClass();
 		lib.addPluginFieldDefinitions(pluginInfo({ name: "feat", features: [] }), "instanceConfigFields", Config);
 		const config = new Config("controller", { "factorio.enable_save_patching": false });
 		t2.equal(config.get("feat.load_plugin"), true);
@@ -309,7 +309,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 	]) {
 		t1.test(`${feature} requires ${field}`, async t2 => {
 			t2.test("defaults load_plugin to whether the field is enabled", async t3 => {
-				const Config = testInstanceConfig();
+				const Config = makeInstanceConfigClass();
 				lib.addPluginFieldDefinitions(
 					pluginInfo({ name: "feat", features: [feature] }), "instanceConfigFields", Config,
 				);
@@ -317,7 +317,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 				t3.equal(new Config("controller", { [field]: false }).get("feat.load_plugin"), false);
 			});
 			t2.test("rejects loading the plugin while the field is disabled", async t3 => {
-				const Config = testInstanceConfig();
+				const Config = makeInstanceConfigClass();
 				lib.addPluginFieldDefinitions(
 					pluginInfo({ name: "feat", features: [feature] }), "instanceConfigFields", Config,
 				);
@@ -333,7 +333,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 				t3.doesNotThrow(() => config.set("feat.load_plugin", true));
 			});
 			t2.test("rejects disabling the field while the plugin is loaded", async t3 => {
-				const Config = testInstanceConfig();
+				const Config = makeInstanceConfigClass();
 				lib.addPluginFieldDefinitions(
 					pluginInfo({ name: "feat", features: [feature] }), "instanceConfigFields", Config,
 				);
@@ -350,7 +350,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 	}
 
 	t1.test("requires every listed feature", async t2 => {
-		const Config = testInstanceConfig();
+		const Config = makeInstanceConfigClass();
 		lib.addPluginFieldDefinitions(
 			pluginInfo({ name: "feat", features: ["SavePatching", "ScriptCommands"] }),
 			"instanceConfigFields", Config,
