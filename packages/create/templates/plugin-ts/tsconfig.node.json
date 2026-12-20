@@ -10,5 +10,5 @@
 		"outDir": "${configDir}/dist/node"
 	},
 	"include": ["./**/*.ts"],
-	"exclude": ["test/*", "./dist/*"],
+	"exclude": ["tests/*", "./dist/*"],
 }

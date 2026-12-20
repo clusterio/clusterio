@@ -43,6 +43,7 @@ t.test("create --mode plugin-template", async t1 => {
 			t2.equal(await exists(path.join(dir, `instance.${ext}`)), has("instance") || has("module"));
 			t2.equal(await exists(path.join(dir, "module/globals.lua")), has("module") && has("instance"));
 			t2.equal(await exists(path.join(dir, `web/index.${ext}x`)), webBuild);
+			t2.ok(await exists(path.join(dir, `tests/index.test.${ext}`)), "has a sample test");
 		});
 	}
 });

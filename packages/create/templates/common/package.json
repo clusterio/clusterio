@@ -10,7 +10,19 @@
 	"main": "index.js",
 //%endif
 	"scripts": {
-		"prepare": "__prepare__"
+		"prepare": "__prepare__",
+//%if typescript
+		"test": "tsc --build && tap"
+//%endif
+//%if !typescript
+		"test": "tap"
+//%endif
+	},
+	"tap": {
+//%if typescript
+		"type-strip-only": true,
+//%endif
+		"allow-incomplete-coverage": true
 	},
 	"engines": {
 		"node": "__node_version__"
@@ -19,7 +31,7 @@
 //%if controller
 		"@clusterio/controller": "^__clusterio_version__",
 //%endif
-//%if host
+//%if host | instance
 		"@clusterio/host": "^__clusterio_version__",
 //%endif
 //%if ctl
@@ -27,28 +39,28 @@
 //%endif
 		"@clusterio/lib": "^__clusterio_version__"
 	},
-//%if controller | host | ctl
+//%if controller | host | instance | ctl
 	"peerDependenciesMeta": {
 //%endif
 //%if controller
 		"@clusterio/controller": {
 			"optional": true
 //%endif
-//%if controller & host | controller & ctl
+//%if controller & host | controller & instance | controller & ctl
 		},
 //%endif
-//%if host
+//%if host | instance
 		"@clusterio/host": {
 			"optional": true
 //%endif
-//%if host & ctl
+//%if host & ctl | instance & ctl
 		},
 //%endif
 //%if ctl
 		"@clusterio/ctl": {
 			"optional": true
 //%endif
-//%if controller | host | ctl
+//%if controller | host | instance | ctl
 		}
 	},
 //%endif
@@ -76,13 +88,14 @@
 //%if web_build
 		"@clusterio/web_ui": "^__clusterio_version__",
 //%endif
-//%if host
+//%if host | instance
 		"@clusterio/host": "^__clusterio_version__",
 //%endif
 //%if ctl
 		"@clusterio/ctl": "^__clusterio_version__",
 //%endif
-		"@clusterio/lib": "^__clusterio_version__"
+		"@clusterio/lib": "^__clusterio_version__",
+		"tap": "^21.8.1"
 	},
 	"dependencies": {
 		"@sinclair/typebox": "^0.34.52"

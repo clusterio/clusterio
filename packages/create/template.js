@@ -103,6 +103,7 @@ export async function copyPluginTemplates(pluginName, templates) {
 	files.set(".npmignore", path.join(commonPath, "template.npmignore"));
 	files.set("package.json", path.join(commonPath, "package.json"));
 	files.set(`index.${ext}`, path.join(templatePath, `index.${ext}`));
+	files.set(`tests/index.test.${ext}`, path.join(templatePath, `test_index.${ext}`));
 
 	// Files and dependencies to support typescript
 	if (!javascriptOnly) {
