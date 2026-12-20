@@ -13,10 +13,10 @@ import type { ControllerPluginContext } from "../src/BaseControllerPlugin.js";
 import HostRecord from "../src/HostRecord.js";
 import InstanceRecord from "../src/InstanceRecord.js";
 
-/** Auth secret set on controllers made by testController */
+/** Auth secret set on controllers made by setupController */
 export const testAuthSecret = Buffer.from("TestSecretDoNotUse").toString("base64");
 
-export type TestControllerOptions = {
+export type SetupControllerOptions = {
 	/** Database directory, defaults to a test dir with an empty mods directory */
 	dir?: string,
 	/** Config fields set on top of the test defaults */
@@ -39,7 +39,7 @@ export type TestControllerOptions = {
  * @param options - Config and constructor arguments.
  * @returns the controller and its test dir.
  */
-export function testController(t: Test, options: TestControllerOptions = {}) {
+export function setupController(t: Test, options: SetupControllerOptions = {}) {
 	const dir = options.dir ?? t.testdir({ mods: {} });
 	const config = new lib.ControllerConfig("controller", {
 		"controller.database_directory": dir,
@@ -131,7 +131,7 @@ export function addUser(controller: Controller, name: string, permissions?: stri
 	return user;
 }
 
-export type TestControllerPluginOptions = TestControllerOptions & {
+export type SetupControllerPluginOptions = SetupControllerOptions & {
 	/** Plugin info, the plugin export of the plugin's index */
 	plugin: lib.PluginDeclaration,
 	/** The plugin's controller entrypoint */
@@ -151,10 +151,10 @@ export type TestControllerPluginOptions = TestControllerOptions & {
  * @returns the controller, its sendTo interceptor, the plugin's log and a
  *     handler caller with messages coming from instance 1 by default.
  */
-export async function testControllerPlugin(t: Test, options: TestControllerPluginOptions) {
+export async function setupControllerPlugin(t: Test, options: SetupControllerPluginOptions) {
 	const info = options.plugin as lib.PluginNodeEnvInfo;
 	registerPlugin(info);
-	const made = testController(t, { plugins: [info], ...options });
+	const made = setupController(t, { plugins: [info], ...options });
 	const { controller } = made;
 	await options.setup?.(controller);
 	const sendTo = interceptSendTo(t, controller);

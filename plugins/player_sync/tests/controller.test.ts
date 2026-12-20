@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { addInstance, testControllerPlugin } from "@clusterio/controller/testing";
+import { addInstance, setupControllerPlugin } from "@clusterio/controller/testing";
 import { mockClock, readJson } from "@clusterio/lib/testing";
 import controllerEntrypoint from "../dist/node/controller.js";
 import { components as allComponents } from "../dist/node/components.js";
@@ -28,7 +28,7 @@ async function load(t1: Test, options: {
 	const files = Object.entries(options.files ?? {}).map(([name, content]) => (
 		[name, typeof content === "string" ? content : JSON.stringify(content)]
 	));
-	const loaded = await testControllerPlugin(t1, {
+	const loaded = await setupControllerPlugin(t1, {
 		plugin,
 		entrypoint: controllerEntrypoint,
 		dir: options.dir ?? t1.testdir(Object.fromEntries(files)),

@@ -8,7 +8,7 @@ import { interceptSendTo, nullLogger, registerPlugin } from "@clusterio/lib/test
 import { CtlHooks, type CtlPluginContext } from "../src/BaseCtlPlugin.js";
 import { CommandOutput, type OutputFormat } from "../src/command_ops.js";
 
-export type TestCtlPluginOptions = {
+export type SetupCtlPluginOptions = {
 	/** Plugin info, the plugin export of the plugin's index */
 	plugin: lib.PluginDeclaration,
 	/** The plugin's ctl entrypoint */
@@ -28,7 +28,7 @@ export type TestCtlPluginOptions = {
  * @returns the root command tree, the control, its sendTo interceptor,
  *     run() to run a command and printed() for the lines it logged.
  */
-export async function testCtlPlugin(t: Test, options: TestCtlPluginOptions) {
+export async function setupCtlPlugin(t: Test, options: SetupCtlPluginOptions) {
 	const info = options.plugin as lib.PluginNodeEnvInfo;
 	registerPlugin(info);
 	const hooks = new CtlHooks(nullLogger());

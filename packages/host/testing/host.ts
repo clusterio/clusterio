@@ -5,18 +5,18 @@ import { nullLogger } from "@clusterio/lib/testing";
 import Host from "../src/Host.js";
 import Instance from "../src/Instance.js";
 import { HostConnector } from "../host.js";
-import { testInstance } from "./instance.js";
+import { setupInstance } from "./instance.js";
 
 /**
  * Host that is not connected to a controller.
  *
  * Messages to the controller are dropped. Instance.fromConfig makes
- * instances with testInstance, so starting one never spawns Factorio.
+ * instances with setupInstance, so starting one never spawns Factorio.
  *
  * @param t - Test the host belongs to.
  * @returns the host, the instances it created by ID and helpers.
  */
-export function testHost(t: Test) {
+export function setupHost(t: Test) {
 	const dir = t.testdir();
 	const config = new lib.HostConfig("host", { "host.instances_directory": dir });
 	const logger = nullLogger();
@@ -24,7 +24,7 @@ export function testHost(t: Test) {
 	t.intercept(host, "send", { value: () => {} });
 	t.intercept(host.connector, "forward", { value: () => {} });
 
-	const instances = new Map<number, ReturnType<typeof testInstance>>();
+	const instances = new Map<number, ReturnType<typeof setupInstance>>();
 	let held: (() => void)[] | undefined;
 	t.intercept(Instance, "fromConfig", {
 		value: async (
@@ -33,7 +33,7 @@ export function testHost(t: Test) {
 			if (held) {
 				await new Promise<void>(resolve => held!.push(resolve));
 			}
-			const made = testInstance(t, { config: instanceConfig, host: fromHost, connector, dir: instanceDir });
+			const made = setupInstance(t, { config: instanceConfig, host: fromHost, connector, dir: instanceDir });
 			made.instance._status = "starting";
 			instances.set(made.instance.id, made);
 			return made.instance;

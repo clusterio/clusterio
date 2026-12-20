@@ -3,7 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { addInstance, testControllerPlugin } from "@clusterio/controller/testing";
+import { addInstance, setupControllerPlugin } from "@clusterio/controller/testing";
 import { addr, interceptCalls, listen, mockClock, readJson } from "@clusterio/lib/testing";
 import controllerEntrypoint from "../dist/node/controller.js";
 import { plugin } from "../dist/node/index.js";
@@ -23,7 +23,7 @@ type Options = {
  */
 async function load(t1: Test, { dir, method = "simple", log = false }: Options = {}) {
 	const clock = mockClock(t1);
-	const loaded = await testControllerPlugin(t1, {
+	const loaded = await setupControllerPlugin(t1, {
 		plugin,
 		entrypoint: controllerEntrypoint,
 		dir,

@@ -4,7 +4,7 @@ import t, { type Test } from "tap";
 import jwt from "jsonwebtoken";
 import * as lib from "@clusterio/lib";
 import type { Controller } from "@clusterio/controller";
-import { addHost, addInstance, testAuthSecret, testControllerPlugin } from "@clusterio/controller/testing";
+import { addHost, addInstance, testAuthSecret, setupControllerPlugin } from "@clusterio/controller/testing";
 import { listen, mockClock } from "@clusterio/lib/testing";
 import controllerEntrypoint, { _generateCode } from "../dist/node/controller.js";
 import { plugin } from "../dist/node/index.js";
@@ -28,7 +28,7 @@ function mockRandomBytes(t1: Test, result: Buffer | Error) {
 /** Controller with the plugin loaded and its app listening on a random port */
 async function load(t1: Test) {
 	const clock = mockClock(t1, 1_000_000);
-	const loaded = await testControllerPlugin(t1, {
+	const loaded = await setupControllerPlugin(t1, {
 		plugin,
 		entrypoint: controllerEntrypoint,
 		config: { "controller.public_url": "https://controller.example/" },

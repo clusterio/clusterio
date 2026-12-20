@@ -21,7 +21,7 @@ export interface CapturedLog {
 	restore: () => void,
 }
 
-export type TestInstanceOptions = {
+export type SetupInstanceOptions = {
 	/** Called with the instance config before the instance is created */
 	configure?: (config: lib.InstanceConfig) => void,
 	/** Config to use instead of a new one named test */
@@ -49,7 +49,7 @@ export type TestInstanceOptions = {
  * @param options - Parts of the instance to supply instead of the defaults.
  * @returns the instance, its server, the messages it sent and its logs.
  */
-export function testInstance(t: Test, options: TestInstanceOptions = {}) {
+export function setupInstance(t: Test, options: SetupInstanceOptions = {}) {
 	const dir = options.dir ?? t.testdir();
 	let config = options.config;
 	if (!config) {
@@ -101,7 +101,7 @@ export function testInstance(t: Test, options: TestInstanceOptions = {}) {
 	return { instance, server, host, hostConnector, dir, sent, statuses, logs };
 }
 
-export type TestInstancePluginOptions = TestInstanceOptions & {
+export type SetupInstancePluginOptions = SetupInstanceOptions & {
 	/** Plugin info, the plugin export of the plugin's index */
 	plugin: lib.PluginDeclaration,
 	/** The plugin's instance entrypoint */
@@ -111,21 +111,21 @@ export type TestInstancePluginOptions = TestInstanceOptions & {
 };
 
 /**
- * Instance from testInstance with one plugin loaded from its entrypoint.
+ * Instance from setupInstance with one plugin loaded from its entrypoint.
  *
  * RCON commands and messages sent are intercepted, handle() calls the
  * handlers the plugin registered with messages from the controller and
  * the plugin logs to a recording logger.
  *
  * @param t - Test the instance belongs to.
- * @param options - Plugin, entrypoint and testInstance options.
- * @returns what testInstance returns plus the interceptors, the plugin's
+ * @param options - Plugin, entrypoint and setupInstance options.
+ * @returns what setupInstance returns plus the interceptors, the plugin's
  *     log, a handler caller and ipc() to emit IPC events from Factorio.
  */
-export async function testInstancePlugin(t: Test, options: TestInstancePluginOptions) {
+export async function setupInstancePlugin(t: Test, options: SetupInstancePluginOptions) {
 	const info = options.plugin as lib.PluginNodeEnvInfo;
 	registerPlugin(info);
-	const made = testInstance(t, options);
+	const made = setupInstance(t, options);
 	const { instance, host } = made;
 	instance._status = options.status ?? "running";
 	const rcon = interceptRcon(t, instance);

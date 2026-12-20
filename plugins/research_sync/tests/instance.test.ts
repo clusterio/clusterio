@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { testInstancePlugin } from "@clusterio/host/testing";
+import { setupInstancePlugin } from "@clusterio/host/testing";
 import { deferred, settle } from "@clusterio/lib/testing";
 import instanceEntrypoint from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
@@ -16,7 +16,7 @@ const queueState = "/sc research_sync.queue_state()";
  * the controller replies to syncs with nothing.
  */
 async function load(t1: Test) {
-	const loaded = await testInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
+	const loaded = await setupInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
 	const { instance, rcon, sendTo } = loaded;
 	rcon.reply("/sc research_sync.dump_technologies()", "[]");
 	rcon.reply(queueState, JSON.stringify({ follow: false }));

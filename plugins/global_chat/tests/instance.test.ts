@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { testInstancePlugin } from "@clusterio/host/testing";
+import { setupInstancePlugin } from "@clusterio/host/testing";
 import instanceEntrypoint, { _removeTags } from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
 import { ChatEvent } from "../dist/node/messages.js";
@@ -12,7 +12,7 @@ function chat(message: string) {
 
 /** Instance with the plugin loaded, the host connected to the controller unless changed */
 async function load(t1: Test) {
-	const loaded = await testInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
+	const loaded = await setupInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
 	const { sendTo } = loaded;
 	/** Chat messages the instance sent to the other instances */
 	function chats() {

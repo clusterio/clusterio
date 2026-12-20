@@ -8,7 +8,7 @@ import type Host from "../dist/node/src/Host.js";
 import { BaseInstancePlugin } from "../dist/node/src/BaseInstancePlugin.js";
 import Instance from "../dist/node/src/Instance.js";
 import * as patchModule from "../dist/node/src/patch.js";
-import { testInstance, type TestInstanceOptions } from "@clusterio/host/testing";
+import { setupInstance, type SetupInstanceOptions } from "@clusterio/host/testing";
 import { nullLogger } from "@clusterio/lib/testing";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -65,10 +65,10 @@ function setting(field: string, value: unknown) {
 	return (config: lib.InstanceConfig) => { (config as any).set(field, value); };
 }
 
-/** testInstance on a host stub, with the saves directory created */
-async function makeInstance(tt: Test, options: TestInstanceOptions & { hostExtra?: Record<string, unknown> } = {}) {
+/** setupInstance on a host stub, with the saves directory created */
+async function makeInstance(tt: Test, options: SetupInstanceOptions & { hostExtra?: Record<string, unknown> } = {}) {
 	const { hostExtra, ...rest } = options;
-	const result = testInstance(tt, { host: stubHost(hostExtra), ...rest });
+	const result = setupInstance(tt, { host: stubHost(hostExtra), ...rest });
 	await fs.mkdir(path.join(result.dir, "saves"), { recursive: true });
 	return result;
 }
@@ -177,7 +177,7 @@ function captureInterval(tt: Test) {
 
 /** Instance with _autosave1.zip in its saves directory and players online since the last autosave */
 async function autosaveInstance(test: Test, slots = 5) {
-	const result = testInstance(test, {
+	const result = setupInstance(test, {
 		configure: config => config.set("factorio.player_online_autosave_slots", slots),
 	});
 	const saves = result.instance.path("saves");
@@ -1552,7 +1552,7 @@ t.test("Instance", async t1 => {
 			return calls;
 		}
 		t2.test("stops when the server throws before spawning Factorio", async t3 => {
-			const { instance, server, statuses, logs } = testInstance(t3);
+			const { instance, server, statuses, logs } = setupInstance(t3);
 			t3.intercept(instance, "prepare", { value: async () => {} });
 			t3.intercept(instance, "prepareSave", { value: async () => "save.zip" });
 			t3.intercept(instance, "writeServerSettings", { value: async () => ({}) });
@@ -1843,14 +1843,14 @@ t.test("Instance", async t1 => {
 			t3.same(statuses(), ["running", "stopping"]);
 		});
 		t2.test("finishes the stop when the server never started", async t3 => {
-			const { instance, statuses } = testInstance(t3);
+			const { instance, statuses } = setupInstance(t3);
 			instance.notifyStatus("starting");
 			await instance.stop();
 			t3.equal(instance.status, "stopped");
 			t3.same(statuses(), ["starting", "stopping", "stopped"]);
 		});
 		t2.test("does nothing when stopped", async t3 => {
-			const { instance, statuses } = testInstance(t3);
+			const { instance, statuses } = setupInstance(t3);
 			instance.notifyStatus("stopped");
 			await instance.stop();
 			t3.same(statuses(), ["stopped"]);

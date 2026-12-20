@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { addInstance, testControllerPlugin } from "@clusterio/controller/testing";
+import { addInstance, setupControllerPlugin } from "@clusterio/controller/testing";
 import { addr, mockClock, readJson } from "@clusterio/lib/testing";
 import controllerEntrypoint, { queueChanges } from "../dist/node/controller.js";
 import { plugin } from "../dist/node/index.js";
@@ -19,7 +19,7 @@ const known = addr({ instanceId: 1 });
  */
 async function load(t1: Test, dir?: string) {
 	const clock = mockClock(t1);
-	const loaded = await testControllerPlugin(t1, {
+	const loaded = await setupControllerPlugin(t1, {
 		plugin,
 		entrypoint: controllerEntrypoint,
 		dir,

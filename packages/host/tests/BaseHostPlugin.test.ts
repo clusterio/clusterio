@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { BaseHostPlugin, HostHooks } from "../dist/node/src/BaseHostPlugin.js";
-import { testHost } from "@clusterio/host/testing";
+import { setupHost } from "@clusterio/host/testing";
 import { nullLogger } from "@clusterio/lib/testing";
 
 const info = { name: "test" } as lib.PluginNodeEnvInfo;
@@ -37,13 +37,13 @@ t.test("HostHooks", async t1 => {
 t.test("BaseHostPlugin", async t1 => {
 	t1.test("constructor", async t2 => {
 		t2.test("attaches no hooks for a plugin without handlers", async t3 => {
-			const { host } = testHost(t3);
+			const { host } = setupHost(t3);
 			const plugin = new BaseHostPlugin(info, host, nullLogger());
 			await plugin.init();
 			t3.equal(host.hooks.size, 0);
 		});
 		t2.test("attaches every overridden handler bound to the plugin", async t3 => {
-			const { host } = testHost(t3);
+			const { host } = setupHost(t3);
 			const plugin = new AllHooksPlugin(info, host, nullLogger());
 			t3.same([...host.hooks.attached], ["test"]);
 
@@ -66,7 +66,7 @@ t.test("BaseHostPlugin", async t1 => {
 			class ReadyPlugin extends BaseHostPlugin {
 				async onReady() {}
 			}
-			const { host } = testHost(t3);
+			const { host } = setupHost(t3);
 			void new ReadyPlugin(info, host, nullLogger());
 			t3.equal(host.hooks.ready.size, 1);
 			t3.equal(host.hooks.shutdown.size, 0);
@@ -76,7 +76,7 @@ t.test("BaseHostPlugin", async t1 => {
 
 	t1.test("fromContext()", async t2 => {
 		t2.test("constructs the subclass from a load context", async t3 => {
-			const { host } = testHost(t3);
+			const { host } = setupHost(t3);
 			const logger = nullLogger();
 			const plugin = AllHooksPlugin.fromContext({ plugin: info, host, logger } as any);
 			t3.ok(plugin instanceof AllHooksPlugin);
@@ -89,7 +89,7 @@ t.test("BaseHostPlugin", async t1 => {
 
 	t1.test("detachHooks()", async t2 => {
 		t2.test("removes the plugin's handlers and leaves others", async t3 => {
-			const { host } = testHost(t3);
+			const { host } = setupHost(t3);
 			const plugin = new AllHooksPlugin(info, host, nullLogger());
 			void new AllHooksPlugin({ name: "other" } as lib.PluginNodeEnvInfo, host, nullLogger());
 			plugin.detachHooks();

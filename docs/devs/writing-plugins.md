@@ -1110,10 +1110,10 @@ Install tap as a dev dependency and import them from `@clusterio/lib/testing` an
 ```js
 import t from "tap";
 import { nullLogger } from "@clusterio/lib/testing";
-import { testInstance } from "@clusterio/host/testing";
+import { setupInstance } from "@clusterio/host/testing";
 
 t.test("instance plugin", async t1 => {
-    const { instance } = testInstance(t1);
+    const { instance } = setupInstance(t1);
     // ...
 });
 ```

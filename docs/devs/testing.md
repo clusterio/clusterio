@@ -93,28 +93,34 @@ Test doubles are named by what they do:
 
 Don't call anything fake.
 
+Helpers that build something for a test are named by what they return:
+
+- `setup` builds the real object, wires interceptors into it and returns them alongside it: `setupHost`, `setupInstance`, `setupController`, `setupInstancePlugin`.
+- `test` registers subtests on `t` and returns nothing to work with: `testJsonSerialisable`, `testTransitionMap`.
+- `mock` returns a stand-in instead of the real thing, as above.
+
 #### Plugins
 
 A plugin test loads the plugin's entrypoint into a real controller or instance:
 
 ```ts
 import t from "tap";
-import { testControllerPlugin } from "@clusterio/controller/testing";
-import { testInstancePlugin } from "@clusterio/host/testing";
+import { setupControllerPlugin } from "@clusterio/controller/testing";
+import { setupInstancePlugin } from "@clusterio/host/testing";
 import controllerEntrypoint from "../dist/node/controller.js";
 import instanceEntrypoint from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
 import { ItemsRequest, ItemsEvent } from "../dist/node/messages.js";
 
 t.test("controller stores items", async t1 => {
-	const { handle, sendTo } = await testControllerPlugin(t1, { plugin, entrypoint: controllerEntrypoint });
+	const { handle, sendTo } = await setupControllerPlugin(t1, { plugin, entrypoint: controllerEntrypoint });
 	await handle(new ItemsEvent(["iron"]));
 	t1.strictSame(await handle(new ItemsRequest()), ["iron"]);
 	t1.strictSame(sendTo.of(ItemsEvent), [new ItemsEvent(["iron"])]);
 });
 
 t.test("instance forwards items", async t1 => {
-	const { ipc, rcon, sendTo } = await testInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
+	const { ipc, rcon, sendTo } = await setupInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
 	sendTo.reply(ItemsRequest, ["iron"]);
 	rcon.reply("/sc items.dump()", "[]");
 	ipc("items", ["copper"]);
@@ -124,8 +130,8 @@ t.test("instance forwards items", async t1 => {
 
 Both register the plugin's config fields and messages, intercept `sendTo` and give the plugin a recording logger as `log`.
 `handle(message, src?, dst?)` calls the handler the plugin registered for the message, after passing the message and the response through JSON and their schemas, as a link would.
-`testControllerPlugin` puts the database in a test dir, takes `setup` to add instances or users before the entrypoint runs, and sends from instance 1 by default.
-`testInstancePlugin` makes a running instance with `testInstance`, intercepts `sendRcon` and adds `ipc(name, data)` to emit the plugin's IPC events.
+`setupControllerPlugin` puts the database in a test dir, takes `setup` to add instances or users before the entrypoint runs, and sends from instance 1 by default.
+`setupInstancePlugin` makes a running instance with `setupInstance`, intercepts `sendRcon` and adds `ipc(name, data)` to emit the plugin's IPC events.
 
 #### From lib
 
@@ -158,16 +164,16 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 
 #### From host
 
-- `testInstance(t)` makes an `Instance` on a real `FactorioServer`.
+- `setupInstance(t)` makes an `Instance` on a real `FactorioServer`.
   The server methods that spawn or talk to Factorio throw until the test intercepts them, so these tests never start a process.
-- `testHost(t)` makes a `Host` without a controller whose instances come from `testInstance`.
-- `testInstancePlugin(t, { plugin, entrypoint })`, see above.
+- `setupHost(t)` makes a `Host` without a controller whose instances come from `setupInstance`.
+- `setupInstancePlugin(t, { plugin, entrypoint })`, see above.
 
 #### From controller
 
-- `testController(t)` makes a `Controller` that is not started, with its database in a test dir and the auth secret `testAuthSecret`.
+- `setupController(t)` makes a `Controller` that is not started, with its database in a test dir and the auth secret `testAuthSecret`.
 - `addInstance`, `addHost` and `addUser` add records to it.
-- `testControllerPlugin(t, { plugin, entrypoint })`, see above.
+- `setupControllerPlugin(t, { plugin, entrypoint })`, see above.
 
 
 ## Running

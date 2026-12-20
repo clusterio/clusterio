@@ -1,5 +1,5 @@
 import t, { type Test } from "tap";
-import { testInstancePlugin } from "@clusterio/host/testing";
+import { setupInstancePlugin } from "@clusterio/host/testing";
 import { deferred, settle } from "@clusterio/lib/testing";
 import instanceEntrypoint, * as instancePlugin from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
@@ -13,7 +13,7 @@ let nextInstanceId = 1;
 async function load(t1: Test, ...replies: unknown[]) {
 	const instanceId = nextInstanceId;
 	nextInstanceId += 1;
-	const loaded = await testInstancePlugin(t1, {
+	const loaded = await setupInstancePlugin(t1, {
 		plugin,
 		entrypoint: instanceEntrypoint,
 		configure: config => {

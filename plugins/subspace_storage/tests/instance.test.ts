@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { testInstancePlugin } from "@clusterio/host/testing";
+import { setupInstancePlugin } from "@clusterio/host/testing";
 import { deferred, mockClock, settle } from "@clusterio/lib/testing";
 import instanceEntrypoint from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
@@ -12,7 +12,7 @@ import { GetStorageRequest, Item, PlaceEvent, RemoveRequest, UpdateStorageEvent 
  */
 async function load(t1: Test, { log = false } = {}) {
 	const clock = mockClock(t1, 1_700_000_000_000);
-	const loaded = await testInstancePlugin(t1, {
+	const loaded = await setupInstancePlugin(t1, {
 		plugin,
 		entrypoint: instanceEntrypoint,
 		configure: config => { config.set("subspace_storage.log_item_transfers", log); },

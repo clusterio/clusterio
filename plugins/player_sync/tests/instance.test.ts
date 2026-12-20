@@ -2,7 +2,7 @@ import util from "node:util";
 import zlib from "node:zlib";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { testInstancePlugin } from "@clusterio/host/testing";
+import { setupInstancePlugin } from "@clusterio/host/testing";
 import { recordingLogger, settle, waitFor } from "@clusterio/lib/testing";
 import instanceEntrypoint, { applyRecipeNotificationDelta, recipeNotificationDelta } from "../dist/node/instance.js";
 import { components, type Component } from "../dist/node/components.js";
@@ -38,7 +38,7 @@ const chunkArg = "'((?:[^'\\\\]|\\\\.)*)'";
  * tests wait real time with lib.wait before checking nothing happened.
  */
 async function load(t1: Test, configure?: (config: lib.InstanceConfig) => void) {
-	const loaded = await testInstancePlugin(t1, {
+	const loaded = await setupInstancePlugin(t1, {
 		plugin,
 		entrypoint: instanceEntrypoint,
 		configure: config => {

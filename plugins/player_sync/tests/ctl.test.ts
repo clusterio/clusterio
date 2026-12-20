@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { testCtlPlugin } from "@clusterio/ctl/testing";
+import { setupCtlPlugin } from "@clusterio/ctl/testing";
 import ctlEntrypoint from "../dist/node/ctl.js";
 import { plugin as info } from "../dist/node/index.js";
 import * as msg from "../dist/node/messages.js";
@@ -16,7 +16,7 @@ const storedData = playerData("alice", 2, {
 });
 
 t.test("adds the player-sync command tree", async t1 => {
-	const { command } = await testCtlPlugin(t1, { plugin: info, entrypoint: ctlEntrypoint });
+	const { command } = await setupCtlPlugin(t1, { plugin: info, entrypoint: ctlEntrypoint });
 	const commands = command("player-sync");
 	t1.ok(commands instanceof lib.CommandTree);
 	t1.strictSame([...(commands as lib.CommandTree).subCommands.keys()].sort(), [
@@ -25,7 +25,7 @@ t.test("adds the player-sync command tree", async t1 => {
 });
 
 t.test("command definitions", async t1 => {
-	const { command } = await testCtlPlugin(t1, { plugin: info, entrypoint: ctlEntrypoint });
+	const { command } = await setupCtlPlugin(t1, { plugin: info, entrypoint: ctlEntrypoint });
 	const commands = command("player-sync");
 	// Stands in for yargs, the plugin has no dependency on it
 	const defined: Record<string, Record<string, object>> = {};
@@ -59,7 +59,7 @@ t.test("command definitions", async t1 => {
  * recorded. run() returns the lines printed so far.
  */
 async function testCtl(t1: Test, format: "human" | "json" = "human") {
-	const loaded = await testCtlPlugin(t1, { plugin: info, entrypoint: ctlEntrypoint, format });
+	const loaded = await setupCtlPlugin(t1, { plugin: info, entrypoint: ctlEntrypoint, format });
 	const { sendTo, printed } = loaded;
 	sendTo.reply(lib.InstanceDetailsGetRequest, request => (
 		new lib.InstanceDetails("Test", request.instanceId, undefined, undefined, "running", undefined)

@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { testInstancePlugin } from "@clusterio/host/testing";
+import { setupInstancePlugin } from "@clusterio/host/testing";
 import { settle } from "@clusterio/lib/testing";
 import instanceEntrypoint from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
@@ -8,7 +8,7 @@ import { FetchPlayerCodeRequest, SetVerifyCodeRequest } from "../dist/node/messa
 
 /** Instance with the plugin loaded, the host connected to the controller unless changed */
 async function load(t1: Test) {
-	const loaded = await testInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
+	const loaded = await setupInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
 	/** Emit an IPC event and wait for the handler to finish */
 	async function emit(event: unknown) {
 		loaded.ipc("player_auth", event);
