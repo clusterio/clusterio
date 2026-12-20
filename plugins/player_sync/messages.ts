@@ -339,11 +339,11 @@ export class DownloadResponse {
 	}
 
 	static jsonSchema = Type.Object({
-		"playerData": Type.Optional(jsonPlayerData),
+		"playerData": Type.Optional(Type.Union([jsonPlayerData, Type.Null()])),
 	});
 
 	static fromJSON(json: Static<typeof DownloadResponse.jsonSchema>): DownloadResponse {
-		return new this(json.playerData as IpcPlayerData);
+		return new this((json.playerData ?? null) as IpcPlayerData | null);
 	}
 }
 
