@@ -9,79 +9,19 @@ import nodeStream from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as lib from "@clusterio/lib";
 import * as controllerPackage from "@clusterio/controller";
-import Controller from "../dist/node/src/Controller.js";
+import {
+	addHostConnection, addUser, postJson, serveController, setupController,
+} from "@clusterio/controller/testing";
+import type Controller from "../dist/node/src/Controller.js";
 import * as routes from "../dist/node/src/routes.js";
-import { nullLogger } from "@clusterio/lib/testing";
+import {
+	deferred, errorWithCode, inTestdir, interceptCalls, mockClock, recordingLogger, waitFor, zipBuffer,
+} from "@clusterio/lib/testing";
 
-const authSecret = Buffer.from("TestSecretDoNotUse").toString("base64");
 const modInfo = JSON.stringify({
 	name: "empty_mod", version: "1.0.0", title: "An Empty Mod", author: "Me",
 	description: "An empty mod for testing", factorio_version: "1.1", dependencies: [],
 });
-
-async function readAll(readable: AsyncIterable<Buffer>) {
-	const chunks: Buffer[] = [];
-	for await (const chunk of readable) {
-		chunks.push(chunk);
-	}
-	return Buffer.concat(chunks);
-}
-
-async function zipBuffer(files: [string, string | Buffer][]) {
-	const writer = new lib.ZipWriter();
-	const output = readAll(writer.outputStream);
-	for (const [name, content] of files) {
-		await writer.addBuffer(Buffer.from(content), name);
-	}
-	await writer.end();
-	return await output;
-}
-
-/** Waits until cond returns true, polling every few milliseconds */
-async function waitFor(cond: () => boolean | Promise<boolean>, what = "condition") {
-	for (let i = 0; i < 400; i++) {
-		if (await cond()) {
-			return;
-		}
-		await lib.wait(5);
-	}
-	throw new Error(`Timed out waiting for ${what}`);
-}
-
-/**
- * Replace setInterval with a recorder, so the progress checks of
- * guardRequest only run when the test calls tick().
- */
-function manualChecks(t1: Test) {
-	const realClearInterval = globalThis.clearInterval;
-	const checks: { fn: () => void, ms: number, cleared: boolean }[] = [];
-	t1.intercept(globalThis, "setInterval", {
-		value: (fn: () => void, ms: number) => {
-			const check = { fn, ms, cleared: false };
-			checks.push(check);
-			return check;
-		},
-	});
-	t1.intercept(globalThis, "clearInterval", {
-		value: (id: any) => {
-			const check = checks.find(c => c === id);
-			if (check) {
-				check.cleared = true;
-			} else {
-				realClearInterval(id);
-			}
-		},
-	});
-	return {
-		checks,
-		get active() { return checks.filter(check => !check.cleared); },
-		tick() {
-			for (const check of checks.filter(c => !c.cleared)) {
-				check.fn();
-			}
-		},
-	};
-}
 
 /** Shorten the time an answered upload is drained for from 1 s to 10 ms */
 function fastDrain(t1: Test) {
@@ -96,46 +36,33 @@ function fastDrain(t1: Test) {
 	return delays;
 }
 
-async function setup(t1: Test, checkIntervalMs = 1000, burstAllowanceBytes = 0) {
-	const dir = t1.testdir({ mods: {} });
-	const config = new lib.ControllerConfig("controller");
-	config.set("controller.auth_secret", authSecret);
-	config.set("controller.mods_directory", path.join(dir, "mods"));
-	const controller = new Controller(nullLogger(), nullLogger() as any, [], config) as any;
-	// Keeps express from printing errors to stderr
-	controller.app.set("env", "test");
-	controller.roles.set(new lib.Role(5, "Admin", "", new Set(["core.admin"])));
-	controller.roles.set(new lib.Role(6, "Nobody", "", new Set()));
-	const admin = controller.users.createUser("admin");
-	admin.addRole(5);
-	const player = controller.users.createUser("player");
-	player.addRole(6);
+type SetupOptions = {
+	/** Controller database directory */
+	dir?: string,
+	/** Interval of the progress checks, which only the guardRequest() tests let run */
+	checkIntervalMs?: number,
+	burstAllowanceBytes?: number,
+};
 
-	const guard = manualChecks(t1);
-	routes.addRouteHandlers(controller.app, checkIntervalMs, burstAllowanceBytes);
-	const server = http.createServer(routes.httpServerOptions, controller.app);
-	const sockets: net.Socket[] = [];
-	server.on("connection", socket => { sockets.push(socket); });
-	server.listen(0, "127.0.0.1");
-	await events.once(server, "listening");
-	t1.teardown(() => {
-		for (const stream of [...controller.app.locals.streams.values()]) {
-			stream.events.emit("close");
-		}
-		server.closeAllConnections();
-		server.close();
+/** Controller app served on localhost, with an admin and a player that has no permissions */
+async function setup(t1: Test, options: SetupOptions = {}) {
+	const log = recordingLogger();
+	const { controller, dir } = setupController(t1, {
+		logger: log.logger,
+		dir: options.dir,
 	});
+	const admin = addUser(controller, "admin", ["core.admin"]);
+	const player = addUser(controller, "player", []);
+	routes.addRouteHandlers(controller.app, options.checkIntervalMs ?? 2 ** 31 - 1, options.burstAllowanceBytes ?? 0);
 	return {
-		controller,
-		server,
-		sockets,
-		guard,
+		...await serveController(t1, controller),
+		controller: controller as any,
+		log,
 		dir,
-		url: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`,
 		admin,
 		player,
-		adminToken: controller.users.signUserToken(admin) as string,
-		playerToken: controller.users.signUserToken(player) as string,
+		adminToken: controller.users.signUserToken(admin),
+		playerToken: controller.users.signUserToken(player),
 	};
 }
 
@@ -237,22 +164,24 @@ t.test("webRoutes", async t1 => {
 t.test("createProxyStream()", async t1 => {
 	t1.test("registers a stream that closes when it times out", async t2 => {
 		const { controller } = await setup(t2);
+		const clock = mockClock(t2);
 		controller.config.set("controller.proxy_stream_timeout", 0.01);
 		const stream = await routes.createProxyStream(controller.app);
 		t2.match(stream.id, /^[0-9a-f]{16}$/);
 		t2.equal(controller.app.locals.streams.get(stream.id), stream);
 		t2.equal(stream.closed, false);
-		await events.once(stream.events, "close");
+		clock.advance(10);
 		t2.equal(stream.closed, true);
 		t2.equal(controller.app.locals.streams.has(stream.id), false);
 	});
 	t1.test("stops the timeout when closed", async t2 => {
 		const { controller } = await setup(t2);
+		const clock = mockClock(t2);
 		controller.config.set("controller.proxy_stream_timeout", 0.01);
 		const stream = await routes.createProxyStream(controller.app);
 		const timeouts = t2.capture(stream.events, "emit", stream.events.emit);
 		stream.events.emit("close");
-		await lib.wait(30);
+		clock.advance(10);
 		t2.same(timeouts.calls.map(c => c.args[0]), ["close"]);
 		t2.equal(controller.app.locals.streams.has(stream.id), false);
 	});
@@ -271,12 +200,10 @@ t.test("createProxyStream()", async t1 => {
 		const { controller, url, dir } = await setup(t2);
 		const content = Buffer.alloc(256 * 1024, "save");
 		let push: Promise<Response> | undefined;
-		t2.intercept(controller, "sendToHostByInstanceId", {
-			value: async (request: lib.InstancePushSaveRequest) => {
-				t2.equal(request.instanceId, 7);
-				t2.equal(request.name, "save.zip");
-				push = fetch(`${url}/api/stream/${request.streamId}`, { method: "PUT", body: content });
-			},
+		interceptCalls(t2, controller, "sendToHostByInstanceId", (request: any) => {
+			t2.equal(request.instanceId, 7);
+			t2.equal(request.name, "save.zip");
+			push = fetch(`${url}/api/stream/${request.streamId}`, { method: "PUT", body: content });
 		});
 		await pullSave(controller, 7, "save.zip", path.join(dir, "pulled.zip"));
 		t2.same(await fs.readFile(path.join(dir, "pulled.zip")), content);
@@ -291,31 +218,35 @@ t.test("createProxyStream()", async t1 => {
 			await events.once(stream.events, "source");
 			const source = await stream.receive();
 			t3.equal(stream.flowing, true);
-			t3.equal(String(await readAll(source)), "early");
+			t3.equal(String(await lib.readStream(source)), "early");
 			t3.equal((await push).status, 200);
 			t3.equal(stream.closed, true);
 		});
 		t2.test("stops the timeout once the sender connects", async t3 => {
 			const { controller, url } = await setup(t3);
+			const clock = mockClock(t3);
 			controller.config.set("controller.proxy_stream_timeout", 0.05);
 			const stream = await routes.createProxyStream(controller.app);
 			const received = stream.receive();
 			const request = new RawRequest(`${url}/api/stream/${stream.id}`, { headers: { "Content-Length": 4 } });
 			request.write("ab");
 			const source = await received;
-			await lib.wait(100);
+			clock.advance(100);
 			t3.equal(stream.closed, false);
 			request.write("cd");
 			request.request.end();
-			t3.equal(String(await readAll(source)), "abcd");
+			t3.equal(String(await lib.readStream(source)), "abcd");
 			await request.responded;
 			t3.equal(request.status, 200);
 		});
 		t2.test("rejects when the sender does not connect in time", async t3 => {
 			const { controller } = await setup(t3);
+			const clock = mockClock(t3);
 			controller.config.set("controller.proxy_stream_timeout", 0.01);
 			const stream = await routes.createProxyStream(controller.app);
-			await t3.rejects(stream.receive(), new lib.TimeoutError("Timed out waiting for the sender"));
+			const received = stream.receive();
+			clock.advance(10);
+			await t3.rejects(received, new lib.TimeoutError("Timed out waiting for the sender"));
 			t3.equal(controller.app.locals.streams.has(stream.id), false);
 			t3.equal(stream.events.listenerCount("source"), 0);
 		});
@@ -375,8 +306,7 @@ t.test("missingExportAsset()", async t1 => {
 		return ctx;
 	}
 	t1.test("drops the export and explains when a file is missing", async t2 => {
-		const { controller, url } = await setupExport(t2);
-		const warnings = t2.capture(controller.logger, "warn");
+		const { controller, url, log } = await setupExport(t2);
 		const response = await fetch(`${url}/static/metadata.abc.json`);
 		t2.equal(response.status, 404);
 		t2.equal(
@@ -384,7 +314,7 @@ t.test("missingExportAsset()", async t1 => {
 			"Export data file metadata.abc.json is missing, run export-data on an instance to regenerate it",
 		);
 		t2.equal(controller.modPacks.get(1).exportManifest, undefined);
-		t2.match(warnings.calls[0].args[0], /mod pack test \(id 1\): metadata\.abc\.json was removed from disk/);
+		t2.match(log.messages("warn")[0], /mod pack test \(id 1\): metadata\.abc\.json was removed from disk/);
 	});
 	t1.test("passes through files not in an export", async t2 => {
 		const { controller, url } = await setupExport(t2);
@@ -501,8 +431,9 @@ t.test("GET /api/cluster-name", async t1 => {
 });
 
 t.test("GET /metrics", async t1 => {
-	function hostConnection(send: () => Promise<any>, connected = true) {
-		return { connected, send };
+	/** Connected host answering HostMetricsRequest with reply */
+	function metricsHost(t2: Test, controller: Controller, id: number, reply: any) {
+		return addHostConnection(t2, controller, id).sendTo.reply(lib.HostMetricsRequest, reply);
 	}
 	function hostResult(name: string, labels: string[], samples: [string, number][]) {
 		return {
@@ -562,32 +493,28 @@ t.test("GET /metrics", async t1 => {
 	});
 	t1.test("merges metrics from connected hosts", async t2 => {
 		const { controller, url, adminToken } = await setup(t2);
-		const hosts = controller.wsServer.hostConnections;
-		const sent: any[] = [];
-		hosts.set(1, hostConnection(async (...args: any[]) => {
-			sent.push(args[0]);
-			return { results: [
-				hostResult("test_host_a", ["host"], [["host=\"1\"", 1]]),
-				hostResult("test_host_b", ["host"], [["host=\"1\"", 2]]),
-			] };
-		}));
-		hosts.set(2, hostConnection(async () => ({ results: [
+		const sent = metricsHost(t2, controller, 1, { results: [
+			hostResult("test_host_a", ["host"], [["host=\"1\"", 1]]),
+			hostResult("test_host_b", ["host"], [["host=\"1\"", 2]]),
+		] });
+		metricsHost(t2, controller, 2, { results: [
 			hostResult("test_host_a", ["host"], [["host=\"2\"", 3]]),
 			{
 				metric: { type: "gauge", name: "test_host_c", help: "c", labels: [] },
 				samples: [["", [["", 4]]], ["_extra", [["", 5]]]],
 			},
-		] })));
-		hosts.set(3, hostConnection(async () => ({ results: [
+		] });
+		metricsHost(t2, controller, 3, { results: [
 			{
 				metric: { type: "gauge", name: "test_host_c", help: "c", labels: [] },
 				samples: [["_other", [["", 6]]]],
 			},
-		] })));
-		hosts.set(4, hostConnection(async () => { throw new Error("should not be asked"); }, false));
+		] });
+		const disconnected = addHostConnection(t2, controller, 4, { connected: false }).sendTo;
 		const text = await (await fetch(`${url}/metrics`, { headers: { "X-Access-Token": adminToken } })).text();
-		t2.equal(sent.length, 1);
-		t2.ok(sent[0] instanceof lib.HostMetricsRequest);
+		t2.equal(sent.calls.length, 1);
+		t2.ok(sent.calls[0][1] instanceof lib.HostMetricsRequest);
+		t2.same(disconnected.calls, [], "disconnected host is not asked");
 		t2.match(text, /^test_host_a\{host="1"\} 1$/m);
 		t2.match(text, /^test_host_a\{host="2"\} 3$/m);
 		t2.match(text, /^test_host_b\{host="1"\} 2$/m);
@@ -597,26 +524,22 @@ t.test("GET /metrics", async t1 => {
 		t2.equal(text.match(/^# HELP test_host_a /gm)?.length, 1);
 	});
 	t1.test("leaves out hosts that fail or time out", async t2 => {
-		const { controller, url, adminToken } = await setup(t2);
+		const { controller, url, adminToken, log } = await setup(t2);
 		controller.config.set("controller.metrics_timeout", 0.02);
-		const errors = t2.capture(controller.logger, "error");
-		const hosts = controller.wsServer.hostConnections;
-		hosts.set(1, hostConnection(async () => { throw new lib.SessionLost("gone"); }));
-		hosts.set(2, hostConnection(async () => { throw new Error("broken"); }));
-		hosts.set(3, hostConnection(() => new Promise(() => {})));
-		hosts.set(4, hostConnection(async () => ({ results: [hostResult("test_host_ok", [], [["", 7]])] })));
+		metricsHost(t2, controller, 1, () => { throw new lib.SessionLost("gone"); });
+		metricsHost(t2, controller, 2, () => { throw new Error("broken"); });
+		metricsHost(t2, controller, 3, () => new Promise(() => {}));
+		metricsHost(t2, controller, 4, { results: [hostResult("test_host_ok", [], [["", 7]])] });
 		const response = await fetch(`${url}/metrics`, { headers: { "X-Access-Token": adminToken } });
 		t2.equal(response.status, 200);
 		t2.match(await response.text(), /^test_host_ok 7$/m);
-		const logged = errors.calls.map(c => c.args[0]);
+		const logged = log.messages("error");
 		t2.equal(logged.length, 1);
 		t2.match(logged[0], /^Unexpected error gathering metrics from host:\nError: broken/);
 	});
 	t1.test("responds with 500 when gathering fails", async t2 => {
 		const { controller, url, adminToken } = await setup(t2);
-		controller.wsServer.hostConnections.set(1, hostConnection(async () => ({
-			results: [hostResult("invalid name", [], [["", 1]])],
-		})));
+		metricsHost(t2, controller, 1, { results: [hostResult("invalid name", [], [["", 1]])] });
 		const response = await fetch(`${url}/metrics`, { headers: { "X-Access-Token": adminToken } });
 		t2.equal(response.status, 500);
 		t2.equal(controller.app.locals.pendingMetrics, undefined);
@@ -624,17 +547,16 @@ t.test("GET /metrics", async t1 => {
 	t1.test("shares one gather between concurrent requests", async t2 => {
 		const { controller, url, adminToken } = await setup(t2);
 		let calls = 0;
-		let release!: () => void;
-		const blocked = new Promise<void>(resolve => { release = resolve; });
+		const blocked = deferred();
 		controller.hooks.metrics.attach("test", async () => {
 			calls += 1;
-			await blocked;
+			await blocked.promise;
 		});
 		const headers = { "X-Access-Token": adminToken };
 		const pending = [1, 2, 3].map(() => fetch(`${url}/metrics`, { headers }));
 		await waitFor(() => calls > 0, "gather to start");
 		await lib.wait(20);
-		release();
+		blocked.resolve();
 		for (const response of await Promise.all(pending)) {
 			t2.equal(response.status, 200);
 		}
@@ -647,11 +569,10 @@ t.test("GET /metrics", async t1 => {
 
 t.test("/api/host-pairing", async t1 => {
 	function post(url: string, body: unknown, headers: Record<string, string> = {}) {
-		return fetch(`${url}/api/host-pairing`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", ...headers },
-			body: typeof body === "string" || body === undefined ? body : JSON.stringify(body),
-		});
+		return postJson(`${url}/api/host-pairing`, body, headers);
+	}
+	function poll(url: string, body: unknown) {
+		return postJson(`${url}/api/host-pairing/poll`, body);
 	}
 	async function assertResponse(t3: Test, response: Response, status: number, body?: unknown) {
 		t3.equal(response.status, status);
@@ -743,8 +664,7 @@ t.test("/api/host-pairing", async t1 => {
 			t3.equal((await post(url, { name: "Host A" })).status, 500);
 		});
 		t2.test("approves directly with the token of a user allowed to approve hosts", async t3 => {
-			const { controller, url, adminToken } = await setup(t3);
-			const audits = t3.capture(controller.logger, "audit");
+			const { controller, url, adminToken, log } = await setup(t3);
 			for (const headers of [
 				{ "Authorization": `Bearer ${adminToken}` },
 				{ "Authorization": `bearer ${adminToken}` },
@@ -760,7 +680,7 @@ t.test("/api/host-pairing", async t1 => {
 			t3.equal(controller.hosts.records.size, 3);
 			t3.equal(controller.hostPairing.records.size, 0);
 			t3.match(
-				audits.calls[0].args[0],
+				log.messages("audit")[0],
 				/^User admin approved host Host A \(\d+\) from .*127\.0\.0\.1 with their token$/,
 			);
 		});
@@ -773,13 +693,12 @@ t.test("/api/host-pairing", async t1 => {
 			assertNothingCreated(t3, controller);
 		});
 		t2.test("responds with 403 for a user not allowed to approve hosts", async t3 => {
-			const { controller, url, playerToken } = await setup(t3);
-			const audits = t3.capture(controller.logger, "audit");
+			const { controller, url, playerToken, log } = await setup(t3);
 			await assertResponse(
 				t3, await post(url, { name: "Host A" }, { "Authorization": `Bearer ${playerToken}` }), 403,
 				{ error: "User player is not allowed to approve hosts" },
 			);
-			t3.match(audits.calls[0].args[0], /^User player tried to approve host Host A from .* without permission$/);
+			t3.match(log.messages("audit")[0], /^User player tried to approve host Host A from .* without permission$/);
 			assertNothingCreated(t3, controller);
 		});
 		t2.test("responds with 401 for an invalid token without creating a request", async t3 => {
@@ -814,36 +733,27 @@ t.test("/api/host-pairing", async t1 => {
 		t2.test("responds with 202 while pending", async t3 => {
 			const { url } = await setup(t3);
 			const { requestId } = await createRequest(url);
-			const poll = () => fetch(`${url}/api/host-pairing/poll`, {
-				method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId }),
-			});
-			await assertResponse(t3, await poll(), 202, { status: "pending" });
-			await assertResponse(t3, await poll(), 202, { status: "pending" });
+			await assertResponse(t3, await poll(url, { requestId }), 202, { status: "pending" });
+			await assertResponse(t3, await poll(url, { requestId }), 202, { status: "pending" });
 		});
 		t2.test("hands over the result of an approved request once", async t3 => {
 			const { controller, url } = await setup(t3);
 			const { requestId, code } = await createRequest(url);
 			const hostId = controller.hostPairing.approve(code, "Renamed", "admin");
-			const poll = () => fetch(`${url}/api/host-pairing/poll`, {
-				method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId }),
-			});
-			const response = await poll();
+			const response = await poll(url, { requestId });
 			await assertResponse(t3, response, 200);
 			const body: any = await response.json();
 			t3.equal(body.hostId, hostId);
 			t3.equal(body.name, "Renamed");
 			t3.equal(controller.hosts.verifyHostToken(body.token).id, hostId);
-			await assertResponse(t3, await poll(), 404, { error: "Request not found" });
+			await assertResponse(t3, await poll(url, { requestId }), 404, { error: "Request not found" });
 		});
 		t2.test("responds with 403 once for a rejected request", async t3 => {
 			const { controller, url } = await setup(t3);
 			const { requestId, code } = await createRequest(url);
 			controller.hostPairing.reject(code, "admin");
-			const poll = () => fetch(`${url}/api/host-pairing/poll`, {
-				method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId }),
-			});
-			await assertResponse(t3, await poll(), 403, { error: "Request was rejected" });
-			await assertResponse(t3, await poll(), 404, { error: "Request not found" });
+			await assertResponse(t3, await poll(url, { requestId }), 403, { error: "Request was rejected" });
+			await assertResponse(t3, await poll(url, { requestId }), 404, { error: "Request not found" });
 		});
 		t2.test("responds with 400 without a requestId in the body", async t3 => {
 			const { url } = await setup(t3);
@@ -854,9 +764,7 @@ t.test("/api/host-pairing", async t1 => {
 				["", { requestId: 5 }],
 				[`?requestId=${encodeURIComponent(requestId)}`, {}],
 			] as const) {
-				const response = await fetch(`${url}/api/host-pairing/poll${query}`, {
-					method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-				});
+				const response = await postJson(`${url}/api/host-pairing/poll${query}`, body);
 				await assertResponse(t3, response, 400, required);
 			}
 			const noBody = await fetch(`${url}/api/host-pairing/poll`, { method: "POST" });
@@ -866,28 +774,18 @@ t.test("/api/host-pairing", async t1 => {
 			const { controller, url } = await setup(t3);
 			const { requestId } = await createRequest(url);
 			controller.recoveryMode = true;
-			const response = await fetch(`${url}/api/host-pairing/poll`, {
-				method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId }),
-			});
-			await assertResponse(t3, response, 503, { error: "Controller is in recovery mode" });
+			await assertResponse(t3, await poll(url, { requestId }), 503, { error: "Controller is in recovery mode" });
 		});
 		t2.test("responds with 500 for errors that are not pairing errors", async t3 => {
 			const { controller, url } = await setup(t3);
 			t3.intercept(controller.hostPairing, "poll", { value: () => { throw new Error("broken"); } });
-			const response = await fetch(`${url}/api/host-pairing/poll`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ requestId: "x" }),
-			});
-			t3.equal(response.status, 500);
+			t3.equal((await poll(url, { requestId: "x" })).status, 500);
 		});
 	});
 
 	t1.test("POST /api/host-pairing/cancel", async t2 => {
 		function cancel(url: string, body: unknown) {
-			return fetch(`${url}/api/host-pairing/cancel`, {
-				method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-			});
+			return postJson(`${url}/api/host-pairing/cancel`, body);
 		}
 		t2.test("cancels a pending request", async t3 => {
 			const { controller, url } = await setup(t3);
@@ -968,14 +866,10 @@ t.test("/api/host-pairing", async t1 => {
 
 t.test("PUT /api/upload-export", async t1 => {
 	async function setupExport(t2: Test) {
-		const ctx = await setup(t2);
+		const ctx = await setup(t2, { dir: inTestdir(t2, { mods: {}, static: {} }) });
 		const modPack = lib.ModPack.fromJSON({ id: 1, name: "test" } as any);
 		ctx.controller.modPacks.set(modPack);
 		const hostToken = ctx.controller.hosts.signHostToken(ctx.controller.hosts.createHost("Host A").id);
-		const cwd = process.cwd();
-		process.chdir(ctx.dir);
-		t2.teardown(() => { process.chdir(cwd); });
-		await fs.mkdir(path.join(ctx.dir, "static"));
 		return { ...ctx, hostToken };
 	}
 	function put(url: string, query: string, headers: Record<string, string>, body: string | Buffer = "data") {
@@ -1187,136 +1081,138 @@ t.test("/api/stream/:id", async t1 => {
 
 t.test("guardRequest()", async t1 => {
 	/** Request to /test, which reads the body and responds with 200 */
-	async function setupGuard(t2: Test, minSpeed: number, checkIntervalMs = 1000, burst = 0) {
-		const ctx = await setup(t2, checkIntervalMs, burst);
+	async function setupGuard(t2: Test, minSpeed: number, checkIntervalMs = 1000, burstAllowanceBytes = 0) {
+		const ctx = await setup(t2, { checkIntervalMs, burstAllowanceBytes });
+		const clock = mockClock(t2);
 		ctx.controller.config.set("controller.transfer_min_speed", minSpeed);
 		ctx.controller.app.post("/test", async (req: http.IncomingMessage, res: any) => {
 			for await (const _chunk of req) { /* discard */ }
 			res.sendStatus(200);
 		});
-		const warnings = t2.capture(ctx.controller.logger, "warn");
-		return { ...ctx, warnings };
+		return { ...ctx, clock };
 	}
 	async function waitRead(sockets: net.Socket[], bytes: number) {
 		await waitFor(() => sockets.length > 0 && sockets[0].bytesRead >= bytes, `${bytes} bytes read`);
 	}
 	t1.test("checks on the given interval", async t2 => {
-		const { url, guard } = await setupGuard(t2, 1, 1234);
+		const { url, clock } = await setupGuard(t2, 1, 1234);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 10 } });
 		request.write("x");
-		await waitFor(() => guard.active.length > 0, "check");
-		t2.equal(guard.active[0].ms, 1234);
+		await waitFor(() => clock.intervals().length > 0, "check");
+		t2.equal(clock.intervals()[0].ms, 1234);
 		request.request.end("x".repeat(9));
 		await request.responded;
-		await waitFor(() => guard.active.length === 0, "check to stop");
+		await waitFor(() => clock.intervals().length === 0, "check to stop");
 	});
 	t1.test("closes a request that stops making progress", async t2 => {
-		const { url, guard, sockets, warnings } = await setupGuard(t2, 1);
+		const { url, clock, sockets, log } = await setupGuard(t2, 1);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 1024 * 1024 } });
 		request.write(Buffer.alloc(100));
-		await waitFor(() => guard.active.length > 0, "check");
+		await waitFor(() => clock.intervals().length > 0, "check");
 		await waitRead(sockets, 100);
 		const before = sockets[0].bytesRead;
 		request.write(Buffer.alloc(2048));
 		await waitRead(sockets, before + 2048);
-		guard.tick();
+		clock.advance(1000);
 		t2.equal(sockets[0].destroyed, false, "kept while making progress");
-		guard.tick();
+		clock.advance(1000);
 		await request.closed;
 		t2.equal(sockets[0].destroyed, true);
 		t2.equal(request.status, undefined);
 		t2.equal(
-			warnings.calls[0].args[0],
+			log.messages("warn")[0],
 			"Closing POST /test, it moved 0 bytes in 1 seconds, less than the 1024 required for 1 KiB/s",
 		);
 	});
 	t1.test("closes a request that is trickled in", async t2 => {
-		const { url, guard, sockets } = await setupGuard(t2, 1);
+		const { url, clock, sockets } = await setupGuard(t2, 1);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 1024 * 1024 } });
 		request.write(Buffer.alloc(100));
-		await waitFor(() => guard.active.length > 0, "check");
+		await waitFor(() => clock.intervals().length > 0, "check");
 		await waitRead(sockets, 100);
 		const before = sockets[0].bytesRead;
 		request.write(Buffer.alloc(1000));
 		await waitRead(sockets, before + 1000);
-		guard.tick();
+		clock.advance(1000);
 		await request.closed;
 		t2.equal(sockets[0].destroyed, true);
 	});
 	t1.test("takes the burst allowance off what a check requires", async t2 => {
-		const { url, guard, sockets, warnings } = await setupGuard(t2, 1, 1000, 512);
+		const { url, clock, sockets, log } = await setupGuard(t2, 1, 1000, 512);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 1024 * 1024 } });
 		request.write(Buffer.alloc(100));
-		await waitFor(() => guard.active.length > 0, "check");
+		await waitFor(() => clock.intervals().length > 0, "check");
 		await waitRead(sockets, 100);
 		let before = sockets[0].bytesRead;
 		request.write(Buffer.alloc(600));
 		await waitRead(sockets, before + 600);
-		guard.tick();
+		clock.advance(1000);
 		t2.equal(sockets[0].destroyed, false, "600 bytes is enough");
 		before = sockets[0].bytesRead;
 		request.write(Buffer.alloc(100));
 		await waitRead(sockets, before + 100);
-		guard.tick();
+		clock.advance(1000);
 		await request.closed;
-		t2.match(warnings.calls[0].args[0], /moved 100 bytes in 1 seconds, less than the 512 required/);
+		t2.match(log.messages("warn")[0], /moved 100 bytes in 1 seconds, less than the 512 required/);
 	});
 	t1.test("requires at least a byte when the burst allowance exceeds the minimum", async t2 => {
-		const { url, guard, sockets, warnings } = await setupGuard(t2, 1, 1000, 1024 * 1024);
+		const { url, clock, sockets, log } = await setupGuard(t2, 1, 1000, 1024 * 1024);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 1024 * 1024 } });
 		request.write(Buffer.alloc(100));
-		await waitFor(() => guard.active.length > 0, "check");
+		await waitFor(() => clock.intervals().length > 0, "check");
 		await waitRead(sockets, 100);
-		guard.tick();
+		clock.advance(1000);
 		await request.closed;
-		t2.match(warnings.calls[0].args[0], /less than the 1 required/);
+		t2.match(log.messages("warn")[0], /less than the 1 required/);
 	});
 	t1.test("does not close a request when the minimum speed is 0", async t2 => {
-		const { url, guard, sockets } = await setupGuard(t2, 0);
+		const { url, clock, sockets } = await setupGuard(t2, 0);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 200 } });
 		request.write(Buffer.alloc(100));
-		await waitFor(() => guard.active.length > 0, "check");
-		guard.tick();
-		guard.tick();
-		guard.tick();
+		await waitFor(() => clock.intervals().length > 0, "check");
+		clock.advance(1000);
+		clock.advance(1000);
+		clock.advance(1000);
 		t2.equal(sockets[0].destroyed, false);
 		request.request.end(Buffer.alloc(100));
 		await request.responded;
 		t2.equal(request.status, 200);
 	});
 	t1.test("stops measuring a request body once it is received", async t2 => {
-		const { controller, url, guard, sockets } = await setupGuard(t2, 1);
-		let respond!: () => void;
+		const { controller, url, clock, sockets } = await setupGuard(t2, 1);
+		const received = deferred();
+		const respond = deferred();
 		controller.app.post("/slow", async (req: http.IncomingMessage, res: any) => {
 			for await (const _chunk of req) { /* discard */ }
-			await new Promise<void>(resolve => { respond = resolve; });
+			received.resolve();
+			await respond.promise;
 			res.sendStatus(200);
 		});
 		const request = new RawRequest(`${url}/slow`, { method: "POST", headers: { "Content-Length": 10 } });
 		request.request.end("x".repeat(10));
-		await waitFor(() => respond !== undefined, "body received");
-		guard.tick();
-		guard.tick();
+		await received.promise;
+		clock.advance(1000);
+		clock.advance(1000);
 		t2.equal(sockets[0].destroyed, false);
-		respond();
+		respond.resolve();
 		await request.responded;
 		t2.equal(request.status, 200);
 	});
 	t1.test("does not count the time waiting for a stream to start", async t2 => {
-		const { controller, url, guard, sockets } = await setupGuard(t2, 1);
+		const { controller, url, clock, sockets } = await setupGuard(t2, 1);
 		const stream = await routes.createProxyStream(controller.app);
 		const download = fetch(`${url}/api/stream/${stream.id}`);
-		await waitFor(() => guard.active.length > 0, "check");
-		guard.tick();
-		guard.tick();
-		guard.tick();
+		await waitFor(() => clock.intervals().length > 0, "check");
+		clock.advance(1000);
+		clock.advance(1000);
+		clock.advance(1000);
 		t2.equal(sockets[0].destroyed, false);
 		const upload = await fetch(`${url}/api/stream/${stream.id}`, { method: "PUT", body: "test content" });
 		t2.equal(upload.status, 200);
 		t2.equal(await (await download).text(), "test content");
 	});
 	t1.test("measures both ends of a stream by what the receiver takes", async t2 => {
-		const { controller, url, guard, sockets, warnings } = await setupGuard(t2, 1);
+		const { controller, url, clock, sockets, log } = await setupGuard(t2, 1);
 		const stream = await routes.createProxyStream(controller.app);
 		const upload = new RawRequest(`${url}/api/stream/${stream.id}`, {
 			headers: { "Content-Length": 1024 * 1024 },
@@ -1331,17 +1227,17 @@ t.test("guardRequest()", async t1 => {
 		download.request.end();
 		await waitFor(() => stream.flowing && received.length > 0, "stream to flow");
 		// Starts measuring the stream instead of the body
-		guard.tick();
+		clock.advance(1000);
 		t2.equal(sockets.filter(s => s.destroyed).length, 0);
 		upload.write(Buffer.alloc(2048));
 		await waitFor(() => received.reduce((a, b) => a + b) >= 2148, "data to arrive");
-		guard.tick();
+		clock.advance(1000);
 		t2.equal(sockets.filter(s => s.destroyed).length, 0, "kept while the receiver takes data");
-		guard.tick();
+		clock.advance(1000);
 		await upload.closed;
 		await download.closed;
-		t2.equal(warnings.calls.length, 2);
-		t2.match(warnings.calls[0].args[0], /^Closing (PUT|GET) \/api\/stream\/[0-9a-f]+, it moved 0 bytes/);
+		t2.equal(log.messages("warn").length, 2);
+		t2.match(log.messages("warn")[0], /^Closing (PUT|GET) \/api\/stream\/[0-9a-f]+, it moved 0 bytes/);
 	});
 	t1.test("closes an answered upload that keeps sending", async t2 => {
 		const { url, sockets } = await setup(t2);
@@ -1396,17 +1292,13 @@ t.test("POST /api/upload-save", async t1 => {
 		return fetch(`${url}/api/upload-save${query}`, { method: "POST", headers, body });
 	}
 	/** Make the host fetch the stream and return the name it was stored under */
-	function hostReceives(t2: Test, controller: any, url: string) {
+	function hostReceives(t2: Test, controller: Controller, url: string) {
 		const received: string[] = [];
-		const requests: any[] = [];
-		t2.intercept(controller, "sendToHostByInstanceId", {
-			value: async (request: any) => {
-				requests.push(request);
-				received.push(await (await fetch(`${url}/api/stream/${request.streamId}`)).text());
-				return `stored-${request.name}`;
-			},
+		const sent = interceptCalls(t2, controller, "sendToHostByInstanceId", async (request: any) => {
+			received.push(await (await fetch(`${url}/api/stream/${request.streamId}`)).text());
+			return `stored-${request.name}`;
 		});
-		return { received, requests };
+		return { received, requests: () => sent.calls.map(([request]) => request as any) };
 	}
 
 	t1.test("responds with 401 without a valid token", async t2 => {
@@ -1491,8 +1383,8 @@ t.test("POST /api/upload-save", async t1 => {
 			t2.same(await response.json(), { saves: ["stored-test.zip"] });
 		}
 		t2.same(received, Array(3).fill("totally a zip file"));
-		t2.ok(requests[0] instanceof lib.InstancePullSaveRequest);
-		t2.equal(requests[0].instanceId, 123);
+		t2.ok(requests()[0] instanceof lib.InstancePullSaveRequest);
+		t2.equal(requests()[0].instanceId, 123);
 		t2.equal(controller.app.locals.streams.size, 0);
 	});
 	t1.test("transfers every file of a multipart upload to the host", async t2 => {
@@ -1505,7 +1397,7 @@ t.test("POST /api/upload-save", async t1 => {
 		t2.equal(response.status, 200);
 		t2.same(await response.json(), { saves: ["stored-a.zip", "stored-b.zip"] });
 		t2.same(received, ["first", "second"]);
-		t2.same(requests.map(r => r.instanceId), [7, 8]);
+		t2.same(requests().map(r => r.instanceId), [7, 8]);
 	});
 	t1.test("responds with an empty list for a multipart upload without files", async t2 => {
 		const { url, adminToken } = await setup(t2);
@@ -1523,14 +1415,11 @@ t.test("POST /api/upload-save", async t1 => {
 		const response = await post(url, "", { "X-Access-Token": adminToken }, body);
 		t2.equal(response.status, 400);
 		t2.same(await response.json(), { request_errors: ["filename must end with .zip"] });
-		t2.same(requests, []);
+		t2.same(requests(), []);
 	});
 	t1.test("responds with 500 if the transfer failed", async t2 => {
-		const { controller, url, adminToken } = await setup(t2);
-		const errors = t2.capture(controller.logger, "error");
-		t2.intercept(controller, "sendToHostByInstanceId", {
-			value: async () => { throw new Error("Something went wrong"); },
-		});
+		const { controller, url, adminToken, log } = await setup(t2);
+		interceptCalls(t2, controller, "sendToHostByInstanceId").error = new Error("Something went wrong");
 		for (const [query, headers, body] of [
 			["", {}, form([["instance_id", "123"]], [["test.zip", "x", "application/zip"]])],
 			["?instance_id=123&filename=test.zip", { "Content-Type": "application/zip" }, "x"],
@@ -1539,13 +1428,13 @@ t.test("POST /api/upload-save", async t1 => {
 			t2.equal(response.status, 500);
 			t2.same(await response.json(), { errors: ["Something went wrong"], request_errors: [] });
 		}
-		t2.same(errors.calls.map(c => c.args[0]), Array(2).fill("Error uploading save: Something went wrong"));
+		t2.same(log.messages("error"), Array(2).fill("Error uploading save: Something went wrong"));
 		t2.equal(controller.app.locals.streams.size, 0);
 	});
 	t1.test("responds with 500 if the host never fetches the stream", async t2 => {
 		const { controller, url, adminToken } = await setup(t2);
 		controller.config.set("controller.proxy_stream_timeout", 0.02);
-		t2.intercept(controller, "sendToHostByInstanceId", { value: () => new Promise(() => {}) });
+		interceptCalls(t2, controller, "sendToHostByInstanceId", () => new Promise(() => {}));
 		const response = await post(url, "?instance_id=123&filename=test.zip", {
 			"X-Access-Token": adminToken, "Content-Type": "application/zip",
 		});
@@ -1556,9 +1445,7 @@ t.test("POST /api/upload-save", async t1 => {
 	t1.test("does not read the body of a refused upload", async t2 => {
 		const { controller, url, adminToken, sockets } = await setup(t2);
 		fastDrain(t2);
-		t2.intercept(controller, "sendToHostByInstanceId", {
-			value: async () => { throw new Error("Something went wrong"); },
-		});
+		interceptCalls(t2, controller, "sendToHostByInstanceId").error = new Error("Something went wrong");
 		const cases: [string, Record<string, string>, string, number][] = [
 			["?instance_id=123&filename=file.zip", { "Content-Type": "application/zip" }, "", 401],
 			[
@@ -1591,8 +1478,7 @@ t.test("POST /api/upload-save", async t1 => {
 		}
 	});
 	t1.test("fails the transfer to the host when the upload is cut short", async t2 => {
-		const { controller, url, adminToken } = await setup(t2);
-		const errors = t2.capture(controller.logger, "error");
+		const { controller, url, adminToken, log } = await setup(t2);
 		for (const [query, headers, prefix] of [
 			["?instance_id=123&filename=test.zip", { "Content-Type": "application/zip" }, ""],
 			[
@@ -1606,27 +1492,25 @@ t.test("POST /api/upload-save", async t1 => {
 				headers: { ...headers, "X-Access-Token": adminToken, "Content-Length": 1024 * 1024 },
 			});
 			const outcome = new Promise<string>(resolve => {
-				t2.intercept(controller, "sendToHostByInstanceId", {
-					value: async (pullRequest: any) => {
-						const stream = await fetch(`${url}/api/stream/${pullRequest.streamId}`);
-						request.request.destroy();
-						try {
-							await stream.arrayBuffer();
-							resolve("completed");
-						} catch (err) {
-							resolve("failed");
-							throw err;
-						}
-						return pullRequest.name;
-					},
+				interceptCalls(t2, controller, "sendToHostByInstanceId", async (pullRequest: any) => {
+					const stream = await fetch(`${url}/api/stream/${pullRequest.streamId}`);
+					request.request.destroy();
+					try {
+						await stream.arrayBuffer();
+						resolve("completed");
+					} catch (err) {
+						resolve("failed");
+						throw err;
+					}
+					return pullRequest.name;
 				});
 			});
 			request.write(prefix);
 			request.write(Buffer.alloc(1024));
 			t2.equal(await outcome, "failed", query || "multipart");
 		}
-		await waitFor(() => errors.calls.length === 2, "errors to be logged");
-		t2.match(errors.calls[1].args[0], /^Error uploading save: /);
+		await waitFor(() => log.messages("error").length === 2, "errors to be logged");
+		t2.match(log.messages("error")[1], /^Error uploading save: /);
 	});
 });
 
@@ -1682,8 +1566,7 @@ t.test("POST /api/upload-mod", async t1 => {
 	t1.test("responds with 500 and removes the file if it's not a mod", async t2 => {
 		for (const multipart of [false, true]) {
 			t2.test(multipart ? "multipart" : "file", async t3 => {
-				const { controller, url, dir, adminToken } = await setup(t3);
-				const errors = t3.capture(controller.logger, "error");
+				const { controller, url, dir, adminToken, log } = await setup(t3);
 				const response = multipart
 					? await post(
 						url, "", { "X-Access-Token": adminToken },
@@ -1698,7 +1581,7 @@ t.test("POST /api/upload-mod", async t1 => {
 				t3.same(result.request_errors, []);
 				t3.same(await fs.readdir(modsDir(dir)), []);
 				t3.equal(controller.modStore.files.size, 0);
-				t3.match(errors.calls[0].args[0], /^Error uploading mod: /);
+				t3.match(log.messages("error")[0], /^Error uploading mod: /);
 			});
 		}
 	});
@@ -1715,16 +1598,13 @@ t.test("POST /api/upload-mod", async t1 => {
 		t2.same(await fs.readdir(modsDir(dir)), []);
 	});
 	t1.test("logs a failure to remove the temporary file", async t2 => {
-		const { controller, url, dir, adminToken } = await setup(t2);
-		const errors = t2.capture(controller.logger, "error");
-		t2.intercept(fs, "unlink", {
-			value: async () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); },
-		});
+		const { url, dir, adminToken, log } = await setup(t2);
+		interceptCalls(t2, fs, "unlink").error = errorWithCode("denied", "EACCES");
 		const response = await post(url, "?filename=mod_1.0.0.zip", {
 			"Content-Type": "application/zip", "X-Access-Token": adminToken,
 		}, "not a zip");
 		t2.equal(response.status, 500);
-		const logged = errors.calls.map(c => c.args[0]);
+		const logged = log.messages("error");
 		t2.equal(logged[0], `Error removing ${path.join(modsDir(dir), "mod_1.0.0.tmp.zip")}: denied`);
 		t2.match(logged[1], /^Error uploading mod: /);
 	});

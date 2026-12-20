@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
-import http from "node:http";
 import t, { type Test } from "tap";
 import jwt from "jsonwebtoken";
 import * as lib from "@clusterio/lib";
 import type { Controller } from "@clusterio/controller";
-import { addHost, addInstance, testAuthSecret, setupControllerPlugin } from "@clusterio/controller/testing";
-import { listen, mockClock } from "@clusterio/lib/testing";
+import {
+	addHost, addInstance, postJson, serveController, testAuthSecret, setupControllerPlugin,
+} from "@clusterio/controller/testing";
+import { mockClock } from "@clusterio/lib/testing";
 import controllerEntrypoint, { _generateCode } from "../dist/node/controller.js";
 import { plugin } from "../dist/node/index.js";
 import { FetchPlayerCodeRequest, SetVerifyCodeRequest } from "../dist/node/messages.js";
@@ -34,7 +35,7 @@ async function setup(t1: Test) {
 		config: { "controller.public_url": "https://controller.example/" },
 	});
 	const { handle } = loaded;
-	const url = `http://127.0.0.1:${await listen(t1, http.createServer(loaded.controller.app))}`;
+	const { url } = await serveController(t1, loaded.controller);
 
 	/** Run the FetchPlayerCodeRequest handler for a player */
 	async function playerCodeFor(player: string) {
@@ -48,27 +49,23 @@ async function setup(t1: Test) {
 
 	/** POST a JSON body to a plugin route */
 	async function post(route: string, body: unknown) {
-		return await fetch(`${url}/api/player_auth/${route}`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(body),
-		});
+		return await postJson(`${url}/api/player_auth/${route}`, body);
 	}
 
 	/** POST a JSON body to a plugin route and parse the response */
-	async function postJson(route: string, body: unknown): Promise<any> {
+	async function postParsed(route: string, body: unknown): Promise<any> {
 		return await (await post(route, body)).json();
 	}
 
 	/** Go through the whole flow up to the verify request */
 	async function login(player: string) {
 		const { playerCode } = await playerCodeFor(player);
-		const response = await postJson("player_code", { player_code: playerCode });
+		const response = await postParsed("player_code", { player_code: playerCode });
 		await setCode(player, response.verify_code);
 		return { player_code: playerCode, verify_code: response.verify_code, verify_token: response.verify_token };
 	}
 
-	return { ...loaded, clock, url, playerCodeFor, setCode, post, postJson, login };
+	return { ...loaded, clock, url, playerCodeFor, setCode, post, postParsed, login };
 }
 
 function signVerifyToken(claims: Record<string, unknown>, secret = testAuthSecret) {
@@ -214,20 +211,18 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("rejects invalid JSON and other content types", async t3 => {
-			const { url } = await setup(t3);
-			const invalid = await fetch(`${url}/api/player_auth/player_code`, {
-				method: "POST", headers: { "Content-Type": "application/json" }, body: "{",
-			});
+			const { url, post } = await setup(t3);
+			const invalid = await post("player_code", "{");
 			t3.equal(invalid.status, 400);
 			const text = await fetch(`${url}/api/player_auth/player_code`, { method: "POST", body: "code" });
 			t3.equal(text.status, 400);
 		});
 
 		t2.test("returns a verify code and a token for a valid player code", async t3 => {
-			const { clock, config, playerCodeFor, postJson } = await setup(t3);
+			const { clock, config, playerCodeFor, postParsed } = await setup(t3);
 			config.set("player_auth.code_length", 8);
 			const { playerCode } = await playerCodeFor("Alice");
-			const body = await postJson("player_code", { player_code: playerCode });
+			const body = await postParsed("player_code", { player_code: playerCode });
 			t3.strictSame(Object.keys(body).sort(), ["verify_code", "verify_token"]);
 			t3.equal(body.verify_code.length, 8);
 			const payload = jwt.verify(body.verify_token, Buffer.from(testAuthSecret, "base64"), {
@@ -240,12 +235,12 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("rejects unknown and expired player codes", async t3 => {
-			const { clock, playerCodeFor, postJson } = await setup(t3);
+			const { clock, playerCodeFor, postParsed } = await setup(t3);
 			const { playerCode } = await playerCodeFor("Alice");
 			const invalid = { error: true, message: "invalid player_code" };
-			t3.strictSame(await postJson("player_code", { player_code: "unknown" }), invalid);
+			t3.strictSame(await postParsed("player_code", { player_code: "unknown" }), invalid);
 			clock.now += 120e3;
-			t3.strictSame(await postJson("player_code", { player_code: playerCode }), invalid);
+			t3.strictSame(await postParsed("player_code", { player_code: playerCode }), invalid);
 		});
 
 		t2.test("responds with 500 when the verify code cannot be made", async t3 => {
@@ -271,47 +266,47 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("logs in the player after the verify code was set in game", async t3 => {
-			const { controller, login, postJson } = await setup(t3);
+			const { controller, login, postParsed } = await setup(t3);
 			const user = controller.users.createUser("Alice");
 			const body = await login("Alice");
 			t3.strictSame(
-				await postJson("verify", body),
+				await postParsed("verify", body),
 				{ verified: true, token: controller.users.signUserToken(user) },
 			);
 		});
 
 		t2.test("looks up the user case insensitively", async t3 => {
-			const { controller, login, postJson } = await setup(t3);
+			const { controller, login, postParsed } = await setup(t3);
 			controller.users.createUser("alice");
 			const body = await login("Alice");
-			t3.equal((await postJson("verify", body)).verified, true);
+			t3.equal((await postParsed("verify", body)).verified, true);
 		});
 
 		t2.test("reports not verified until the verify code is set", async t3 => {
-			const { playerCodeFor, postJson } = await setup(t3);
+			const { playerCodeFor, postParsed } = await setup(t3);
 			const { playerCode } = await playerCodeFor("Alice");
-			const { verify_code, verify_token } = await postJson("player_code", { player_code: playerCode });
+			const { verify_code, verify_token } = await postParsed("player_code", { player_code: playerCode });
 			t3.strictSame(
-				await postJson("verify", { player_code: playerCode, verify_code, verify_token }),
+				await postParsed("verify", { player_code: playerCode, verify_code, verify_token }),
 				{ verified: false },
 			);
 		});
 
 		t2.test("reports not verified if a different verify code was set", async t3 => {
-			const { login, postJson, setCode } = await setup(t3);
+			const { login, postParsed, setCode } = await setup(t3);
 			const body = await login("Alice");
 			await setCode("Alice", "other");
-			t3.strictSame(await postJson("verify", body), { verified: false });
+			t3.strictSame(await postParsed("verify", body), { verified: false });
 		});
 
 		t2.test("rejects a player without a user", async t3 => {
-			const { login, postJson } = await setup(t3);
+			const { login, postParsed } = await setup(t3);
 			const body = await login("Alice");
-			t3.strictSame(await postJson("verify", body), { error: true, message: "invalid user" });
+			t3.strictSame(await postParsed("verify", body), { error: true, message: "invalid user" });
 		});
 
 		t2.test("rejects tokens that are invalid or do not match the codes", async t3 => {
-			const { postJson } = await setup(t3);
+			const { postParsed } = await setup(t3);
 			const cases: [Record<string, unknown>, string | undefined, string][] = [
 				[{}, "SomeOtherSecret", "invalid signature"],
 				[{ aud: "user" }, undefined, "jwt audience invalid. expected: player_auth.verify_code"],
@@ -321,27 +316,27 @@ t.test("controller.ts", async t1 => {
 			for (const [claims, secret, message] of cases) {
 				const token = signVerifyToken({ player_code: "player", verify_code: "verify", ...claims }, secret);
 				const body = { player_code: "player", verify_code: "verify", verify_token: token };
-				t3.strictSame(await postJson("verify", body), { error: true, message }, message);
+				t3.strictSame(await postParsed("verify", body), { error: true, message }, message);
 			}
 			const body = { player_code: "player", verify_code: "verify", verify_token: "garbage" };
-			t3.strictSame(await postJson("verify", body), { error: true, message: "jwt malformed" });
+			t3.strictSame(await postParsed("verify", body), { error: true, message: "jwt malformed" });
 		});
 
 		t2.test("rejects a token at its expiry", async t3 => {
-			const { clock, controller, login, postJson } = await setup(t3);
+			const { clock, controller, login, postParsed } = await setup(t3);
 			controller.users.createUser("Alice");
 			const body = await login("Alice");
 			clock.now = (jwt.decode(body.verify_token) as jwt.JwtPayload).exp! * 1000;
-			t3.strictSame(await postJson("verify", body), { error: true, message: "jwt expired" });
+			t3.strictSame(await postParsed("verify", body), { error: true, message: "jwt expired" });
 		});
 
 		t2.test("rejects a valid token for an unknown or expired player code", async t3 => {
-			const { clock, config, controller, login, postJson } = await setup(t3);
+			const { clock, config, controller, login, postParsed } = await setup(t3);
 			controller.users.createUser("Alice");
 			const invalid = { error: true, message: "invalid player_code" };
 			const token = signVerifyToken({ player_code: "unknown", verify_code: "verify" });
 			t3.strictSame(
-				await postJson("verify", { player_code: "unknown", verify_code: "verify", verify_token: token }),
+				await postParsed("verify", { player_code: "unknown", verify_code: "verify", verify_token: token }),
 				invalid,
 			);
 
@@ -350,7 +345,7 @@ t.test("controller.ts", async t1 => {
 			const body = await login("Alice");
 			clock.now += 1e3;
 			const longToken = signVerifyToken({ player_code: body.player_code, verify_code: body.verify_code });
-			t3.strictSame(await postJson("verify", { ...body, verify_token: longToken }), invalid);
+			t3.strictSame(await postParsed("verify", { ...body, verify_token: longToken }), invalid);
 		});
 	});
 
@@ -364,11 +359,11 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("replaces the previous code of the player", async t3 => {
-			const { playerCodeFor, postJson } = await setup(t3);
+			const { playerCodeFor, postParsed } = await setup(t3);
 			const first = await playerCodeFor("Alice");
 			await playerCodeFor("Alice");
 			t3.strictSame(
-				await postJson("player_code", { player_code: first.playerCode }),
+				await postParsed("player_code", { player_code: first.playerCode }),
 				{ error: true, message: "invalid player_code" },
 			);
 		});

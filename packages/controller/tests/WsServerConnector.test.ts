@@ -1,6 +1,7 @@
 import t, { type Test } from "tap";
 import events from "node:events";
 import * as lib from "@clusterio/lib";
+import { MockServerSocket } from "@clusterio/controller/testing";
 import WsServerConnector, {
 	wsServerConnectorStateTransitions as transitions,
 } from "../dist/node/src/WsServerConnector.js";
@@ -8,62 +9,20 @@ import {
 	addr, assertTransitionPath, mockClock, nullLogger, settle, testTransitionMap,
 } from "@clusterio/lib/testing";
 
-/** Stands in for a ws WebSocket on the server, the connector listens with on() */
-class ServerSocket extends events.EventEmitter {
-	sent: string[] = [];
-	closed: [number, string][] = [];
-	terminated = false;
-	send(text: string) { this.sent.push(text); }
-	close(code: number, reason: string) { this.closed.push([code, reason]); }
-	terminate() { this.terminated = true; }
-	sentJson() { return this.sent.map(text => JSON.parse(text)); }
-}
-
-/** Replace setInterval with a recorder so heartbeats only run when the test calls tick() */
-function manualIntervals(t1: Test) {
-	const intervals: { fn: () => void, ms: number, cleared: boolean }[] = [];
-	t1.intercept(globalThis, "setInterval", {
-		value: (fn: () => void, ms: number) => {
-			const interval = { fn, ms, cleared: false };
-			intervals.push(interval);
-			return interval;
-		},
-	});
-	t1.intercept(globalThis, "clearInterval", {
-		value: (id: any) => { id.cleared = true; },
-	});
-	return {
-		intervals,
-		get active() { return intervals.filter(interval => !interval.cleared); },
-		tick() {
-			for (const interval of intervals.filter(i => !i.cleared)) {
-				interval.fn();
-			}
-		},
-	};
-}
-
 function setupConnector(t1: Test, maxSendBufferSize?: number) {
 	const clock = mockClock(t1);
-	const heartbeats = manualIntervals(t1);
 	const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 7, 60, 15, maxSendBufferSize);
-	const emitted: string[] = [];
-	const emit = connector.emit.bind(connector);
-	t1.intercept(connector, "emit", {
-		value: (name: string, ...args: any[]) => {
-			emitted.push(name);
-			return emit(name as any, ...args as []);
-		},
-	});
-	return { connector, clock, heartbeats, emitted };
+	const emits = t1.capture(connector, "emit", connector.emit);
+	const emitted = () => emits.calls.map(call => call.args[0]);
+	return { connector, clock, emits, emitted };
 }
 
 /** Connector with a session on a socket */
 function readyConnector(t1: Test) {
 	const ctx = setupConnector(t1);
-	const socket = new ServerSocket();
+	const socket = new MockServerSocket();
 	ctx.connector.ready(socket as any, addr({ hostId: 1 }), "token", undefined);
-	ctx.emitted.length = 0;
+	ctx.emits();
 	socket.sent.length = 0;
 	return { ...ctx, socket };
 }
@@ -113,8 +72,8 @@ t.test("WsServerConnector", async t1 => {
 
 	t1.test("ready()", async t2 => {
 		t2.test("sends ready and starts the session", async t3 => {
-			const { connector, heartbeats, emitted } = setupConnector(t3);
-			const socket = new ServerSocket();
+			const { connector, clock, emitted } = setupConnector(t3);
+			const socket = new MockServerSocket();
 			const account = new lib.AccountDetails("admin", []);
 			const connect = events.once(connector, "connect");
 			connector.ready(socket as any, addr({ controlId: 3 }), "session-token", account);
@@ -127,13 +86,13 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(connector._state, "connected");
 			t3.equal(connector.connected, true);
 			t3.same(await connect, [{ src: addr("controller") }]);
-			t3.same(emitted, ["connect"]);
-			t3.equal(heartbeats.active.length, 1);
-			t3.equal(heartbeats.active[0].ms, 15_000);
+			t3.same(emitted(), ["connect"]);
+			t3.equal(clock.intervals().length, 1);
+			t3.equal(clock.intervals()[0].ms, 15_000);
 		});
 		t2.test("sends ready without an account", async t3 => {
 			const { connector } = setupConnector(t3);
-			const socket = new ServerSocket();
+			const socket = new MockServerSocket();
 			connector.ready(socket as any, addr({ hostId: 1 }), "token", undefined);
 			t3.equal(socket.sentJson()[0].data.account, undefined);
 		});
@@ -202,12 +161,12 @@ t.test("WsServerConnector", async t1 => {
 
 	t1.test("socket close", async t2 => {
 		t2.test("waits for the client to resume", async t3 => {
-			const { connector, socket, heartbeats, emitted } = readyConnector(t3);
+			const { connector, socket, clock, emitted } = readyConnector(t3);
 			socket.emit("close", 1006, "");
 			t3.equal(connector._state, "resuming");
 			t3.equal(connector._socket, null);
-			t3.equal(heartbeats.active.length, 0);
-			t3.same(emitted, ["drop"]);
+			t3.equal(clock.intervals().length, 0);
+			t3.same(emitted(), ["drop"]);
 			t3.equal(connector.hasSession, true);
 		});
 		t2.test("ends the session if the client does not resume in time", async t3 => {
@@ -218,7 +177,7 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(connector._state, "resuming");
 			clock.advance(1);
 			t3.equal(connector._state, "closed");
-			t3.same(emitted, ["drop", "timeout", "reset", "close"]);
+			t3.same(emitted(), ["drop", "timeout", "reset", "close"]);
 			t3.same(connector._sendBuffer, []);
 			t3.equal(connector._timeoutId, null);
 		});
@@ -228,25 +187,25 @@ t.test("WsServerConnector", async t1 => {
 			socket.emit("close", 1000, "Bye");
 			t3.equal(connector._state, "closed");
 			t3.equal(connector._closing, false);
-			t3.same(emitted, ["reset", "close"]);
+			t3.same(emitted(), ["reset", "close"]);
 			t3.equal(clock.pending().length, 0);
 		});
 	});
 
 	t1.test("continue()", async t2 => {
 		t2.test("resumes the session on a new socket", async t3 => {
-			const { connector, socket, clock, heartbeats, emitted } = readyConnector(t3);
+			const { connector, socket, clock, emitted } = readyConnector(t3);
 			connector._lastReceivedSeq = 9 as any;
 			for (const seq of [1, 2, 3]) {
 				connector._sendBuffer.push({ seq, text: `message ${seq}`, size: 9 });
 			}
 			connector._sendBufferSize = 27;
 			socket.emit("close", 1006, "");
-			const newSocket = new ServerSocket();
+			const newSocket = new MockServerSocket();
 			connector.continue(newSocket as any, 1);
 			t3.equal(connector._state, "connected");
 			t3.equal(connector._socket, newSocket as any);
-			t3.equal(clock.pending().length, 0, "session timeout is stopped");
+			t3.same(clock.pending(), clock.intervals(), "session timeout is stopped");
 			t3.equal(connector._timeoutId, null);
 			const [continueMessage, ...resent] = newSocket.sent;
 			t3.same(
@@ -255,15 +214,15 @@ t.test("WsServerConnector", async t1 => {
 			);
 			t3.same(resent, ["message 2", "message 3"]);
 			t3.equal(connector._sendBufferSize, 18);
-			t3.same(emitted, ["drop", "resume"]);
-			t3.equal(heartbeats.active.length, 1);
+			t3.same(emitted(), ["drop", "resume"]);
+			t3.equal(clock.intervals().length, 1);
 			clock.advance(120_000);
 			t3.equal(connector._state, "connected");
 		});
 		t2.test("handles messages from the new socket only", async t3 => {
 			const { connector, socket } = readyConnector(t3);
 			socket.emit("close", 1006, "");
-			const newSocket = new ServerSocket();
+			const newSocket = new MockServerSocket();
 			connector.continue(newSocket as any, 0);
 			const received = events.once(connector, "message");
 			newSocket.emit("message", eventText(2));
@@ -271,7 +230,7 @@ t.test("WsServerConnector", async t1 => {
 		});
 		t2.test("terminates a stale connection first", async t3 => {
 			const { connector, socket, clock, emitted } = readyConnector(t3);
-			const newSocket = new ServerSocket();
+			const newSocket = new MockServerSocket();
 			connector.continue(newSocket as any, 0);
 			t3.equal(socket.terminated, true);
 			t3.same(newSocket.sent, [], "waits for the old socket to close");
@@ -280,22 +239,23 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(connector._state, "connected");
 			t3.equal(connector._socket, newSocket as any);
 			t3.equal(newSocket.sentJson()[0].type, "continue");
-			t3.equal(clock.pending().length, 0);
-			t3.same(emitted, ["drop", "resume"]);
+			t3.same(clock.pending(), clock.intervals());
+			t3.same(emitted(), ["drop", "resume"]);
 		});
 	});
 
 	t1.test("heartbeat", async t2 => {
 		t2.test("sends heartbeats with the last received seq", async t3 => {
-			const { connector, socket, heartbeats } = readyConnector(t3);
+			const { connector, socket, clock } = readyConnector(t3);
 			connector._lastReceivedSeq = 5 as any;
-			heartbeats.tick();
+			clock.run(clock.intervals()[0]);
 			t3.same(socket.sentJson(), [{ type: "heartbeat", seq: 5 }]);
 		});
 		t2.test("terminates the socket when the client stops responding", async t3 => {
-			const { socket, clock, heartbeats } = readyConnector(t3);
-			clock.advance(30_001);
-			heartbeats.tick();
+			const { socket, clock } = readyConnector(t3);
+			// Skip the heartbeats in between
+			clock.now += 30_001;
+			clock.run(clock.intervals()[0]);
 			t3.equal(socket.terminated, true);
 			t3.same(socket.sent, []);
 		});
@@ -306,14 +266,14 @@ t.test("WsServerConnector", async t1 => {
 			const { connector, emitted } = setupConnector(t3);
 			await connector.close(1000, "Bye");
 			t3.equal(connector._state, "closed");
-			t3.same(emitted, []);
+			t3.same(emitted(), []);
 		});
 		t2.test("ends a session waiting to resume", async t3 => {
 			const { connector, socket, clock, emitted } = readyConnector(t3);
 			socket.emit("close", 1006, "");
 			await connector.close(1000, "Bye");
 			t3.equal(connector._state, "closed");
-			t3.same(emitted, ["drop", "reset", "close"]);
+			t3.same(emitted(), ["drop", "reset", "close"]);
 			t3.equal(clock.pending().length, 0, "session timeout is stopped");
 		});
 		t2.test("closes the socket and waits for it to close", async t3 => {
@@ -354,7 +314,7 @@ t.test("WsServerConnector", async t1 => {
 			socket.emit("close", 1006, "");
 			connector.terminate();
 			t3.equal(connector._state, "closed");
-			t3.same(emitted, ["drop", "reset", "close"]);
+			t3.same(emitted(), ["drop", "reset", "close"]);
 		});
 	});
 
@@ -365,7 +325,7 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(connector._closing, true);
 			t3.equal(connector.closing, true);
 			t3.equal(connector._state, "connected");
-			t3.same(emitted, []);
+			t3.same(emitted(), []);
 		});
 		t2.test("ends a session waiting to resume", async t3 => {
 			const { connector, socket, clock, emitted } = readyConnector(t3);
@@ -373,7 +333,7 @@ t.test("WsServerConnector", async t1 => {
 			connector.setClosing();
 			t3.equal(connector._state, "closed");
 			t3.equal(connector._closing, false);
-			t3.same(emitted, ["drop", "reset", "close"]);
+			t3.same(emitted(), ["drop", "reset", "close"]);
 			t3.equal(clock.pending().length, 0);
 		});
 	});

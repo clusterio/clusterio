@@ -4,8 +4,9 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import Controller from "../dist/node/src/Controller.js";
 import BaseConnection from "../dist/node/src/BaseConnection.js";
+import { addMods, controllerPeer, setupController, type SetupControllerOptions } from "@clusterio/controller/testing";
 import {
-	addr, JsonVirtualConnector, nullLogger, settle, TestWebSocketConnector,
+	addr, collect, interceptCalls, modInfo, recordingLogger, settle, TestWebSocketConnector,
 } from "@clusterio/lib/testing";
 
 class TestRequest {
@@ -42,49 +43,30 @@ for (const Class of [TestRequest, TestFallbackRequest, TestEvent, TestSnoopedEve
 
 const v1 = "1.0.0" as lib.SourceVersion;
 
-function setupController(t1: Test, config: Record<string, unknown> = {}) {
-	const logger = nullLogger();
-	const controllerConfig = new lib.ControllerConfig("controller", config as any);
-	const controller = new Controller(logger, {} as any, [], controllerConfig);
-	t1.teardown(() => {
-		// Clear the timeouts of streams left behind
-		for (const stream of [...controller.app.locals.streams.values()]) {
-			stream.source?.destroy();
-			stream.events.emit("close");
-		}
-	});
-	return { controller, logger };
-}
-
 /**
  * BaseConnection for control 1 with a Link on the other end of a
  * JsonVirtualConnector pair. register runs before the connection is made.
  */
-function setup(t1: Test, config: Record<string, unknown> = {}, register?: (controller: Controller) => void) {
-	const { controller, logger } = setupController(t1, config);
+function setup(t1: Test, options: SetupControllerOptions = {}, register?: (controller: Controller) => void) {
+	const { controller, dir } = setupController(t1, options);
 	register?.(controller);
-	const [connector, peerConnector] = JsonVirtualConnector.makePair(addr("controller"), addr({ controlId: 1 }));
+	const { connector, peer, received } = controllerPeer(addr({ controlId: 1 }));
 	const connection = new BaseConnection(connector as any, controller);
-	const peer = new lib.Link(nullLogger(), peerConnector);
-	const received: any[] = [];
-	peerConnector.on("message", message => { received.push(message); });
-	return { controller, logger, connection, connector, peer, received };
+	return { controller, dir, connection, connector, peer, received };
 }
 
 /** BaseConnection on a WebSocket connector, which can disconnect */
 function setupWs(t1: Test) {
-	const { controller } = setupController(t1);
-	const logger = nullLogger();
-	t1.intercept(controller, "logger", { value: logger });
+	const log = recordingLogger();
+	const { controller } = setupController(t1, { logger: log.logger });
 	const connector = new TestWebSocketConnector(addr("controller"), addr({ controlId: 1 }));
 	const connection = new BaseConnection(connector, controller);
-	const errors = t1.capture(logger, "error");
-	return { controller, connection, connector, errors };
+	return { controller, connection, connector, errors: () => log.messages("error") };
 }
 
 function addMod(controller: Controller, name: string, size: number, sha1?: string) {
-	const mod = lib.ModInfo.fromJSON({ name, version: "1.0.0", factorio_version: "2.0", size, sha1 } as any);
-	controller.modStore.files.set(mod.filename, mod);
+	const mod = modInfo(name, "1.0.0", { factorio_version: "2.0", size, sha1 });
+	addMods(controller, mod);
 	return mod;
 }
 
@@ -119,7 +101,6 @@ t.test("BaseConnection", async t1 => {
 			const handled: unknown[] = [];
 			const snooped: unknown[] = [];
 			const { peer } = setup(t3, {}, controller => {
-				t3.capture(controller.logger, "warn");
 				controller.handleEvent(TestEvent, async (event: unknown) => { handled.push(event); });
 				controller.snoopEvent(TestSnoopedEvent, async (event: unknown, _src: unknown, dst: unknown) => {
 					snooped.push([event, dst]);
@@ -132,11 +113,11 @@ t.test("BaseConnection", async t1 => {
 			t3.same(snooped, [[new TestSnoopedEvent(), addr({ instanceId: 99 })]]);
 		});
 		t2.test("handles the requests common to all connections", async t3 => {
-			const { controller, peer } = setup(t3, { "controller.default_mod_pack_id": 7 });
+			const { controller, peer } = setup(t3, { config: { "controller.default_mod_pack_id": 7 } });
 			const modPack = lib.ModPack.fromJSON({ id: 7, name: "pack" } as any);
 			controller.modPacks.set(modPack);
-			t3.capture(controller.factorioVersions, "get", async () => []);
-			t3.capture(controller.latestReleases, "get", async () => ({ stable: {}, experimental: {} }) as any);
+			interceptCalls(t3, controller.factorioVersions, "get", () => []);
+			interceptCalls(t3, controller.latestReleases, "get", () => ({ stable: {}, experimental: {} }));
 			t3.equal((await peer.sendTo("controller", new lib.ModPackGetRequest(7))).name, "pack");
 			t3.equal((await peer.sendTo("controller", new lib.ModPackGetDefaultRequest())).name, "pack");
 			await t3.rejects(
@@ -173,22 +154,22 @@ t.test("BaseConnection", async t1 => {
 	t1.test("disconnect()", async t2 => {
 		t2.test("disconnects the connector", async t3 => {
 			const { connection, connector } = setupWs(t3);
-			const closes = t3.capture(connector, "close", async () => {});
+			const closes = interceptCalls(t3, connector, "close");
 			await connection.disconnect(4000, "bye");
-			t3.same(closes().map(c => c.args), [[4000, "bye"]]);
+			t3.same(closes.calls, [[4000, "bye"]]);
 		});
 		t2.test("ignores a lost session", async t3 => {
 			const { connection, connector, errors } = setupWs(t3);
-			t3.capture(connector, "disconnect", async () => { throw new lib.SessionLost("No session"); });
+			interceptCalls(t3, connector, "disconnect").error = new lib.SessionLost("No session");
 			await connection.disconnect(1000, "bye");
 			t3.same(errors(), []);
 		});
 		t2.test("logs other errors", async t3 => {
 			const { connection, connector, errors } = setupWs(t3);
 			const err = new Error("boom");
-			t3.capture(connector, "disconnect", async () => { throw err; });
+			interceptCalls(t3, connector, "disconnect").error = err;
 			await connection.disconnect(1000, "bye");
-			t3.same(errors().map(c => c.args), [[`Unexpected error preparing disconnect:\n${err.stack}`]]);
+			t3.same(errors(), [`Unexpected error preparing disconnect:\n${err.stack}`]);
 		});
 	});
 
@@ -222,19 +203,19 @@ t.test("BaseConnection", async t1 => {
 
 	t1.test("handleModPackGetDefaultRequest()", async t2 => {
 		t2.test("returns the default mod pack", async t3 => {
-			const { controller, connection } = setup(t3, { "controller.default_mod_pack_id": 7 });
+			const { controller, connection } = setup(t3, { config: { "controller.default_mod_pack_id": 7 } });
 			controller.modPacks.set(lib.ModPack.fromJSON({ id: 7, name: "pack" } as any));
 			t3.equal(await connection.handleModPackGetDefaultRequest(), controller.modPacks.get(7));
 		});
 		t2.test("rejects if no default is set", async t3 => {
-			const { connection } = setup(t3, { "controller.default_mod_pack_id": null });
+			const { connection } = setup(t3, { config: { "controller.default_mod_pack_id": null } });
 			await t3.rejects(
 				connection.handleModPackGetDefaultRequest(),
 				new lib.ConflictError("Default mod pack not set on controller"),
 			);
 		});
 		t2.test("rejects if the default does not exist", async t3 => {
-			const { connection } = setup(t3, { "controller.default_mod_pack_id": 7 });
+			const { connection } = setup(t3, { config: { "controller.default_mod_pack_id": 7 } });
 			await t3.rejects(
 				connection.handleModPackGetDefaultRequest(),
 				new lib.NotFoundError("Default mod pack configured (7) does not exist"),
@@ -268,8 +249,8 @@ t.test("BaseConnection", async t1 => {
 
 	t1.test("handleModDownloadRequest()", async t2 => {
 		t2.test("creates a stream of the mod file", async t3 => {
-			const dir = t3.testdir({ "a_1.0.0.zip": "zip content" });
-			const { controller, connection } = setup(t3, { "controller.mods_directory": dir });
+			const dir = t3.testdir({ mods: { "a_1.0.0.zip": "zip content" } });
+			const { controller, connection } = setup(t3, { dir });
 			addMod(controller, "a", 11);
 			const id = await connection.handleModDownloadRequest(new lib.ModDownloadRequest("a", v1));
 			const stream = controller.app.locals.streams.get(id)!;
@@ -277,19 +258,14 @@ t.test("BaseConnection", async t1 => {
 			t3.equal(stream.mime, "application/zip");
 			t3.equal(stream.size, "11");
 			t3.equal((stream.source as fs.ReadStream).path, undefined, "opened from a file handle");
-			const chunks: Buffer[] = [];
-			for await (const chunk of stream.source!) {
-				chunks.push(chunk);
-			}
-			t3.equal(Buffer.concat(chunks).toString(), "zip content");
+			t3.equal(Buffer.concat(await collect(stream.source!)).toString(), "zip content");
 		});
 		t2.test("rejects without a stream if the file is missing", async t3 => {
-			const dir = t3.testdir({});
-			const { controller, connection } = setup(t3, { "controller.mods_directory": dir });
+			const { controller, connection, dir } = setup(t3);
 			addMod(controller, "a", 11);
 			await t3.rejects(
 				connection.handleModDownloadRequest(new lib.ModDownloadRequest("a", v1)),
-				{ code: "ENOENT", path: path.join(dir, "a_1.0.0.zip") },
+				{ code: "ENOENT", path: path.join(dir, "mods", "a_1.0.0.zip") },
 			);
 			t3.equal(controller.app.locals.streams.size, 0);
 		});
@@ -325,9 +301,9 @@ t.test("BaseConnection", async t1 => {
 		t2.test("returns the cached versions with the requested max age", async t3 => {
 			const { controller, connection } = setup(t3);
 			const versions = [{ version: "2.0.0", stable: true, headless: true }];
-			const gets = t3.capture(controller.factorioVersions, "get", async () => versions as any);
+			const gets = interceptCalls(t3, controller.factorioVersions, "get", () => versions);
 			t3.equal(await connection.handleFactorioVersionsRequest(new lib.FactorioVersionsRequest(1234)), versions);
-			t3.same(gets().map(c => c.args), [[1234]]);
+			t3.same(gets.calls, [[1234]]);
 		});
 	});
 
@@ -335,9 +311,9 @@ t.test("BaseConnection", async t1 => {
 		t2.test("returns the cached releases with the requested max age", async t3 => {
 			const { controller, connection } = setup(t3);
 			const releases = { stable: "2.0.0", experimental: "2.1.0" };
-			const gets = t3.capture(controller.latestReleases, "get", async () => releases as any);
+			const gets = interceptCalls(t3, controller.latestReleases, "get", () => releases);
 			t3.equal(await connection.handleLatestReleasesRequest(new lib.LatestReleasesRequest(1234)), releases);
-			t3.same(gets().map(c => c.args), [[1234]]);
+			t3.same(gets.calls, [[1234]]);
 		});
 	});
 });

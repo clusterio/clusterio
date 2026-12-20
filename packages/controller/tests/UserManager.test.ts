@@ -4,7 +4,7 @@ import t from "tap";
 import jwt from "jsonwebtoken";
 import * as lib from "@clusterio/lib";
 import { User, UserManager, UserRecord } from "@clusterio/controller";
-import { mockClock, nullLogger } from "@clusterio/lib/testing";
+import { interceptCalls, mockClock, nullLogger } from "@clusterio/lib/testing";
 
 const secret = Buffer.from("test secret");
 
@@ -283,7 +283,7 @@ t.test("UserManager", async t1 => {
 			const { users } = setup();
 			users.createUser("Alice");
 			const token = jwt.sign({ aud: "host", user: "alice", host: 1 }, secret);
-			const err = (() => { try { users.verifyUserToken(token); } catch (e) { return e; } })();
+			const err = t3.throws(() => users.verifyUserToken(token));
 			t3.ok(err instanceof jwt.JsonWebTokenError);
 			t3.match((err as Error).message, /^jwt audience invalid/);
 		});
@@ -298,17 +298,16 @@ t.test("UserManager", async t1 => {
 			t3.throws(() => users.verifyUserToken("not a token"), new jwt.JsonWebTokenError("jwt malformed"));
 		});
 		t2.test("rejects an expired token", async t3 => {
+			const clock = mockClock(t3);
 			const { users } = setup();
 			users.createUser("Alice");
-			const token = jwt.sign(
-				{ aud: "user", user: "alice", iat: Math.floor(Date.now() / 1000) + 10, exp: 1 }, secret,
-			);
+			const token = jwt.sign({ aud: "user", user: "alice", iat: clock.now / 1000 + 10, exp: 1 }, secret);
 			t3.throws(() => users.verifyUserToken(token), new jwt.TokenExpiredError("jwt expired", new Date(1000)));
 		});
 		t2.test("rejects a token with a string payload", async t3 => {
 			// jwt.verify only returns a string payload when no audience is checked
 			const { users } = setup();
-			t3.capture(jwt, "verify", () => "payload");
+			interceptCalls(t3, jwt, "verify", () => "payload");
 			t3.throws(() => users.verifyUserToken("token"), new Error("unexpected JsonWebToken type"));
 		});
 		t2.test("rejects a token with no user", async t3 => {

@@ -1,10 +1,8 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import Controller from "../dist/node/src/Controller.js";
-import {
-	BaseControllerPlugin, ControllerHooks,
-} from "../dist/node/src/BaseControllerPlugin.js";
-import { nullLogger } from "@clusterio/lib/testing";
+import { BaseControllerPlugin, ControllerHooks } from "@clusterio/controller";
+import { addHostConnection, setupController } from "@clusterio/controller/testing";
+import { collect, nullLogger } from "@clusterio/lib/testing";
 
 const hookNames = [
 	"save", "metrics", "shutdown", "instanceStatusChanged", "instanceConfigFieldChanged",
@@ -31,13 +29,6 @@ const handlerNames = {
 
 const info = { name: "test_plugin" } as lib.PluginNodeEnvInfo;
 
-function setup() {
-	const controller = new Controller(
-		nullLogger(), {} as any, [], new lib.ControllerConfig("controller", { "controller.name": "Test" }),
-	);
-	return { controller };
-}
-
 /** Plugin implementing every hook handler, each records the plugin it ran on and its arguments */
 class RecordingPlugin extends BaseControllerPlugin {
 	calls: [string, unknown, unknown[]][] = [];
@@ -46,17 +37,6 @@ for (const handler of Object.values(handlerNames)) {
 	(RecordingPlugin.prototype as any)[handler] = async function (this: RecordingPlugin, ...args: unknown[]) {
 		this.calls.push([handler, this, args]);
 	};
-}
-
-/** Host connection stand in that records events sent to it */
-function addHost(controller: Controller, id: number, plugins: string[] = [], closing = false) {
-	const sent: unknown[] = [];
-	controller.wsServer.hostConnections.set(id, {
-		connector: { closing },
-		plugins: new Map(plugins.map(name => [name, "1.0.0"])),
-		send: (event: unknown) => { sent.push(event); },
-	} as any);
-	return sent;
 }
 
 class CoreEvent {
@@ -101,7 +81,7 @@ t.test("ControllerHooks", async t1 => {
 t.test("BaseControllerPlugin", async t1 => {
 	t1.test("constructor()", async t2 => {
 		t2.test("stores its arguments", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const metrics = {};
 			const logger = nullLogger();
 			const plugin = new BaseControllerPlugin(info, controller, metrics, logger);
@@ -111,7 +91,7 @@ t.test("BaseControllerPlugin", async t1 => {
 			t3.equal(plugin.logger, logger);
 		});
 		t2.test("attaches nothing when no handlers are defined", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const plugin = new BaseControllerPlugin(info, controller, {}, nullLogger());
 			t3.equal(plugin.controller, controller);
 			t3.equal(controller.hooks.size, 0);
@@ -120,7 +100,7 @@ t.test("BaseControllerPlugin", async t1 => {
 			}
 		});
 		t2.test("attaches each defined handler under the plugin name, bound to the plugin", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const plugin = new RecordingPlugin(info, controller, {}, nullLogger());
 			for (const name of hookNames) {
 				t3.same([...controller.hooks[name].attached], ["test_plugin"], name);
@@ -131,7 +111,7 @@ t.test("BaseControllerPlugin", async t1 => {
 			t3.same(plugin.calls, []);
 		});
 		t2.test("attaches only the handlers that are defined", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			class SavePlugin extends BaseControllerPlugin {
 				saved = 0;
 				async onSaveData() { this.saved += 1; }
@@ -144,7 +124,7 @@ t.test("BaseControllerPlugin", async t1 => {
 			t3.equal(plugin.saved, 1);
 		});
 		t2.test("returns metrics results through the metrics hook", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const result = { metric: {}, samples: new Map() } as unknown as lib.CollectorResult;
 			class MetricsPlugin extends BaseControllerPlugin {
 				async onMetrics() {
@@ -155,14 +135,10 @@ t.test("BaseControllerPlugin", async t1 => {
 			t3.equal(plugin.controller, controller);
 			const iterables = await controller.hooks.metrics.collect();
 			t3.equal(iterables.length, 1);
-			const results = [];
-			for await (const item of iterables[0]) {
-				results.push(item);
-			}
-			t3.same(results, [result]);
+			t3.same(await collect(iterables[0]), [result]);
 		});
 		t2.test("throws if another plugin with the same name is attached", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const plugin = new RecordingPlugin(info, controller, {}, nullLogger());
 			t3.equal(plugin.controller, controller);
 			t3.throws(
@@ -174,7 +150,7 @@ t.test("BaseControllerPlugin", async t1 => {
 
 	t1.test("fromContext()", async t2 => {
 		t2.test("creates the subclass from the load context", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const metrics = {};
 			const logger = nullLogger();
 			const plugin = RecordingPlugin.fromContext({
@@ -191,7 +167,7 @@ t.test("BaseControllerPlugin", async t1 => {
 
 	t1.test("detachHooks()", async t2 => {
 		t2.test("detaches the plugin's handlers only", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const plugin = new RecordingPlugin(info, controller, {}, nullLogger());
 			const other = new RecordingPlugin({ name: "other" } as lib.PluginNodeEnvInfo, controller, {}, nullLogger());
 			plugin.detachHooks();
@@ -203,7 +179,7 @@ t.test("BaseControllerPlugin", async t1 => {
 			t3.equal(other.calls.length, 1);
 		});
 		t2.test("allows the plugin to be created again", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			new RecordingPlugin(info, controller, {}, nullLogger()).detachHooks();
 			const plugin = new RecordingPlugin(info, controller, {}, nullLogger());
 			await controller.hooks.save.invoke();
@@ -214,7 +190,7 @@ t.test("BaseControllerPlugin", async t1 => {
 
 	t1.test("init()", async t2 => {
 		t2.test("resolves to undefined", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const plugin = new BaseControllerPlugin(info, controller, {}, nullLogger());
 			t3.equal(await plugin.init(), undefined);
 		});
@@ -222,32 +198,32 @@ t.test("BaseControllerPlugin", async t1 => {
 
 	t1.test("broadcastEventToHosts()", async t2 => {
 		t2.test("sends a core event to every host that is not closing", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const plugin = new BaseControllerPlugin(info, controller, {}, nullLogger());
-			const first = addHost(controller, 1);
-			const second = addHost(controller, 2, ["test_plugin"]);
-			const closing = addHost(controller, 3, [], true);
+			const first = addHostConnection(t3, controller, 1).sendTo;
+			const second = addHostConnection(t3, controller, 2, { plugins: ["test_plugin"] }).sendTo;
+			const closing = addHostConnection(t3, controller, 3, { closing: true }).sendTo;
 			const event = new CoreEvent();
 			plugin.broadcastEventToHosts(event as any);
-			t3.same(first, [event]);
-			t3.equal(first[0], event);
-			t3.same(second, [event]);
-			t3.same(closing, []);
+			t3.same(first.messages(), [event]);
+			t3.equal(first.messages()[0], event);
+			t3.same(second.messages(), [event]);
+			t3.same(closing.messages(), []);
 		});
 		t2.test("sends a plugin event only to hosts with that plugin", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const plugin = new BaseControllerPlugin(info, controller, {}, nullLogger());
-			const without = addHost(controller, 1, ["other"]);
-			const withPlugin = addHost(controller, 2, ["test_plugin"]);
-			const closing = addHost(controller, 3, ["test_plugin"], true);
+			const without = addHostConnection(t3, controller, 1, { plugins: ["other"] }).sendTo;
+			const withPlugin = addHostConnection(t3, controller, 2, { plugins: ["test_plugin"] }).sendTo;
+			const closing = addHostConnection(t3, controller, 3, { plugins: ["test_plugin"], closing: true }).sendTo;
 			const event = new PluginEvent();
 			plugin.broadcastEventToHosts(event as any);
-			t3.same(without, []);
-			t3.same(withPlugin, [event]);
-			t3.same(closing, []);
+			t3.same(without.messages(), []);
+			t3.same(withPlugin.messages(), [event]);
+			t3.same(closing.messages(), []);
 		});
 		t2.test("does nothing with no hosts connected", async t3 => {
-			const { controller } = setup();
+			const { controller } = setupController(t3);
 			const plugin = new BaseControllerPlugin(info, controller, {}, nullLogger());
 			t3.doesNotThrow(() => plugin.broadcastEventToHosts(new CoreEvent() as any));
 		});
