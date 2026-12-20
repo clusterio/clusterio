@@ -23,7 +23,7 @@ tests/
 
 plugins/
 └── <plugin>/
-    └── test/           # Plugin-owned tests, named *.test.ts
+    └── tests/          # Plugin unit tests, named *.test.ts
 ```
 
 Only files ending in `.test.ts` are run.
@@ -75,42 +75,99 @@ Tests that need an exclusive resource such as a fixed port go in a directory mar
 
 ### Test helpers
 
-`@clusterio/lib/testing` and `@clusterio/host/testing` export helpers for tap tests.
-Their sources are in `packages/lib/testing/` and `packages/host/testing/`.
-Plugins can use them too, with tap installed as a dev dependency.
-Neither the main `@clusterio/lib` entry point nor the web UI bundle imports them.
+`@clusterio/lib/testing`, `@clusterio/host/testing` and `@clusterio/controller/testing` export helpers for tap tests.
+Their sources are in each package's `testing/` folder.
+Plugins use them the same way, with tap installed as a dev dependency.
+Neither the main entry points nor the web UI bundle import them.
 The helpers only import types from tap and take the test object `t` as an argument, so tap is an optional peer dependency and production installs don't get it.
+They hold no module-level state, as several copies of lib can be loaded at once.
+
+Reach for a helper before writing a local one.
+If two test files need the same local helper, move it into the package's `testing/` folder.
+
+Test doubles are named by what they do:
+
+- `mock` stands in for something and returns canned values: `mockClock`, `mockFetch`, `MockSocket`.
+- `intercept` replaces a method on a real object, records each call and answers it: `interceptSendTo`, `interceptRcon`, `interceptCalls`.
+- `capture` records calls and lets them through, or returns nothing that matters, like tap's `t.capture`.
+
+Don't call anything fake.
+
+#### Plugins
+
+A plugin test loads the plugin's entrypoint into a real controller or instance:
 
 ```ts
 import t from "tap";
-import { nullLogger, recordedLink, addr } from "@clusterio/lib/testing";
-import { testInstance } from "@clusterio/host/testing";
+import { testControllerPlugin } from "@clusterio/controller/testing";
+import { testInstancePlugin } from "@clusterio/host/testing";
+import controllerEntrypoint from "../dist/node/controller.js";
+import instanceEntrypoint from "../dist/node/instance.js";
+import { plugin } from "../dist/node/index.js";
+import { ItemsRequest, ItemsEvent } from "../dist/node/messages.js";
+
+t.test("controller stores items", async t1 => {
+	const { handle, sendTo } = await testControllerPlugin(t1, { plugin, entrypoint: controllerEntrypoint });
+	await handle(new ItemsEvent(["iron"]));
+	t1.strictSame(await handle(new ItemsRequest()), ["iron"]);
+	t1.strictSame(sendTo.of(ItemsEvent), [new ItemsEvent(["iron"])]);
+});
+
+t.test("instance forwards items", async t1 => {
+	const { ipc, rcon, sendTo } = await testInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
+	sendTo.reply(ItemsRequest, ["iron"]);
+	rcon.reply("/sc items.dump()", "[]");
+	ipc("items", ["copper"]);
+	// ...
+});
 ```
 
-From lib:
+Both register the plugin's config fields and messages, intercept `sendTo` and give the plugin a recording logger as `log`.
+`handle(message, src?, dst?)` calls the handler the plugin registered for the message, after passing the message and the response through JSON and their schemas, as a link would.
+`testControllerPlugin` puts the database in a test dir, takes `setup` to add instances or users before the entrypoint runs, and sends from instance 1 by default.
+`testInstancePlugin` makes a running instance with `testInstance`, intercepts `sendRcon` and adds `ipc(name, data)` to emit the plugin's IPC events.
 
-- `nullLogger()` discards everything, `recordingLogger()` records each message.
-- `fakeClock(t)` replaces `Date.now`, `setTimeout` and `clearTimeout` with a clock advanced by hand.
-- `addr` is `lib.Address.fromShorthand`.
-  `recordedLink`, `linkPair`, `JsonVirtualConnector`, `TestWebSocketConnector`, `TestClientConnector` and `FakeSocket` connect links without a network, `nextMessage` and `settle` wait for them.
-- `permissionRecorder(denied)` makes a user that records permission checks and denies one permission.
-- `testJsonSerialisable` checks the [JSON serialisable class pattern](json-serialisable-classes.md): a value survives `JSON.stringify` and `fromJSON`, and the serialised form matches `jsonSchema`.
+#### From lib
+
+- Clock: `mockClock(t, start?)` replaces `Date.now`, `setTimeout`, `setInterval` and their clear functions.
+  `clock.advance(ms)` runs the timers that become due, intervals as often as they would have run.
+  `clock.pending()` and `clock.delays()` show what is scheduled, `clock.run(timer)` runs one now.
+  Pass `{ timers: false }` as the third argument to only mock `Date.now`, for code that waits on real time passing.
+- Promises: `deferred()` controls when a mocked call returns, `settle(times?)` waits for pending callbacks and `waitFor(condition)` polls until a condition holds.
+- Calls: `interceptCalls(t, object, method, respond?)` records each call in `calls` and answers from `queue(...values)`, `queueError(...errors)`, the persistent `error` or `respond`.
+  `interceptSendTo(t, link)` builds on it for links and the controller: `reply(Class, value)` answers requests, `of(Class)` lists the messages sent of a class.
+  `interceptRcon(t, instance)` does the same for RCON: `reply(command, text)` and `commands()`.
+  `mockFetch(t, respond)` replaces `fetch`, `jsonResponse(body)` builds a response.
+- Handlers: `messageHandler(linkOrController, { src, dst })` returns `handle(message)` as above.
+- Logging: `nullLogger()` discards everything, `recordingLogger()` records each message and `messages(level)` lists them.
+- Links: `addr` is `lib.Address.fromShorthand`.
+  `recordedLink`, `linkPair`, `JsonVirtualConnector`, `TestWebSocketConnector`, `TestClientConnector` and `MockSocket` connect links without a network, `nextMessage` waits for a message.
+- Users: `permissionRecorder(denied)` makes a user that records permission checks and denies one permission.
+- Plugins: `registerPlugin(plugin)` adds a plugin's config fields and registers its messages, skipping those already registered.
+- Files and processes: `inTestdir(t)` changes into a test dir until the test ends, `readJson`, `exists`, `zipBuffer`, `writeZip` and `readZip` read and write fixtures, `errorWithCode` makes errors like the ones `fs` throws.
+  `keepExitCode(t)` and `setEnv(t, name, value)` restore the process state after the test, `listen(t, server)` listens on a free localhost port.
+- Schemas: `testJsonSerialisable` checks the [JSON serialisable class pattern](json-serialisable-classes.md): a value survives `JSON.stringify` and `fromJSON`, and the serialised form matches `jsonSchema`.
   Samples are generated from the schema, with and without optional properties.
   On top of those, each union branch, enum value and boolean gets a sample where it differs from the default and everything else stays the same.
   This covers every possible value of each union without trying every combination of them.
   `packages/lib/tests/data/json_serialisable.test.ts` runs it for every serialisable class exported by `@clusterio/lib`, so new data classes and messages are covered without adding a test.
   Schemas the generator cannot satisfy, such as strings that must parse as a mod dependency, get hand written samples in that file.
-- `testTransitionMap(t, map, { initial, terminal })` checks a `lib.StateTransitions` map: every state is reachable from `initial`, terminal states have no exits and every other state can reach a terminal state.
+- State machines: `testTransitionMap(t, map, { initial, terminal })` checks a `lib.StateTransitions` map: every state is reachable from `initial`, terminal states have no exits and every other state can reach a terminal state.
   Leave out `terminal` for a machine that cycles, then every state must lead back to `initial`.
   `assertTransitionPath(t, map, states)` asserts that the map allows each step of a path, such as the states a class goes through on start and stop.
 
-From host:
+#### From host
 
 - `testInstance(t)` makes an `Instance` on a real `FactorioServer`.
   The server methods that spawn or talk to Factorio throw until the test intercepts them, so these tests never start a process.
 - `testHost(t)` makes a `Host` without a controller whose instances come from `testInstance`.
+- `testInstancePlugin(t, { plugin, entrypoint })`, see above.
 
-The helpers hold no module-level state, as several copies of lib can be loaded at once.
+#### From controller
+
+- `testController(t)` makes a `Controller` that is not started, with its database in a test dir and the auth secret `testAuthSecret`.
+- `addInstance`, `addHost` and `addUser` add records to it.
+- `testControllerPlugin(t, { plugin, entrypoint })`, see above.
 
 
 ## Running
@@ -120,7 +177,7 @@ The helpers hold no module-level state, as several copies of lib can be loaded a
 | `pnpm test:tap` | Every TAP test in one shared worker pool, as CI does. |
 | `pnpm test:unit` | `packages/<package>/tests/`. |
 | `pnpm test:integration` | `tests/integrations/`. |
-| `pnpm test:plugins` | `plugins/*/test/**/*.test.ts`. |
+| `pnpm test:plugins` | `plugins/*/tests/`. |
 | `pnpm test:coverage` | Every TAP test with a text and HTML coverage report in `.tap/report/`. |
 | `pnpm test:ci-coverage` | Every TAP test with the lcov report CI uploads to Codecov, `.tap/report/lcov.info`. |
 | `pnpm test:typecheck` | `tsc` over each `packages/<package>/tests/tsconfig.json`. |
