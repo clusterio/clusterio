@@ -26,7 +26,7 @@ function mockRandomBytes(t1: Test, result: Buffer | Error) {
 }
 
 /** Controller with the plugin loaded and its app listening on a random port */
-async function load(t1: Test) {
+async function setup(t1: Test) {
 	const clock = mockClock(t1, 1_000_000);
 	const loaded = await setupControllerPlugin(t1, {
 		plugin,
@@ -97,7 +97,7 @@ t.test("controller.ts", async t1 => {
 
 	t1.test("cleanup interval", async t2 => {
 		t2.test("runs every minute without keeping the process alive", async t3 => {
-			const { clock } = await load(t3);
+			const { clock } = await setup(t3);
 			const intervals = clock.intervals();
 			t3.equal(intervals.length, 1);
 			t3.equal(intervals[0].ms, 60e3);
@@ -105,7 +105,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("removes only expired codes", async t3 => {
-			const { clock, config, playerCodeFor, setCode } = await load(t3);
+			const { clock, config, playerCodeFor, setCode } = await setup(t3);
 			config.set("player_auth.code_timeout", 10);
 			await playerCodeFor("old");
 			clock.now += 5e3;
@@ -149,7 +149,7 @@ t.test("controller.ts", async t1 => {
 		}
 
 		t2.test("lists running instances with the plugin loaded on a known host", async t3 => {
-			const { config, controller, url } = await load(t3);
+			const { config, controller, url } = await setup(t3);
 			config.set("player_auth.show_connect_address", true);
 			addHost(controller, 1, { publicAddress: "203.0.113.1" });
 			addServer(controller, 1, { name: "listed" });
@@ -170,7 +170,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("puts IPv6 addresses in brackets before adding the port", async t3 => {
-			const { config, controller, url } = await load(t3);
+			const { config, controller, url } = await setup(t3);
 			config.set("player_auth.show_connect_address", true);
 			addHost(controller, 1, { publicAddress: "2001:db8::1" });
 			addServer(controller, 1, { name: "port" });
@@ -182,14 +182,14 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("hides addresses unless show_connect_address is set", async t3 => {
-			const { controller, url } = await load(t3);
+			const { controller, url } = await setup(t3);
 			addHost(controller, 1, { publicAddress: "203.0.113.1" });
 			addServer(controller, 1, { name: "server" });
 			t3.strictSame(await listServers(url), [{ name: "server", factorioVersion: "2.0.0" }]);
 		});
 
 		t2.test("leaves out the address of a host without a public address", async t3 => {
-			const { config, controller, url } = await load(t3);
+			const { config, controller, url } = await setup(t3);
 			config.set("player_auth.show_connect_address", true);
 			addHost(controller, 1);
 			addServer(controller, 1, { name: "server" });
@@ -197,14 +197,14 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("returns an empty list without instances", async t3 => {
-			const { url } = await load(t3);
+			const { url } = await setup(t3);
 			t3.strictSame(await listServers(url), []);
 		});
 	});
 
 	t1.test("POST /api/player_auth/player_code", async t2 => {
 		t2.test("rejects bodies that are not an object with a string player_code", async t3 => {
-			const { post } = await load(t3);
+			const { post } = await setup(t3);
 			for (const body of [true, null, "string", 123, ["an", "array"]]) {
 				t3.equal((await post("player_code", body)).status, 400, JSON.stringify(body));
 			}
@@ -214,7 +214,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("rejects invalid JSON and other content types", async t3 => {
-			const { url } = await load(t3);
+			const { url } = await setup(t3);
 			const invalid = await fetch(`${url}/api/player_auth/player_code`, {
 				method: "POST", headers: { "Content-Type": "application/json" }, body: "{",
 			});
@@ -224,7 +224,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("returns a verify code and a token for a valid player code", async t3 => {
-			const { clock, config, playerCodeFor, postJson } = await load(t3);
+			const { clock, config, playerCodeFor, postJson } = await setup(t3);
 			config.set("player_auth.code_length", 8);
 			const { playerCode } = await playerCodeFor("Alice");
 			const body = await postJson("player_code", { player_code: playerCode });
@@ -240,7 +240,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("rejects unknown and expired player codes", async t3 => {
-			const { clock, playerCodeFor, postJson } = await load(t3);
+			const { clock, playerCodeFor, postJson } = await setup(t3);
 			const { playerCode } = await playerCodeFor("Alice");
 			const invalid = { error: true, message: "invalid player_code" };
 			t3.strictSame(await postJson("player_code", { player_code: "unknown" }), invalid);
@@ -249,7 +249,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("responds with 500 when the verify code cannot be made", async t3 => {
-			const { playerCodeFor, post } = await load(t3);
+			const { playerCodeFor, post } = await setup(t3);
 			const { playerCode } = await playerCodeFor("Alice");
 			mockRandomBytes(t3, new Error("no entropy"));
 			t3.equal((await post("player_code", { player_code: playerCode })).status, 500);
@@ -258,7 +258,7 @@ t.test("controller.ts", async t1 => {
 
 	t1.test("POST /api/player_auth/verify", async t2 => {
 		t2.test("rejects bodies that are not an object with string fields", async t3 => {
-			const { post } = await load(t3);
+			const { post } = await setup(t3);
 			for (const body of [true, null, "string", 123, ["an", "array"]]) {
 				t3.equal((await post("verify", body)).status, 400, JSON.stringify(body));
 			}
@@ -271,7 +271,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("logs in the player after the verify code was set in game", async t3 => {
-			const { controller, login, postJson } = await load(t3);
+			const { controller, login, postJson } = await setup(t3);
 			const user = controller.users.createUser("Alice");
 			const body = await login("Alice");
 			t3.strictSame(
@@ -281,14 +281,14 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("looks up the user case insensitively", async t3 => {
-			const { controller, login, postJson } = await load(t3);
+			const { controller, login, postJson } = await setup(t3);
 			controller.users.createUser("alice");
 			const body = await login("Alice");
 			t3.equal((await postJson("verify", body)).verified, true);
 		});
 
 		t2.test("reports not verified until the verify code is set", async t3 => {
-			const { playerCodeFor, postJson } = await load(t3);
+			const { playerCodeFor, postJson } = await setup(t3);
 			const { playerCode } = await playerCodeFor("Alice");
 			const { verify_code, verify_token } = await postJson("player_code", { player_code: playerCode });
 			t3.strictSame(
@@ -298,20 +298,20 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("reports not verified if a different verify code was set", async t3 => {
-			const { login, postJson, setCode } = await load(t3);
+			const { login, postJson, setCode } = await setup(t3);
 			const body = await login("Alice");
 			await setCode("Alice", "other");
 			t3.strictSame(await postJson("verify", body), { verified: false });
 		});
 
 		t2.test("rejects a player without a user", async t3 => {
-			const { login, postJson } = await load(t3);
+			const { login, postJson } = await setup(t3);
 			const body = await login("Alice");
 			t3.strictSame(await postJson("verify", body), { error: true, message: "invalid user" });
 		});
 
 		t2.test("rejects tokens that are invalid or do not match the codes", async t3 => {
-			const { postJson } = await load(t3);
+			const { postJson } = await setup(t3);
 			const cases: [Record<string, unknown>, string | undefined, string][] = [
 				[{}, "SomeOtherSecret", "invalid signature"],
 				[{ aud: "user" }, undefined, "jwt audience invalid. expected: player_auth.verify_code"],
@@ -328,7 +328,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("rejects a token at its expiry", async t3 => {
-			const { clock, controller, login, postJson } = await load(t3);
+			const { clock, controller, login, postJson } = await setup(t3);
 			controller.users.createUser("Alice");
 			const body = await login("Alice");
 			clock.now = (jwt.decode(body.verify_token) as jwt.JwtPayload).exp! * 1000;
@@ -336,7 +336,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("rejects a valid token for an unknown or expired player code", async t3 => {
-			const { clock, config, controller, login, postJson } = await load(t3);
+			const { clock, config, controller, login, postJson } = await setup(t3);
 			controller.users.createUser("Alice");
 			const invalid = { error: true, message: "invalid player_code" };
 			const token = signVerifyToken({ player_code: "unknown", verify_code: "verify" });
@@ -356,7 +356,7 @@ t.test("controller.ts", async t1 => {
 
 	t1.test("FetchPlayerCodeRequest handler", async t2 => {
 		t2.test("returns a new code and the controller URL", async t3 => {
-			const { config, playerCodeFor } = await load(t3);
+			const { config, playerCodeFor } = await setup(t3);
 			config.set("player_auth.code_length", 12);
 			const response = await playerCodeFor("Alice") as any;
 			t3.equal(response.playerCode.length, 12);
@@ -364,7 +364,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("replaces the previous code of the player", async t3 => {
-			const { playerCodeFor, postJson } = await load(t3);
+			const { playerCodeFor, postJson } = await setup(t3);
 			const first = await playerCodeFor("Alice");
 			await playerCodeFor("Alice");
 			t3.strictSame(
@@ -376,14 +376,14 @@ t.test("controller.ts", async t1 => {
 
 	t1.test("SetVerifyCodeRequest handler", async t2 => {
 		t2.test("rejects players without a code", async t3 => {
-			const { setCode } = await load(t3);
+			const { setCode } = await setup(t3);
 			const err = await rejection(setCode("Alice", "verify")) as Error;
 			t3.ok(err instanceof lib.NotFoundError);
 			t3.equal(err.message, "invalid player");
 		});
 
 		t2.test("rejects players whose code has expired", async t3 => {
-			const { clock, playerCodeFor, setCode } = await load(t3);
+			const { clock, playerCodeFor, setCode } = await setup(t3);
 			await playerCodeFor("Alice");
 			clock.now += 120e3 + 1;
 			const err = await rejection(setCode("Alice", "verify")) as Error;
@@ -392,7 +392,7 @@ t.test("controller.ts", async t1 => {
 		});
 
 		t2.test("accepts a code up to its expiry", async t3 => {
-			const { clock, playerCodeFor, setCode } = await load(t3);
+			const { clock, playerCodeFor, setCode } = await setup(t3);
 			await playerCodeFor("Alice");
 			clock.now += 120e3;
 			t3.equal(await setCode("Alice", "verify"), undefined);

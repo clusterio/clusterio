@@ -152,7 +152,7 @@ interface Fixture {
 }
 
 /** A 2.0.0 server with a full install and a mymod_1.0.0.zip mod */
-async function testServer(t1: Test, options: { full?: boolean, extraInstalls?: [string, boolean][] } = {}) {
+async function setupServer(t1: Test, options: { full?: boolean, extraInstalls?: [string, boolean][] } = {}) {
 	const dir = t1.testdir();
 	const factorioDir = path.join(dir, "factorio");
 	const dataDir = await writeInstall(path.join(factorioDir, "2.0.0"), "2.0.0", options.full ?? true);
@@ -239,7 +239,7 @@ const modVersions = new Map([["mymod", "1.0.0"]]);
 
 t.test("exportData()", async t1 => {
 	t1.test("exports settings, prototypes, locale, defines, icons and metadata", async t2 => {
-		const { server, warn, info, error } = await testServer(t2);
+		const { server, warn, info, error } = await setupServer(t2);
 		const prototypes = [
 			{
 				type: "item", name: "iron", icon: redIcon, icon_size: 64,
@@ -318,7 +318,7 @@ t.test("exportData()", async t1 => {
 		]);
 	});
 	t1.test("builds the export mod depending on every mod and removes it after", async t2 => {
-		const { server, modsDir } = await testServer(t2);
+		const { server, modsDir } = await setupServer(t2);
 		await fs.mkdir(path.join(modsDir, "dirmod_0.1.0"));
 		await fs.writeFile(path.join(modsDir, "mod-list.json"), "{}");
 		let info: any;
@@ -340,7 +340,7 @@ t.test("exportData()", async t1 => {
 		t2.same((await fs.readdir(modsDir)).sort(), ["dirmod_0.1.0", "mod-list.json", "mymod_1.0.0.zip"]);
 	});
 	t1.test("does not depend on a previous export mod", async t2 => {
-		const { server, modsDir } = await testServer(t2);
+		const { server, modsDir } = await setupServer(t2);
 		await fs.writeFile(path.join(modsDir, "export_0.0.0.zip"), "stale");
 		let info: any;
 		mockFactorioRun(t2, server, {
@@ -354,7 +354,7 @@ t.test("exportData()", async t1 => {
 		t2.same(info.dependencies, ["? mymod"]);
 	});
 	t1.test("reads mod zips with leading zeros in the version", async t2 => {
-		const { server, modsDir } = await testServer(t2);
+		const { server, modsDir } = await setupServer(t2);
 		await fs.writeFile(path.join(modsDir, "lz_01.002.0.zip"), await zipBuffer([
 			["lz/locale/en/lz.cfg", "[test]\nlz=1\n"],
 		]));
@@ -370,7 +370,7 @@ t.test("exportData()", async t1 => {
 		t2.same(json(files["export/locale.json"]), [["test.core-a", "1"], ["test.base-a", "1"], ["test.lz", "1"]]);
 	});
 	t1.test("uses the fallback for defines without prototypes", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		mockFactorioRun(t2, server, {
 			prototypes: [{ type: "item", name: "iron", icon: redIcon }],
 			defines: { direction: { north: 0 } },
@@ -382,7 +382,7 @@ t.test("exportData()", async t1 => {
 		t2.same(json(files["export/metadata.json"]).item[0].icon, { x: 0, y: 0, size: 32, path: redIcon });
 	});
 	t1.test("writes an empty spritesheet when there are no icons", async t2 => {
-		const { server, info } = await testServer(t2);
+		const { server, info } = await setupServer(t2);
 		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron" }] });
 		const files = await readExport(await exportData(server));
 		const sheet = await decodePng(files["export/spritesheet.png"]);
@@ -391,7 +391,7 @@ t.test("exportData()", async t1 => {
 		t2.same(info().map(c => c.args[0]), ["Exported 0 item icons", "Export complete: 0 icons on 0 row(s)"]);
 	});
 	t1.test("grows the spritesheet by a row past 32 icons", async t2 => {
-		const { server, info } = await testServer(t2);
+		const { server, info } = await setupServer(t2);
 		const prototypes = [];
 		for (let i = 0; i < 33; i++) {
 			const layer = i === 32 ? { icon: blueIcon, icon_size: 32 } : { icon: redIcon };
@@ -408,14 +408,14 @@ t.test("exportData()", async t1 => {
 		t2.equal(info().at(-1)!.args[0], "Export complete: 33 icons on 2 row(s)");
 	});
 	t1.test("reads base game icons from a full install on a headless server", async t2 => {
-		const { server, warn } = await testServer(t2, { full: false, extraInstalls: [["2.0.7", true]] });
+		const { server, warn } = await setupServer(t2, { full: false, extraInstalls: [["2.0.7", true]] });
 		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron", icon: redIcon }] });
 		const files = await readExport(await exportData(server));
 		t2.same((await decodePng(files["export/spritesheet.png"])).pixel(0, 0), red);
 		t2.same(warn(), []);
 	});
 	t1.test("explains missing base game icons on a headless server without a full install", async t2 => {
-		const { server, warn } = await testServer(t2, { full: false });
+		const { server, warn } = await setupServer(t2, { full: false });
 		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron", icon: redIcon }] });
 		const files = await readExport(await exportData(server));
 		t2.same(json(files["export/metadata.json"]).item, [{ name: "iron", type: "item" }]);
@@ -427,25 +427,25 @@ t.test("exportData()", async t1 => {
 		t2.match(messages[0], "Add a full install of Factorio 2.0 to host.factorio_directory");
 	});
 	t1.test("throws if no prototypes got exported", async t2 => {
-		const { server, modsDir } = await testServer(t2);
+		const { server, modsDir } = await setupServer(t2);
 		mockFactorioRun(t2, server, { prototypes: [] });
 		await t2.rejects(exportData(server), new Error("No prototypes got exported"));
 		t2.notOk((await fs.readdir(modsDir)).includes("export_0.0.0.zip"));
 	});
 	t1.test("throws if no defines got exported", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron" }], defines: null });
 		await t2.rejects(exportData(server), new Error("No defines got exported"));
 	});
 	t1.test("removes the export mod when Factorio fails", async t2 => {
-		const { server, modsDir } = await testServer(t2);
+		const { server, modsDir } = await setupServer(t2);
 		t2.capture(console, "log");
 		t2.intercept(server, "startScenario", { value: async () => { throw new Error("spawn failed"); } });
 		await t2.rejects(exportData(server), new Error("spawn failed"));
 		t2.same(await fs.readdir(modsDir), ["mymod_1.0.0.zip"]);
 	});
 	t1.test("closes the mod zips it opened", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const close = t2.capture(lib.ZipArchive.prototype, "close", lib.ZipArchive.prototype.close);
 		mockFactorioRun(t2, server, {
 			prototypes: [{ type: "item", name: "gem", icon: blueIcon, icon_size: 32 }],
@@ -461,12 +461,12 @@ t.test("exportData()", async t1 => {
 
 t.test("exportLocale()", async t1 => {
 	t1.test("only exports builtin mods in the mod order", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const locale = await _exportLocale(server, new Map(), new Map(), [], "en");
 		t2.same([...locale], [["test.core-a", "1"]]);
 	});
 	t1.test("warns about mods without a zip and exports the rest", async t2 => {
-		const { server, warn } = await testServer(t2);
+		const { server, warn } = await setupServer(t2);
 		const locale = await _exportLocale(
 			server, new Map([["gone", "1.0.0"], ...modVersions]), new Map(), ["base", "gone", "mymod"], "en",
 		);
@@ -474,7 +474,7 @@ t.test("exportLocale()", async t1 => {
 		t2.same(warn().map(c => c.args[0]), ["Skipping locale of gone, its mod zip was not found"]);
 	});
 	t1.test("reads the given language", async t2 => {
-		const { server, modsDir } = await testServer(t2);
+		const { server, modsDir } = await setupServer(t2);
 		await writeFiles(server.dataPath(), { "core/locale/de/core.cfg": "[test]\ncore-a=eins\n" });
 		const zipCache = new Map();
 		const locale = await _exportLocale(server, modVersions, zipCache, ["mymod"], "de");
@@ -483,7 +483,7 @@ t.test("exportLocale()", async t1 => {
 		zipCache.get(path.join(modsDir, "mymod_1.0.0.zip")).zip.close();
 	});
 	t1.test("throws for a mod with no known version", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		await t2.rejects(
 			_exportLocale(server, new Map(), new Map(), ["mymod"], "en"),
 			new Error("Got path for unknown mod mymod"),
@@ -493,7 +493,7 @@ t.test("exportLocale()", async t1 => {
 
 t.test("exportIcons()", async t1 => {
 	t1.test("skips icons that fail to load and exports the rest", async t2 => {
-		const { server, warn } = await testServer(t2);
+		const { server, warn } = await setupServer(t2);
 		await fs.mkdir(path.join(server.dataPath(), "base", "graphics", "dir.png"), { recursive: true });
 		const state = await _createSheetState();
 		const prototypes: any[] = [
@@ -518,7 +518,7 @@ t.test("exportIcons()", async t1 => {
 		]);
 	});
 	t1.test("appends to the metadata of an earlier call", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const state = await _createSheetState();
 		const files = { zipCache: new Map() };
 		await _exportIcons(server, new Map(), files, [{ type: "item", name: "a", icon: redIcon }], "item", state);
@@ -530,7 +530,7 @@ t.test("exportIcons()", async t1 => {
 
 t.test("loadSimpleIcon()", async t1 => {
 	t1.test("defaults icon_size to 64 and scales to the size", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const iconCache = new Map();
 		const icon = await _loadSimpleIcon(
 			server, new Map(), { zipCache: new Map() }, { icon: redIcon }, 32, iconCache,
@@ -541,7 +541,7 @@ t.test("loadSimpleIcon()", async t1 => {
 		t2.equal(iconCache.get(redIcon).bitmap.width, 64);
 	});
 	t1.test("crops mipmaps off the icon", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		// A 32px icon followed by a 16px mipmap
 		await writeFiles(server.dataPath(), {
 			"base/mip.png": await png(48, 32, x => (x < 32 ? red : blue)),
@@ -553,7 +553,7 @@ t.test("loadSimpleIcon()", async t1 => {
 		t2.same(pixelOf(icon!, 31, 0), red);
 	});
 	t1.test("returns the cached icon when no scaling is needed", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const iconCache = new Map();
 		const files = { zipCache: new Map() };
 		const item = { icon: redIcon, icon_size: 64 };
@@ -564,7 +564,7 @@ t.test("loadSimpleIcon()", async t1 => {
 		t2.same(readFile(), []);
 	});
 	t1.test("reads icons from mod zips and keeps the zip open", async t2 => {
-		const { server, modsDir } = await testServer(t2);
+		const { server, modsDir } = await setupServer(t2);
 		const fromFile = t2.capture(lib.ZipArchive, "fromFile", lib.ZipArchive.fromFile);
 		const files = { zipCache: new Map() };
 		const blueImage = await _loadSimpleIcon(
@@ -580,14 +580,14 @@ t.test("loadSimpleIcon()", async t1 => {
 		files.zipCache.get(path.join(modsDir, "mymod_1.0.0.zip")).zip.close();
 	});
 	t1.test("returns null when the mod zip is missing", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const icon = await _loadSimpleIcon(
 			server, new Map([["gone", "1.0.0"]]), { zipCache: new Map() }, { icon: "__gone__/x.png" }, 32, new Map(),
 		);
 		t2.equal(icon, null);
 	});
 	t1.test("closes a mod zip without a root folder and throws", async t2 => {
-		const { server, modsDir } = await testServer(t2);
+		const { server, modsDir } = await setupServer(t2);
 		await fs.writeFile(path.join(modsDir, "flat_1.0.0.zip"), await zipBuffer([["x.png", await solid(1, red)]]));
 		const close = t2.capture(lib.ZipArchive.prototype, "close", lib.ZipArchive.prototype.close);
 		const zipCache = new Map();
@@ -601,7 +601,7 @@ t.test("loadSimpleIcon()", async t1 => {
 		t2.equal(zipCache.size, 0);
 	});
 	t1.test("returns null when a builtin icon is missing", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const iconCache = new Map();
 		const icon = await _loadSimpleIcon(
 			server, new Map(), { zipCache: new Map() }, { icon: "__core__/missing.png" }, 32, iconCache,
@@ -610,7 +610,7 @@ t.test("loadSimpleIcon()", async t1 => {
 		t2.same([...iconCache], [["__core__/missing.png", null]]);
 	});
 	t1.test("falls back to graphicsDataDir for builtin mod files", async t2 => {
-		const { server } = await testServer(t2, { full: false });
+		const { server } = await setupServer(t2, { full: false });
 		const graphicsDataDir = await writeInstall(path.join(t2.testdirName, "full"), "2.0.0", true);
 		const icon = await _loadSimpleIcon(
 			server, new Map(), { zipCache: new Map(), graphicsDataDir }, { icon: redIcon }, 32, new Map(),
@@ -618,7 +618,7 @@ t.test("loadSimpleIcon()", async t1 => {
 		t2.same(pixelOf(icon!, 0, 0), red);
 	});
 	t1.test("prefers the server data dir over graphicsDataDir", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const graphicsDataDir = path.join(t2.testdirName, "full");
 		await writeFiles(graphicsDataDir, { "base/graphics/icons/red.png": await solid(64, blue) });
 		const icon = await _loadSimpleIcon(
@@ -631,14 +631,14 @@ t.test("loadSimpleIcon()", async t1 => {
 t.test("loadLayeredIcon()", async t1 => {
 	const files = () => ({ zipCache: new Map() });
 	t1.test("defaults icon_size to 64", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const icon = await _loadLayeredIcon(server, new Map(), files(), { icons: [{ icon: redIcon }] }, 32, new Map());
 		t2.same([icon!.bitmap.width, icon!.bitmap.height], [32, 32]);
 		t2.same(pixelOf(icon!, 0, 0), red);
 		t2.same(pixelOf(icon!, 31, 31), red);
 	});
 	t1.test("uses the icon_size of the prototype for layers without one", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		await writeFiles(server.dataPath(), { "base/mip.png": await png(48, 32, x => (x < 32 ? red : blue)) });
 		const icon = await _loadLayeredIcon(
 			server, new Map(), files(), { icon_size: 32, icons: [{ icon: "__base__/mip.png" }] }, 32, new Map(),
@@ -646,7 +646,7 @@ t.test("loadLayeredIcon()", async t1 => {
 		t2.same(pixelOf(icon!, 31, 31), red);
 	});
 	t1.test("places scaled and shifted layers relative to the base layer", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const icon = await _loadLayeredIcon(server, modVersions, files(), {
 			icon_size: 32,
 			icons: [
@@ -661,7 +661,7 @@ t.test("loadLayeredIcon()", async t1 => {
 		t2.same(pixelOf(icon!, 31, 15), red);
 	});
 	t1.test("drops the parts of a layer outside the icon", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const icon = await _loadLayeredIcon(server, modVersions, files(), {
 			icons: [
 				{ icon: redIcon },
@@ -675,7 +675,7 @@ t.test("loadLayeredIcon()", async t1 => {
 		t2.same(pixelOf(icon!, 24, 31), red);
 	});
 	t1.test("uses the scale of the base layer for the unit size", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const icon = await _loadLayeredIcon(server, modVersions, files(), {
 			icons: [
 				{ icon: redIcon, scale: 1 },
@@ -689,7 +689,7 @@ t.test("loadLayeredIcon()", async t1 => {
 		t2.same(pixelOf(icon!, 24, 24), red);
 	});
 	t1.test("tints layers", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const icon = await _loadLayeredIcon(
 			server, modVersions, files(), { icons: [{ icon: whiteIcon, icon_size: 32, tint: [0, 255, 0] }] },
 			32, new Map(),
@@ -697,7 +697,7 @@ t.test("loadLayeredIcon()", async t1 => {
 		t2.same(pixelOf(icon!, 0, 0), [0, 255, 0, 255]);
 	});
 	t1.test("blends a tint with alpha 0 additively", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const icon = await _loadLayeredIcon(server, modVersions, files(), {
 			icons: [
 				{ icon: redIcon },
@@ -707,7 +707,7 @@ t.test("loadLayeredIcon()", async t1 => {
 		t2.same(pixelOf(icon!, 0, 0), [255, 0, 255, 255]);
 	});
 	t1.test("blends translucent layers over the layers below", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		await writeFiles(server.dataPath(), { "base/half.png": await solid(32, [0, 0, 255, 128]) });
 		const icon = await _loadLayeredIcon(server, modVersions, files(), {
 			icons: [{ icon: redIcon }, { icon: "__base__/half.png", icon_size: 32 }],
@@ -715,13 +715,13 @@ t.test("loadLayeredIcon()", async t1 => {
 		t2.same(pixelOf(icon!, 0, 0), [127, 0, 128, 255]);
 	});
 	t1.test("does not modify the cached layer", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const iconCache = new Map();
 		await _loadLayeredIcon(server, new Map(), files(), { icons: [{ icon: redIcon, scale: 0.25 }] }, 32, iconCache);
 		t2.equal(iconCache.get(redIcon).bitmap.width, 64);
 	});
 	t1.test("returns null when a layer is missing", async t2 => {
-		const { server } = await testServer(t2);
+		const { server } = await setupServer(t2);
 		const icon = await _loadLayeredIcon(server, new Map(), files(), {
 			icons: [{ icon: redIcon }, { icon: "__base__/missing.png" }],
 		}, 32, new Map());
@@ -731,7 +731,7 @@ t.test("loadLayeredIcon()", async t1 => {
 
 t.test("checkMissingBuiltinIcons()", async t1 => {
 	t1.test("warns once with the number of missing builtin files", async t2 => {
-		const { server, warn } = await testServer(t2);
+		const { server, warn } = await setupServer(t2);
 		_checkMissingBuiltinIcons(server, { zipCache: new Map(), graphicsDataDir: "/full/data" }, new Map<string, any>([
 			["__base__/graphics/icons/a.png", null],
 			["__core__/graphics/icons/b.png", null],
@@ -746,7 +746,7 @@ t.test("checkMissingBuiltinIcons()", async t1 => {
 		]);
 	});
 	t1.test("does not warn when no builtin files are missing", async t2 => {
-		const { server, warn } = await testServer(t2);
+		const { server, warn } = await setupServer(t2);
 		_checkMissingBuiltinIcons(server, { zipCache: new Map() }, new Map<string, any>([
 			["__base__/graphics/icons/c.png", {}],
 			["__some_mod__/graphics/icons/d.png", null],

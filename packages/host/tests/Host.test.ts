@@ -49,7 +49,7 @@ const pluginField = (name: string) => name as keyof lib.HostConfigFields;
  * @param reply - Value returned for each message sent.
  * @returns the messages sent.
  */
-function recordSent(tt: Test, host: Host, reply: (message: any) => unknown = () => undefined) {
+function interceptSend(tt: Test, host: Host, reply: (message: any) => unknown = () => undefined) {
 	const sent: any[] = [];
 	tt.intercept(host, "send", {
 		value: (message: any) => {
@@ -127,7 +127,7 @@ async function modZip(name: string, version: string) {
 }
 
 /** Give the host a mod store and a controller serving the given mod zip for any stream */
-async function modSetup(tt: Test, { host, dir }: ReturnType<typeof setupHost>, served: () => Promise<Buffer>) {
+async function setupMod(tt: Test, { host, dir }: ReturnType<typeof setupHost>, served: () => Promise<Buffer>) {
 	const modsDir = path.join(dir, "mods");
 	await fs.mkdir(modsDir);
 	host.modStore = new lib.ModStore(nullLogger(), modsDir, new Map());
@@ -138,7 +138,7 @@ async function modSetup(tt: Test, { host, dir }: ReturnType<typeof setupHost>, s
 	});
 	host.config.set("host.controller_url", url);
 	// Stream IDs are the mod name
-	const sent = recordSent(tt, host, message => Promise.resolve(`stream-${message.name}`));
+	const sent = interceptSend(tt, host, message => Promise.resolve(`stream-${message.name}`));
 	return { modsDir, downloads, sent };
 }
 
@@ -151,7 +151,7 @@ function modRecord(name: string, version: string, sha1?: string) {
  *
  * @returns calls made to server.stop.
  */
-function stubStart(tt: Test, { instance, server }: ReturnType<typeof setupInstance>) {
+function interceptStart(tt: Test, { instance, server }: ReturnType<typeof setupInstance>) {
 	tt.intercept(instance, "prepare", { value: async () => {} });
 	tt.intercept(instance, "prepareSave", { value: async () => "save.zip" });
 	tt.intercept(instance, "writeServerSettings", { value: async () => ({}) });
@@ -168,8 +168,8 @@ function stubStart(tt: Test, { instance, server }: ReturnType<typeof setupInstan
 }
 
 /** Start an instance and hold it in prepare until the returned function is called */
-async function startHeld(tt: Test, made: ReturnType<typeof setupInstance>) {
-	const stop = stubStart(tt, made);
+async function setupHeldStart(tt: Test, made: ReturnType<typeof setupInstance>) {
+	const stop = interceptStart(tt, made);
 	let finishPrepare!: () => void;
 	tt.intercept(made.instance, "prepare", {
 		value: () => new Promise<void>(resolve => { finishPrepare = resolve; }),
@@ -261,7 +261,7 @@ t.test("Host", async t1 => {
 			release();
 			await connecting;
 			const made = instances.get(7)!;
-			const stop = stubStart(t3, made);
+			const stop = interceptStart(t3, made);
 			await made.instance._startSave();
 			await unassigned;
 			t3.equal(stop().length, 1);
@@ -281,7 +281,7 @@ t.test("Host", async t1 => {
 		t2.test("stops an instance still preparing to start", async t3 => {
 			const { host, assign, connect } = setupHost(t3);
 			assign(7);
-			const { stop, finish } = await startHeld(t3, await connect(7));
+			const { stop, finish } = await setupHeldStart(t3, await connect(7));
 			const unassigned = host.handleInstanceUnassignInternalRequest(unassign(7));
 			await finish();
 			await unassigned;
@@ -293,7 +293,7 @@ t.test("Host", async t1 => {
 				const { host, assign, connect } = setupHost(t3);
 				assign(7);
 				const made = await connect(7);
-				const stop = stubStart(t3, made);
+				const stop = interceptStart(t3, made);
 				made.server._state = "running";
 				made.instance.notifyStatus(status);
 				const unassigned = host.handleInstanceUnassignInternalRequest(unassign(7));
@@ -334,7 +334,7 @@ t.test("Host", async t1 => {
 	t1.test("constructor()", async t2 => {
 		t2.test("sends a host update when the name or public address changes", async t3 => {
 			const { host } = setupHost(t3);
-			const sent = recordSent(t3, host);
+			const sent = interceptSend(t3, host);
 			const changes: unknown[][] = [];
 			host.hooks.hostConfigFieldChanged.attach("test", async (...args) => { changes.push(args); });
 			host.config.set("host.name", "renamed");
@@ -358,7 +358,7 @@ t.test("Host", async t1 => {
 		t2.test("on connect", async t3 => {
 			t3.test("sends a host update and updates instances", async t4 => {
 				const { host } = setupHost(t4);
-				const sent = recordSent(t4, host);
+				const sent = interceptSend(t4, host);
 				const updates = t4.capture(host, "updateInstances", async () => {});
 				host.connector.emit("connect", {});
 				t4.same(sent.map(message => message.constructor), [lib.HostInfoUpdateEvent]);
@@ -366,7 +366,7 @@ t.test("Host", async t1 => {
 			});
 			t3.test("does nothing while shutting down", async t4 => {
 				const { host } = setupHost(t4);
-				const sent = recordSent(t4, host);
+				const sent = interceptSend(t4, host);
 				const updates = t4.capture(host, "updateInstances", async () => {});
 				host._shuttingDown = true;
 				host.connector.emit("connect", {});
@@ -659,7 +659,7 @@ t.test("Host", async t1 => {
 
 	t1.test("handleSyncUserListsEvent()", async t2 => {
 		/** Host with the given lists and its broadcasts to instances recorded */
-		function withLists(tt: Test, admins: string[], bans: [string, string][], whitelisted: string[]) {
+		function setupLists(tt: Test, admins: string[], bans: [string, string][], whitelisted: string[]) {
 			const { host } = setupHost(tt);
 			host.adminlist = new Set(admins);
 			host.banlist = new Map(bans);
@@ -673,7 +673,7 @@ t.test("Host", async t1 => {
 			));
 		}
 		t2.test("broadcasts additions and removals to the admin list", async t3 => {
-			const { host, broadcasts } = withLists(t3, ["kept", "removed"], [], []);
+			const { host, broadcasts } = setupLists(t3, ["kept", "removed"], [], []);
 			await sync(host, ["kept", "added"], [], []);
 			t3.same(host.adminlist, new Set(["kept", "added"]));
 			t3.same(broadcasts(), [
@@ -682,7 +682,7 @@ t.test("Host", async t1 => {
 			]);
 		});
 		t2.test("broadcasts additions and removals to the whitelist", async t3 => {
-			const { host, broadcasts } = withLists(t3, [], [], ["kept", "removed"]);
+			const { host, broadcasts } = setupLists(t3, [], [], ["kept", "removed"]);
 			await sync(host, [], [], ["kept", "added"]);
 			t3.same(host.whitelist, new Set(["kept", "added"]));
 			t3.same(broadcasts(), [
@@ -691,7 +691,7 @@ t.test("Host", async t1 => {
 			]);
 		});
 		t2.test("broadcasts additions, reason changes and removals to the ban list", async t3 => {
-			const { host, broadcasts } = withLists(t3, [], [["kept", "a"], ["changed", "b"], ["removed", "c"]], []);
+			const { host, broadcasts } = setupLists(t3, [], [["kept", "a"], ["changed", "b"], ["removed", "c"]], []);
 			await sync(host, [], [["kept", "a"], ["changed", "new"], ["added", "d"]], []);
 			t3.same(host.banlist, new Map([["kept", "a"], ["changed", "new"], ["added", "d"]]));
 			t3.same(broadcasts(), [
@@ -734,7 +734,7 @@ t.test("Host", async t1 => {
 		t2.test("downloads the mod from the controller stream", async t3 => {
 			const made = setupHost(t3);
 			const { host } = made;
-			const { modsDir, downloads, sent } = await modSetup(t3, made, () => modZip("a", "1.0.0"));
+			const { modsDir, downloads, sent } = await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			const modInfo = await host.downloadMod(modRecord("a", "1.0.0"));
 			t3.same(sent, [new lib.ModDownloadRequest("a", "1.0.0" as lib.SourceVersion, undefined)]);
 			t3.same(downloads, ["/api/stream/stream-a"]);
@@ -745,7 +745,7 @@ t.test("Host", async t1 => {
 		t2.test("rejects a download with the wrong checksum", async t3 => {
 			const made = setupHost(t3);
 			const { host } = made;
-			await modSetup(t3, made, () => modZip("a", "1.0.0"));
+			await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			await t3.rejects(
 				host.downloadMod(modRecord("a", "1.0.0", "0".repeat(40))),
 				new Error("Checksum mismatch downloading a_1.0.0.zip from controller"),
@@ -757,7 +757,7 @@ t.test("Host", async t1 => {
 		t2.test("returns a mod already in the store", async t3 => {
 			const made = setupHost(t3);
 			const { host } = made;
-			const { modsDir, downloads } = await modSetup(t3, made, () => modZip("a", "1.0.0"));
+			const { modsDir, downloads } = await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			await fs.writeFile(path.join(modsDir, "a_1.0.0.zip"), await modZip("a", "1.0.0"));
 			const stored = await host.modStore.loadFile("a_1.0.0.zip");
 			t3.equal(await host.fetchMod(modRecord("a", "1.0.0", stored.sha1)), stored);
@@ -767,7 +767,7 @@ t.test("Host", async t1 => {
 		t2.test("loads a mod put in the mods folder by someone else", async t3 => {
 			const made = setupHost(t3);
 			const { host } = made;
-			const { modsDir, downloads } = await modSetup(t3, made, () => modZip("a", "1.0.0"));
+			const { modsDir, downloads } = await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			await fs.writeFile(path.join(modsDir, "a_1.0.0.zip"), await modZip("a", "1.0.0"));
 			const modInfo = await host.fetchMod(modRecord("a", "1.0.0"));
 			t3.equal(modInfo.filename, "a_1.0.0.zip");
@@ -777,7 +777,7 @@ t.test("Host", async t1 => {
 			const made = setupHost(t3);
 			const { host } = made;
 			const served = await modZip("a", "1.0.0");
-			const { modsDir, downloads } = await modSetup(t3, made, async () => served);
+			const { modsDir, downloads } = await setupMod(t3, made, async () => served);
 			await fs.writeFile(path.join(modsDir, "a_1.0.0.zip"), await zipBuffer([
 				["a_1.0.0/info.json", JSON.stringify({ name: "a", version: "1.0.0", title: "old", author: "x" })],
 			]));
@@ -793,7 +793,7 @@ t.test("Host", async t1 => {
 		t2.test("replaces a broken zip in the mods folder", async t3 => {
 			const made = setupHost(t3);
 			const { host } = made;
-			const { modsDir, downloads } = await modSetup(t3, made, () => modZip("a", "1.0.0"));
+			const { modsDir, downloads } = await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			await fs.writeFile(path.join(modsDir, "a_1.0.0.zip"), "not a zip");
 			const errors = t3.capture(host.logger, "error");
 			const modInfo = await host.fetchMod(modRecord("a", "1.0.0"));
@@ -807,7 +807,7 @@ t.test("Host", async t1 => {
 		t2.test("fetches all mods except the built in ones", async t3 => {
 			const made = setupHost(t3);
 			const { host } = made;
-			const { downloads } = await modSetup(t3, made, () => modZip("a", "1.0.0"));
+			const { downloads } = await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			const modInfos = await host.fetchMods([modRecord("base", "2.0.0"), modRecord("a", "1.0.0")], "2.0");
 			t3.same(modInfos.map(modInfo => modInfo.filename), ["a_1.0.0.zip"]);
 			t3.equal(downloads.length, 1);
@@ -821,7 +821,7 @@ t.test("Host", async t1 => {
 		}
 		t2.test("creates a new instance folder", async t3 => {
 			const { host, dir } = setupHost(t3);
-			const sent = recordSent(t3, host);
+			const sent = interceptSend(t3, host);
 			await host.handleInstanceAssignInternalRequest(
 				assignRequest(1, "new", { "factorio.version": "2.0.0", "factorio.game_port": 34197 })
 			);
@@ -839,7 +839,7 @@ t.test("Host", async t1 => {
 		});
 		t2.test("assigns a discovered instance and recreates missing folders", async t3 => {
 			const { host, dir } = setupHost(t3);
-			recordSent(t3, host);
+			interceptSend(t3, host);
 			const instancePath = path.join(dir, "existing");
 			await fs.mkdir(instancePath);
 			const config = new lib.InstanceConfig("host", {
@@ -861,7 +861,7 @@ t.test("Host", async t1 => {
 			const made = await connect(7);
 			made.server.gamePort = 30000;
 			made.instance.notifyStatus("running");
-			const sent = recordSent(t3, host);
+			const sent = interceptSend(t3, host);
 			await host.handleInstanceAssignInternalRequest(assignRequest(7, "renamed"));
 			t3.equal(host.assignedInstances.get(7)!.config.get("instance.name"), "renamed");
 			t3.same(sent[0], new lib.InstanceStatusChangedEvent(7, "running", 30000, "2.0.0"));
@@ -1040,42 +1040,42 @@ t.test("Host", async t1 => {
 
 	t1.test("checkRestartRequired()", async t2 => {
 		/** Host running the installed version with a plugin of the given version */
-		function withPlugin(tt: Test, extra: Record<string, unknown>) {
+		function setupPlugin(tt: Test, extra: Record<string, unknown>) {
 			const { host } = setupHost(tt);
 			host.config.set("host.version", hostVersion);
 			host.pluginInfos = [{ ...hostPlugin, version: "1.0.0", ...extra } as lib.PluginNodeEnvInfo];
 			return host;
 		}
 		t2.test("is false when nothing changed", async t3 => {
-			const host = withPlugin(t3, {});
+			const host = setupPlugin(t3, {});
 			t3.equal(await host.checkRestartRequired(), false);
 			t3.equal(host.config.restartRequired, false);
 		});
 		t2.test("is true when the config needs a restart", async t3 => {
-			const host = withPlugin(t3, {});
+			const host = setupPlugin(t3, {});
 			host.config.restartRequired = true;
 			t3.equal(await host.checkRestartRequired(), true);
 		});
 		t2.test("is true when a different Clusterio version is installed", async t3 => {
-			const host = withPlugin(t3, {});
+			const host = setupPlugin(t3, {});
 			host.config.set("host.version", "0.0.0");
 			t3.equal(await host.checkRestartRequired(), true);
 			t3.equal(host.config.restartRequired, true);
 		});
 		t2.test("is true when a different plugin version is installed", async t3 => {
-			const host = withPlugin(t3, { version: "0.9.0" });
+			const host = setupPlugin(t3, { version: "0.9.0" });
 			t3.equal(await host.checkRestartRequired(), true);
 			t3.equal(host.config.restartRequired, true);
 		});
 		t2.test("ignores plugins that are not loaded", async t3 => {
-			const host = withPlugin(t3, { version: "0.9.0" });
+			const host = setupPlugin(t3, { version: "0.9.0" });
 			host.pluginInfos.push({ ...controllerPlugin, version: "0.9.0" } as lib.PluginNodeEnvInfo);
 			host.config.set(pluginField("taph_host.load_plugin"), false as never);
 			host.config.restartRequired = false;
 			t3.equal(await host.checkRestartRequired(), false);
 		});
 		t2.test("warns and is false when a package.json can't be read", async t3 => {
-			const host = withPlugin(t3, {
+			const host = setupPlugin(t3, {
 				npmPackage: "taph-package", packagePath: path.join(pluginDir, "missing.json"),
 			});
 			const warnings = t3.capture(host.logger, "warn");
@@ -1085,22 +1085,22 @@ t.test("Host", async t1 => {
 	});
 
 	t1.test("checkRestartDowngrade()", async t2 => {
-		function running(tt: Test, version: string) {
+		function setupVersion(tt: Test, version: string) {
 			const { host } = setupHost(tt);
 			host.config.set("host.version", version);
 			return host;
 		}
 		t2.test("is null when the installed version is the same or newer", async t3 => {
-			t3.equal(await running(t3, hostVersion).checkRestartDowngrade(), null);
-			t3.equal(await running(t3, "0.0.0").checkRestartDowngrade(), null);
+			t3.equal(await setupVersion(t3, hostVersion).checkRestartDowngrade(), null);
+			t3.equal(await setupVersion(t3, "0.0.0").checkRestartDowngrade(), null);
 		});
 		t2.test("returns both versions when the installed version is older", async t3 => {
-			t3.same(await running(t3, "999.0.0").checkRestartDowngrade(), {
+			t3.same(await setupVersion(t3, "999.0.0").checkRestartDowngrade(), {
 				installedVersion: hostVersion, runningVersion: "999.0.0",
 			});
 		});
 		t2.test("warns and is null for a version that can't be compared", async t3 => {
-			const host = running(t3, "unknown");
+			const host = setupVersion(t3, "unknown");
 			const warnings = t3.capture(host.logger, "warn");
 			t3.equal(await host.checkRestartDowngrade(), null);
 			t3.same(warnings.args(), [[
@@ -1108,7 +1108,7 @@ t.test("Host", async t1 => {
 			]]);
 		});
 		t2.test("warns and is null when the package.json can't be read", async t3 => {
-			const host = running(t3, "999.0.0");
+			const host = setupVersion(t3, "999.0.0");
 			t3.intercept(fs, "readFile", { value: async () => { throw new Error("read failed"); } });
 			const warnings = t3.capture(host.logger, "warn");
 			t3.equal(await host.checkRestartDowngrade(), null);
@@ -1179,7 +1179,7 @@ t.test("Host", async t1 => {
 			const made = setupHost(tt);
 			made.assign(7);
 			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
-			const sent = recordSent(tt, made.host);
+			const sent = interceptSend(tt, made.host);
 			return { ...made, savesDir, sent };
 		}
 		const rename = (oldName: string, newName: string) => new lib.InstanceRenameSaveRequest(7, oldName, newName);
@@ -1249,7 +1249,7 @@ t.test("Host", async t1 => {
 			const made = setupHost(tt);
 			made.assign(7);
 			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
-			const sent = recordSent(tt, made.host);
+			const sent = interceptSend(tt, made.host);
 			return { ...made, savesDir, sent };
 		}
 		const copy = (source: string, destination: string) => new lib.InstanceCopySaveRequest(7, source, destination);
@@ -1296,7 +1296,7 @@ t.test("Host", async t1 => {
 			made.assign(8);
 			const sourceDir = await writeSaves(made.dir, 7, { "a.zip": "a" });
 			const targetDir = await writeSaves(made.dir, 8, { "b.zip": "b" });
-			const sent = recordSent(tt, made.host);
+			const sent = interceptSend(tt, made.host);
 			return { ...made, sourceDir, targetDir, sent };
 		}
 		const transfer = (source: string, target: string, copy: boolean) => (
@@ -1348,7 +1348,7 @@ t.test("Host", async t1 => {
 		t2.test("lists saves from disk for a stopped instance", async t3 => {
 			const { host, dir } = setupHost(t3);
 			const savesDir = await writeSaves(dir, 7, { "a.zip": "a" });
-			const sent = recordSent(t3, host);
+			const sent = interceptSend(t3, host);
 			await host.sendSaveListUpdate(7, savesDir);
 			t3.same(saveLists(sent), [[7, ["a.zip"]]]);
 		});
@@ -1359,7 +1359,7 @@ t.test("Host", async t1 => {
 			const made = setupHost(tt);
 			made.assign(7);
 			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
-			const sent = recordSent(tt, made.host);
+			const sent = interceptSend(tt, made.host);
 			return { ...made, savesDir, sent };
 		}
 		t2.test("deletes the save and sends the save list", async t3 => {
@@ -1396,7 +1396,7 @@ t.test("Host", async t1 => {
 			const made = setupHost(tt);
 			made.assign(7);
 			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "old" });
-			const sent = recordSent(tt, made.host);
+			const sent = interceptSend(tt, made.host);
 			const requested: string[] = [];
 			const url = await httpServer(tt, (req, res) => {
 				requested.push(req.url!);
@@ -1671,7 +1671,7 @@ t.test("Host", async t1 => {
 			made.server.gamePort = 30000;
 			made.instance.notifyStatus("running");
 			made.instance.playersOnline.add("Alice");
-			const sent = recordSent(t3, host);
+			const sent = interceptSend(t3, host);
 			await host.updateInstances();
 			t3.same([...host.discoveredInstances.keys()].sort(), [7, 8]);
 			t3.equal(sent.length, 1);
@@ -1689,7 +1689,7 @@ t.test("Host", async t1 => {
 			assign(7, config => config.set("instance.auto_start", true));
 			assign(8);
 			const calls: string[] = [];
-			recordSent(t3, host, message => { calls.push(message.constructor.name); });
+			interceptSend(t3, host, message => { calls.push(message.constructor.name); });
 			host.hooks.ready.attach("test", async () => { calls.push("ready"); });
 			const starts = t3.capture(Instance.prototype, "handleInstanceStartRequest", async () => {});
 			await host.updateInstances();
@@ -1705,7 +1705,7 @@ t.test("Host", async t1 => {
 			const { host, assign, instances } = setupHost(t3);
 			assign(7, config => config.set("instance.auto_start", true));
 			assign(8, config => config.set("instance.auto_start", true));
-			recordSent(t3, host);
+			interceptSend(t3, host);
 			t3.intercept(Instance.prototype, "handleInstanceStartRequest", {
 				value: async function(this: Instance) {
 					if (this.id === 7) {
@@ -1725,7 +1725,7 @@ t.test("Host", async t1 => {
 			const { host, assign, instances } = setupHost(t3);
 			assign(7, config => config.set("instance.auto_start", true));
 			host.recoveryMode = true;
-			recordSent(t3, host);
+			interceptSend(t3, host);
 			const warnings = t3.capture(host.logger, "warn");
 			await host.updateInstances();
 			t3.same(warnings.args(), [["Recovery | skipping auto startup for test 7"]]);
@@ -1737,7 +1737,7 @@ t.test("Host", async t1 => {
 			t3.intercept(host, "send", { value: async () => { throw new lib.SessionLost("lost"); } });
 			await t3.rejects(host.updateInstances(), new lib.SessionLost("lost"));
 			t3.equal(ready().length, 0);
-			recordSent(t3, host);
+			interceptSend(t3, host);
 			await host.updateInstances();
 			t3.equal(ready().length, 1);
 		});
@@ -1773,7 +1773,7 @@ t.test("Host", async t1 => {
 		t2.test("stops an instance shut down while preparing to start", async t3 => {
 			const { host, assign, connect } = setupHost(t3);
 			assign(7);
-			const { stop, finish } = await startHeld(t3, await connect(7));
+			const { stop, finish } = await setupHeldStart(t3, await connect(7));
 			const shutdown = host.shutdown();
 			await finish();
 			await shutdown;
@@ -1785,7 +1785,7 @@ t.test("Host", async t1 => {
 			assign(7);
 			assign(8);
 			const running = await connect(7);
-			const stopRunning = stubStart(t3, running);
+			const stopRunning = interceptStart(t3, running);
 			await running.instance._startSave();
 			const release = holdStarts();
 			const connecting = host._connectInstance(8);
@@ -1796,7 +1796,7 @@ t.test("Host", async t1 => {
 			release();
 			await connecting;
 			const pending = instances.get(8)!;
-			const stopPending = stubStart(t3, pending);
+			const stopPending = interceptStart(t3, pending);
 			await pending.instance._startSave();
 			await shutdown;
 			t3.equal(stopPending().length, 1);
@@ -1814,10 +1814,10 @@ t.test("Host", async t1 => {
 			assign(7);
 			assign(8);
 			const failing = await connect(7);
-			stubStart(t3, failing);
+			interceptStart(t3, failing);
 			await failing.instance._startSave();
 			const other = await connect(8);
-			const stopOther = stubStart(t3, other);
+			const stopOther = interceptStart(t3, other);
 			await other.instance._startSave();
 			t3.intercept(failing.server, "stop", { value: async () => { throw new Error("stop failed"); } });
 			const errors = t3.capture(host.logger, "error");
@@ -1867,7 +1867,7 @@ t.test("Host", async t1 => {
 			const { host, assign, connect } = setupHost(t3);
 			assign(7);
 			const made = await connect(7);
-			const stop = stubStart(t3, made);
+			const stop = interceptStart(t3, made);
 			await made.instance._startSave();
 			host._shuttingDown = true;
 			await host.shutdown();

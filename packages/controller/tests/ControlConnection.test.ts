@@ -124,7 +124,7 @@ function inTestdir(t1: Test, files: Record<string, string> = {}) {
 }
 
 /** Stub fetch, responding with the given function and recording the urls requested */
-function stubFetch(t1: Test, respond: (url: string) => unknown) {
+function interceptFetch(t1: Test, respond: (url: string) => unknown) {
 	const urls: string[] = [];
 	t1.intercept(globalThis, "fetch", {
 		value: async (url: string | URL) => {
@@ -1988,7 +1988,7 @@ t.test("ControlConnection", async t1 => {
 			inTestdir(t3);
 			const context = setup(t3, { config: { "controller.allow_plugin_install": true, ...config } });
 			context.controller.pluginInfos = [{ name: "loaded", npmPackage: "loaded", version: "1.0.0" }] as any;
-			const urls = stubFetch(t3, () => ({ ok: true }));
+			const urls = interceptFetch(t3, () => ({ ok: true }));
 			return { ...context, urls };
 		}
 		t2.test("installs a new plugin and marks a restart as required", async t3 => {
@@ -2042,7 +2042,7 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handlePluginSearchRequest()", async t2 => {
 		t2.test("searches npm for plugins", async t3 => {
 			const { connection } = setup(t3);
-			const urls = stubFetch(t3, () => ({
+			const urls = interceptFetch(t3, () => ({
 				ok: true,
 				json: async () => ({ total: 1, objects: [{ package: { name: "p", version: "1.0.0" } }] }),
 			}));
@@ -2058,7 +2058,7 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handlePluginLatestVersionsRequest()", async t2 => {
 		t2.test("looks up versions through the controller cache", async t3 => {
 			const { controller, connection } = setup(t3);
-			const urls = stubFetch(t3, () => ({ ok: true, json: async () => ({ version: "2.0.0" }) }));
+			const urls = interceptFetch(t3, () => ({ ok: true, json: async () => ({ version: "2.0.0" }) }));
 			const request = new lib.PluginLatestVersionsRequest(["p"]);
 			const result = await connection.handlePluginLatestVersionsRequest(request);
 			t3.ok(result instanceof lib.PluginLatestVersionsRequest.Response);

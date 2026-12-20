@@ -45,7 +45,7 @@ for (const name of ["loaded_plugin", "throwing_plugin", "disabled_plugin", "host
 }
 
 /** Host stub with the fields Instance reads */
-function stubHost(extra: Record<string, unknown> = {}) {
+function mockHost(extra: Record<string, unknown> = {}) {
 	return {
 		logger: nullLogger(),
 		_crashRetryAttempts: new Map(),
@@ -66,9 +66,9 @@ function setting(field: string, value: unknown) {
 }
 
 /** setupInstance on a host stub, with the saves directory created */
-async function makeInstance(tt: Test, options: SetupInstanceOptions & { hostExtra?: Record<string, unknown> } = {}) {
+async function setupOnMockHost(tt: Test, options: SetupInstanceOptions & { hostExtra?: Record<string, unknown> } = {}) {
 	const { hostExtra, ...rest } = options;
-	const result = setupInstance(tt, { host: stubHost(hostExtra), ...rest });
+	const result = setupInstance(tt, { host: mockHost(hostExtra), ...rest });
 	await fs.mkdir(path.join(result.dir, "saves"), { recursive: true });
 	return result;
 }
@@ -159,7 +159,7 @@ function modPack(json: Record<string, unknown> = {}) {
 }
 
 /** Copy of the Instance class with the given modules replaced, sharing this copy of lib */
-async function mockedInstance(tt: Test, mocks: Record<string, unknown>) {
+async function mockImportInstance(tt: Test, mocks: Record<string, unknown>) {
 	const module = await tt.mockImport<{ default: typeof Instance }>(
 		"../dist/node/src/Instance.js", { "@clusterio/lib": lib, ...mocks },
 	);
@@ -272,7 +272,7 @@ t.test("Instance", async t1 => {
 	});
 	t1.test("constructor", async t2 => {
 		t2.test("logs server output and invokes the output hook", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			const log = t3.capture(instance.logger, "log");
 			const outputs: unknown[] = [];
 			instance.hooks.output.attach("test", (parsed, line) => { outputs.push([parsed, line]); });
@@ -283,40 +283,40 @@ t.test("Instance", async t1 => {
 			t3.same(outputs, [[parsed, "raw line"]]);
 		});
 		t2.test("logs server errors", async t3 => {
-			const { server, logs } = await makeInstance(t3);
+			const { server, logs } = await setupOnMockHost(t3);
 			server.emit("error", new lib.EnvironmentError("no factorio"));
 			const err = new Error("boom");
 			server.emit("error", err);
 			t3.same(logs.error.args(), [["no factorio"], [`test:\n${err.stack}`]]);
 		});
 		t2.test("sends a save list update when a save finishes", async t3 => {
-			const { server, sent } = await makeInstance(t3);
+			const { server, sent } = await setupOnMockHost(t3);
 			server.emit("save-finished");
 			await until(() => events(sent, lib.InstanceSaveDetailsUpdatesEvent).length > 0);
 			t3.equal(events(sent, lib.InstanceSaveDetailsUpdatesEvent).length, 1);
 		});
 		t2.test("logs a failed save list update after a save", async t3 => {
-			const { instance, server, logs } = await makeInstance(t3);
+			const { instance, server, logs } = await setupOnMockHost(t3);
 			t3.intercept(instance, "sendSaveListUpdate", { value: async () => { throw new Error("no saves"); } });
 			server.emit("save-finished");
 			await tick();
 			t3.match(logs.error.args(), [[/^Error handling save-finished in instance test:\nError: no saves/]]);
 		});
 		t2.test("handles a finished autosave", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			const autosave = t3.capture(instance, "_autosave", async () => {});
 			server.emit("autosave-finished", "_autosave1");
 			t3.same(autosave.args(), [["_autosave1"]]);
 		});
 		t2.test("logs a failed autosave", async t3 => {
-			const { instance, server, logs } = await makeInstance(t3);
+			const { instance, server, logs } = await setupOnMockHost(t3);
 			t3.intercept(instance, "_autosave", { value: async () => { throw new Error("no link"); } });
 			server.emit("autosave-finished", "_autosave1");
 			await tick();
 			t3.match(logs.error.args(), [[/^Error handling autosave-finished in instance test:\nError: no link/]]);
 		});
 		t2.test("records player events from ipc", async t3 => {
-			const { instance, server, sent, logs } = await makeInstance(t3);
+			const { instance, server, sent, logs } = await setupOnMockHost(t3);
 			server.emit("ipc-player_event", { type: "join", name: "alice" });
 			t3.ok(instance.playersOnline.has("alice"));
 			server.emit("ipc-player_event", { type: "leave", name: "alice", reason: "quit" });
@@ -331,7 +331,7 @@ t.test("Instance", async t1 => {
 			t3.same(logs.warn.args(), [["Unknown type from player event ipc: unknown"]]);
 		});
 		t2.test("records whitelist changes", async t3 => {
-			const { server, sent } = await makeInstance(t3);
+			const { server, sent } = await setupOnMockHost(t3);
 			server.emit("whitelist-change", ["alice"], ["bob"]);
 			t3.same(events(sent, lib.InstanceWhitelistUpdateEvent).map(m => m.data), [
 				new lib.InstanceWhitelistUpdateEvent("alice", true),
@@ -342,7 +342,7 @@ t.test("Instance", async t1 => {
 
 	t1.test(".name and .path()", async t2 => {
 		t2.test("give the name and paths in the instance directory", async t3 => {
-			const { instance, dir } = await makeInstance(t3);
+			const { instance, dir } = await setupOnMockHost(t3);
 			t3.equal(instance.name, "test");
 			t3.equal(instance.path(), dir);
 			t3.equal(instance.path("saves", "a.zip"), path.join(dir, "saves", "a.zip"));
@@ -351,7 +351,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("config fieldChanged", async t2 => {
 		t2.test("applies timeouts and command limits to the server", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			const fields: string[] = [];
 			instance.hooks.instanceConfigFieldChanged.attach("test", field => { fields.push(field); });
 			instance.config.set("factorio.shutdown_timeout", 30);
@@ -362,7 +362,7 @@ t.test("Instance", async t1 => {
 			t3.same(fields, ["factorio.shutdown_timeout", "factorio.max_concurrent_commands"]);
 		});
 		t2.test("applies changed server settings over RCON when running", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			await writeExampleSettings(made.dir);
 			const commands = rcon(t3, made);
 			made.instance.notifyStatus("running");
@@ -380,7 +380,7 @@ t.test("Instance", async t1 => {
 			]);
 		});
 		t2.test("defers changes made while starting until running", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			await writeExampleSettings(made.dir);
 			const commands = rcon(t3, made);
 			made.instance.notifyStatus("starting");
@@ -392,7 +392,7 @@ t.test("Instance", async t1 => {
 			t3.same(commands, ["/config set name new"]);
 		});
 		t2.test("drops changes made while starting if the instance stops", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			const commands = rcon(t3, made);
 			made.instance.notifyStatus("starting");
 			made.instance.config.set("factorio.settings", { name: "new" });
@@ -402,14 +402,14 @@ t.test("Instance", async t1 => {
 			t3.same(commands, []);
 		});
 		t2.test("logs errors from updating server settings", async t3 => {
-			const { instance, logs } = await makeInstance(t3);
+			const { instance, logs } = await setupOnMockHost(t3);
 			instance.notifyStatus("running");
 			instance.config.set("factorio.settings", { name: "new" });
 			await until(() => logs.error.calls.length > 0);
 			t3.match(logs.error.args(), [[/^Error updating server settings:\nError: ENOENT/]]);
 		});
 		t2.test("logs RCON errors for each setting applied", async t3 => {
-			const { instance, server, dir, logs } = await makeInstance(t3);
+			const { instance, server, dir, logs } = await setupOnMockHost(t3);
 			await writeExampleSettings(dir);
 			t3.intercept(server, "sendRcon", { value: async () => { throw new Error("no rcon"); } });
 			await instance.updateFactorioSettings({ name: "new", visibility: { lan: true } }, {});
@@ -421,7 +421,7 @@ t.test("Instance", async t1 => {
 			]);
 		});
 		t2.test("updates the whitelist when enable_whitelist changes", async t3 => {
-			const made = await makeInstance(t3, { hostExtra: { whitelist: new Set(["alice"]) } });
+			const made = await setupOnMockHost(t3, { hostExtra: { whitelist: new Set(["alice"]) } });
 			const commands = rcon(t3, made);
 			made.instance.notifyStatus("running");
 			made.instance.config.set("factorio.enable_whitelist", true);
@@ -430,7 +430,7 @@ t.test("Instance", async t1 => {
 			t3.same(commands, ["/whitelist clear", "/whitelist alice", "/whitelist enable"]);
 		});
 		t2.test("logs errors from updating the whitelist", async t3 => {
-			const { instance, server, logs } = await makeInstance(t3);
+			const { instance, server, logs } = await setupOnMockHost(t3);
 			t3.intercept(server, "sendRcon", { value: async () => { throw new Error("no rcon"); } });
 			instance.notifyStatus("running");
 			instance.config.set("factorio.enable_whitelist", true);
@@ -439,7 +439,7 @@ t.test("Instance", async t1 => {
 			t3.match(logs.error.args(), [[/^Error updating whitelist:\nError: no rcon/]]);
 		});
 		t2.test("stops listening once the instance exits", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			instance.notifyExit();
 			instance.config.set("factorio.shutdown_timeout", 30);
 			t3.not(server.shutdownTimeoutMs, 30000);
@@ -448,7 +448,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("updateFactorioWhitelist()", async t2 => {
 		t2.test("disables the whitelist without syncing it when sync is disabled", async t3 => {
-			const made = await makeInstance(t3, {
+			const made = await setupOnMockHost(t3, {
 				configure: setting("factorio.sync_whitelist", "disabled"),
 				hostExtra: { whitelist: new Set(["alice"]) },
 			});
@@ -460,7 +460,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("_watchServerLogActions()", async t2 => {
 		async function watching(tt: Test) {
-			const result = await makeInstance(tt, { configure: setting("factorio.sync_banlist", "bidirectional") });
+			const result = await setupOnMockHost(tt, { configure: setting("factorio.sync_banlist", "bidirectional") });
 			const intervals = captureInterval(tt);
 			result.instance._watchServerLogActions();
 			const emit = (action: string, message: string) => {
@@ -522,7 +522,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("_watchPlayerPromote()", async t2 => {
 		t2.test("records promotes and demotes of players not on the map", async t3 => {
-			const { instance, server, sent } = await makeInstance(t3);
+			const { instance, server, sent } = await setupOnMockHost(t3);
 			instance._watchPlayerPromote();
 			const emit = (action: string, message: string, type = "action") => {
 				server.emit("output", { type, action, message } as any, "");
@@ -542,13 +542,13 @@ t.test("Instance", async t1 => {
 
 	t1.test("_checkOnlinePlayers()", async t2 => {
 		t2.test("does nothing when no players are online", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			const commands = rcon(t3, made);
 			await made.instance._checkOnlinePlayers();
 			t3.same(commands, []);
 		});
 		t2.test("records missed joins and leaves", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			rcon(t3, made, { "/players online": "Online Players (2):\n  alice (online)\n  carol (online)\n" });
 			made.instance._recordPlayerJoin("alice");
 			made.instance._recordPlayerJoin("bob");
@@ -561,7 +561,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("_recordPlayerJoin() and _recordPlayerLeave()", async t2 => {
 		t2.test("update stats and send player updates", async t3 => {
-			const { instance, sent } = await makeInstance(t3);
+			const { instance, sent } = await setupOnMockHost(t3);
 			const playerEvents: lib.PlayerEvent[] = [];
 			instance.hooks.playerEvent.attach("test", event => { playerEvents.push(event); });
 			instance._recordPlayerJoin("alice");
@@ -586,7 +586,7 @@ t.test("Instance", async t1 => {
 
 	t1.test(".autoPaused", async t2 => {
 		t2.test("follows players online when auto_pause is on", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			const changes: boolean[] = [];
 			instance.hooks.autoPauseChanged.attach("test", paused => { changes.push(paused); });
 			t3.equal(instance.autoPaused, false);
@@ -602,7 +602,7 @@ t.test("Instance", async t1 => {
 			t3.same(changes, [false, true]);
 		});
 		t2.test("does not invoke the hook when the server exits", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			const changes: boolean[] = [];
 			instance.hooks.autoPauseChanged.attach("test", paused => { changes.push(paused); });
 			instance._autoPause = true;
@@ -625,7 +625,7 @@ t.test("Instance", async t1 => {
 			["UNWHITELISTED", "sync_whitelist", new lib.InstanceWhitelistUpdateEvent("p", false)],
 		] as const;
 		t2.test("sends updates to all instances when bidirectional", async t3 => {
-			const { instance, sent } = await makeInstance(t3);
+			const { instance, sent } = await setupOnMockHost(t3);
 			for (const [action] of cases) {
 				instance._recordUserUpdate(action, "p", action === "BAN" ? "why" : "");
 			}
@@ -634,7 +634,7 @@ t.test("Instance", async t1 => {
 		});
 		t2.test("sends nothing unless bidirectional", async t3 => {
 			for (const sync of ["disabled", "enabled"] as const) {
-				const { instance, sent } = await makeInstance(t3, {
+				const { instance, sent } = await setupOnMockHost(t3, {
 					configure: config => {
 						config.set("factorio.sync_banlist", sync);
 						config.set("factorio.sync_adminlist", sync);
@@ -648,7 +648,7 @@ t.test("Instance", async t1 => {
 			}
 		});
 		t2.test("skips updates the instance was told to make", async t3 => {
-			const { instance, sent } = await makeInstance(t3);
+			const { instance, sent } = await setupOnMockHost(t3);
 			instance._expectedUserUpdates.push({ action: "BAN", name: "p", reason: "why" });
 			instance._recordUserUpdate("BAN", "p", "other");
 			instance._recordUserUpdate("BAN", "p", "why");
@@ -656,7 +656,7 @@ t.test("Instance", async t1 => {
 			t3.same(instance._expectedUserUpdates, []);
 		});
 		t2.test("throws on unknown actions", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			t3.throws(
 				() => instance._recordUserUpdate("BOGUS" as any, "p"),
 				new Error("Unexpected Action: BOGUS for p"),
@@ -696,7 +696,7 @@ t.test("Instance", async t1 => {
 		];
 		for (const handler of handlers) {
 			t2.test(`${handler.field} bidirectional sends commands and expects the log lines back`, async t3 => {
-				const made = await makeInstance(t3);
+				const made = await setupOnMockHost(t3);
 				const commands = rcon(t3, made);
 				made.instance.notifyStatus("running");
 				await handler.call(made.instance, true);
@@ -705,7 +705,7 @@ t.test("Instance", async t1 => {
 				t3.same(made.instance._expectedUserUpdates, handler.expected);
 			});
 			t2.test(`${handler.field} enabled sends commands without expecting them back`, async t3 => {
-				const made = await makeInstance(t3, { configure: config => config.set(handler.field, "enabled") });
+				const made = await setupOnMockHost(t3, { configure: config => config.set(handler.field, "enabled") });
 				const commands = rcon(t3, made);
 				made.instance.notifyStatus("running");
 				await handler.call(made.instance, true);
@@ -713,14 +713,14 @@ t.test("Instance", async t1 => {
 				t3.same(made.instance._expectedUserUpdates, []);
 			});
 			t2.test(`${handler.field} disabled sends nothing`, async t3 => {
-				const made = await makeInstance(t3, { configure: config => config.set(handler.field, "disabled") });
+				const made = await setupOnMockHost(t3, { configure: config => config.set(handler.field, "disabled") });
 				const commands = rcon(t3, made);
 				made.instance.notifyStatus("running");
 				await handler.call(made.instance, true);
 				t3.same(commands, []);
 			});
 			t2.test(`${handler.field} waits for a start and drops the update if it fails`, async t3 => {
-				const made = await makeInstance(t3);
+				const made = await setupOnMockHost(t3);
 				const commands = rcon(t3, made);
 				made.instance.notifyStatus("starting");
 				const handled = handler.call(made.instance, true);
@@ -731,7 +731,7 @@ t.test("Instance", async t1 => {
 			});
 		}
 		t2.test("applies an update received while starting once running", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			const commands = rcon(t3, made);
 			made.instance.notifyStatus("starting");
 			const handled = made.instance.handleInstanceAdminlistUpdateEvent(
@@ -747,7 +747,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("handleInstanceExtractPlayersRequest()", async t2 => {
 		t2.test("imports online times of all players", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			const { instance, sent, logs } = made;
 			t3.intercept(made.server, "sendRcon", { value: async () => JSON.stringify({ alice: 120, bob: 60 }) });
 			instance._recordPlayerJoin("alice");
@@ -768,7 +768,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("sendRcon()", async t2 => {
 		t2.test("sends commands to the server", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			const commands = rcon(t3, made, { "/time": "1 hour" });
 			t3.equal(await made.instance.sendRcon("/time", false, "plugin"), "1 hour");
 			const request = new lib.InstanceSendRconRequest("/time");
@@ -776,7 +776,7 @@ t.test("Instance", async t1 => {
 			t3.same(commands, ["/time", "/time"]);
 		});
 		t2.test("rejects script commands when they are disabled", async t3 => {
-			const made = await makeInstance(t3, { configure: setting("factorio.enable_script_commands", false) });
+			const made = await setupOnMockHost(t3, { configure: setting("factorio.enable_script_commands", false) });
 			const commands = rcon(t3, made);
 			for (const command of ["/c game.print(1)", " /sc x", "/silent-command x", "/editor", "/c\nx"]) {
 				await t3.rejects(made.instance.sendRcon(command), {
@@ -788,7 +788,7 @@ t.test("Instance", async t1 => {
 			t3.same(commands, ["/time"]);
 		});
 		t2.test("allows commands that only start with the letters of a script command", async t3 => {
-			const made = await makeInstance(t3, { configure: setting("factorio.enable_script_commands", false) });
+			const made = await setupOnMockHost(t3, { configure: setting("factorio.enable_script_commands", false) });
 			const commands = rcon(t3, made);
 			await made.instance.sendRcon("/config set name x").catch(() => {});
 			await made.instance.sendRcon("/screenshot").catch(() => {});
@@ -798,13 +798,13 @@ t.test("Instance", async t1 => {
 
 	t1.test("sendUdp()", async t2 => {
 		t2.test("rejects when Lua UDP is disabled", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			await t3.rejects(instance.sendUdp("data"), new Error(
 				"Attempted to send UDP message while Lua UDP is disabled. See config factorio.enable_lua_udp."
 			));
 		});
 		t2.test("sends to the server when enabled", async t3 => {
-			const { instance, server } = await makeInstance(t3, {
+			const { instance, server } = await setupOnMockHost(t3, {
 				configure: setting("factorio.enable_lua_udp", true),
 			});
 			const sendUdp = t3.capture(server, "sendUdp", async () => {});
@@ -838,7 +838,7 @@ t.test("Instance", async t1 => {
 			t3.equal(list.find(s => s.name === "dev")!.type, "special");
 		});
 		t2.test("is the response to save list requests", async t3 => {
-			const { instance, dir } = await makeInstance(t3);
+			const { instance, dir } = await setupOnMockHost(t3);
 			await fs.writeFile(path.join(dir, "saves", "a.zip"), "");
 			const list = await instance.handleInstanceSaveDetailsListRequest();
 			t3.same(list.map(s => s.name), ["a.zip"]);
@@ -847,7 +847,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("notifyStatus()", async t2 => {
 		t2.test("reports the server version when running and the config version otherwise", async t3 => {
-			const { instance, sent } = await makeInstance(t3, { configure: setting("factorio.version", "1.1") });
+			const { instance, sent } = await setupOnMockHost(t3, { configure: setting("factorio.version", "1.1") });
 			instance.notifyStatus("starting");
 			instance.notifyStatus("running");
 			t3.same(events(sent, lib.InstanceStatusChangedEvent).map(m => [m.data.status, m.data.factorioVersion]), [
@@ -861,7 +861,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("notifyExit()", async t2 => {
 		t2.test("reports stopped, closes the connector and invokes the exit hook", async t3 => {
-			const { instance, statuses } = await makeInstance(t3);
+			const { instance, statuses } = await setupOnMockHost(t3);
 			let exited = false;
 			let closed = false;
 			instance.hooks.exit.attach("test", () => { exited = true; });
@@ -876,7 +876,7 @@ t.test("Instance", async t1 => {
 			t3.ok(closed);
 		});
 		t2.test("removes the gauges of the instance", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			t3.intercept(server, "pid", { value: process.pid });
 			await instance.handleInstanceMetricsRequest();
 			const name = "clusterio_instance_factorio_resident_memory_bytes";
@@ -885,7 +885,7 @@ t.test("Instance", async t1 => {
 			t3.equal(await instanceSample(name, instance.id), undefined);
 		});
 		t2.test("removes the RCON histograms of the instance", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			t3.intercept(server, "sendRcon", { value: async () => "" });
 			await instance.sendRcon("/time");
 			const name = "clusterio_instance_rcon_command_duration_seconds";
@@ -894,7 +894,7 @@ t.test("Instance", async t1 => {
 			t3.equal(await instanceSample(name, instance.id), undefined);
 		});
 		t2.test("logs errors saving stats", async t3 => {
-			const { instance, logs } = await makeInstance(t3);
+			const { instance, logs } = await setupOnMockHost(t3);
 			t3.intercept(instance, "_saveStats", { value: async () => { throw new Error("disk full"); } });
 			instance.notifyExit();
 			await tick();
@@ -906,7 +906,7 @@ t.test("Instance", async t1 => {
 		async function crashing(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
 			const starts: number[] = [];
 			const startSaves: number[] = [];
-			const result = await makeInstance(tt, {
+			const result = await setupOnMockHost(tt, {
 				configure: config => {
 					config.set("instance.restart_after_crash", true);
 					configure?.(config);
@@ -990,7 +990,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("stats", async t2 => {
 		t2.test("_saveStats() writes stats that _readStats() reads back", async t3 => {
-			const { instance, dir } = await makeInstance(t3);
+			const { instance, dir } = await setupOnMockHost(t3);
 			instance._recordPlayerJoin("alice");
 			await Instance.prototype._saveStats.call(instance);
 			const { playerStats } = await Instance._readStats(path.join(dir, "instance-stats.json"));
@@ -1013,7 +1013,7 @@ t.test("Instance", async t1 => {
 			const sent: lib.InstanceStatusChangedEvent[] = [];
 			const requests: string[] = [];
 			const saveListUpdates: [number, string][] = [];
-			const host = stubHost({
+			const host = mockHost({
 				assignFreeGamePort: async () => 34100,
 				send(event: lib.InstanceStatusChangedEvent) { sent.push(event); },
 				async sendTo(_dst: unknown, request: any) {
@@ -1101,7 +1101,7 @@ t.test("Instance", async t1 => {
 	t1.test("loadPlugins()", async t2 => {
 		t2.test("loads enabled instance plugins and reports the instance initialised", async t3 => {
 			const loaded = pluginInfo("loaded_plugin");
-			const { instance, sent } = await makeInstance(t3, {
+			const { instance, sent } = await setupOnMockHost(t3, {
 				hostExtra: { serverPlugins: new Map([["loaded_plugin", {}], ["disabled_plugin", {}]]) },
 				configure: setting("disabled_plugin.load_plugin", false),
 			});
@@ -1116,7 +1116,7 @@ t.test("Instance", async t1 => {
 			t3.same(events(sent, lib.InstanceInitialisedEvent).map(m => m.data.plugins), [{ loaded_plugin: "1.0.0" }]);
 		});
 		t2.test("loads no plugins in recovery mode", async t3 => {
-			const { instance, sent, logs } = await makeInstance(t3, {
+			const { instance, sent, logs } = await setupOnMockHost(t3, {
 				hostExtra: { serverPlugins: new Map([["loaded_plugin", {}]]), recoveryMode: true },
 			});
 			await instance.loadPlugins([pluginInfo("loaded_plugin")]);
@@ -1125,7 +1125,7 @@ t.test("Instance", async t1 => {
 			t3.same(events(sent, lib.InstanceInitialisedEvent).map(m => m.data.plugins), [{}]);
 		});
 		t2.test("stops the instance when a plugin fails to load", async t3 => {
-			const { instance, sent, statuses } = await makeInstance(t3, {
+			const { instance, sent, statuses } = await setupOnMockHost(t3, {
 				hostExtra: { serverPlugins: new Map([["throwing_plugin", {}]]) },
 			});
 			instance._status = "starting";
@@ -1141,7 +1141,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("resolveServerSettings()", async t2 => {
 		t2.test("applies overrides over the example settings and warns on unknown keys", async t3 => {
-			const { instance, dir, logs } = await makeInstance(t3);
+			const { instance, dir, logs } = await setupOnMockHost(t3);
 			await writeExampleSettings(dir);
 			const settings = await instance.resolveServerSettings({ name: "x", bogus: 1 }, false);
 			t3.same(settings, { name: "x", tags: [], username: "", token: "", auto_pause: true, bogus: 1 });
@@ -1149,14 +1149,14 @@ t.test("Instance", async t1 => {
 		});
 		t2.test("uses credentials from the host config", async t3 => {
 			const config = new lib.HostConfig("host", hostCredentials);
-			const { instance, dir, logs } = await makeInstance(t3, { hostExtra: { config } });
+			const { instance, dir, logs } = await setupOnMockHost(t3, { hostExtra: { config } });
 			await writeExampleSettings(dir);
 			const settings = await instance.resolveServerSettings({}, true);
 			t3.match(settings, { username: "user", token: "tok" });
 			t3.same(logs.info.args(), [["Using Factorio credentials from host config"]]);
 		});
 		t2.test("uses credentials from the controller when the host has none", async t3 => {
-			const { instance, dir, logs } = await makeInstance(t3);
+			const { instance, dir, logs } = await setupOnMockHost(t3);
 			await writeExampleSettings(dir);
 			answer(t3, instance, { GetFactorioCredentialsRequest: () => ({ username: "cuser", token: "ctok" }) });
 			const settings = await instance.resolveServerSettings({}, true);
@@ -1164,7 +1164,7 @@ t.test("Instance", async t1 => {
 			t3.same(logs.info.args(), [["Using Factorio credentials from controller config"]]);
 		});
 		t2.test("warns when no credentials are found", async t3 => {
-			const { instance, dir, logs } = await makeInstance(t3);
+			const { instance, dir, logs } = await setupOnMockHost(t3);
 			await writeExampleSettings(dir);
 			answer(t3, instance, { GetFactorioCredentialsRequest: () => ({}) });
 			const settings = await instance.resolveServerSettings({}, true);
@@ -1173,7 +1173,7 @@ t.test("Instance", async t1 => {
 		});
 		t2.test("keeps credentials set in the instance config", async t3 => {
 			const config = new lib.HostConfig("host", { "host.factorio_username": "user" });
-			const { instance, dir, logs } = await makeInstance(t3, { hostExtra: { config } });
+			const { instance, dir, logs } = await setupOnMockHost(t3, { hostExtra: { config } });
 			await writeExampleSettings(dir);
 			const settings = await instance.resolveServerSettings({ username: "own" }, true);
 			t3.equal(settings.username, "own");
@@ -1183,7 +1183,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("writeServerSettings()", async t2 => {
 		t2.test("writes server-settings.json with a warning comment", async t3 => {
-			const { instance, dir } = await makeInstance(t3, {
+			const { instance, dir } = await setupOnMockHost(t3, {
 				configure: setting("factorio.settings", { name: "x" }),
 			});
 			await writeExampleSettings(dir);
@@ -1210,7 +1210,7 @@ t.test("Instance", async t1 => {
 		async function syncing(tt: Test, pack: lib.ModPack, configure?: (config: lib.InstanceConfig) => void) {
 			const fetched: unknown[] = [];
 			const modsDir = path.join(tt.testdirName, "host-mods");
-			const result = await makeInstance(tt, {
+			const result = await setupOnMockHost(tt, {
 				configure,
 				hostExtra: {
 					config: new lib.HostConfig("host", { "host.mods_directory": modsDir }),
@@ -1281,18 +1281,18 @@ t.test("Instance", async t1 => {
 
 	t1.test("checkModPackVersion()", async t2 => {
 		t2.test("accepts mod packs for the same or older versions", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			instance.checkModPackVersion(modPack({ factorio_version: "1.1" }));
 			instance.checkModPackVersion(modPack({ factorio_version: "2.0.0" }));
 		});
 		t2.test("rejects mod packs for newer versions", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			t3.throws(() => instance.checkModPackVersion(modPack({ factorio_version: "2.0.1" })), new lib.ConflictError(
 				"Mod pack pack is for Factorio 2.0.1 which is newer than the Factorio 2.0.0 this instance runs"
 			));
 		});
 		t2.test("skips the check when the server version is unknown", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			server._version = undefined as any;
 			instance.checkModPackVersion(modPack({ factorio_version: "2.1" }));
 		});
@@ -1304,8 +1304,8 @@ t.test("Instance", async t1 => {
 			`Plugin foo requires ${unmet}. ` +
 			"Add the mods to the mod pack or set <plugin>.load_plugin to false for this instance."
 		);
-		async function withPlugins(tt: Test) {
-			const result = await makeInstance(tt);
+		async function setupPlugins(tt: Test) {
+			const result = await setupOnMockHost(tt);
 			result.instance.loadedPlugins = new Set([
 				{ name: "foo", requiredMods: ["foo_mod", "bar_mod >= 1.1.0", "bar_mod < 2.0.0"] },
 				{ name: "bar" },
@@ -1313,14 +1313,14 @@ t.test("Instance", async t1 => {
 			return result;
 		}
 		t2.test("accepts a mod pack with the required mods", async t3 => {
-			const { instance } = await withPlugins(t3);
+			const { instance } = await setupPlugins(t3);
 			instance.checkRequiredMods(modPack({ mods: [
 				{ name: "foo_mod", enabled: true, version: "1.0.0" },
 				{ name: "bar_mod", enabled: true, version: "1.1.0" },
 			] }));
 		});
 		t2.test("rejects missing, disabled and out of range mods", async t3 => {
-			const { instance } = await withPlugins(t3);
+			const { instance } = await setupPlugins(t3);
 			t3.throws(
 				() => instance.checkRequiredMods(modPack({
 					mods: [{ name: "bar_mod", enabled: true, version: "1.0.0" }],
@@ -1339,7 +1339,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("prepare()", async t2 => {
 		async function preparing(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
-			const result = await makeInstance(tt, {
+			const result = await setupOnMockHost(tt, {
 				configure,
 				hostExtra: {
 					adminlist: new Set(["admin"]),
@@ -1403,7 +1403,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("prepareSave()", async t2 => {
 		t2.test("prepares the given save and patches it", async t3 => {
-			const { instance, dir, logs } = await makeInstance(t3);
+			const { instance, dir, logs } = await setupOnMockHost(t3);
 			await fs.writeFile(path.join(dir, "saves", "a.zip"), await freeplaySave());
 			t3.equal(await instance.prepareSave("a.zip"), "a.zip");
 			const zip = await lib.ZipArchive.fromFile(path.join(dir, "saves", "a.zip"));
@@ -1412,7 +1412,7 @@ t.test("Instance", async t1 => {
 			t3.same(logs.verbose.args(), [["Patching save"]]);
 		});
 		t2.test("uses the newest save that is not a temporary save", async t3 => {
-			const { instance, dir } = await makeInstance(t3, {
+			const { instance, dir } = await setupOnMockHost(t3, {
 				configure: setting("factorio.enable_save_patching", false),
 			});
 			await fs.writeFile(path.join(dir, "saves", "old.zip"), await freeplaySave());
@@ -1424,7 +1424,7 @@ t.test("Instance", async t1 => {
 			t3.equal(await instance.prepareSave(), "new.zip");
 		});
 		t2.test("creates a save when there are none", async t3 => {
-			const { instance, server, dir, logs } = await makeInstance(t3, {
+			const { instance, server, dir, logs } = await setupOnMockHost(t3, {
 				configure: setting("factorio.enable_save_patching", false),
 			});
 			const create = t3.capture(server, "create", async (name: string) => {
@@ -1435,7 +1435,7 @@ t.test("Instance", async t1 => {
 			t3.same(logs.info.args(), [["Creating new save"]]);
 		});
 		t2.test("copies autosaves before loading them", async t3 => {
-			const { instance, dir } = await makeInstance(t3, {
+			const { instance, dir } = await setupOnMockHost(t3, {
 				configure: setting("factorio.enable_save_patching", false),
 			});
 			await fs.writeFile(path.join(dir, "saves", "_autosave1.zip"), await freeplaySave());
@@ -1451,7 +1451,7 @@ t.test("Instance", async t1 => {
 			t3.same((await fs.readdir(path.join(dir, "saves"))).sort(), [name, "_autosave1.zip"]);
 		});
 		t2.test("removes Clusterio modules when save patching is disabled", async t3 => {
-			const { instance, dir, logs } = await makeInstance(t3, {
+			const { instance, dir, logs } = await setupOnMockHost(t3, {
 				configure: setting("factorio.enable_save_patching", false),
 			});
 			const savePath = path.join(dir, "saves", "a.zip");
@@ -1465,8 +1465,8 @@ t.test("Instance", async t1 => {
 	});
 
 	t1.test("start()", async t2 => {
-		async function starting(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
-			const result = await makeInstance(tt, { configure });
+		async function setupStarting(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
+			const result = await setupOnMockHost(tt, { configure });
 			const intervals = captureInterval(tt);
 			const commands = rcon(tt, result);
 			const start = tt.capture(result.server, "start", async () => { result.server._state = "running"; });
@@ -1475,7 +1475,7 @@ t.test("Instance", async t1 => {
 		}
 		t2.test("starts the server with save patching and script commands", async t3 => {
 			const { instance, server, sent, statuses, commands, start, disableAchievements, intervals, logs } =
-				await starting(t3);
+				await setupStarting(t3);
 			const order: string[] = [];
 			instance.hooks.start.attach("test", () => { order.push(instance.status); });
 			instance._status = "starting";
@@ -1499,13 +1499,13 @@ t.test("Instance", async t1 => {
 			t3.same(statuses(), ["running", "stopped"]);
 		});
 		t2.test("passes the host UDP port to the save", async t3 => {
-			const { instance, server, commands } = await starting(t3);
+			const { instance, server, commands } = await setupStarting(t3);
 			t3.intercept(server, "hostUdpPort", { value: 4321 });
 			await instance.start("a.zip");
 			t3.same(commands, [`/sc clusterio_private.update_instance(${instance.id}, "test", 4321)`]);
 		});
 		t2.test("skips script commands when disabled", async t3 => {
-			const { instance, commands, disableAchievements } = await starting(
+			const { instance, commands, disableAchievements } = await setupStarting(
 				t3, setting("factorio.enable_script_commands", false),
 			);
 			await instance.start("a.zip");
@@ -1513,7 +1513,7 @@ t.test("Instance", async t1 => {
 			t3.same(commands, []);
 		});
 		t2.test("watches log actions when save patching is disabled", async t3 => {
-			const { instance, intervals } = await starting(t3, setting("factorio.enable_save_patching", false));
+			const { instance, intervals } = await setupStarting(t3, setting("factorio.enable_save_patching", false));
 			await instance.start("a.zip");
 			t3.equal(intervals.length, 1);
 			instance.notifyExit();
@@ -1522,7 +1522,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("startScenario()", async t2 => {
 		t2.test("starts the scenario and watches log actions", async t3 => {
-			const { instance, server, statuses, logs } = await makeInstance(t3);
+			const { instance, server, statuses, logs } = await setupOnMockHost(t3);
 			const intervals = captureInterval(t3);
 			const startScenario = t3.capture(server, "startScenario", async () => {});
 			let hooked = false;
@@ -1540,7 +1540,7 @@ t.test("Instance", async t1 => {
 	});
 
 	t1.test("_startSave()", async t2 => {
-		function stubPrepare(tt: Test, instance: Instance) {
+		function interceptPrepare(tt: Test, instance: Instance) {
 			const calls: string[] = [];
 			tt.intercept(instance, "prepare", { value: async () => { calls.push("prepare"); } });
 			tt.intercept(instance, "prepareSave", {
@@ -1565,15 +1565,15 @@ t.test("Instance", async t1 => {
 			t3.same(logs.error.args(), [["Error starting save.zip: start failed"]]);
 		});
 		t2.test("prepares and starts the save, then wipes credentials", async t3 => {
-			const { instance } = await makeInstance(t3);
-			const calls = stubPrepare(t3, instance);
+			const { instance } = await setupOnMockHost(t3);
+			const calls = interceptPrepare(t3, instance);
 			t3.intercept(instance, "start", { value: async (name: string) => { calls.push(`start ${name}`); } });
 			await instance._startSave("a.zip");
 			t3.same(calls, ["prepare", "prepareSave a.zip", "start a.zip", "writeServerSettings false"]);
 		});
 		t2.test("stops the instance when preparing fails", async t3 => {
-			const { instance, sent, statuses, logs } = await makeInstance(t3);
-			const calls = stubPrepare(t3, instance);
+			const { instance, sent, statuses, logs } = await setupOnMockHost(t3);
+			const calls = interceptPrepare(t3, instance);
 			t3.intercept(instance, "prepareSave", { value: async () => { throw new Error("bad save"); } });
 			instance.notifyStatus("starting");
 			await t3.rejects(instance._startSave(), new Error("bad save"));
@@ -1583,7 +1583,7 @@ t.test("Instance", async t1 => {
 			t3.same(calls, ["prepare", "writeServerSettings false"]);
 		});
 		t2.test("rejects save names outside the saves directory", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			await t3.rejects(
 				instance.handleInstanceStartRequest(new lib.InstanceStartRequest("../escape.zip")),
 				{ name: "ValidationError", message: /^Save name / },
@@ -1593,8 +1593,8 @@ t.test("Instance", async t1 => {
 
 	t1.test("handleInstanceLoadScenarioRequest()", async t2 => {
 		const request = new lib.InstanceLoadScenarioRequest("freeplay", 3, { a: 1 }, { b: 2 });
-		async function loading(tt: Test) {
-			const result = await makeInstance(tt, { configure: setting("factorio.enable_save_patching", false) });
+		async function setupLoading(tt: Test) {
+			const result = await setupOnMockHost(tt, { configure: setting("factorio.enable_save_patching", false) });
 			const calls: string[] = [];
 			tt.intercept(result.instance, "prepare", { value: async () => { calls.push("prepare"); } });
 			tt.intercept(result.instance, "writeServerSettings", {
@@ -1603,7 +1603,7 @@ t.test("Instance", async t1 => {
 			return { ...result, calls };
 		}
 		t2.test("rejects when save patching is enabled", async t3 => {
-			const { instance, statuses } = await makeInstance(t3);
+			const { instance, statuses } = await setupOnMockHost(t3);
 			instance._host._crashRetryAttempts.set(instance.id, 2);
 			instance.notifyStatus("starting");
 			await t3.rejects(instance.handleInstanceLoadScenarioRequest(request), new lib.ConflictError(
@@ -1613,7 +1613,7 @@ t.test("Instance", async t1 => {
 			t3.equal(instance._host._crashRetryAttempts.has(instance.id), false);
 		});
 		t2.test("prepares and starts the scenario, then wipes credentials", async t3 => {
-			const { instance, calls } = await loading(t3);
+			const { instance, calls } = await setupLoading(t3);
 			t3.intercept(instance, "startScenario", {
 				value: async (...args: unknown[]) => { calls.push(`startScenario ${JSON.stringify(args)}`); },
 			});
@@ -1623,7 +1623,7 @@ t.test("Instance", async t1 => {
 			]);
 		});
 		t2.test("stops the instance when preparing fails", async t3 => {
-			const { instance, sent, statuses, logs, calls } = await loading(t3);
+			const { instance, sent, statuses, logs, calls } = await setupLoading(t3);
 			t3.intercept(instance, "prepare", { value: async () => { throw new Error("no mods"); } });
 			instance.notifyStatus("starting");
 			await t3.rejects(instance.handleInstanceLoadScenarioRequest(request), new Error("no mods"));
@@ -1633,7 +1633,7 @@ t.test("Instance", async t1 => {
 			t3.same(calls, ["writeServerSettings false"]);
 		});
 		t2.test("stops the instance when the scenario fails to start", async t3 => {
-			const { instance, server, statuses, logs } = await loading(t3);
+			const { instance, server, statuses, logs } = await setupLoading(t3);
 			t3.intercept(server, "startScenario", { value: async () => { throw new Error("no scenario"); } });
 			instance.notifyStatus("starting");
 			await t3.rejects(instance.handleInstanceLoadScenarioRequest(request), new Error("no scenario"));
@@ -1645,7 +1645,7 @@ t.test("Instance", async t1 => {
 	t1.test("handleInstanceCreateSaveRequest()", async t2 => {
 		const request = new lib.InstanceCreateSaveRequest("new.zip", 3, { a: 1 }, { b: 2 });
 		async function creating(tt: Test) {
-			const result = await makeInstance(tt);
+			const result = await setupOnMockHost(tt);
 			tt.intercept(result.instance, "writeServerSettings", { value: async () => ({}) });
 			tt.intercept(result.instance, "syncMods", { value: async () => {} });
 			return result;
@@ -1690,7 +1690,7 @@ t.test("Instance", async t1 => {
 			t3.same(statuses(), ["creating_save", "stopped"]);
 		});
 		t2.test("rejects save names outside the saves directory", async t3 => {
-			const { instance, statuses } = await makeInstance(t3);
+			const { instance, statuses } = await setupOnMockHost(t3);
 			await t3.rejects(
 				instance.handleInstanceCreateSaveRequest(new lib.InstanceCreateSaveRequest("../escape.zip")),
 				{ name: "ValidationError", message: /^Save name / },
@@ -1701,13 +1701,13 @@ t.test("Instance", async t1 => {
 
 	t1.test("handleInstanceSaveGameRequest()", async t2 => {
 		t2.test("rejects when not running", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			await t3.rejects(
 				instance.handleInstanceSaveGameRequest(), new lib.UnavailableError("Instance is not running"),
 			);
 		});
 		t2.test("resolves once the save finishes", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			const commands = rcon(t3, made);
 			made.instance.notifyStatus("running");
 			const exitListeners = made.server.listenerCount("exit");
@@ -1721,7 +1721,7 @@ t.test("Instance", async t1 => {
 			t3.equal(made.server.listenerCount("exit"), exitListeners);
 		});
 		t2.test("rejects when the server exits before the save finishes", async t3 => {
-			const made = await makeInstance(t3);
+			const made = await setupOnMockHost(t3);
 			rcon(t3, made);
 			made.instance.notifyStatus("running");
 			const saveListeners = made.server.listenerCount("save-finished");
@@ -1732,7 +1732,7 @@ t.test("Instance", async t1 => {
 			t3.equal(made.server.listenerCount("save-finished"), saveListeners);
 		});
 		t2.test("removes its listeners when the save command fails", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			t3.intercept(server, "sendRcon", { value: async () => { throw new Error("no rcon"); } });
 			instance.notifyStatus("running");
 			const exitListeners = server.listenerCount("exit");
@@ -1746,8 +1746,8 @@ t.test("Instance", async t1 => {
 	t1.test("handleInstanceExportDataRequest()", async t2 => {
 		/** Instance whose exportData returns a stand-in zip, with fetch recorded */
 		async function exporting(tt: Test, response: Response) {
-			const result = await makeInstance(tt, {
-				Instance: await mockedInstance(tt, {
+			const result = await setupOnMockHost(tt, {
+				Instance: await mockImportInstance(tt, {
 					// The package path resolves through a symlink and does not match
 					"../dist/node/src/export.js": {
 						exportData: async () => ({
@@ -1799,7 +1799,7 @@ t.test("Instance", async t1 => {
 			t3.same(statuses(), ["exporting_data", "stopped"]);
 		});
 		t2.test("reports stopped when the export fails", async t3 => {
-			const { instance, statuses } = await makeInstance(t3);
+			const { instance, statuses } = await setupOnMockHost(t3);
 			t3.intercept(instance, "writeServerSettings", { value: async () => ({}) });
 			t3.intercept(instance, "syncMods", { value: async () => { throw new Error("no mods"); } });
 			await t3.rejects(instance.handleInstanceExportDataRequest(), new Error("no mods"));
@@ -1809,7 +1809,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("stop()", async t2 => {
 		t2.test("invokes the stop hook and stops the server when running", async t3 => {
-			const { instance, server, sent, statuses } = await makeInstance(t3);
+			const { instance, server, sent, statuses } = await setupOnMockHost(t3);
 			const order: string[] = [];
 			instance.hooks.stop.attach("test", () => { order.push("hook"); });
 			const stop = t3.capture(server, "stop", async () => {
@@ -1827,7 +1827,7 @@ t.test("Instance", async t1 => {
 		});
 		t2.test("kills the server when stopped while stopping or creating a save", async t3 => {
 			for (const state of ["stopping", "creating_save"] as const) {
-				const { instance, server } = await makeInstance(t3);
+				const { instance, server } = await setupOnMockHost(t3);
 				const kill = t3.capture(server, "kill", async () => {});
 				server._state = state;
 				instance.notifyStatus("running");
@@ -1836,7 +1836,7 @@ t.test("Instance", async t1 => {
 			}
 		});
 		t2.test("waits for the exit event while the server is being killed", async t3 => {
-			const { instance, server, statuses } = await makeInstance(t3);
+			const { instance, server, statuses } = await setupOnMockHost(t3);
 			server._state = "killing";
 			instance.notifyStatus("running");
 			await instance.stop();
@@ -1859,7 +1859,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("handleInstanceStopRequest()", async t2 => {
 		async function stoppable(tt: Test) {
-			const result = await makeInstance(tt);
+			const result = await setupOnMockHost(tt);
 			const calls: string[] = [];
 			result.server._state = "running";
 			tt.intercept(result.server, "stop", {
@@ -1902,7 +1902,7 @@ t.test("Instance", async t1 => {
 	t1.test("handleInstanceRestartRequest()", async t2 => {
 		t2.test("stops the instance and starts a new one with the save", async t3 => {
 			const started: (string | undefined)[] = [];
-			const { instance, server } = await makeInstance(t3, {
+			const { instance, server } = await setupOnMockHost(t3, {
 				hostExtra: {
 					_connectInstance: async () => ({
 						instance: {
@@ -1924,7 +1924,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("kill()", async t2 => {
 		t2.test("kills the server unless stopped", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			const kill = t3.capture(server, "kill", async () => {});
 			await instance.kill();
 			t3.equal(kill.args().length, 0);
@@ -1937,7 +1937,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("controller connection handlers", async t2 => {
 		t2.test("invoke the plugin hooks", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			const calls: unknown[] = [];
 			instance.hooks.controllerConnectionEvent.attach("test", event => { calls.push(event); });
 			instance.hooks.prepareControllerDisconnect.attach("test", arg => { calls.push(arg); });
@@ -1949,7 +1949,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("handleInstanceMetricsRequest()", async t2 => {
 		t2.test("collects plugin metrics while running", async t3 => {
-			const { instance } = await makeInstance(t3);
+			const { instance } = await setupOnMockHost(t3);
 			const gauge = new lib.Gauge("test_instance_plugin_gauge", "Test gauge", { register: false });
 			gauge.set(3);
 			instance.hooks.metrics.attach("test", () => gauge.collect());
@@ -1961,7 +1961,7 @@ t.test("Instance", async t1 => {
 			t3.same((await instance.handleInstanceMetricsRequest()).results, []);
 		});
 		t2.test("records the CPU and memory use of the Factorio process", async t3 => {
-			const { instance, server } = await makeInstance(t3);
+			const { instance, server } = await setupOnMockHost(t3);
 			t3.intercept(server, "pid", { value: process.pid });
 			await instance.handleInstanceMetricsRequest();
 			const memory = await instanceSample("clusterio_instance_factorio_resident_memory_bytes", instance.id);
@@ -1969,8 +1969,8 @@ t.test("Instance", async t1 => {
 		});
 		t2.test("reads the process stats with PowerShell on Windows", async t3 => {
 			const commands: string[] = [];
-			const { instance, server } = await makeInstance(t3, {
-				Instance: await mockedInstance(t3, {
+			const { instance, server } = await setupOnMockHost(t3, {
+				Instance: await mockImportInstance(t3, {
 					"child_process": {
 						...child_process,
 						exec: (command: string, callback: (err: Error | null, result?: object) => void) => {
@@ -2000,7 +2000,7 @@ t.test("Instance", async t1 => {
 			t3.equal(await value("clusterio_instance_factorio_resident_memory_bytes"), 0);
 		});
 		t2.test("warns when the process stats cannot be read", async t3 => {
-			const { instance, server, logs } = await makeInstance(t3);
+			const { instance, server, logs } = await setupOnMockHost(t3);
 			t3.intercept(server, "pid", { value: 2 ** 30 });
 			await instance.handleInstanceMetricsRequest();
 			t3.equal(logs.warn.args()[0][0], "Failed to get process stats:");

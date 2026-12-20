@@ -47,7 +47,7 @@ async function writeMod(dir: string, name: string, version: string, extra: Recor
 	return file;
 }
 
-function trackChanges(store: InstanceType<typeof ModStore>) {
+function captureChanges(store: InstanceType<typeof ModStore>) {
 	const changes: lib.ModInfo[] = [];
 	store.on("change", mod => changes.push(mod));
 	return changes;
@@ -91,7 +91,7 @@ function json(body: unknown, status = 200) {
 	return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-async function newStore(t1: Test) {
+async function setupStore(t1: Test) {
 	const dir = t1.testdir();
 	return new ModStore(nullLogger(), dir, new Map());
 }
@@ -207,15 +207,15 @@ t.test("ModStore", async t1 => {
 
 	t1.test("loadFile()", async t2 => {
 		t2.test("adds the mod and emits a change", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			await writeMod(store.modsDirectory, "a", "1.0.0");
-			const changes = trackChanges(store);
+			const changes = captureChanges(store);
 			const mod = await store.loadFile("a_1.0.0.zip");
 			t3.equal(store.files.get("a_1.0.0.zip"), mod);
 			t3.strictSame(changes, [mod]);
 		});
 		t2.test("replaces an existing entry", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const old = ModInfo.fromJSON(infoJson("a", "1.0.0"));
 			store.files.set(old.filename, old);
 			await writeMod(store.modsDirectory, "a", "1.0.0", { title: "new" });
@@ -227,7 +227,7 @@ t.test("ModStore", async t1 => {
 	t1.test("addMod()", async t2 => {
 		t2.test("stores the mod and emits a change", async t3 => {
 			const store = new ModStore(nullLogger(), "mods", new Map());
-			const changes = trackChanges(store);
+			const changes = captureChanges(store);
 			const mod = ModInfo.fromJSON(infoJson("a", "1.0.0"));
 			store.addMod(mod);
 			t3.equal(store.files.get("a_1.0.0.zip"), mod);
@@ -237,10 +237,10 @@ t.test("ModStore", async t1 => {
 
 	t1.test("deleteFile()", async t2 => {
 		t2.test("deletes the file and emits the mod marked deleted", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const file = await writeMod(store.modsDirectory, "a", "1.0.0");
 			const mod = await store.loadFile("a_1.0.0.zip");
-			const changes = trackChanges(store);
+			const changes = captureChanges(store);
 			t3.intercept(Date, "now", { value: () => 12345 });
 			await store.deleteFile("a_1.0.0.zip");
 			await t3.rejects(fs.access(file));
@@ -250,14 +250,14 @@ t.test("ModStore", async t1 => {
 			t3.strictSame(changes, [mod]);
 		});
 		t2.test("rejects a mod that is not stored", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			await t3.rejects(store.deleteFile("a_1.0.0.zip"), new Error("Mod a_1.0.0.zip does not exist"));
 		});
 		t2.test("keeps the mod when the file cannot be removed", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const mod = ModInfo.fromJSON(infoJson("a", "1.0.0"));
 			store.addMod(mod);
-			const changes = trackChanges(store);
+			const changes = captureChanges(store);
 			await t3.rejects(store.deleteFile("a_1.0.0.zip"), { code: "ENOENT" });
 			t3.equal(store.files.get("a_1.0.0.zip"), mod);
 			t3.equal(mod.isDeleted, false);
@@ -267,7 +267,7 @@ t.test("ModStore", async t1 => {
 
 	t1.test("loadMod() and deleteMod()", async t2 => {
 		t2.test("load and delete by name and version", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			await writeMod(store.modsDirectory, "a", "1.0.0");
 			const mod = await store.loadMod("a", v("1.0.0"));
 			t3.equal(store.getMod("a", v("1.0.0")), mod);
@@ -408,11 +408,11 @@ t.test("ModStore", async t1 => {
 		}
 
 		t2.test("downloads the release matching the version", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const calls = portal(t3, {
 				a: { releases: [release("a", "1.0.0"), release("a", "1.1.0"), release("a", "2.0.0")] },
 			});
-			const changes = trackChanges(store);
+			const changes = captureChanges(store);
 			await store.downloadMods([pair("a", "< 2.0.0")], "user", "secret", "2.0");
 			t3.strictSame(changes.map(m => m.filename), ["a_1.0.0.zip"]);
 			t3.ok(store.getMod("a", v("1.0.0")));
@@ -430,14 +430,14 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("uses latest_release when releases is missing", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			portal(t3, { a: { latest_release: release("a", "1.5.0") } });
 			await store.downloadMods([pair("a", ">= 1.0.0")], "user", "secret");
 			t3.ok(store.getMod("a", v("1.5.0")));
 		});
 
 		t2.test("defaults to Factorio 1.1 and skips built in mods", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const calls = portal(t3, { a: { releases: [release("a", "1.0.0")] } });
 			await store.downloadMods(
 				[pair("base", "1.1.0"), pair("core", "1.1.0"), pair("a", "1.0.0")], "user", "secret",
@@ -447,7 +447,7 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("skips space age built in mods for 2.0", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const calls = portal(t3, {});
 			await store.downloadMods(
 				[pair("space-age", "2.0.0"), pair("quality", "2.0.0"), pair("a", "1.0.0")], "user", "secret", "2.0",
@@ -456,7 +456,7 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("makes no request when every mod is built in", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const calls = portal(t3, {});
 			await store.downloadMods([pair("base", "1.1.0")], "user", "secret");
 			await store.downloadMods([], "user", "secret");
@@ -464,7 +464,7 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("splits requests into chunks of 500 mods", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const calls = portal(t3, {});
 			const mods = Array.from({ length: 1001 }, (_, i) => pair(`m${i}`, "1.0.0"));
 			await store.downloadMods(mods, "user", "secret");
@@ -474,7 +474,7 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("warns when no release matches the version", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const calls = portal(t3, { a: { releases: [release("a", "1.0.0")] } });
 			const warnings = t3.capture(store.logger, "warn");
 			await store.downloadMods([pair("a", ">= 2.0.0")], "user", "secret");
@@ -484,7 +484,7 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("logs a failed download and continues with other mods", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const broken = { ...release("a", "1.0.0"), download_url: "/missing" };
 			portal(t3, { a: { releases: [broken] }, b: { releases: [release("b", "1.0.0")] } });
 			const errors = t3.capture(store.logger, "error");
@@ -496,7 +496,7 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("logs a downloaded file that fails to load", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			// Portal file name does not match the mod inside the zip
 			const mismatched = { ...release("a", "1.0.0"), file_name: "other_1.0.0.zip" };
 			portal(t3, { a: { releases: [mismatched] } });
@@ -510,7 +510,7 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("rejects a portal mod without releases", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			portal(t3, { a: {} });
 			await t3.rejects(
 				store.downloadMods([pair("a", "1.0.0")], "user", "secret"),
@@ -519,7 +519,7 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("rejects with the portal's error message", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			mockFetch(t3, () => json({ message: "Unsupported version" }, 400));
 			await t3.rejects(
 				store.downloadMods([pair("a", "1.0.0")], "user", "secret"),
@@ -529,7 +529,7 @@ t.test("ModStore", async t1 => {
 		});
 
 		t2.test("rejects with the status when the error has no message", async t3 => {
-			const store = await newStore(t3);
+			const store = await setupStore(t3);
 			const responses = [
 				new Response("<html>", { status: 502, statusText: "Bad Gateway" }),
 				new Response(JSON.stringify({ message: 5 }), { status: 502, statusText: "Bad Gateway" }),

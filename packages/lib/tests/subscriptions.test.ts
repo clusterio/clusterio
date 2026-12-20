@@ -77,7 +77,7 @@ const item = (id: number, updatedAtMs: number, extra: object = {}): Item => ({
 });
 
 /** User denying one permission and recording the checks */
-function testUser(denied?: string) {
+function mockUser(denied?: string) {
 	const checked: string[] = [];
 	const user = {
 		checkPermission(permission: string) {
@@ -292,7 +292,7 @@ t.test("SubscriptionRequest", async t1 => {
 
 	t1.test("SubscriptionRequest.permission()", async t2 => {
 		function check(data: unknown, denied?: string) {
-			const { user, checked } = testUser(denied);
+			const { user, checked } = mockUser(denied);
 			const message = new lib.MessageRequest(1, control1, controller, "SubscriptionRequest", data);
 			lib.SubscriptionRequest.permission(user, message);
 			return checked;
@@ -456,7 +456,7 @@ t.test("SubscriptionController", async t1 => {
 	});
 
 	t1.test("checkLinkPermissions()", async t2 => {
-		async function permissionSetup() {
+		async function setupPermission() {
 			const setupResult = setup();
 			const { subscriptions, request } = setupResult;
 			subscriptions.handle(TestEvent);
@@ -476,23 +476,23 @@ t.test("SubscriptionController", async t1 => {
 		}
 
 		t2.test("removes subscriptions with a string permission the user lost", async t3 => {
-			const { subscriptions, controls, broadcastAll } = await permissionSetup();
-			subscriptions.checkLinkPermissions(controls[0].link, testUser("StringPermission").user);
+			const { subscriptions, controls, broadcastAll } = await setupPermission();
+			subscriptions.checkLinkPermissions(controls[0].link, mockUser("StringPermission").user);
 			broadcastAll();
 			t3.strictSame(controls[0].events(), ["TestEvent", "FunctionPermissionEvent"]);
 			t3.equal(controls[1].events().length, 3, "other links keep their subscriptions");
 		});
 
 		t2.test("removes subscriptions with a function permission the user lost", async t3 => {
-			const { subscriptions, controls, broadcastAll } = await permissionSetup();
-			subscriptions.checkLinkPermissions(controls[0].link, testUser("FunctionPermission").user);
+			const { subscriptions, controls, broadcastAll } = await setupPermission();
+			subscriptions.checkLinkPermissions(controls[0].link, mockUser("FunctionPermission").user);
 			broadcastAll();
 			t3.strictSame(controls[0].events(), ["TestEvent", "StringPermissionEvent"]);
 		});
 
 		t2.test("keeps subscriptions the user has permission for", async t3 => {
-			const { subscriptions, controls, broadcastAll } = await permissionSetup();
-			const { user, checked } = testUser();
+			const { subscriptions, controls, broadcastAll } = await setupPermission();
+			const { user, checked } = mockUser();
 			subscriptions.checkLinkPermissions(controls[0].link, user);
 			broadcastAll();
 			t3.equal(controls[0].events().length, 3);
@@ -1206,7 +1206,7 @@ t.test("EventSubscriber", async t1 => {
 });
 
 t.test("ValueSubscriber", async t1 => {
-	function valueSetup() {
+	function setupValue() {
 		const { control, connector } = recorded();
 		const subscriber = new lib.ValueSubscriber(ValueEvent, control);
 		const receive = (value: Item) => {
@@ -1217,7 +1217,7 @@ t.test("ValueSubscriber", async t1 => {
 
 	t1.test("_handleEvent()", async t2 => {
 		t2.test("stores the value and its update time", async t3 => {
-			const { subscriber, receive } = valueSetup();
+			const { subscriber, receive } = setupValue();
 			receive(item(1, 100));
 			t3.strictSame(subscriber.value, item(1, 100));
 			t3.equal(subscriber.lastUpdatedMs, 100);
@@ -1226,7 +1226,7 @@ t.test("ValueSubscriber", async t1 => {
 		});
 
 		t2.test("does not move lastUpdatedMs back for an older value", async t3 => {
-			const { subscriber, receive } = valueSetup();
+			const { subscriber, receive } = setupValue();
 			receive(item(1, 200));
 			receive(item(1, 100));
 			t3.equal(subscriber.lastUpdatedMs, 200);
@@ -1235,18 +1235,18 @@ t.test("ValueSubscriber", async t1 => {
 
 	t1.test("getSnapshot()", async t2 => {
 		t2.test("returns null before a value is received", async t3 => {
-			const { subscriber } = valueSetup();
+			const { subscriber } = setupValue();
 			t3.strictSame(subscriber.getSnapshot(), [null, false, null]);
 		});
 
 		t2.test("returns the value", async t3 => {
-			const { subscriber, receive } = valueSetup();
+			const { subscriber, receive } = setupValue();
 			receive(item(1, 50));
 			t3.strictSame(subscriber.getSnapshot(), [item(1, 50), false, null]);
 		});
 
 		t2.test("updates when the value changes in the same millisecond", async t3 => {
-			const { subscriber, receive } = valueSetup();
+			const { subscriber, receive } = setupValue();
 			receive(item(1, 50, { name: "a" }));
 			subscriber.getSnapshot();
 			receive(item(1, 50, { name: "b" }));
@@ -1267,7 +1267,7 @@ t.test("ValueSubscriber", async t1 => {
 });
 
 t.test("MapSubscriber", async t1 => {
-	function mapSetup() {
+	function setupMap() {
 		const { control, connector, requests } = recorded();
 		const subscriber = new lib.MapSubscriber(MapEvent, control);
 		const receive = (...updates: Item[]) => {
@@ -1278,7 +1278,7 @@ t.test("MapSubscriber", async t1 => {
 
 	t1.test("_handleEvent()", async t2 => {
 		t2.test("adds, updates and deletes values", async t3 => {
-			const { subscriber, receive } = mapSetup();
+			const { subscriber, receive } = setupMap();
 			receive(item(1, 10), item(2, 20));
 			t3.strictSame([...subscriber.values.keys()], [1, 2]);
 			receive(item(1, 30), { ...item(2, 40), isDeleted: true });
@@ -1286,7 +1286,7 @@ t.test("MapSubscriber", async t1 => {
 		});
 
 		t2.test("sets lastUpdatedMs to the newest update", async t3 => {
-			const { subscriber, receive } = mapSetup();
+			const { subscriber, receive } = setupMap();
 			receive(item(1, 10), item(2, 50), item(3, 20));
 			t3.equal(subscriber.lastUpdatedMs, 50);
 			receive(item(1, 30));
@@ -1294,7 +1294,7 @@ t.test("MapSubscriber", async t1 => {
 		});
 
 		t2.test("warns about changed content with the same timestamp", async t3 => {
-			const { receive, logger } = mapSetup();
+			const { receive, logger } = setupMap();
 			const warnings = t3.capture(logger, "warn");
 			receive(item(1, 10, { foo: "a" }));
 			receive(item(1, 10, { foo: "a" }));
@@ -1309,7 +1309,7 @@ t.test("MapSubscriber", async t1 => {
 
 	t1.test("getSnapshot()", async t2 => {
 		t2.test("returns a copy that later events do not change", async t3 => {
-			const { subscriber, receive } = mapSetup();
+			const { subscriber, receive } = setupMap();
 			receive(item(1, 10));
 			const [snap1] = subscriber.getSnapshot();
 			t3.strictSame(snap1, subscriber.values);
@@ -1321,7 +1321,7 @@ t.test("MapSubscriber", async t1 => {
 		});
 
 		t2.test("updates when a value changes in the same millisecond", async t3 => {
-			const { subscriber, receive } = mapSetup();
+			const { subscriber, receive } = setupMap();
 			receive(item(1, 10));
 			subscriber.getSnapshot();
 			receive(item(2, 10));
@@ -1331,7 +1331,7 @@ t.test("MapSubscriber", async t1 => {
 
 	t1.test("handleConnectionEvent()", async t2 => {
 		t2.test("fetches everything again on connect", async t3 => {
-			const { subscriber, receive, connector, requests } = mapSetup();
+			const { subscriber, receive, connector, requests } = setupMap();
 			subscriber.subscribe(() => {});
 			receive(item(1, 10));
 			const [before] = subscriber.getSnapshot();
@@ -1344,7 +1344,7 @@ t.test("MapSubscriber", async t1 => {
 		});
 
 		t2.test("keeps values when a session is resumed", async t3 => {
-			const { subscriber, receive } = mapSetup();
+			const { subscriber, receive } = setupMap();
 			receive(item(1, 10));
 			subscriber.handleConnectionEvent("drop");
 			subscriber.handleConnectionEvent("resume");

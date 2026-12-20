@@ -359,7 +359,7 @@ t.test("Datastore", async t1 => {
 });
 
 t.test("KeyValueDatastore", async t1 => {
-	function track(datastore: lib.KeyValueDatastore<string, number>) {
+	function captureUpdates(datastore: lib.KeyValueDatastore<string, number>) {
 		const events: unknown[] = [];
 		datastore.on("update", updates => events.push(updates));
 		return events;
@@ -385,7 +385,7 @@ t.test("KeyValueDatastore", async t1 => {
 		t2.test("stores the value and emits an update", async t3 => {
 			const provider = new RecordingProvider();
 			const datastore = new lib.KeyValueDatastore(provider);
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.set("a", 1);
 			t3.equal(datastore.get("a"), 1);
 			t3.strictSame(events, [[["a", 1]]]);
@@ -397,7 +397,7 @@ t.test("KeyValueDatastore", async t1 => {
 	t1.test("setMany()", async t2 => {
 		t2.test("stores all values and emits one update", async t3 => {
 			const datastore = new lib.KeyValueDatastore<string, number>();
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.setMany([["a", 1], ["b", 2]]);
 			t3.strictSame([...datastore], [["a", 1], ["b", 2]]);
 			t3.strictSame(events, [[["a", 1], ["b", 2]]]);
@@ -405,7 +405,7 @@ t.test("KeyValueDatastore", async t1 => {
 		t2.test("does nothing for an empty list", async t3 => {
 			const provider = new RecordingProvider();
 			const datastore = new lib.KeyValueDatastore(provider);
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.setMany([]);
 			await datastore.save();
 			t3.strictSame(events, []);
@@ -416,7 +416,7 @@ t.test("KeyValueDatastore", async t1 => {
 	t1.test("delete()", async t2 => {
 		t2.test("removes the value and emits a deletion", async t3 => {
 			const datastore = new lib.KeyValueDatastore(undefined, new Map([["a", 1]]));
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.delete("a");
 			t3.equal(datastore.has("a"), false);
 			t3.strictSame(events, [[["a", 1, true]]]);
@@ -424,7 +424,7 @@ t.test("KeyValueDatastore", async t1 => {
 		t2.test("does nothing for a missing key", async t3 => {
 			const provider = new RecordingProvider();
 			const datastore = new lib.KeyValueDatastore(provider);
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.delete("a");
 			await datastore.save();
 			t3.strictSame(events, []);
@@ -435,20 +435,20 @@ t.test("KeyValueDatastore", async t1 => {
 	t1.test("deleteMany()", async t2 => {
 		t2.test("removes the values and emits one update", async t3 => {
 			const datastore = new lib.KeyValueDatastore(undefined, new Map([["a", 1], ["b", 2], ["c", 3]]));
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.deleteMany(["a", "b"]);
 			t3.strictSame([...datastore], [["c", 3]]);
 			t3.strictSame(events, [[["a", 1, true], ["b", 2, true]]]);
 		});
 		t2.test("does nothing for an empty list", async t3 => {
 			const datastore = new lib.KeyValueDatastore<string, number>();
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.deleteMany([]);
 			t3.strictSame(events, []);
 		});
 		t2.test("skips keys that are not present, like delete()", async t3 => {
 			const datastore = new lib.KeyValueDatastore(undefined, new Map([["a", 1]]));
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.deleteMany(["a", "missing"]);
 			t3.strictSame(events, [[["a", 1, true]]]);
 		});
@@ -456,7 +456,7 @@ t.test("KeyValueDatastore", async t1 => {
 });
 
 t.test("SubscribableDatastore", async t1 => {
-	function track(datastore: lib.SubscribableDatastore<Value>) {
+	function captureUpdates(datastore: lib.SubscribableDatastore<Value>) {
 		const events: Value[][] = [];
 		datastore.on("update", updates => events.push(updates.map(v => ({ ...v }))));
 		return events;
@@ -508,7 +508,7 @@ t.test("SubscribableDatastore", async t1 => {
 		t2.test("stores the value with the current time", async t3 => {
 			t3.intercept(Date, "now", { value: () => 1000 });
 			const datastore = new lib.SubscribableDatastore<Value>();
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			const v = value(1);
 			datastore.set(v);
 			t3.equal(datastore.get(1), v);
@@ -539,7 +539,7 @@ t.test("SubscribableDatastore", async t1 => {
 		t2.test("stores all values with the same time and emits one update", async t3 => {
 			t3.intercept(Date, "now", { value: () => 1000 });
 			const datastore = new lib.SubscribableDatastore<Value>();
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.setMany([value(1), value(2)]);
 			t3.strictSame([...datastore.keys()], [1, 2]);
 			t3.strictSame(events, [[value(1, "v1", 1000), value(2, "v2", 1000)]]);
@@ -551,7 +551,7 @@ t.test("SubscribableDatastore", async t1 => {
 			t3.intercept(Date, "now", { value: () => 1000 });
 			const v = value(1);
 			const datastore = new lib.SubscribableDatastore(undefined, new Map([[1, v]]));
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.delete(v);
 			t3.equal(datastore.has(1), false);
 			t3.equal(v.isDeleted, true);
@@ -566,7 +566,7 @@ t.test("SubscribableDatastore", async t1 => {
 			const a = value(1);
 			const b = value(2);
 			const datastore = new lib.SubscribableDatastore(undefined, new Map([[1, a], [2, b], [3, value(3)]]));
-			const events = track(datastore);
+			const events = captureUpdates(datastore);
 			datastore.deleteMany([a, b]);
 			t3.strictSame([...datastore.keys()], [3]);
 			t3.equal(a.isDeleted && b.isDeleted, true);

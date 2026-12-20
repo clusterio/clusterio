@@ -515,7 +515,7 @@ t.test("configCommand()", async t1 => {
 });
 
 t.test("handleConfigCommand()", async t1 => {
-	async function makeConfig(t2: Test) {
+	async function setupConfig(t2: Test) {
 		const dir = t2.testdir();
 		const file = path.join(dir, "config.json");
 		const config = new lib.CtlConfig("control", undefined, file);
@@ -524,7 +524,7 @@ t.test("handleConfigCommand()", async t1 => {
 	}
 
 	async function run(
-		{ logger, config, lock }: Awaited<ReturnType<typeof makeConfig>>,
+		{ logger, config, lock }: Awaited<ReturnType<typeof setupConfig>>,
 		command: string,
 		rest: Record<string, unknown> = {},
 	) {
@@ -536,7 +536,7 @@ t.test("handleConfigCommand()", async t1 => {
 	}
 
 	t1.test("create does nothing", async t2 => {
-		const ctx = await makeConfig(t2);
+		const ctx = await setupConfig(t2);
 		const print = capturePrint(t2);
 		await run(ctx, "create");
 		t2.strictSame(print(), []);
@@ -544,7 +544,7 @@ t.test("handleConfigCommand()", async t1 => {
 	});
 
 	t1.test("list prints every field as JSON", async t2 => {
-		const ctx = await makeConfig(t2);
+		const ctx = await setupConfig(t2);
 		ctx.config.set("ctl.controller_url", "http://x/");
 		const print = capturePrint(t2);
 		await run(ctx, "list");
@@ -558,19 +558,19 @@ t.test("handleConfigCommand()", async t1 => {
 
 	t1.test("show", async t2 => {
 		t2.test("prints the value of the field", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			const print = capturePrint(t3);
 			await run(ctx, "show", { field: "ctl.max_reconnect_delay" });
 			t3.strictSame(print(), ["60"]);
 		});
 		t2.test("logs an unknown field", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			const errors = captureLogs(t3, ctx.logger, "error");
 			await run(ctx, "show", { field: "ctl.nope" });
 			t3.strictSame(errors(), ["No field named 'ctl.nope'"]);
 		});
 		t2.test("rethrows other errors", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			t3.capture(ctx.config, "get", () => { throw new Error("boom"); });
 			await t3.rejects(run(ctx, "show", { field: "ctl.max_reconnect_delay" }), new Error("boom"));
 		});
@@ -578,33 +578,33 @@ t.test("handleConfigCommand()", async t1 => {
 
 	t1.test("set", async t2 => {
 		t2.test("sets and saves the field", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay", value: "5" });
 			t3.equal(ctx.config.get("ctl.max_reconnect_delay"), 5);
 			t3.equal((await readConfig(ctx.file))["ctl.max_reconnect_delay"], 5);
 			await t3.rejects(fs.access(`${ctx.file}.lock`), "releases the lock");
 		});
 		t2.test("sets the field to null without a value", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			ctx.config.set("ctl.controller_url", "http://x/");
 			await run(ctx, "set", { field: "ctl.controller_url" });
 			t3.equal(ctx.config.get("ctl.controller_url"), null);
 			t3.equal((await readConfig(ctx.file))["ctl.controller_url"], null);
 		});
 		t2.test("reads the value from stdin", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			t3.intercept(process, "stdin", { value: stream.Readable.from([Buffer.from("http://a/\r\n")]) });
 			await run(ctx, "set", { field: "ctl.controller_url", stdin: true });
 			t3.equal(ctx.config.get("ctl.controller_url"), "http://a/");
 		});
 		t2.test("strips only one trailing newline from stdin", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			t3.intercept(process, "stdin", { value: stream.Readable.from([Buffer.from("a\n"), Buffer.from("b\n\n")]) });
 			await run(ctx, "set", { field: "ctl.controller_url", stdin: true });
 			t3.equal(ctx.config.get("ctl.controller_url"), "a\nb\n");
 		});
 		t2.test("logs an unknown field", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			const errors = captureLogs(t3, ctx.logger, "error");
 			await run(ctx, "set", { field: "ctl.nope", value: "1" });
 			t3.strictSame(errors(), ["No field named 'ctl.nope'"]);
@@ -612,7 +612,7 @@ t.test("handleConfigCommand()", async t1 => {
 			await t3.rejects(fs.access(`${ctx.file}.lock`), "releases the lock");
 		});
 		t2.test("logs an invalid value", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			const errors = captureLogs(t3, ctx.logger, "error");
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay", value: "abc" });
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay" });
@@ -623,13 +623,13 @@ t.test("handleConfigCommand()", async t1 => {
 			t3.equal(ctx.config.get("ctl.max_reconnect_delay"), 60);
 		});
 		t2.test("rethrows other errors", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			t3.capture(ctx.config, "save", async () => { throw new Error("disk full"); });
 			await t3.rejects(run(ctx, "set", { field: "ctl.controller_url", value: "x" }), new Error("disk full"));
 			await ctx.lock.release().catch(() => {});
 		});
 		t2.test("releases the lock when saving fails", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			t3.capture(ctx.config, "save", async () => { throw new Error("disk full"); });
 			await run(ctx, "set", { field: "ctl.controller_url", value: "x" }).catch(() => {});
 			const held = await fs.access(`${ctx.file}.lock`).then(() => true, () => false);
@@ -637,7 +637,7 @@ t.test("handleConfigCommand()", async t1 => {
 			t3.equal(held, false);
 		});
 		t2.test("fails when the lock is held", async t3 => {
-			const ctx = await makeConfig(t3);
+			const ctx = await setupConfig(t3);
 			const other = new lib.LockFile(`${ctx.file}.lock`);
 			await other.acquire();
 			t3.teardown(() => other.release());
@@ -650,7 +650,7 @@ t.test("handleConfigCommand()", async t1 => {
 	});
 
 	t1.test("does nothing for an unknown command", async t2 => {
-		const ctx = await makeConfig(t2);
+		const ctx = await setupConfig(t2);
 		const print = capturePrint(t2);
 		await run(ctx, "frob");
 		t2.strictSame(print(), []);

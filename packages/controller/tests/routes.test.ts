@@ -362,7 +362,7 @@ t.test("createProxyStream()", async t1 => {
 });
 
 t.test("missingExportAsset()", async t1 => {
-	async function exportSetup(t2: Test) {
+	async function setupExport(t2: Test) {
 		const ctx = await setup(t2);
 		const modPack = lib.ModPack.fromJSON({ id: 1, name: "test" } as any);
 		modPack.exportManifest = new lib.ExportManifest({
@@ -375,7 +375,7 @@ t.test("missingExportAsset()", async t1 => {
 		return ctx;
 	}
 	t1.test("drops the export and explains when a file is missing", async t2 => {
-		const { controller, url } = await exportSetup(t2);
+		const { controller, url } = await setupExport(t2);
 		const warnings = t2.capture(controller.logger, "warn");
 		const response = await fetch(`${url}/static/metadata.abc.json`);
 		t2.equal(response.status, 404);
@@ -387,27 +387,27 @@ t.test("missingExportAsset()", async t1 => {
 		t2.match(warnings.calls[0].args[0], /mod pack test \(id 1\): metadata\.abc\.json was removed from disk/);
 	});
 	t1.test("passes through files not in an export", async t2 => {
-		const { controller, url } = await exportSetup(t2);
+		const { controller, url } = await setupExport(t2);
 		const response = await fetch(`${url}/static/other.js`);
 		t2.equal(response.status, 404);
 		t2.notMatch(await response.text(), /export-data/);
 		t2.ok(controller.modPacks.get(1).exportManifest);
 	});
 	t1.test("passes through methods other than GET and HEAD", async t2 => {
-		const { controller, url } = await exportSetup(t2);
+		const { controller, url } = await setupExport(t2);
 		const response = await fetch(`${url}/static/locale.abc.json`, { method: "POST" });
 		t2.equal(response.status, 404);
 		t2.notMatch(await response.text(), /export-data/);
 		t2.ok(controller.modPacks.get(1).exportManifest);
 	});
 	t1.test("handles HEAD", async t2 => {
-		const { controller, url } = await exportSetup(t2);
+		const { controller, url } = await setupExport(t2);
 		const response = await fetch(`${url}/static/locale.abc.json`, { method: "HEAD" });
 		t2.equal(response.status, 404);
 		t2.equal(controller.modPacks.get(1).exportManifest, undefined);
 	});
 	t1.test("passes through the mount point itself", async t2 => {
-		const { controller, url } = await exportSetup(t2);
+		const { controller, url } = await setupExport(t2);
 		const response = await fetch(`${url}/static/`);
 		t2.equal(response.status, 404);
 		t2.ok(controller.modPacks.get(1).exportManifest);
@@ -415,7 +415,7 @@ t.test("missingExportAsset()", async t1 => {
 });
 
 t.test("GET /api/plugins", async t1 => {
-	async function pluginSetup(t2: Test, infos: any[], loaded: number[], loadPlugin = true) {
+	async function setupPlugin(t2: Test, infos: any[], loaded: number[], loadPlugin = true) {
 		const ctx = await setup(t2);
 		ctx.controller.pluginInfos = infos;
 		ctx.controller.loadedPlugins = new Set(loaded.map(index => infos[index]));
@@ -435,7 +435,7 @@ t.test("GET /api/plugins", async t1 => {
 		return { data: await response.json() as any, configGets, ctx };
 	}
 	t1.test("strips static/ from the plugin bundle path", async t2 => {
-		const { data } = await pluginSetup(t2, [{
+		const { data } = await setupPlugin(t2, [{
 			name: "foo", version: "1.0.0", npmPackage: "foo", manifest: { main: "static/foo.abc.js" },
 		}], [0]);
 		t2.same(data, [{
@@ -444,7 +444,7 @@ t.test("GET /api/plugins", async t1 => {
 		}]);
 	});
 	t1.test("is disabled when loaded with load_plugin off", async t2 => {
-		const { data, configGets } = await pluginSetup(t2, [{
+		const { data, configGets } = await setupPlugin(t2, [{
 			name: "foo", version: "1.0.0", npmPackage: "foo", manifest: { main: "static/foo.abc.js" },
 		}], [0], false);
 		t2.equal(data[0].enabled, false);
@@ -452,7 +452,7 @@ t.test("GET /api/plugins", async t1 => {
 		t2.same(configGets, ["foo.load_plugin"]);
 	});
 	t1.test("does not read load_plugin of plugins that are not loaded", async t2 => {
-		const { data, configGets } = await pluginSetup(t2, [{
+		const { data, configGets } = await setupPlugin(t2, [{
 			name: "foo", version: "1.0.0", npmPackage: "foo", manifest: { main: "foo.js" },
 		}], []);
 		t2.equal(data[0].enabled, false);
@@ -460,7 +460,7 @@ t.test("GET /api/plugins", async t1 => {
 		t2.same(configGets, []);
 	});
 	t1.test("reports missing and incompatible manifests", async t2 => {
-		const { data } = await pluginSetup(t2, [
+		const { data } = await setupPlugin(t2, [
 			{ name: "foo", version: "1.0.0", npmPackage: "foo", webEntrypoint: "dist/web/index.js" },
 			{ name: "bar", version: "1.0.0", npmPackage: "bar", manifest: {} },
 			{ name: "baz", version: "1.0.0", npmPackage: "baz", manifest: { "baz.js": "static/baz.abc.js" } },
@@ -471,7 +471,7 @@ t.test("GET /api/plugins", async t1 => {
 		t2.equal(data[2].web.error, incompatible);
 	});
 	t1.test("does not report a missing manifest for plugins without a web build", async t2 => {
-		const { data } = await pluginSetup(t2, [
+		const { data } = await setupPlugin(t2, [
 			{ name: "foo", version: "1.0.0", npmPackage: "foo", hostEntrypoint: "dist/node/host.js" },
 			{ name: "bar", version: "1.0.0", npmPackage: "bar", controllerEntrypoint: "dist/node/controller.js" },
 		], []);
@@ -967,7 +967,7 @@ t.test("/api/host-pairing", async t1 => {
 });
 
 t.test("PUT /api/upload-export", async t1 => {
-	async function exportSetup(t2: Test) {
+	async function setupExport(t2: Test) {
 		const ctx = await setup(t2);
 		const modPack = lib.ModPack.fromJSON({ id: 1, name: "test" } as any);
 		ctx.controller.modPacks.set(modPack);
@@ -982,7 +982,7 @@ t.test("PUT /api/upload-export", async t1 => {
 		return fetch(`${url}/api/upload-export${query}`, { method: "PUT", headers, body: new Uint8Array(body as any) });
 	}
 	t1.test("stores the export files and fills in default settings", async t2 => {
-		const { controller, url, dir, hostToken } = await exportSetup(t2);
+		const { controller, url, dir, hostToken } = await setupExport(t2);
 		const settings = {
 			"bool-setting": {
 				"my-setting": {
@@ -1008,19 +1008,19 @@ t.test("PUT /api/upload-export", async t1 => {
 		t2.equal(modPack.settings.startup.get("my-setting").value, true);
 	});
 	t1.test("responds with 401 without a valid host token", async t2 => {
-		const { url, adminToken } = await exportSetup(t2);
+		const { url, adminToken } = await setupExport(t2);
 		t2.equal((await put(url, "?mod_pack_id=1", { "Content-Type": "application/zip" })).status, 401);
 		t2.equal((await put(url, "?mod_pack_id=1", {
 			"Content-Type": "application/zip", "X-Access-Token": adminToken,
 		})).status, 401);
 	});
 	t1.test("responds with 415 for other content types", async t2 => {
-		const { url, hostToken } = await exportSetup(t2);
+		const { url, hostToken } = await setupExport(t2);
 		const headers = { "Content-Type": "text/plain", "X-Access-Token": hostToken };
 		t2.equal((await put(url, "?mod_pack_id=1", headers)).status, 415);
 	});
 	t1.test("responds with 400 for a missing, invalid or unknown mod pack", async t2 => {
-		const { url, hostToken } = await exportSetup(t2);
+		const { url, hostToken } = await setupExport(t2);
 		const headers = { "Content-Type": "application/zip", "X-Access-Token": hostToken };
 		const statuses = [];
 		for (const query of ["", "?mod_pack_id=invalid", "?mod_pack_id=2", "?mod_pack_id=1&mod_pack_id=1"]) {
@@ -1029,7 +1029,7 @@ t.test("PUT /api/upload-export", async t1 => {
 		t2.same(statuses, [400, 400, 400, 400]);
 	});
 	t1.test("responds with 500 for a body that is not a zip", async t2 => {
-		const { controller, url, hostToken } = await exportSetup(t2);
+		const { controller, url, hostToken } = await setupExport(t2);
 		const response = await put(url, "?mod_pack_id=1", {
 			"Content-Type": "application/zip", "X-Access-Token": hostToken,
 		}, "not a zip");
@@ -1037,7 +1037,7 @@ t.test("PUT /api/upload-export", async t1 => {
 		t2.equal(controller.modPacks.get(1).exportManifest, undefined);
 	});
 	t1.test("does not read the body of an upload it refuses", async t2 => {
-		const { url, sockets } = await exportSetup(t2);
+		const { url, sockets } = await setupExport(t2);
 		fastDrain(t2);
 		const request = new RawRequest(`${url}/api/upload-export?mod_pack_id=1`, {
 			headers: { "Content-Type": "application/zip", "Content-Length": 256 * 1024 * 1024 },
@@ -1187,7 +1187,7 @@ t.test("/api/stream/:id", async t1 => {
 
 t.test("guardRequest()", async t1 => {
 	/** Request to /test, which reads the body and responds with 200 */
-	async function guardSetup(t2: Test, minSpeed: number, checkIntervalMs = 1000, burst = 0) {
+	async function setupGuard(t2: Test, minSpeed: number, checkIntervalMs = 1000, burst = 0) {
 		const ctx = await setup(t2, checkIntervalMs, burst);
 		ctx.controller.config.set("controller.transfer_min_speed", minSpeed);
 		ctx.controller.app.post("/test", async (req: http.IncomingMessage, res: any) => {
@@ -1201,7 +1201,7 @@ t.test("guardRequest()", async t1 => {
 		await waitFor(() => sockets.length > 0 && sockets[0].bytesRead >= bytes, `${bytes} bytes read`);
 	}
 	t1.test("checks on the given interval", async t2 => {
-		const { url, guard } = await guardSetup(t2, 1, 1234);
+		const { url, guard } = await setupGuard(t2, 1, 1234);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 10 } });
 		request.write("x");
 		await waitFor(() => guard.active.length > 0, "check");
@@ -1211,7 +1211,7 @@ t.test("guardRequest()", async t1 => {
 		await waitFor(() => guard.active.length === 0, "check to stop");
 	});
 	t1.test("closes a request that stops making progress", async t2 => {
-		const { url, guard, sockets, warnings } = await guardSetup(t2, 1);
+		const { url, guard, sockets, warnings } = await setupGuard(t2, 1);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 1024 * 1024 } });
 		request.write(Buffer.alloc(100));
 		await waitFor(() => guard.active.length > 0, "check");
@@ -1231,7 +1231,7 @@ t.test("guardRequest()", async t1 => {
 		);
 	});
 	t1.test("closes a request that is trickled in", async t2 => {
-		const { url, guard, sockets } = await guardSetup(t2, 1);
+		const { url, guard, sockets } = await setupGuard(t2, 1);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 1024 * 1024 } });
 		request.write(Buffer.alloc(100));
 		await waitFor(() => guard.active.length > 0, "check");
@@ -1244,7 +1244,7 @@ t.test("guardRequest()", async t1 => {
 		t2.equal(sockets[0].destroyed, true);
 	});
 	t1.test("takes the burst allowance off what a check requires", async t2 => {
-		const { url, guard, sockets, warnings } = await guardSetup(t2, 1, 1000, 512);
+		const { url, guard, sockets, warnings } = await setupGuard(t2, 1, 1000, 512);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 1024 * 1024 } });
 		request.write(Buffer.alloc(100));
 		await waitFor(() => guard.active.length > 0, "check");
@@ -1262,7 +1262,7 @@ t.test("guardRequest()", async t1 => {
 		t2.match(warnings.calls[0].args[0], /moved 100 bytes in 1 seconds, less than the 512 required/);
 	});
 	t1.test("requires at least a byte when the burst allowance exceeds the minimum", async t2 => {
-		const { url, guard, sockets, warnings } = await guardSetup(t2, 1, 1000, 1024 * 1024);
+		const { url, guard, sockets, warnings } = await setupGuard(t2, 1, 1000, 1024 * 1024);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 1024 * 1024 } });
 		request.write(Buffer.alloc(100));
 		await waitFor(() => guard.active.length > 0, "check");
@@ -1272,7 +1272,7 @@ t.test("guardRequest()", async t1 => {
 		t2.match(warnings.calls[0].args[0], /less than the 1 required/);
 	});
 	t1.test("does not close a request when the minimum speed is 0", async t2 => {
-		const { url, guard, sockets } = await guardSetup(t2, 0);
+		const { url, guard, sockets } = await setupGuard(t2, 0);
 		const request = new RawRequest(`${url}/test`, { method: "POST", headers: { "Content-Length": 200 } });
 		request.write(Buffer.alloc(100));
 		await waitFor(() => guard.active.length > 0, "check");
@@ -1285,7 +1285,7 @@ t.test("guardRequest()", async t1 => {
 		t2.equal(request.status, 200);
 	});
 	t1.test("stops measuring a request body once it is received", async t2 => {
-		const { controller, url, guard, sockets } = await guardSetup(t2, 1);
+		const { controller, url, guard, sockets } = await setupGuard(t2, 1);
 		let respond!: () => void;
 		controller.app.post("/slow", async (req: http.IncomingMessage, res: any) => {
 			for await (const _chunk of req) { /* discard */ }
@@ -1303,7 +1303,7 @@ t.test("guardRequest()", async t1 => {
 		t2.equal(request.status, 200);
 	});
 	t1.test("does not count the time waiting for a stream to start", async t2 => {
-		const { controller, url, guard, sockets } = await guardSetup(t2, 1);
+		const { controller, url, guard, sockets } = await setupGuard(t2, 1);
 		const stream = await routes.createProxyStream(controller.app);
 		const download = fetch(`${url}/api/stream/${stream.id}`);
 		await waitFor(() => guard.active.length > 0, "check");
@@ -1316,7 +1316,7 @@ t.test("guardRequest()", async t1 => {
 		t2.equal(await (await download).text(), "test content");
 	});
 	t1.test("measures both ends of a stream by what the receiver takes", async t2 => {
-		const { controller, url, guard, sockets, warnings } = await guardSetup(t2, 1);
+		const { controller, url, guard, sockets, warnings } = await setupGuard(t2, 1);
 		const stream = await routes.createProxyStream(controller.app);
 		const upload = new RawRequest(`${url}/api/stream/${stream.id}`, {
 			headers: { "Content-Length": 1024 * 1024 },

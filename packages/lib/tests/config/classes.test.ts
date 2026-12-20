@@ -154,7 +154,7 @@ const full: Record<string, unknown> = {
 
 const loaded = { "test.enum": "a", "test.test": "blah", "test.func": 27 };
 
-function testConfig(location: lib.ConfigLocation = "controller", fields?: Record<string, unknown>, filepath?: string) {
+function makeConfig(location: lib.ConfigLocation = "controller", fields?: Record<string, unknown>, filepath?: string) {
 	return new TestConfig(location, fields as any, filepath);
 }
 
@@ -187,17 +187,17 @@ t.test("Config", async t1 => {
 			t3.throws(() => new TestConfig(undefined as any), new Error("location must be a string"));
 		});
 		t2.test("initialises every readable field", async t3 => {
-			t3.strictSame(testConfig().toJSON(), defaults);
+			t3.strictSame(makeConfig().toJSON(), defaults);
 		});
 		t2.test("leaves out fields the location cannot read", async t3 => {
-			const config = testConfig("host") as any;
+			const config = makeConfig("host") as any;
 			t3.equal(config.fields["test.enum"], "b");
 			t3.notOk("test.priv" in config.fields);
 			t3.notOk("test.cred" in config.fields);
 			t3.ok("test.rdo" in config.fields);
 		});
 		t2.test("loads valid fields", async t3 => {
-			const config = testConfig("controller", { ...loaded, "test.bool": null, "test.json": { valid: true } });
+			const config = makeConfig("controller", { ...loaded, "test.bool": null, "test.json": { valid: true } });
 			t3.equal(config.get("test.enum"), "a");
 			t3.equal(config.get("test.test"), "blah");
 			t3.equal(config.get("test.func"), 27);
@@ -205,7 +205,7 @@ t.test("Config", async t1 => {
 			t3.strictSame(config.get("test.json"), { valid: true });
 		});
 		t2.test("ignores fields the location cannot write", async t3 => {
-			const config = testConfig("host", { "test.priv": "bad", "test.rdo": "bad", "test.test": "ok" }) as any;
+			const config = makeConfig("host", { "test.priv": "bad", "test.rdo": "bad", "test.test": "ok" }) as any;
 			t3.notOk("test.priv" in config.fields);
 			t3.equal(config.fields["test.rdo"], null);
 			t3.equal(config.fields["test.test"], "ok");
@@ -227,7 +227,7 @@ t.test("Config", async t1 => {
 			);
 		});
 		t2.test("applies migrations", async t3 => {
-			const config = testConfig("controller", { "test.migration": "foo" });
+			const config = makeConfig("controller", { "test.migration": "foo" });
 			t3.equal(config.get("alpha.foo"), "foo");
 			t3.notOk("test.migration" in config.toJSON());
 		});
@@ -267,7 +267,7 @@ t.test("Config", async t1 => {
 			});
 		});
 		t2.test("stores the filepath", async t3 => {
-			t3.equal(testConfig("controller", undefined, "filepath").filepath, "filepath");
+			t3.equal(makeConfig("controller", undefined, "filepath").filepath, "filepath");
 		});
 		t2.test("throws if a required field has no initialValue", async t3 => {
 			class BrokenConfig extends lib.Config<any> {
@@ -281,10 +281,10 @@ t.test("Config", async t1 => {
 
 	t1.test("filepath", async t2 => {
 		t2.test("returns the filepath", async t3 => {
-			t3.equal(testConfig("controller", undefined, "foo/bar").filepath, "foo/bar");
+			t3.equal(makeConfig("controller", undefined, "foo/bar").filepath, "foo/bar");
 		});
 		t2.test("sets the filepath and the dirty flag", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			t3.equal(config.filepath, undefined);
 			t3.equal(config.dirty, false);
 			config.filepath = "foo/bar";
@@ -390,37 +390,37 @@ t.test("Config", async t1 => {
 		const exists = (file: string) => fs.access(file).then(() => true, () => false);
 
 		t2.test("throws if there is no filepath", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.set("alpha.foo", "b");
 			await t3.rejects(config.save(), new Error("Cannot save config which has no filepath"));
 		});
 		t2.test("does nothing when not dirty", async t3 => {
 			const filepath = path.join(t3.testdir(), "config.json");
-			await testConfig("controller", {}, filepath).save();
+			await makeConfig("controller", {}, filepath).save();
 			t3.equal(await exists(filepath), false);
 		});
 		t2.test("saves when forced", async t3 => {
 			const filepath = path.join(t3.testdir(), "config.json");
-			await testConfig("controller", {}, filepath).save(true);
+			await makeConfig("controller", {}, filepath).save(true);
 			t3.strictSame(JSON.parse(await fs.readFile(filepath, "utf8")), defaults);
 		});
 		t2.test("writes the config as JSON", async t3 => {
 			const filepath = path.join(t3.testdir(), "config.json");
-			const config = testConfig("controller", full, filepath);
+			const config = makeConfig("controller", full, filepath);
 			config.set("alpha.foo", "b");
 			await config.save();
 			t3.strictSame(JSON.parse(await fs.readFile(filepath, "utf8")), { ...full, "alpha.foo": "b" });
 		});
 		t2.test("writes the file readable by the owner only", { skip: process.platform === "win32" }, async t3 => {
 			const filepath = path.join(t3.testdir(), "config.json");
-			const config = testConfig("controller", {}, filepath);
+			const config = makeConfig("controller", {}, filepath);
 			config.set("alpha.foo", "b");
 			await config.save();
 			t3.equal((await fs.stat(filepath)).mode & 0o777, 0o600);
 		});
 		t2.test("clears the dirty flag", async t3 => {
 			const filepath = path.join(t3.testdir(), "config.json");
-			const config = testConfig("controller", {}, filepath);
+			const config = makeConfig("controller", {}, filepath);
 			config.set("alpha.foo", "b");
 			await config.save();
 			t3.equal(config.dirty, false);
@@ -430,7 +430,7 @@ t.test("Config", async t1 => {
 		});
 		t2.test("round trips through fromFile()", async t3 => {
 			const filepath = path.join(t3.testdir(), "config.json");
-			const config = testConfig("controller", full, filepath);
+			const config = makeConfig("controller", full, filepath);
 			config.set("alpha.foo", "b");
 			await config.save();
 			const reloaded = await TestConfig.fromFile("controller", filepath);
@@ -440,10 +440,10 @@ t.test("Config", async t1 => {
 
 	t1.test("toJSON()", async t2 => {
 		t2.test("serialises a default config", async t3 => {
-			t3.strictSame(testConfig().toJSON(), defaults);
+			t3.strictSame(makeConfig().toJSON(), defaults);
 		});
 		t2.test("leaves out fields the location cannot write", async t3 => {
-			const json = testConfig("host").toJSON();
+			const json = makeConfig("host").toJSON();
 			t3.notOk("test.rdo" in json);
 			t3.notOk("test.priv" in json);
 			t3.notOk("test.cred" in json);
@@ -453,34 +453,34 @@ t.test("Config", async t1 => {
 	t1.test("toRemote()", async t2 => {
 		t2.test("leaves out fields the remote cannot read", async t3 => {
 			const { "test.cred": _cred, "test.priv": _priv, ...expected } = defaults;
-			t3.strictSame(testConfig().toRemote("host"), expected);
+			t3.strictSame(makeConfig().toRemote("host"), expected);
 		});
 		t2.test("filters fields", async t3 => {
-			t3.strictSame(testConfig().toRemote("controller", ["alpha.foo"]), { "alpha.foo": null });
+			t3.strictSame(makeConfig().toRemote("controller", ["alpha.foo"]), { "alpha.foo": null });
 		});
 		t2.test("skips the local write check at control", async t3 => {
 			// control is not in defaultAccess, so nothing is readable or writable there
-			const config = testConfig("control") as any;
+			const config = makeConfig("control") as any;
 			config.fields["alpha.foo"] = "x";
 			t3.strictSame(config.toRemote("control"), { "alpha.foo": "x" });
 			t3.strictSame(config.toRemote("controller"), { "alpha.foo": "x" });
 		});
 		t2.test("includes unknown fields regardless of filter", async t3 => {
-			const config = testConfig("controller", { "extra.a": 1 });
+			const config = makeConfig("controller", { "extra.a": 1 });
 			t3.strictSame(config.toRemote("host", ["alpha.foo"]), { "alpha.foo": null, "extra.a": 1 });
 		});
 	});
 
 	t1.test("update()", async t2 => {
 		t2.test("updates fields and keeps unknown ones", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.update({ "extra.blah": true, "extra.spam": "baz", "beta.bar": { value: 30 } }, false);
 			t3.strictSame(config.toJSON(), {
 				...defaults, "extra.blah": true, "extra.spam": "baz", "beta.bar": { value: 30 },
 			});
 		});
 		t2.test("skips invalid values", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.update({
 				"test.enum": "wrong",
 				"test.test": 3,
@@ -491,30 +491,30 @@ t.test("Config", async t1 => {
 			t3.strictSame(config.toJSON(), defaults);
 		});
 		t2.test("accepts null for optional fields", async t3 => {
-			const config = testConfig("controller", { "test.bool": true });
+			const config = makeConfig("controller", { "test.bool": true });
 			config.update({ "test.bool": null }, false);
 			t3.equal(config.get("test.bool"), null);
 		});
 		t2.test("skips fields the remote cannot write", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.update({ "test.test": "a", "test.priv": "bad", "test.rdo": "bad" }, false, "host");
 			t3.equal(config.get("test.test"), "a");
 			t3.equal(config.get("test.priv"), null);
 			t3.equal(config.get("test.rdo"), null);
 		});
 		t2.test("skips the access check at control", async t3 => {
-			const config = testConfig("control") as any;
+			const config = makeConfig("control") as any;
 			config.update({ "alpha.foo": "x" }, false, "host");
 			t3.equal(config.fields["alpha.foo"], "x");
 		});
 		t2.test("throws on invalid input", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			for (const json of [undefined, null, [], "a"]) {
 				t3.throws(() => config.update(json as any, false), new Error("Invalid config"));
 			}
 		});
 		t2.test("emits fieldChanged only when notify is true", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			const changes = fieldChanges(config);
 			config.update({ "extra.blah": true, "alpha.foo": "baz", "beta.bar": { value: 30 } }, false);
 			t3.strictSame(changes, []);
@@ -525,21 +525,21 @@ t.test("Config", async t1 => {
 			]);
 		});
 		t2.test("does not emit for deep equal values", async t3 => {
-			const config = testConfig("controller", { "beta.bar": { a: [1] } });
+			const config = makeConfig("controller", { "beta.bar": { a: [1] } });
 			const changes = fieldChanges(config);
 			config.update({ "beta.bar": { a: [1] } }, true);
 			t3.strictSame(changes, []);
 			t3.equal(config.dirty, false);
 		});
 		t2.test("sets the dirty flag only when notify is true", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.update({ "alpha.foo": "baz" }, false);
 			t3.equal(config.dirty, false);
 			config.update({ "alpha.foo": "bam" }, true);
 			t3.equal(config.dirty, true);
 		});
 		t2.test("sets restartRequired only for restart required fields", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.update({ "test.enum": "a" }, false);
 			t3.equal(config.restartRequired, false, "notify false");
 			config.update({ "alpha.foo": "bam" }, true);
@@ -552,13 +552,13 @@ t.test("Config", async t1 => {
 	t1.test("canAccess()", async t2 => {
 		t2.test("throws if the field does not exist", async t3 => {
 			t3.throws(
-				() => testConfig().canAccess("invalid", CA.read),
+				() => makeConfig().canAccess("invalid", CA.read),
 				new lib.InvalidFieldError("No field named 'invalid'"),
 			);
 		});
 		t2.test("throws if mode is not passed", async t3 => {
 			t3.throws(
-				() => (testConfig() as any).canAccess("alpha.foo"),
+				() => (makeConfig() as any).canAccess("alpha.foo"),
 				new TypeError("mode argument is required to canAccess"),
 			);
 		});
@@ -572,7 +572,7 @@ t.test("Config", async t1 => {
 		};
 		for (const [field, [read, write, readWrite]] of Object.entries(expected)) {
 			t2.test(`checks access to ${field}`, async t3 => {
-				const config = testConfig();
+				const config = makeConfig();
 				for (const mode of [CA.read, CA.write, CA.readWrite]) {
 					t3.equal(config.canAccess(field, mode), true, `mode ${mode} locally`);
 					t3.equal(config.canAccess(field, mode, "controller"), true, `mode ${mode} from controller`);
@@ -583,34 +583,34 @@ t.test("Config", async t1 => {
 			});
 		}
 		t2.test("uses defaultAccess for fields without access", async t3 => {
-			t3.equal(testConfig().canAccess("alpha.foo", CA.read, "control"), false);
+			t3.equal(makeConfig().canAccess("alpha.foo", CA.read, "control"), false);
 		});
 	});
 
 	t1.test("get()", async t2 => {
 		t2.test("throws if the field does not exist", async t3 => {
-			t3.throws(() => testConfig().get("invalid"), new lib.InvalidFieldError("No field named 'invalid'"));
+			t3.throws(() => makeConfig().get("invalid"), new lib.InvalidFieldError("No field named 'invalid'"));
 		});
 		t2.test("returns the field value", async t3 => {
-			const config = testConfig("controller", { ...loaded, "test.priv": "blah" });
+			const config = makeConfig("controller", { ...loaded, "test.priv": "blah" });
 			t3.equal(config.get("test.enum"), "a");
 			t3.equal(config.get("test.priv"), "blah");
 			t3.equal(config.get("test.func"), 27);
 		});
 		t2.test("throws if the field is remotely inaccessible", async t3 => {
 			t3.throws(
-				() => testConfig().get("test.priv", "host"),
+				() => makeConfig().get("test.priv", "host"),
 				new lib.InvalidAccessError("Field 'test.priv' is not accessible from host"),
 			);
 		});
 		t2.test("throws if the field is locally inaccessible", async t3 => {
 			t3.throws(
-				() => testConfig("host").get("test.priv"),
+				() => makeConfig("host").get("test.priv"),
 				new lib.InvalidAccessError("Field 'test.priv' is not accessible from host"),
 			);
 		});
 		t2.test("returns write only fields locally", async t3 => {
-			const config = testConfig("host");
+			const config = makeConfig("host");
 			config.set("test.cred", "secret");
 			t3.equal(config.get("test.cred"), "secret");
 		});
@@ -623,63 +623,63 @@ t.test("Config", async t1 => {
 		get: (config: lib.Config<any>, name: string) => unknown,
 	) {
 		tt.test("sets the value", async t3 => {
-			const config = testConfig("controller", loaded);
+			const config = makeConfig("controller", loaded);
 			set(config, "alpha.foo", "new value");
 			t3.equal(get(config, "alpha.foo"), "new value");
 		});
 		tt.test("throws if the field does not exist", async t3 => {
 			t3.throws(
-				() => set(testConfig(), "test.bar", 1),
+				() => set(makeConfig(), "test.bar", 1),
 				new lib.InvalidFieldError("No field named 'test.bar'"),
 			);
 		});
 		tt.test("throws if the field is remotely inaccessible", async t3 => {
 			t3.throws(
-				() => set(testConfig(), "test.priv", "bad", "host"),
+				() => set(makeConfig(), "test.priv", "bad", "host"),
 				new lib.InvalidAccessError("Field 'test.priv' is not accessible from host"),
 			);
 		});
 		tt.test("throws if the field is locally inaccessible", async t3 => {
 			t3.throws(
-				() => set(testConfig("host"), "test.priv", "bad", "controller"),
+				() => set(makeConfig("host"), "test.priv", "bad", "controller"),
 				new lib.InvalidAccessError("Field 'test.priv' is not accessible from host"),
 			);
 		});
 		tt.test("throws if the value is not in enum", async t3 => {
 			t3.throws(
-				() => set(testConfig(), "test.enum", "bar"),
+				() => set(makeConfig(), "test.enum", "bar"),
 				new lib.InvalidValueError("Expected one of [a, b, c], not bar"),
 			);
 		});
 		tt.test("accepts a value in enum", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			set(config, "test.enum", "c");
 			t3.equal(get(config, "test.enum"), "c");
 		});
 		tt.test("throws on null for a required field", async t3 => {
 			t3.throws(
-				() => set(testConfig(), "test.func", null),
+				() => set(makeConfig(), "test.func", null),
 				new lib.InvalidValueError("Field test.func cannot be null"),
 			);
 		});
 		tt.test("accepts null for an optional field", async t3 => {
-			const config = testConfig("controller", loaded);
+			const config = makeConfig("controller", loaded);
 			set(config, "test.test", null);
 			t3.equal(get(config, "test.test"), null);
 		});
 		tt.test("throws on the wrong type", async t3 => {
 			t3.throws(
-				() => set(testConfig(), "test.test", 1),
+				() => set(makeConfig(), "test.test", 1),
 				new lib.InvalidValueError("Expected type of test.test to be string, not number"),
 			);
 		});
 		tt.test("treats empty string as null", async t3 => {
-			const config = testConfig("controller", loaded);
+			const config = makeConfig("controller", loaded);
 			set(config, "test.test", "");
 			t3.equal(get(config, "test.test"), null);
 		});
 		tt.test("converts strings to booleans", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			set(config, "test.bool", "true");
 			t3.equal(get(config, "test.bool"), true);
 			set(config, "test.bool", "false");
@@ -690,7 +690,7 @@ t.test("Config", async t1 => {
 			);
 		});
 		tt.test("converts strings to numbers", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			for (const s of ["1", "+23", ".23e5", "-.1e-2", "100.0001", "1.", " 7 "]) {
 				set(config, "test.func", s);
 				t3.equal(get(config, "test.func"), Number.parseFloat(s), s);
@@ -704,7 +704,7 @@ t.test("Config", async t1 => {
 			}
 		});
 		tt.test("rejects Infinity and NaN", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			for (const s of ["Infinity", "-Infinity"]) {
 				t3.throws(
 					() => set(config, "test.func", s),
@@ -723,7 +723,7 @@ t.test("Config", async t1 => {
 			t3.equal(get(config, "test.func"), 1);
 		});
 		tt.test("converts strings to objects", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			set(config, "test.json", "{\"json\": true}");
 			t3.strictSame(get(config, "test.json"), { json: true });
 			t3.throws(
@@ -747,45 +747,45 @@ t.test("Config", async t1 => {
 	) {
 		tt.test("throws if the field does not exist", async t3 => {
 			t3.throws(
-				() => setProp(testConfig(), "test.bar", "prop", 1),
+				() => setProp(makeConfig(), "test.bar", "prop", 1),
 				new lib.InvalidFieldError("No field named 'test.bar'"),
 			);
 		});
 		tt.test("throws if the field is remotely inaccessible", async t3 => {
 			t3.throws(
-				() => setProp(testConfig(), "test.priv", "prop", "bad", "host"),
+				() => setProp(makeConfig(), "test.priv", "prop", "bad", "host"),
 				new lib.InvalidAccessError("Field 'test.priv' is not accessible from host"),
 			);
 		});
 		tt.test("throws if the field is locally inaccessible", async t3 => {
 			t3.throws(
-				() => setProp(testConfig("host"), "test.priv", "prop", "bad", "controller"),
+				() => setProp(makeConfig("host"), "test.priv", "prop", "bad", "controller"),
 				new lib.InvalidAccessError("Field 'test.priv' is not accessible from host"),
 			);
 		});
 		tt.test("throws if the field is not an object", async t3 => {
 			t3.throws(
-				() => setProp(testConfig(), "test.enum", "prop", "a"),
+				() => setProp(makeConfig(), "test.enum", "prop", "a"),
 				new lib.InvalidValueError("Cannot set property on non-object field 'test.enum'"),
 			);
 		});
 		tt.test("sets a property", async t3 => {
-			const config = testConfig("controller", { "test.json": { prev: 32, test: false } });
+			const config = makeConfig("controller", { "test.json": { prev: 32, test: false } });
 			setProp(config, "test.json", "test", true);
 			t3.strictSame(get(config, "test.json"), { prev: 32, test: true });
 		});
 		tt.test("handles the field being null", async t3 => {
-			const config = testConfig("controller", { "test.json": null });
+			const config = makeConfig("controller", { "test.json": null });
 			setProp(config, "test.json", "test", true);
 			t3.strictSame(get(config, "test.json"), { test: true });
 		});
 		tt.test("deletes the property when value is undefined", async t3 => {
-			const config = testConfig("controller", { "test.json": { test: true, extra: "yes" } });
+			const config = makeConfig("controller", { "test.json": { test: true, extra: "yes" } });
 			setProp(config, "test.json", "extra", undefined);
 			t3.strictSame(get(config, "test.json"), { test: true });
 		});
 		tt.test("does not mutate the previous object", async t3 => {
-			const config = testConfig("controller", { "test.json": { a: 1 } });
+			const config = makeConfig("controller", { "test.json": { a: 1 } });
 			const prev = config.get("test.json");
 			setProp(config, "test.json", "b", 2);
 			t3.strictSame(prev, { a: 1 });
@@ -795,19 +795,19 @@ t.test("Config", async t1 => {
 	t1.test("set()", async t2 => {
 		testSetValue(t2, (c, ...a) => c.set(...a as [any, any, any]), (c, name) => c.get(name));
 		t2.test("emits fieldChanged", async t3 => {
-			const config = testConfig("controller", loaded);
+			const config = makeConfig("controller", loaded);
 			const changes = fieldChanges(config);
 			config.set("test.test", "foo");
 			config.set("test.test", "foo");
 			t3.strictSame(changes, [["test.test", "foo", "blah"]], "not emitted when unchanged");
 		});
 		t2.test("sets the dirty flag", async t3 => {
-			const config = testConfig("controller", loaded);
+			const config = makeConfig("controller", loaded);
 			config.set("test.test", "foo");
 			t3.equal(config.dirty, true);
 		});
 		t2.test("sets restartRequired only for restart required fields", async t3 => {
-			const config = testConfig("controller", loaded);
+			const config = makeConfig("controller", loaded);
 			config.set("test.test", "foo");
 			t3.equal(config.restartRequired, false);
 			config.set("test.enum", "b");
@@ -815,14 +815,14 @@ t.test("Config", async t1 => {
 		});
 		t2.test("runs the field validator", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			config.set("test.validated", 5);
 			t3.equal(config.get("test.validated"), 5);
 			t3.strictSame(log, [["test.validated", 5]]);
 		});
 		t2.test("throws if the validator fails", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			t3.throws(
 				() => config.set("test.validated", -1),
 				new lib.InvalidValueError("Failed validation of test.validated: must be positive"),
@@ -832,7 +832,7 @@ t.test("Config", async t1 => {
 		});
 		t2.test("validates dependent fields against the new value", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			config.set("test.dependent", 10);
 			config.set("test.base", 5);
 			t3.equal(config.get("test.dependent"), 10);
@@ -846,7 +846,7 @@ t.test("Config", async t1 => {
 		});
 		t2.test("throws if a dependent validator fails", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			t3.throws(
 				() => config.set("test.base", 5),
 				new lib.InvalidValueError(
@@ -876,7 +876,7 @@ t.test("Config", async t1 => {
 			},
 		);
 		t2.test("discards staged changes", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.stage("alpha.foo", "staged");
 			config.set("test.test", "set");
 			t3.equal(config.staging.get("alpha.foo"), null);
@@ -886,18 +886,18 @@ t.test("Config", async t1 => {
 	t1.test("setProp()", async t2 => {
 		testSetProp(t2, (c, ...a) => c.setProp(...a as [any, any, any, any]), (c, name) => c.get(name));
 		t2.test("emits fieldChanged", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			const changes = fieldChanges(config);
 			config.setProp("test.json", "test", true);
 			t3.strictSame(changes, [["test.json", { test: true }, {}]]);
 		});
 		t2.test("sets the dirty flag", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.setProp("test.json", "test", true);
 			t3.equal(config.dirty, true);
 		});
 		t2.test("sets restartRequired only for restart required fields", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.setProp("test.json", "test", true);
 			t3.equal(config.restartRequired, false);
 			config.setProp("test.rest", "test", true);
@@ -905,14 +905,14 @@ t.test("Config", async t1 => {
 		});
 		t2.test("runs the field validator", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			config.setProp("test.objValidated", "good", true);
 			t3.strictSame(config.get("test.objValidated"), { good: true });
 			t3.strictSame(log, [["test.objValidated", { good: true }]]);
 		});
 		t2.test("throws if the validator fails", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			t3.throws(
 				() => config.setProp("test.objValidated", "bad", true),
 				new lib.InvalidValueError("Failed validation of test.objValidated: bad key"),
@@ -922,7 +922,7 @@ t.test("Config", async t1 => {
 		});
 		t2.test("validates dependent fields", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			config.setProp("test.objDependent", "base", 1);
 			t3.strictSame(config.get("test.objDependent"), { base: 1 });
 			t3.strictSame(log, [
@@ -931,7 +931,7 @@ t.test("Config", async t1 => {
 			]);
 		});
 		t2.test("throws if a dependent validator fails", async t3 => {
-			const config = testConfig("controller", { "test.base": 0 });
+			const config = makeConfig("controller", { "test.base": 0 });
 			const log = validatorLog(t3);
 			t3.throws(
 				() => config.setProp("test.objDependent", "base", 0),
@@ -947,14 +947,14 @@ t.test("Config", async t1 => {
 
 	t1.test("staging", async t2 => {
 		t2.test("is reused until invalidated", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			const first = config.staging;
 			t3.equal(config.staging, first);
 			config.set("alpha.foo", "value");
 			t3.not(config.staging, first);
 		});
 		t2.test("copies the current field values", async t3 => {
-			const config = testConfig("controller", full);
+			const config = makeConfig("controller", full);
 			const { "extra.blah": _a, "extra.spam": _b, "extra.null": _c, "extra.obj": _d, ...known } = full;
 			t3.strictSame(config.staging.toJSON(), known, "unknown fields are not copied");
 		});
@@ -963,7 +963,7 @@ t.test("Config", async t1 => {
 	t1.test("stage()", async t2 => {
 		testSetValue(t2, (c, ...a) => c.stage(...a as [any, any, any]), (c, name) => c.staging.get(name));
 		t2.test("does not change the live value", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			const changes = fieldChanges(config);
 			config.stage("alpha.foo", "value");
 			t3.equal(config.get("alpha.foo"), null);
@@ -973,7 +973,7 @@ t.test("Config", async t1 => {
 		});
 		t2.test("skips validators", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			config.stage("test.validated", -1);
 			t3.strictSame(log, []);
 		});
@@ -982,7 +982,7 @@ t.test("Config", async t1 => {
 	t1.test("stageProp()", async t2 => {
 		testSetProp(t2, (c, ...a) => c.stageProp(...a as [any, any, any, any]), (c, name) => c.staging.get(name));
 		t2.test("does not change the live value", async t3 => {
-			const config = testConfig("controller", { "test.json": { a: 1 } });
+			const config = makeConfig("controller", { "test.json": { a: 1 } });
 			config.stageProp("test.json", "prop", true);
 			config.stageProp("test.json", "a", undefined);
 			t3.strictSame(config.get("test.json"), { a: 1 });
@@ -993,14 +993,14 @@ t.test("Config", async t1 => {
 	t1.test("commitStaging()", async t2 => {
 		t2.test("does nothing without staging", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			config.commitStaging();
 			t3.strictSame(config.toJSON(), defaults);
 			t3.strictSame(log, []);
 		});
 		t2.test("commits staged values after running every validator once", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			config.stage("alpha.foo", "value");
 			t3.equal(config.get("alpha.foo"), null);
 			config.commitStaging();
@@ -1015,7 +1015,7 @@ t.test("Config", async t1 => {
 		});
 		t2.test("throws and keeps live values if a validator fails", async t3 => {
 			const log = validatorLog(t3);
-			const config = testConfig();
+			const config = makeConfig();
 			config.stage("test.validated", -1);
 			t3.throws(
 				() => config.commitStaging(),
@@ -1030,7 +1030,7 @@ t.test("Config", async t1 => {
 			]);
 		});
 		t2.test("validates the staged values together", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			t3.throws(() => config.set("test.base", 10), new lib.InvalidValueError("dependent must be >= base"));
 			config.stage("test.base", 10);
 			config.stage("test.dependent", 15);
@@ -1039,7 +1039,7 @@ t.test("Config", async t1 => {
 			t3.equal(config.get("test.dependent"), 15);
 		});
 		t2.test("emits fieldChanged for changed fields", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			const changes = fieldChanges(config);
 			config.stage("alpha.foo", "foo");
 			config.stage("test.test", "bar");
@@ -1051,13 +1051,13 @@ t.test("Config", async t1 => {
 			]);
 		});
 		t2.test("sets the dirty flag", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.stage("test.test", "foo");
 			config.commitStaging();
 			t3.equal(config.dirty, true);
 		});
 		t2.test("sets restartRequired only for restart required fields", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.stage("test.test", "foo");
 			config.commitStaging();
 			t3.equal(config.restartRequired, false);
@@ -1069,7 +1069,7 @@ t.test("Config", async t1 => {
 
 	t1.test("revertStaging()", async t2 => {
 		t2.test("discards staged changes", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			config.stage("alpha.foo", "value");
 			config.revertStaging();
 			t3.equal(config.staging.get("alpha.foo"), null);
@@ -1080,7 +1080,7 @@ t.test("Config", async t1 => {
 	t1.test("validators", async t2 => {
 		for (const method of ["set", "setProp", "stage", "stageProp", "commitStaging", "revertStaging"]) {
 			t2.test(`cannot call ${method}()`, async t3 => {
-				const config = testConfig();
+				const config = makeConfig();
 				t3.throws(
 					() => config.set("test.badValidator", method),
 					new lib.InvalidValueError("config is readonly and cannot have values changed"),
@@ -1089,7 +1089,7 @@ t.test("Config", async t1 => {
 				t3.strictSame(config.get("beta.bar"), {});
 			});
 			t2.test(`cannot call ${method}() as a dependent validator`, async t3 => {
-				const config = testConfig("controller", { "test.base": 0 });
+				const config = makeConfig("controller", { "test.base": 0 });
 				config.set("test.badValidator", method);
 				t3.throws(
 					() => config.set("test.base", 1),
@@ -1098,7 +1098,7 @@ t.test("Config", async t1 => {
 			});
 		}
 		t2.test("leave the config writable after they throw", async t3 => {
-			const config = testConfig();
+			const config = makeConfig();
 			t3.throws(() => config.set("test.validated", -1));
 			t3.throws(() => config.set("test.base", 5));
 			config.set("alpha.foo", "ok");

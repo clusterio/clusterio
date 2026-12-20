@@ -15,7 +15,7 @@ const queueState = "/sc research_sync.queue_state()";
  * Running instance with the plugin loaded. The game has no technologies and
  * the controller replies to syncs with nothing.
  */
-async function load(t1: Test) {
+async function setup(t1: Test) {
 	const loaded = await setupInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
 	const { instance, rcon, sendTo } = loaded;
 	rcon.reply("/sc research_sync.dump_technologies()", "[]");
@@ -33,7 +33,7 @@ const escaped = (value: unknown) => lib.escapeString(JSON.stringify(value));
 t.test("instance entrypoint", async t1 => {
 	t1.test("start hook", async t2 => {
 		t2.test("sends the game technologies and applies only those that differ", async t3 => {
-			const { rcon, sendTo, start } = await load(t3);
+			const { rcon, sendTo, start } = await setup(t3);
 			rcon.reply("/sc research_sync.dump_technologies()", () => dump(
 				{ name: "same", level: 1, progress: 0, researched: false },
 				{ name: "level", level: 1, progress: 0, researched: true },
@@ -62,7 +62,7 @@ t.test("instance entrypoint", async t1 => {
 			]);
 		});
 		t2.test("applies nothing when the technologies match", async t3 => {
-			const { rcon, sendTo, start } = await load(t3);
+			const { rcon, sendTo, start } = await setup(t3);
 			rcon.reply("/sc research_sync.dump_technologies()", () => dump(
 				{ name: "a", level: 1, progress: 0.5, researched: false },
 			));
@@ -71,7 +71,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.strictSame(rcon.commands(), ["/sc research_sync.dump_technologies()", queueState]);
 		});
 		t2.test("seeds the cluster queue on a first start when following", async t3 => {
-			const { rcon, sendTo, start } = await load(t3);
+			const { rcon, sendTo, start } = await setup(t3);
 			rcon.reply(queueState, () => JSON.stringify({ follow: true, first: true, queue: ["a"] }));
 			sendTo.reply(QueueSyncRequest, () => ["a"]);
 			await start();
@@ -79,13 +79,13 @@ t.test("instance entrypoint", async t1 => {
 			t3.equal(rcon.commands()[2], `/sc research_sync.apply_queue("${escaped({ queue: ["a"] })}")`);
 		});
 		t2.test("seeds with an empty queue when the game queue is a table", async t3 => {
-			const { rcon, start, sendTo } = await load(t3);
+			const { rcon, start, sendTo } = await setup(t3);
 			rcon.reply(queueState, () => JSON.stringify({ follow: true, first: true, queue: {} }));
 			await start();
 			t3.strictSame(sendTo.of(QueueSyncRequest), [new QueueSyncRequest([], null)]);
 		});
 		t2.test("asks for the cluster queue without seeding on a later start", async t3 => {
-			const { rcon, sendTo, start } = await load(t3);
+			const { rcon, sendTo, start } = await setup(t3);
 			rcon.reply(queueState, () => JSON.stringify({ follow: true, first: false, queue: ["a"] }));
 			sendTo.reply(QueueSyncRequest, () => ["b"]);
 			await start();
@@ -93,7 +93,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.equal(rcon.commands()[2], `/sc research_sync.apply_queue("${escaped({ queue: ["b"] })}")`);
 		});
 		t2.test("leaves the queue alone when not following", async t3 => {
-			const { start, sendTo } = await load(t3);
+			const { start, sendTo } = await setup(t3);
 			await start();
 			t3.strictSame(sendTo.of(QueueSyncRequest), []);
 		});
@@ -101,7 +101,7 @@ t.test("instance entrypoint", async t1 => {
 
 	t1.test("RCON commands", async t2 => {
 		t2.test("run one at a time in order", async t3 => {
-			const { handle, start, rcon } = await load(t3);
+			const { handle, start, rcon } = await setup(t3);
 			await start();
 			rcon.calls.length = 0;
 			const first = deferred<string>();
@@ -129,7 +129,7 @@ t.test("instance entrypoint", async t1 => {
 			]);
 		});
 		t2.test("continue after a failed command", async t3 => {
-			const { handle, start, rcon } = await load(t3);
+			const { handle, start, rcon } = await setup(t3);
 			await start();
 			rcon.calls.length = 0;
 			rcon.queueError(new Error("rcon failed"));
@@ -143,13 +143,13 @@ t.test("instance entrypoint", async t1 => {
 
 	t1.test("contribution IPC", async t2 => {
 		t2.test("sends contributions while connected", async t3 => {
-			const { ipc, sendTo } = await load(t3);
+			const { ipc, sendTo } = await setup(t3);
 			ipc("research_sync:contribution", { name: "a", level: 1, contribution: 0.25 });
 			await settle();
 			t3.strictSame(sendTo.of(ContributionEvent), [new ContributionEvent("a", 1, 0.25)]);
 		});
 		t2.test("sums contributions while disconnected and sends them on reconnect", async t3 => {
-			const { hostConnector, ipc, sendTo, connection } = await load(t3);
+			const { hostConnector, ipc, sendTo, connection } = await setup(t3);
 			hostConnector.connected = false;
 			ipc("research_sync:contribution", { name: "a", level: 1, contribution: 0.25 });
 			ipc("research_sync:contribution", { name: "a", level: 1, contribution: 0.25 });
@@ -168,7 +168,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.equal(sendTo.of(ContributionEvent).length, 2, "sent once");
 		});
 		t2.test("logs errors sending", async t3 => {
-			const { sendTo, ipc, log } = await load(t3);
+			const { sendTo, ipc, log } = await setup(t3);
 			sendTo.error = new Error("send failed");
 			ipc("research_sync:contribution", { name: "a", level: 1, contribution: 0.25 });
 			await settle();
@@ -178,13 +178,13 @@ t.test("instance entrypoint", async t1 => {
 
 	t1.test("finished IPC", async t2 => {
 		t2.test("sends finished research while connected", async t3 => {
-			const { ipc, sendTo } = await load(t3);
+			const { ipc, sendTo } = await setup(t3);
 			ipc("research_sync:finished", { name: "a", level: 2 });
 			await settle();
 			t3.strictSame(sendTo.of(FinishedEvent), [new FinishedEvent("a", 2)]);
 		});
 		t2.test("syncs technologies on resume after a finish while disconnected", async t3 => {
-			const { hostConnector, ipc, sendTo, start, connection } = await load(t3);
+			const { hostConnector, ipc, sendTo, start, connection } = await setup(t3);
 			await start();
 			hostConnector.connected = false;
 			ipc("research_sync:finished", { name: "a", level: 2 });
@@ -197,7 +197,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.equal(sendTo.of(SyncTechnologiesRequest).length, 2, "flag cleared");
 		});
 		t2.test("logs errors sending", async t3 => {
-			const { sendTo, ipc, log } = await load(t3);
+			const { sendTo, ipc, log } = await setup(t3);
 			sendTo.error = new Error("send failed");
 			ipc("research_sync:finished", { name: "a", level: 2 });
 			await settle();
@@ -207,7 +207,7 @@ t.test("instance entrypoint", async t1 => {
 
 	t1.test("queue IPC", async t2 => {
 		t2.test("sends the game queue", async t3 => {
-			const { ipc, sendTo } = await load(t3);
+			const { ipc, sendTo } = await setup(t3);
 			ipc("research_sync:queue", { queue: ["a", "b"], player: "Bob" });
 			ipc("research_sync:queue", { queue: {} });
 			t3.strictSame(sendTo.of(QueueUpdateEvent), [
@@ -216,7 +216,7 @@ t.test("instance entrypoint", async t1 => {
 			]);
 		});
 		t2.test("logs errors sending", async t3 => {
-			const { sendTo, ipc, log } = await load(t3);
+			const { sendTo, ipc, log } = await setup(t3);
 			sendTo.error = new Error("send failed");
 			ipc("research_sync:queue", { queue: [] });
 			t3.match(log.messages("error"), [/^Unexpected error:\nError: send failed/]);
@@ -225,7 +225,7 @@ t.test("instance entrypoint", async t1 => {
 
 	t1.test("follow IPC", async t2 => {
 		t2.test("seeds from the game queue and applies the cluster queue", async t3 => {
-			const { ipc, sendTo, rcon } = await load(t3);
+			const { ipc, sendTo, rcon } = await setup(t3);
 			sendTo.reply(QueueSyncRequest, () => ["x"]);
 			ipc("research_sync:follow", { queue: ["a"], player: "Bob" });
 			ipc("research_sync:follow", { queue: {} });
@@ -239,7 +239,7 @@ t.test("instance entrypoint", async t1 => {
 			]);
 		});
 		t2.test("skips the reply when a queue event was applied meanwhile", async t3 => {
-			const { ipc, handle, sendTo, start, rcon } = await load(t3);
+			const { ipc, handle, sendTo, start, rcon } = await setup(t3);
 			await start();
 			rcon.calls.length = 0;
 			const reply = deferred<string[]>();
@@ -251,7 +251,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.strictSame(rcon.commands(), [`/sc research_sync.apply_queue("${escaped({ queue: ["b"] })}")`]);
 		});
 		t2.test("logs errors", async t3 => {
-			const { ipc, sendTo, log } = await load(t3);
+			const { ipc, sendTo, log } = await setup(t3);
 			sendTo.reply(QueueSyncRequest, () => Promise.reject(new Error("request failed")));
 			ipc("research_sync:follow", { queue: [] });
 			await settle();
@@ -261,17 +261,17 @@ t.test("instance entrypoint", async t1 => {
 
 	t1.test("controller events", async t2 => {
 		const progress = new ProgressEvent([new TechnologyProgress("a", 1, 0.5)]);
-		const ignoredCases: [string, (loaded: Awaited<ReturnType<typeof load>>) => Promise<void>][] = [
+		const ignoredCases: [string, (loaded: Awaited<ReturnType<typeof setup>>) => Promise<void>][] = [
 			["before the first technology sync", async () => {}],
 			["while the instance is stopping", async ({ instance, start }) => {
 				await start();
 				instance._status = "stopping";
 			}],
 		];
-		for (const [when, setup] of ignoredCases) {
+		for (const [when, arrange] of ignoredCases) {
 			t2.test(`are ignored ${when}`, async t3 => {
-				const loaded = await load(t3);
-				await setup(loaded);
+				const loaded = await setup(t3);
+				await arrange(loaded);
 				loaded.rcon.calls.length = 0;
 				await loaded.handle(progress);
 				await loaded.handle(new FinishedEvent("a", 1));
@@ -280,7 +280,7 @@ t.test("instance entrypoint", async t1 => {
 			});
 		}
 		t2.test("are applied while starting", async t3 => {
-			const { instance, handle, start, rcon } = await load(t3);
+			const { instance, handle, start, rcon } = await setup(t3);
 			await start();
 			instance._status = "starting";
 			rcon.calls.length = 0;
@@ -288,7 +288,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.equal(rcon.commands().length, 1);
 		});
 		t2.test("ProgressEvent updates progress", async t3 => {
-			const { handle, start, rcon } = await load(t3);
+			const { handle, start, rcon } = await setup(t3);
 			await start();
 			rcon.calls.length = 0;
 			await handle(progress);
@@ -297,7 +297,7 @@ t.test("instance entrypoint", async t1 => {
 			]]);
 		});
 		t2.test("FinishedEvent researches the technology", async t3 => {
-			const { handle, start, rcon } = await load(t3);
+			const { handle, start, rcon } = await setup(t3);
 			await start();
 			rcon.calls.length = 0;
 			await handle(new FinishedEvent("a\"b", 3));
@@ -306,7 +306,7 @@ t.test("instance entrypoint", async t1 => {
 			]]);
 		});
 		t2.test("QueueEvent applies the queue with the fields that are set", async t3 => {
-			const { handle, start, rcon } = await load(t3);
+			const { handle, start, rcon } = await setup(t3);
 			await start();
 			rcon.calls.length = 0;
 			const changes = [new QueueChange("added", "a", 0, 1)];
@@ -326,7 +326,7 @@ t.test("instance entrypoint", async t1 => {
 
 	t1.test("controllerConnectionEvent hook", async t2 => {
 		t2.test("ignores drop and close", async t3 => {
-			const { hostConnector, ipc, start, connection, sendTo } = await load(t3);
+			const { hostConnector, ipc, start, connection, sendTo } = await setup(t3);
 			await start();
 			hostConnector.connected = false;
 			ipc("research_sync:contribution", { name: "a", level: 1, contribution: 0.25 });
@@ -337,7 +337,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.equal(sendTo.of(SyncTechnologiesRequest).length, 1);
 		});
 		t2.test("syncs technologies and the queue on connect", async t3 => {
-			const { rcon, start, connection, sendTo } = await load(t3);
+			const { rcon, start, connection, sendTo } = await setup(t3);
 			const state = { follow: true, first: true, queue: ["a"] };
 			rcon.reply(queueState, () => JSON.stringify(state));
 			await start();
@@ -348,13 +348,13 @@ t.test("instance entrypoint", async t1 => {
 			]);
 		});
 		t2.test("syncs nothing on resume without a finish while disconnected", async t3 => {
-			const { start, connection, sendTo } = await load(t3);
+			const { start, connection, sendTo } = await setup(t3);
 			await start();
 			await connection("resume");
 			t3.equal(sendTo.of(SyncTechnologiesRequest).length, 1);
 		});
 		t2.test("only sends contributions before the first sync or while stopped", async t3 => {
-			const { instance, hostConnector, ipc, start, connection, sendTo } = await load(t3);
+			const { instance, hostConnector, ipc, start, connection, sendTo } = await setup(t3);
 			hostConnector.connected = false;
 			ipc("research_sync:contribution", { name: "a", level: 1, contribution: 0.25 });
 			await settle();
@@ -367,7 +367,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.equal(sendTo.of(SyncTechnologiesRequest).length, 1);
 		});
 		t2.test("retries a failed technology sync on the next resume", async t3 => {
-			const { hostConnector, ipc, sendTo, start, connection, log } = await load(t3);
+			const { hostConnector, ipc, sendTo, start, connection, log } = await setup(t3);
 			await start();
 			hostConnector.connected = false;
 			ipc("research_sync:finished", { name: "a", level: 2 });

@@ -37,7 +37,7 @@ const chunkArg = "'((?:[^'\\\\]|\\\\.)*)'";
  * Running instance with the plugin loaded. zlib runs on the threadpool, so
  * tests wait real time with lib.wait before checking nothing happened.
  */
-async function load(t1: Test, configure?: (config: lib.InstanceConfig) => void) {
+async function setup(t1: Test, configure?: (config: lib.InstanceConfig) => void) {
 	const loaded = await setupInstancePlugin(t1, {
 		plugin,
 		entrypoint: instanceEntrypoint,
@@ -130,14 +130,14 @@ t.test("applyRecipeNotificationDelta()", async t1 => {
 
 t.test("set_components", async t1 => {
 	t1.test("sends the synced components on start", async t2 => {
-		const { instance, rcon } = await load(t2, config => config.set("player_sync.sync_quick_bar", false));
+		const { instance, rcon } = await setup(t2, config => config.set("player_sync.sync_quick_bar", false));
 		await instance.hooks.start.invoke();
 		t2.strictSame(rcon.commands(), [
 			`/sc player_sync.set_components("${componentsArg(allComponents.filter(c => c !== "quick_bar"))}")`,
 		]);
 	});
 	t1.test("sends the synced components when one is changed while running", async t2 => {
-		const { instance, rcon } = await load(t2);
+		const { instance, rcon } = await setup(t2);
 		instance.config.set("player_sync.rcon_chunk_size", 10);
 		await lib.wait(20);
 		t2.equal(rcon.calls.length, 0, "other fields are ignored");
@@ -148,7 +148,7 @@ t.test("set_components", async t1 => {
 		]);
 	});
 	t1.test("does not send the components when the instance is not running", async t2 => {
-		const { instance, rcon } = await load(t2);
+		const { instance, rcon } = await setup(t2);
 		instance._status = "stopped";
 		instance.config.set("player_sync.sync_force", false);
 		await lib.wait(20);
@@ -157,7 +157,7 @@ t.test("set_components", async t1 => {
 });
 
 t.test("ipc-player_sync_acquire", async t1 => {
-	async function acquire(loaded: Awaited<ReturnType<typeof load>>) {
+	async function acquire(loaded: Awaited<ReturnType<typeof setup>>) {
 		loaded.ipc("player_sync_acquire", { player_name: "test" });
 		await waitFor(() => loaded.rcon.calls.length > 0);
 		const match = /^\/sc player_sync\.acquire_response\("(.*)"\)$/.exec(loaded.rcon.commands()[0]);
@@ -165,7 +165,7 @@ t.test("ipc-player_sync_acquire", async t1 => {
 	}
 
 	t1.test("passes on the controller's reply", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.AcquireRequest, new msg.AcquireResponse("acquired", 4, true, undefined, 2, "tok"));
 		t2.strictSame(await acquire(loaded), {
 			player_name: "test", status: "acquired", generation: 4, has_data: true, epoch: 2, token: "tok",
@@ -173,12 +173,12 @@ t.test("ipc-player_sync_acquire", async t1 => {
 		t2.strictSame(loaded.sendTo.calls, [["controller", new msg.AcquireRequest(loaded.instance.id, "test")]]);
 	});
 	t1.test("passes on a busy reply", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.AcquireRequest, new msg.AcquireResponse("busy", undefined, undefined, "other"));
 		t2.strictSame(await acquire(loaded), { player_name: "test", status: "busy", message: "other" });
 	});
 	t1.test("replies with an error when the controller is not connected", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.hostConnector.connected = false;
 		t2.strictSame(await acquire(loaded), {
 			player_name: "test", status: "error", message: "Controller is temporarily unavailable",
@@ -186,13 +186,13 @@ t.test("ipc-player_sync_acquire", async t1 => {
 		t2.equal(loaded.sendTo.calls.length, 0);
 	});
 	t1.test("replies with an error while disconnecting", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		await loaded.instance.hooks.prepareControllerDisconnect.invoke(loaded.instance as any);
 		t2.equal((await acquire(loaded)).status, "error");
 		t2.equal(loaded.sendTo.calls.length, 0);
 	});
 	t1.test("replies with an error when the session is lost", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.error = new lib.SessionLost("Session lost");
 		t2.strictSame(await acquire(loaded), {
 			player_name: "test", status: "error", message: "Controller is temporarily unavailable",
@@ -200,13 +200,13 @@ t.test("ipc-player_sync_acquire", async t1 => {
 		t2.strictSame(loaded.log.messages("error"), []);
 	});
 	t1.test("replies with and logs other errors", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.error = new Error("broken");
 		t2.strictSame(await acquire(loaded), { player_name: "test", status: "error", message: "broken" });
 		t2.match(loaded.log.messages("error"), [/^Unexpected error sending acquire request:\n/]);
 	});
 	t1.test("logs a failure to send the reply", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.hostConnector.connected = false;
 		loaded.rcon.error = new Error("rcon down");
 		loaded.ipc("player_sync_acquire", { player_name: "test" });
@@ -217,20 +217,20 @@ t.test("ipc-player_sync_acquire", async t1 => {
 
 t.test("ipc-player_sync_release", async t1 => {
 	t1.test("sends a release request", async t2 => {
-		const { instance, ipc, sendTo } = await load(t2);
+		const { instance, ipc, sendTo } = await setup(t2);
 		sendTo.reply(msg.ReleaseRequest, undefined);
 		ipc("player_sync_release", { player_name: "test" });
 		await waitFor(() => sendTo.calls.length > 0);
 		t2.strictSame(sendTo.calls, [["controller", new msg.ReleaseRequest(instance.id, "test")]]);
 	});
 	t1.test("logs unexpected errors", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.ipc("player_sync_release", { player_name: "test" });
 		await waitFor(() => loaded.log.messages("error").length > 0);
 		t2.match(loaded.log.messages("error"), [/^Unexpected error releasing player test:\n/]);
 	});
 	t1.test("logs errors from the handler", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		// The handler catches everything it expects, so only a failing logger gets here
 		const error = loaded.log.logger.error;
 		let failed = false;
@@ -250,7 +250,7 @@ t.test("ipc-player_sync_release", async t1 => {
 
 	/** Instance with releases queued up for a and b while the controller was unreachable */
 	async function queued(t2: Test) {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.hostConnector.connected = false;
 		loaded.sendTo.error = new lib.SessionLost("Session lost");
 		for (const name of ["a", "b"]) {
@@ -263,7 +263,7 @@ t.test("ipc-player_sync_release", async t1 => {
 		loaded.sendTo.reply(msg.ReleaseRequest, undefined);
 		return loaded;
 	}
-	const released = (loaded: Awaited<ReturnType<typeof load>>) => (
+	const released = (loaded: Awaited<ReturnType<typeof setup>>) => (
 		loaded.sendTo.of(msg.ReleaseRequest).map(r => r.playerName)
 	);
 
@@ -279,7 +279,7 @@ t.test("ipc-player_sync_release", async t1 => {
 		t2.equal(loaded.sendTo.calls.length, 2, "sent once");
 	});
 	t1.test("queues releases that lost the session while connected", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.error = new lib.SessionLost("Session lost");
 		loaded.ipc("player_sync_release", { player_name: "a" });
 		await waitFor(() => loaded.sendTo.calls.length === 1);
@@ -338,7 +338,7 @@ t.test("ipc-player_sync_release", async t1 => {
 });
 
 t.test("ipc-player_sync_upload", async t1 => {
-	async function upload(loaded: Awaited<ReturnType<typeof load>>, playerData: object) {
+	async function upload(loaded: Awaited<ReturnType<typeof setup>>, playerData: object) {
 		loaded.ipc("player_sync_upload", playerData);
 		await waitFor(() => loaded.sendTo.calls.length > 0);
 		await lib.wait(20);
@@ -346,38 +346,38 @@ t.test("ipc-player_sync_upload", async t1 => {
 	}
 
 	t1.test("passes destination_instance_id on as destinationInstanceId, not as player data", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.UploadRequest, new msg.UploadResponse(true));
 		const request = await upload(loaded, { name: "test", generation: 2, destination_instance_id: 7 });
 		t2.strictSame(request, new msg.UploadRequest(loaded.instance.id, "test", { name: "test", generation: 2 }, 7));
 	});
 	t1.test("sends no destination without the field", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.UploadRequest, new msg.UploadResponse(true));
 		t2.equal((await upload(loaded, { name: "test", generation: 2 })).destinationInstanceId, undefined);
 	});
 	t1.test("confirms an upload the controller stored", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.UploadRequest, new msg.UploadResponse(true));
 		await upload(loaded, { name: "test", generation: 2 });
 		t2.strictSame(loaded.rcon.commands(), ['/sc player_sync.confirm_upload("test", 2)']);
 		t2.match(loaded.log.messages("verbose"), [/^Uploading test \(0\.\d+kB\)$/]);
 	});
 	t1.test("confirms an upload an older controller replied to with nothing", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		// What the link makes of an empty response
 		loaded.sendTo.reply(msg.UploadRequest, msg.UploadResponse.fromJSON(undefined));
 		await upload(loaded, { name: "test", generation: 2 });
 		t2.strictSame(loaded.rcon.commands(), ['/sc player_sync.confirm_upload("test", 2)']);
 	});
 	t1.test("rejects an upload the controller did not store", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.UploadRequest, new msg.UploadResponse(false));
 		await upload(loaded, { name: "test", generation: 2 });
 		t2.strictSame(loaded.rcon.commands(), ['/sc player_sync.reject_upload("test", 2)']);
 	});
 	t1.test("does nothing when the controller is not connected or disconnecting", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.hostConnector.connected = false;
 		loaded.ipc("player_sync_upload", { name: "test", generation: 2 });
 		await lib.wait(20);
@@ -394,21 +394,21 @@ t.test("ipc-player_sync_upload", async t1 => {
 		t2.equal(loaded.rcon.calls.length, 1, "uploads again after reconnecting");
 	});
 	t1.test("leaves the upload unconfirmed when the session is lost", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.error = new lib.SessionLost("Session lost");
 		await upload(loaded, { name: "test", generation: 2 });
 		t2.equal(loaded.rcon.calls.length, 0);
 		t2.strictSame(loaded.log.messages("error"), []);
 	});
 	t1.test("logs other errors", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.error = new Error("broken");
 		await upload(loaded, { name: "test", generation: 2 });
 		t2.equal(loaded.rcon.calls.length, 0);
 		t2.match(loaded.log.messages("error"), [/^Unexpected error uploading inventory for test:\n/]);
 	});
 	t1.test("logs a failure to send the reply", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.UploadRequest, new msg.UploadResponse(true));
 		loaded.rcon.reply('/sc player_sync.confirm_upload("test", 2)', "error");
 		await upload(loaded, { name: "test", generation: 2 });
@@ -418,7 +418,7 @@ t.test("ipc-player_sync_upload", async t1 => {
 });
 
 t.test("ipc-player_sync_download", async t1 => {
-	async function download(loaded: Awaited<ReturnType<typeof load>>, request: object, chunks = 1) {
+	async function download(loaded: Awaited<ReturnType<typeof setup>>, request: object, chunks = 1) {
 		loaded.ipc("player_sync_download", { player_name: "test", ...request });
 		await waitFor(() => loaded.rcon.calls.length >= chunks);
 		await lib.wait(20);
@@ -435,13 +435,13 @@ t.test("ipc-player_sync_download", async t1 => {
 	}
 
 	t1.test("sends an empty download when the controller has no data", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.DownloadRequest, new msg.DownloadResponse(null));
 		t2.strictSame(await download(loaded, {}), ["/sc player_sync.download_inventory('test',nil,0,0)"]);
 		t2.strictSame(loaded.sendTo.calls, [["controller", new msg.DownloadRequest(loaded.instance.id, "test")]]);
 	});
 	t1.test("sends everything as a full delta when no snapshot was given", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.DownloadRequest, async () => new msg.DownloadResponse({
 			generation: 1, name: "test", recipe_notifications: await encode(["a"]),
 		}));
@@ -451,7 +451,7 @@ t.test("ipc-player_sync_download", async t1 => {
 		t2.strictSame(await download(loaded, {}), [downloadCommand(expected)]);
 	});
 	t1.test("sends a delta when a snapshot was given", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.DownloadRequest, async () => new msg.DownloadResponse({
 			generation: 1, name: "test", recipe_notifications: await encode(["a", "b"]),
 		}));
@@ -461,7 +461,7 @@ t.test("ipc-player_sync_download", async t1 => {
 		);
 	});
 	t1.test("leaves out components which are not synced", async t2 => {
-		const loaded = await load(t2, config => {
+		const loaded = await setup(t2, config => {
 			for (const component of allComponents) {
 				config.set(`player_sync.sync_${component}`, component === "appearance");
 			}
@@ -474,7 +474,7 @@ t.test("ipc-player_sync_download", async t1 => {
 		);
 	});
 	t1.test("sends the components it stripped by when the config changes during the download", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.reply(msg.DownloadRequest, () => {
 			loaded.instance.config.set("player_sync.sync_force", false);
 			return new msg.DownloadResponse({ generation: 1, name: "test", force: "enemy", tag: "tag" });
@@ -487,7 +487,7 @@ t.test("ipc-player_sync_download", async t1 => {
 		);
 	});
 	t1.test("only sends the components with the first chunk", async t2 => {
-		const loaded = await load(t2, config => config.set("player_sync.rcon_chunk_size", 10));
+		const loaded = await setup(t2, config => config.set("player_sync.rcon_chunk_size", 10));
 		const playerData = { generation: 1, name: "test" };
 		loaded.sendTo.reply(msg.DownloadRequest, () => new msg.DownloadResponse(playerData));
 		const [first, ...rest] = await download(loaded, {}, 3);
@@ -499,7 +499,7 @@ t.test("ipc-player_sync_download", async t1 => {
 		t2.strictSame(reassemble([first, ...rest]), playerData);
 	});
 	t1.test("keeps characters outside the BMP and line separators intact across chunks", async t2 => {
-		const loaded = await load(t2, config => config.set("player_sync.rcon_chunk_size", 5));
+		const loaded = await setup(t2, config => config.set("player_sync.rcon_chunk_size", 5));
 		const playerData = { generation: 1, name: "test", tag: "a\u{1F600}b\u2028c\u2029d\u{1F600}" };
 		loaded.sendTo.reply(msg.DownloadRequest, () => new msg.DownloadResponse(playerData));
 		const total = [...JSON.stringify(playerData)].length;
@@ -510,14 +510,14 @@ t.test("ipc-player_sync_download", async t1 => {
 		t2.strictSame(reassemble(commands), playerData);
 	});
 	t1.test("logs a failure to download", async t2 => {
-		const loaded = await load(t2);
+		const loaded = await setup(t2);
 		loaded.sendTo.error = new Error("broken");
 		loaded.ipc("player_sync_download", { player_name: "test" });
 		await waitFor(() => loaded.log.messages("error").length > 0);
 		t2.match(loaded.log.messages("error"), [/^Error handling ipc-player_sync_download:\nError: broken/]);
 	});
 	t1.test("stops with an error when the save replies to a chunk", async t2 => {
-		const loaded = await load(t2, config => config.set("player_sync.rcon_chunk_size", 10));
+		const loaded = await setup(t2, config => config.set("player_sync.rcon_chunk_size", 10));
 		loaded.sendTo.reply(msg.DownloadRequest, () => new msg.DownloadResponse({ generation: 1, name: "test" }));
 		loaded.rcon.reply(
 			`/sc player_sync.download_inventory('test','{\\"generati',1,3,'${componentsArg()}')`, "error",
@@ -536,7 +536,7 @@ t.test("PrefetchEvent", async t1 => {
 			`${i === 0 ? `,'${componentsArg(enabled)}','tok',${epoch}` : `,nil,'tok',${epoch}`})`);
 	}
 	async function prefetch(t2: Test, playerData: any, configure?: (config: lib.InstanceConfig) => void) {
-		const loaded = await load(t2, config => {
+		const loaded = await setup(t2, config => {
 			config.set("player_sync.rcon_chunk_size", 10);
 			configure?.(config);
 		});
@@ -570,7 +570,7 @@ t.test("PrefetchEvent", async t1 => {
 		t2.equal(commands.length, 3);
 		for (const [index, reply] of [[0, "Refused prefetch for test: online here"], [1, "Ignored chunk 2"]] as const) {
 			t2.test(`chunk ${index + 1}`, async t3 => {
-				const { rcon, log, handle } = await load(t3, config => config.set("player_sync.rcon_chunk_size", 10));
+				const { rcon, log, handle } = await setup(t3, config => config.set("player_sync.rcon_chunk_size", 10));
 				rcon.reply(commands[index], `${reply}\n`);
 				await handle(new msg.PrefetchEvent(playerData, "tok"));
 				t3.strictSame(rcon.commands(), commands.slice(0, index + 1));

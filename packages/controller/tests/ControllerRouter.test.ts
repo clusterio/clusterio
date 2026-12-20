@@ -42,7 +42,7 @@ function setup(t1: Test) {
 }
 
 /** Record the messages that arrive at the far end of a connector */
-function record(connector: lib.BaseConnector) {
+function captureReceived(connector: lib.BaseConnector) {
 	const received: any[] = [];
 	connector.on("message", message => { received.push(message); });
 	return received;
@@ -57,7 +57,7 @@ function addHost(controller: Controller, id: number, plugins: Record<string, str
 	);
 	controller.wsServer.hostConnections.set(id, connection);
 	const peer = new lib.Link(nullLogger(), peerConnector);
-	return { connection, peer, received: record(peerConnector) };
+	return { connection, peer, received: captureReceived(peerConnector) };
 }
 
 /** Connected control with a Link on the far end */
@@ -67,7 +67,7 @@ function addControl(controller: Controller, id: number) {
 	const connection = new ControlConnection({ version: "2.0.0" }, connector as any, controller, user, id);
 	controller.wsServer.controlConnections.set(id, connection);
 	const peer = new lib.Link(nullLogger(), peerConnector);
-	return { connection, peer, received: record(peerConnector) };
+	return { connection, peer, received: captureReceived(peerConnector) };
 }
 
 function addInstance(controller: Controller, id: number, hostId: number | null) {

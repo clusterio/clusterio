@@ -31,7 +31,7 @@ function setup(t1: Test) {
 }
 
 /** Make crypto.randomInt return the given values before falling back to random ones */
-function stubRandomInt(t1: Test, values: number[]) {
+function mockRandomInt(t1: Test, values: number[]) {
 	const original = crypto.randomInt as (...args: unknown[]) => number;
 	t1.intercept(crypto, "randomInt", {
 		value: (...args: unknown[]) => (values.length ? values.shift() : original(...args)),
@@ -212,27 +212,27 @@ t.test("HostPairingManager", async t1 => {
 		});
 		t2.test("does not reuse the code of a pending request", async t3 => {
 			const { manager } = setup(t3);
-			stubRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
 			t3.equal(manager.create("Host A", "", "10.0.0.1").code, "222-222");
 			t3.equal(manager.create("Host B", "", "10.0.0.2").code, "333-333");
 		});
 		t2.test("does not reuse the code of an approved request not yet picked up", async t3 => {
 			const { manager } = setup(t3);
-			stubRandomInt(t3, [0, 0, 0, 0, 0, 0, 1234, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 1234, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
 			const { code } = manager.create("Host A", "", "10.0.0.1");
 			t3.equal(manager.approve(code, undefined, "admin"), 1234);
 			t3.equal(manager.create("Host B", "", "10.0.0.2").code, "333-333");
 		});
 		t2.test("does not reuse the code of a rejection not yet picked up", async t3 => {
 			const { manager } = setup(t3);
-			stubRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
 			const { code } = manager.create("Host A", "", "10.0.0.1");
 			manager.reject(code, "admin");
 			t3.equal(manager.create("Host B", "", "10.0.0.2").code, "333-333");
 		});
 		t2.test("reuses a code once its result was picked up", async t3 => {
 			const { manager } = setup(t3);
-			stubRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 			const first = manager.create("Host A", "", "10.0.0.1");
 			manager.reject(first.code, "admin");
 			assertPairingError(t3, () => manager.poll(first.requestId), 403, "Request was rejected");

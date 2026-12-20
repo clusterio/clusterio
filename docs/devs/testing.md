@@ -99,6 +99,9 @@ Helpers that build something for a test are named by what they return:
 - `test` registers subtests on `t` and returns nothing to work with: `testJsonSerialisable`, `testTransitionMap`.
 - `mock` returns a stand-in instead of the real thing, as above.
 
+Local helpers in a test file follow the same names, such as `setupMod` or `interceptStart`.
+Helpers that only build a value without taking `t` can use `make`, such as `makeSave`.
+
 #### Plugins
 
 A plugin test loads the plugin's entrypoint into a real controller or instance:

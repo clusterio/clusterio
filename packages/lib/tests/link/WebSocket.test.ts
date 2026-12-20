@@ -23,7 +23,7 @@ type ServerSocket = {
 };
 
 /** Starts a ws server on a free port that echoes text messages back. */
-async function startServer(test: Test) {
+async function setupServer(test: Test) {
 	const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
 	test.teardown(() => new Promise(resolve => server.close(resolve)));
 	await new Promise(resolve => server.once("listening", resolve));
@@ -76,7 +76,7 @@ t.test("WebSocket", async t1 => {
 				);
 			});
 			t2.test("connects to a URL object and exchanges text messages", async t3 => {
-				const server = await startServer(t3);
+				const server = await setupServer(t3);
 				const socket = new WebSocket(server.url);
 				await waitForOpen(socket);
 				t3.equal(socket.readyState, WebSocket.OPEN);
@@ -89,7 +89,7 @@ t.test("WebSocket", async t1 => {
 				await closed;
 			});
 			t2.test("reports a close from the server", async t3 => {
-				const server = await startServer(t3);
+				const server = await setupServer(t3);
 				const socket = new WebSocket(server.url);
 				await waitForOpen(socket);
 				const closed = waitForClose(socket);
@@ -119,7 +119,7 @@ t.test("WebSocket", async t1 => {
 			];
 			for (const [codeName, code] of clientCodes) {
 				t2.test(`closes with code ${codeName}`, async t3 => {
-					const server = await startServer(t3);
+					const server = await setupServer(t3);
 					const socket = new WebSocket(server.url);
 					await waitForOpen(socket);
 					const closed = waitForClose(socket);

@@ -16,7 +16,7 @@ import { assertTransitionPath, mockClock, nullLogger, testTransitionMap } from "
 
 const serverPath = "../dist/node/src/server.js";
 
-function testServer(t1: Test, options: Partial<FactorioServerOptions> = {}) {
+function setupServer(t1: Test, options: Partial<FactorioServerOptions> = {}) {
 	const dir = t1.testdir();
 	return new FactorioServer(dir, dir, dir, "2.0.0", { logger: nullLogger(), rconPassword: "test", ...options });
 }
@@ -644,7 +644,7 @@ t.test("_parseOutput()", async t1 => {
 t.test("FactorioServer", async t1 => {
 	t1.test("constructor()", async t2 => {
 		t2.test("uses defaults for missing options", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			for (const port of [server.gamePort, server.rconPort, server.luaUdpPort]) {
 				t3.ok(port >= 49152 && port <= 65535, `${port} is a dynamic port`);
 			}
@@ -660,7 +660,7 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(server.pid, null);
 		});
 		t2.test("applies the options", async t3 => {
-			const server = testServer(t3, {
+			const server = setupServer(t3, {
 				executablePath: "bin/factorio", gamePort: 1, rconPort: 2, luaUdpPort: 3,
 				enableLuaUdp: true, enableWhitelist: true, enableAuthserverBans: true, verboseLogging: true,
 				consoleLogging: true, maxConcurrentCommands: 7, shutdownTimeoutMs: 100,
@@ -693,7 +693,7 @@ t.test("FactorioServer", async t1 => {
 			t3.same(lines, ["1.000 Script @control.lua:1: a", "1.000 Loading saves/x.zip", "1.000 Script @x.lua:2: b"]);
 		});
 		t2.test("tracks autosaves and manual saves", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const emitted: unknown[][] = [];
 			for (const name of ["autosave-start", "autosave-finished", "save-finished"] as const) {
 				server.on(name, (...args: unknown[]) => { emitted.push([name, ...args]); });
@@ -710,12 +710,12 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("_setState()", async t2 => {
 		t2.test("changes to an allowed state", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._setState("creating_save");
 			t3.equal(server._state, "creating_save");
 		});
 		t2.test("throws on a transition the map does not allow", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._state = "stopping";
 			t3.throws(
 				() => server._setState("running"),
@@ -726,7 +726,7 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("_check()", async t2 => {
 		t2.test("throws unless in one of the states", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._check(["new", "running"]);
 			t3.throws(
 				() => server._check(["running", "stopping"]),
@@ -736,7 +736,7 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("_resetState()", async t2 => {
 		t2.test("changes to the given state and clears the run state", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._state = "running";
 			server._server = new MockProcess() as any;
 			server._rconReady = true;
@@ -755,14 +755,14 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("handle()", async t2 => {
 		t2.test("calls the handler with the ipc event", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const handled: unknown[] = [];
 			server.handle("channel", async event => { handled.push(event); });
 			server.emit("ipc-channel", { a: 1 });
 			t3.same(handled, [{ a: 1 }]);
 		});
 		t2.test("logs errors from the handler", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const errors = t3.capture(server._logger, "error");
 			server.handle("channel", async () => { throw new Error("boom"); });
 			server.handle("plain", async () => { throw noStack(); });
@@ -776,14 +776,14 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("handleUdp()", async t2 => {
 		t2.test("calls the handler with the data", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const handled: string[] = [];
 			server.handleUdp("channel", async data => { handled.push(data.toString()); });
 			server.emit("udp-channel", Buffer.from("data"));
 			t3.same(handled, ["data"]);
 		});
 		t2.test("logs errors thrown by the handler", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const errors = t3.capture(server._logger, "error");
 			server.handleUdp("async", async () => { throw new Error("async boom"); });
 			server.handleUdp("sync", (() => { throw new Error("sync boom"); }) as any);
@@ -802,25 +802,25 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("_handleIpc()", async t2 => {
 		t2.test("emits JSON payloads on the channel", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const received = t3.capture(server, "emit");
 			await server._handleIpc(Buffer.from('\f$ipc:channel?j{"a":[1]}'));
 			t3.same(received().map(c => c.args), [["ipc-channel", { a: [1] }]]);
 		});
 		t2.test("unescapes the channel name", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const waiter = events.once(server, "ipc-$ ?\x00\x0a:");
 			await server._handleIpc(Buffer.from('\f$ipc:$ \\x3f\\x00\\x0a:?j"value"'));
 			t3.same(await waiter, ["value"]);
 		});
 		t2.test("warns about unhandled channels", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const warnings = t3.capture(server._logger, "warn");
 			await server._handleIpc(Buffer.from("\f$ipc:nobody?j1"));
 			t3.same(warnings().map(c => c.args), [["Warning: Unhandled ipc-nobody", { content: 1 }]]);
 		});
 		t2.test("loads and deletes JSON files", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			await fs.mkdir(server.writePath("script-output"));
 			const filePath = server.writePath("script-output", "data.json");
 			await fs.writeFile(filePath, '{"data":"spam"}');
@@ -830,7 +830,7 @@ t.test("FactorioServer", async t1 => {
 			await t3.rejects(fs.access(filePath), { code: "ENOENT" });
 		});
 		t2.test("rejects malformed lines", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const cases: [string, string][] = [
 				["\f$ipc:blah", 'Malformed IPC line "\f$ipc:blah"'],
 				["\f$ipc:channel?jnot json", "Malformed JSON to channel: not json"],
@@ -848,7 +848,7 @@ t.test("FactorioServer", async t1 => {
 	t1.test("_handleUdpMessage()", async t2 => {
 		const from = (port: number) => ({ address: "127.0.0.1", family: "IPv4", port, size: 0 }) as dgram.RemoteInfo;
 		t2.test("emits the data on the unescaped channel", async t3 => {
-			const server = testServer(t3, { luaUdpPort: 4000 });
+			const server = setupServer(t3, { luaUdpPort: 4000 });
 			const waiter = events.once(server, "udp-a?b");
 			server._handleUdpMessage(Buffer.from("a\\x3fb?spam?eggs"), from(4000));
 			const [data] = await waiter;
@@ -856,7 +856,7 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(data.toString(), "spam?eggs");
 		});
 		t2.test("ignores packets from other ports", async t3 => {
-			const server = testServer(t3, { luaUdpPort: 4000 });
+			const server = setupServer(t3, { luaUdpPort: 4000 });
 			const warnings = t3.capture(server._logger, "warn");
 			const emits = t3.capture(server, "emit");
 			server._handleUdpMessage(Buffer.from("a?b"), from(4001));
@@ -864,7 +864,7 @@ t.test("FactorioServer", async t1 => {
 			t3.same(emits(), []);
 		});
 		t2.test("warns about malformed packets and unhandled channels", async t3 => {
-			const server = testServer(t3, { luaUdpPort: 4000 });
+			const server = setupServer(t3, { luaUdpPort: 4000 });
 			const warnings = t3.capture(server._logger, "warn");
 			server._handleUdpMessage(Buffer.from(`${"x".repeat(150)}`), from(4000));
 			server._handleUdpMessage(Buffer.from("nobody?data"), from(4000));
@@ -877,7 +877,7 @@ t.test("FactorioServer", async t1 => {
 	t1.test("_startUdp()", async t2 => {
 		t2.test("receives packets from the Lua UDP port", async t3 => {
 			const lua = await captureLuaUdp(t3);
-			const server = testServer(t3, { luaUdpPort: lua.port });
+			const server = setupServer(t3, { luaUdpPort: lua.port });
 			t3.equal(server.hostUdpPort, undefined);
 			await server._startUdp();
 			t3.teardown(() => server._stopUdp());
@@ -887,13 +887,13 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(String((await waiter)[0]), "data");
 		});
 		t2.test("throws if already open", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			await server._startUdp();
 			t3.teardown(() => server._stopUdp());
 			await t3.rejects(server._startUdp(), new Error("UDP socket is already open"));
 		});
 		t2.test("logs and closes the socket when binding fails", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const errors = t3.capture(server._logger, "error");
 			const createSocket = dgram.createSocket;
 			let socket: dgram.Socket;
@@ -913,7 +913,7 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(closes().length, 1);
 		});
 		t2.test("emits socket errors", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			await server._startUdp();
 			t3.teardown(() => server._stopUdp());
 			const waiter = events.once(server, "error");
@@ -923,7 +923,7 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("_stopUdp()", async t2 => {
 		t2.test("closes the socket", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._stopUdp();
 			await server._startUdp();
 			const socket = server._udpSocket!;
@@ -945,7 +945,7 @@ t.test("FactorioServer", async t1 => {
 	t1.test("_handleOutput()", async t2 => {
 		const line = (text: string) => Buffer.from(text);
 		t2.test("emits the raw line and the parsed output", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const emits = t3.capture(server, "emit");
 			server._handleOutput(line("1.000 Hello"), "stderr");
 			t3.same(emits().map(c => c.args), [
@@ -958,7 +958,7 @@ t.test("FactorioServer", async t1 => {
 			]);
 		});
 		t2.test("passes ipc lines to _handleIpc and emits its errors", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const waiter = events.once(server, "error");
 			let outputs = 0;
 			server.on("stdout", () => { outputs += 1; });
@@ -969,7 +969,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("starts RCON, and UDP if enabled, when the RCON interface starts", async t3 => {
 			for (const enableLuaUdp of [false, true]) {
-				const server = testServer(t3, { enableLuaUdp });
+				const server = setupServer(t3, { enableLuaUdp });
 				const rcon = t3.capture(server, "_startRcon", async () => {});
 				const udp = t3.capture(server, "_startUdp", async () => {});
 				server._handleOutput(line("0.500 Info Remote.cpp:133: Starting RCON interface"), "stdout");
@@ -978,7 +978,7 @@ t.test("FactorioServer", async t1 => {
 			}
 		});
 		t2.test("emits errors from starting RCON and UDP", async t3 => {
-			const server = testServer(t3, { enableLuaUdp: true });
+			const server = setupServer(t3, { enableLuaUdp: true });
 			t3.capture(server, "_startRcon", async () => { throw new Error("rcon"); });
 			t3.capture(server, "_startUdp", async () => { throw new Error("udp"); });
 			const errors: Error[] = [];
@@ -988,7 +988,7 @@ t.test("FactorioServer", async t1 => {
 			t3.same(errors, [new Error("rcon"), new Error("udp")]);
 		});
 		t2.test("notifies when the game is ready", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			for (const text of [
 				"1.0 Info ServerMultiplayerManager.cpp:1: mapTick(5) changing state from(CreatingGame) to(InGame)",
 				"1.0 Info ServerMultiplayerManager.cpp:1: updateTick(5) changing state from(CreatingGame) to(InGame)",
@@ -1000,7 +1000,7 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(server._gameReady, true);
 		});
 		t2.test("emits errors from notifying the game is ready", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			t3.capture(server, "_notifyGameReady", async () => { throw new Error("ready failed"); });
 			const waiter = events.once(server, "error");
 			const ready = "1.0 Info A.cpp:1: mapTick(5) changing state from(CreatingGame) to(InGame)";
@@ -1008,7 +1008,7 @@ t.test("FactorioServer", async t1 => {
 			t3.same(await waiter, [new Error("ready failed")]);
 		});
 		t2.test("tracks saves", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const emitted: unknown[][] = [];
 			for (const name of ["autosave-start", "autosave-finished", "save-finished", "_saving"] as const) {
 				server.on(name, (...args: unknown[]) => { emitted.push([name, ...args]); });
@@ -1037,7 +1037,7 @@ t.test("FactorioServer", async t1 => {
 		]) {
 			t2.test(`kills Factorio on Windows after "${text.slice(6, 40)}"`, async t3 => {
 				t3.intercept(process, "platform", { value: "win32" });
-				const server = testServer(t3);
+				const server = setupServer(t3);
 				const factorio = new MockProcess();
 				server._server = factorio as any;
 				const infos = t3.capture(server._logger, "info");
@@ -1048,7 +1048,7 @@ t.test("FactorioServer", async t1 => {
 			});
 			t2.test(`leaves Factorio running elsewhere after "${text.slice(6, 40)}"`, async t3 => {
 				t3.intercept(process, "platform", { value: "linux" });
-				const server = testServer(t3);
+				const server = setupServer(t3);
 				const factorio = new MockProcess();
 				server._server = factorio as any;
 				server._handleOutput(line(text), "stdout");
@@ -1056,7 +1056,7 @@ t.test("FactorioServer", async t1 => {
 			});
 		}
 		t2.test("records possible causes of an unexpected shutdown", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			for (const text of [
 				'1.0 Error A.cpp:1: MultiplayerManager failed: "Binding IPv4 socket failed: Permission denied"',
 				"1.0 Error ServerMultiplayerManager.cpp:1: MultiplayerManager failed: Host address is already in use.",
@@ -1078,7 +1078,7 @@ t.test("FactorioServer", async t1 => {
 	t1.test("_startRcon()", async t2 => {
 		t2.test("connects and becomes ready", async t3 => {
 			const rcon = await mockRconServer(t3, command => `got ${command}`);
-			const server = testServer(t3, { rconPort: rcon.port, maxConcurrentCommands: 3 });
+			const server = setupServer(t3, { rconPort: rcon.port, maxConcurrentCommands: 3 });
 			const ready = events.once(server, "rcon-ready");
 			await server._startRcon();
 			await ready;
@@ -1091,12 +1091,12 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("throws if already started", async t3 => {
 			const rcon = await mockRconServer(t3);
-			const server = testServer(t3, { rconPort: rcon.port });
+			const server = setupServer(t3, { rconPort: rcon.port });
 			await server._startRcon();
 			await t3.rejects(server._startRcon(), new Error("RCON client is already started"));
 		});
 		t2.test("logs a failed connection and becomes ready without a client", async t3 => {
-			const server = testServer(t3, { rconPort: await unusedPort() });
+			const server = setupServer(t3, { rconPort: await unusedPort() });
 			const errors = t3.capture(server._logger, "error");
 			const ready = events.once(server, "rcon-ready");
 			await server._startRcon();
@@ -1107,7 +1107,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("logs a failed authentication", async t3 => {
 			const rcon = await mockRconServer(t3);
-			const server = testServer(t3, { rconPort: rcon.port, rconPassword: "wrong" });
+			const server = setupServer(t3, { rconPort: rcon.port, rconPassword: "wrong" });
 			const errors = t3.capture(server._logger, "error");
 			const readies = t3.capture(server, "emit");
 			await server._startRcon();
@@ -1117,7 +1117,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("drops the client when the connection ends", async t3 => {
 			const rcon = await mockRconServer(t3);
-			const server = testServer(t3, { rconPort: rcon.port });
+			const server = setupServer(t3, { rconPort: rcon.port });
 			await server._startRcon();
 			const client = server._rconClient!;
 			const ended = new Promise<void>(resolve => client.once("end", () => resolve()));
@@ -1130,7 +1130,7 @@ t.test("FactorioServer", async t1 => {
 		t2.test("becomes ready when the connection ends or errors before authenticating", async t3 => {
 			for (const event of ["end", "error"] as const) {
 				const rcon = await mockRconServer(t3);
-				const server = testServer(t3, { rconPort: rcon.port });
+				const server = setupServer(t3, { rconPort: rcon.port });
 				const starting = server._startRcon();
 				const client = server._rconClient!;
 				const readies = t3.capture(server, "emit");
@@ -1146,7 +1146,7 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("_watchWhitelist()", async t2 => {
 		function whitelistServer(t3: Test, whitelist: unknown = ["a", "b"]) {
-			const server = testServer(t3, { enableWhitelist: true });
+			const server = setupServer(t3, { enableWhitelist: true });
 			t3.teardown(() => server._whitelistWatcher?.close());
 			const errors = t3.capture(server._logger, "error");
 			const warnings = t3.capture(server._logger, "warn");
@@ -1171,7 +1171,7 @@ t.test("FactorioServer", async t1 => {
 			t3.same([...server._whitelist], ["b", "c"]);
 		});
 		t2.test("does nothing when the whitelist is disabled", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._watchWhitelist();
 			t3.equal(server._whitelistWatcher, null);
 		});
@@ -1244,7 +1244,7 @@ t.test("FactorioServer", async t1 => {
 	t1.test("maxConcurrentCommands", async t2 => {
 		t2.test("updates the RCON client limits", async t3 => {
 			const rcon = await mockRconServer(t3);
-			const server = testServer(t3, { rconPort: rcon.port });
+			const server = setupServer(t3, { rconPort: rcon.port });
 			await server._startRcon();
 			server.maxConcurrentCommands = 9;
 			t3.equal(server.maxConcurrentCommands, 9);
@@ -1279,14 +1279,14 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("pid", async t2 => {
 		t2.test("is the pid of the process", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._server = new MockProcess() as any;
 			t3.equal(server.pid, 1234);
 		});
 	});
 	t1.test("_attachStdio()", async t2 => {
 		t2.test("handles each line of stdout and stderr", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const factorio = new MockProcess();
 			server._server = factorio as any;
 			const lines: string[] = [];
@@ -1301,7 +1301,7 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("_watchExit()", async t2 => {
 		function watched(t3: Test, state: "running" | "stopping" | "killing" = "running") {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const factorio = new MockProcess();
 			server._server = factorio as any;
 			server._state = state;
@@ -1407,7 +1407,7 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("_waitForReady()", async t2 => {
 		t2.test("resolves when the game is ready", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const ready = server._waitForReady();
 			await server._notifyGameReady();
 			await ready;
@@ -1416,13 +1416,13 @@ t.test("FactorioServer", async t1 => {
 			await server._waitForReady();
 		});
 		t2.test("rejects when stopped or killed before the game is ready", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const ready = server._waitForReady();
 			server.emit("exit");
 			await t3.rejects(ready, new Error("Factorio server exited before it was ready"));
 		});
 		t2.test("rejects with the error emitted with the exit", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const ready = server._waitForReady();
 			server.emit("error", new Error("crashed"));
 			server.emit("exit");
@@ -1433,7 +1433,7 @@ t.test("FactorioServer", async t1 => {
 	t1.test("create()", async t2 => {
 		t2.test("spawns Factorio to create the save", async t3 => {
 			const { process: factorio, spawns } = interceptSpawn(t3);
-			const server = testServer(t3, { verboseLogging: true });
+			const server = setupServer(t3, { verboseLogging: true });
 			const lines: string[] = [];
 			server.on("stdout", line => { lines.push(line.toString()); });
 			let exits = 0;
@@ -1461,7 +1461,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("leaves out arguments that are not given", async t3 => {
 			const { process: factorio, spawns } = interceptSpawn(t3);
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const created = server.create("world.zip");
 			factorio.emit("exit", 0, null);
 			await created;
@@ -1480,7 +1480,7 @@ t.test("FactorioServer", async t1 => {
 			];
 			for (const [event, error] of cases) {
 				const { process: factorio } = interceptSpawn(t3);
-				const server = testServer(t3);
+				const server = setupServer(t3);
 				const created = server.create("world.zip");
 				factorio.emit(...(event as [string, ...unknown[]]));
 				await t3.rejects(created, error);
@@ -1488,7 +1488,7 @@ t.test("FactorioServer", async t1 => {
 			}
 		});
 		t2.test("resets when Factorio fails to spawn synchronously", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			t3.intercept(server, "_writeConfigIniSync", { value: () => { throw new Error("disk full"); } });
 			await t3.rejects(server.create("world.zip"), { name: "EnvironmentError", message: /disk full/ });
 			t3.equal(server._state, "new");
@@ -1500,7 +1500,7 @@ t.test("FactorioServer", async t1 => {
 				setImmediate(() => factorio.emit("exit", null, "SIGKILL"));
 				return true;
 			};
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const created = server.create("world.zip");
 			await server.kill();
 			await t3.rejects(created, new Error("Factorio exited with signal SIGKILL"));
@@ -1508,7 +1508,7 @@ t.test("FactorioServer", async t1 => {
 			t3.same(factorio.signals, ["SIGKILL"]);
 		});
 		t2.test("throws unless new", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._state = "running";
 			await t3.rejects(
 				server.create("world.zip"),
@@ -1517,7 +1517,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("forgets the process once it exits", async t3 => {
 			const { process: factorio } = interceptSpawn(t3);
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const created = server.create("world.zip");
 			factorio.emit("exit", 0, null);
 			await created;
@@ -1533,7 +1533,7 @@ t.test("FactorioServer", async t1 => {
 			const gameReady = "1.0 Info A.cpp:1: mapTick(0) changing state from(CreatingGame) to(InGame)\n";
 			t2.test("spawns Factorio and resolves when the game is ready", async t3 => {
 				const { process: factorio, spawns } = interceptSpawn(t3);
-				const server = testServer(t3, { gamePort: 1, rconPort: 2, luaUdpPort: 3 });
+				const server = setupServer(t3, { gamePort: 1, rconPort: 2, luaUdpPort: 3 });
 				const started = server[method]("world.zip");
 				t3.equal(server._state, "running");
 				factorio.stdout.write(gameReady);
@@ -1552,7 +1552,7 @@ t.test("FactorioServer", async t1 => {
 			});
 			t2.test("passes the enabled options", async t3 => {
 				const { process: factorio, spawns } = interceptSpawn(t3);
-				const server = testServer(t3, {
+				const server = setupServer(t3, {
 					gamePort: 1, rconPort: 2, luaUdpPort: 3, enableLuaUdp: true, enableWhitelist: true,
 					enableAuthserverBans: true, verboseLogging: true, consoleLogging: true,
 				});
@@ -1580,7 +1580,7 @@ t.test("FactorioServer", async t1 => {
 			});
 			t2.test("rejects when Factorio exits before the game is ready", async t3 => {
 				const { process: factorio } = interceptSpawn(t3);
-				const server = testServer(t3);
+				const server = setupServer(t3);
 				const started = server[method]("world.zip");
 				factorio.emit("exit", 2, null);
 				await t3.rejects(
@@ -1590,19 +1590,19 @@ t.test("FactorioServer", async t1 => {
 			});
 			t2.test("rejects Lua UDP before Factorio 2.1.10", async t3 => {
 				const spawns = t3.capture(child_process, "spawn");
-				const server = testServer(t3, { enableLuaUdp: true });
+				const server = setupServer(t3, { enableLuaUdp: true });
 				await t3.rejects(server[method]("world.zip"), new Error("Lua UDP requires Factorio 2.1.10 or later"));
 				t3.equal(server._state, "new");
 				t3.equal(spawns().length, 0);
 			});
 			t2.test("rejects when Factorio fails to spawn synchronously", async t3 => {
-				const server = testServer(t3);
+				const server = setupServer(t3);
 				t3.intercept(server, "_writeConfigIniSync", { value: () => { throw new Error("disk full"); } });
 				await t3.rejects(server[method]("world.zip"), { name: "EnvironmentError", message: /disk full/ });
 				t3.equal(server._state, "stopped");
 			});
 			t2.test("throws unless new", async t3 => {
-				const server = testServer(t3);
+				const server = setupServer(t3);
 				server._state = "stopped";
 				await t3.rejects(
 					server[method]("world.zip"),
@@ -1612,13 +1612,13 @@ t.test("FactorioServer", async t1 => {
 		});
 	}
 	// Server with a mock process in the running state and RCON connected to a mock server
-	async function runningServer(
+	async function setupRunningServer(
 		t2: Test,
 		onCommand?: Parameters<typeof mockRconServer>[1],
 		options: Partial<FactorioServerOptions> = {},
 	) {
 		const rcon = await mockRconServer(t2, onCommand);
-		const server = testServer(t2, { rconPort: rcon.port, ...options });
+		const server = setupServer(t2, { rconPort: rcon.port, ...options });
 		const factorio = new MockProcess();
 		server._server = factorio as any;
 		server._state = "running";
@@ -1627,8 +1627,8 @@ t.test("FactorioServer", async t1 => {
 		return { server, factorio, rcon };
 	}
 	// Server with a mock process in the running state before RCON connects
-	function startedServer(t2: Test) {
-		const server = testServer(t2);
+	function setupStartedServer(t2: Test) {
+		const server = setupServer(t2);
 		const factorio = new MockProcess();
 		server._server = factorio as any;
 		server._state = "running";
@@ -1639,7 +1639,7 @@ t.test("FactorioServer", async t1 => {
 	}
 	t1.test("sendRcon()", async t2 => {
 		t2.test("returns the response", async t3 => {
-			const { server, rcon } = await runningServer(t3, command => (command === "/empty" ? "" : "pong"));
+			const { server, rcon } = await setupRunningServer(t3, command => (command === "/empty" ? "" : "pong"));
 			t3.equal(await server.sendRcon("/ping"), "pong");
 			t3.equal(await server.sendRcon("/empty", true), "");
 			await t3.rejects(server.sendRcon("/ping", true), new Error('Expected empty response but got "pong"'));
@@ -1647,7 +1647,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("waits for RCON to connect", async t3 => {
 			const rcon = await mockRconServer(t3, () => "pong");
-			const { server } = startedServer(t3);
+			const { server } = setupStartedServer(t3);
 			server.rconPort = rcon.port;
 			const sent = server.sendRcon("/ping");
 			await server._startRcon();
@@ -1655,14 +1655,14 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(server.listenerCount("rcon-ready"), 0);
 		});
 		t2.test("throws when RCON failed to connect", async t3 => {
-			const { server } = startedServer(t3);
+			const { server } = setupStartedServer(t3);
 			server.rconPort = await unusedPort();
 			const sent = server.sendRcon("/ping");
 			await server._startRcon();
 			await t3.rejects(sent, new Error("RCON connection lost"));
 		});
 		t2.test("throws if the process is killed before RCON is ready", async t3 => {
-			const { server, factorio } = startedServer(t3);
+			const { server, factorio } = setupStartedServer(t3);
 			const sent = server.sendRcon("/version");
 			// kill() sets the state before killing, which suppresses the error event
 			server._state = "stopping";
@@ -1672,7 +1672,7 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(server.listenerCount("error"), 1);
 		});
 		t2.test("throws the exit error if the process exits before RCON is ready", async t3 => {
-			const { server, factorio } = startedServer(t3);
+			const { server, factorio } = setupStartedServer(t3);
 			const sent = server.sendRcon("/version");
 			factorio.emit("exit", 1, null);
 			await t3.rejects(sent, new lib.EnvironmentError("Factorio server unexpectedly shut down with code 1"));
@@ -1680,14 +1680,14 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(server.listenerCount("error"), 1);
 		});
 		t2.test("throws unless running or stopping", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			await t3.rejects(server.sendRcon("/ping"), new Error("Expected state running,stopping but state is new"));
 		});
 	});
 	t1.test("sendUdp()", async t2 => {
 		t2.test("sends packets to the Lua UDP port", async t3 => {
 			const lua = await captureLuaUdp(t3);
-			const server = testServer(t3, { luaUdpPort: lua.port });
+			const server = setupServer(t3, { luaUdpPort: lua.port });
 			await server._startUdp();
 			t3.teardown(() => server._stopUdp());
 			server._state = "running";
@@ -1697,7 +1697,7 @@ t.test("FactorioServer", async t1 => {
 			t3.same(lua.received.map(String), ["hello", "world"]);
 		});
 		t2.test("rejects when sending fails", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			await server._startUdp();
 			t3.teardown(() => server._stopUdp());
 			server._state = "stopping";
@@ -1705,19 +1705,19 @@ t.test("FactorioServer", async t1 => {
 			await t3.rejects(server.sendUdp(Buffer.alloc(70000)), { code: "EMSGSIZE" });
 		});
 		t2.test("throws when the socket is not open", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._state = "running";
 			await t3.rejects(server.sendUdp("data"), new Error("UDP socket is not open"));
 		});
 		t2.test("throws unless running or stopping", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			await t3.rejects(server.sendUdp("data"), new Error("Expected state running,stopping but state is new"));
 		});
 	});
 	t1.test("shutdownTimeoutMs", async t2 => {
 		t2.test("re-arms the stop timeout while stopping", async t3 => {
 			const clock = mockClock(t3);
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const timeouts = t3.capture(server, "onStopTimeout");
 			server.shutdownTimeoutMs = 100;
 			t3.equal(clock.pending().length, 0, "not armed unless stopping");
@@ -1732,7 +1732,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("disarms the stop timeout when set to 0", async t3 => {
 			const clock = mockClock(t3);
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._state = "stopping";
 			server.shutdownTimeoutMs = 1000;
 			server.shutdownTimeoutMs = 0;
@@ -1741,7 +1741,7 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("onStopTimeout()", async t2 => {
 		t2.test("closes the connections and kills the server", async t3 => {
-			const { server, factorio } = await runningServer(t3);
+			const { server, factorio } = await setupRunningServer(t3);
 			const client = server._rconClient!;
 			await server._startUdp();
 			server.enableWhitelist = true;
@@ -1763,7 +1763,7 @@ t.test("FactorioServer", async t1 => {
 	t1.test("stop()", async t2 => {
 		t2.test("sends /quit over RCON and waits for the exit", async t3 => {
 			let factorio!: MockProcess;
-			const started = await runningServer(t3, command => {
+			const started = await setupRunningServer(t3, command => {
 				setImmediate(() => factorio.emit("exit", 0, null));
 				return command === "/quit" ? "" : null;
 			});
@@ -1776,7 +1776,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("ignores the connection closing on /quit", async t3 => {
 			let factorio!: MockProcess;
-			const started = await runningServer(t3, (_command, socket) => {
+			const started = await setupRunningServer(t3, (_command, socket) => {
 				socket.destroy();
 				setImmediate(() => factorio.emit("exit", 0, null));
 				return null;
@@ -1786,14 +1786,14 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(started.server._state, "stopped");
 		});
 		t2.test("rethrows other RCON errors", async t3 => {
-			const { server } = await runningServer(t3);
+			const { server } = await setupRunningServer(t3);
 			t3.intercept(server, "sendRcon", { value: async () => { throw new Error("Timeout for packet id 1"); } });
 			await t3.rejects(server.stop(), new Error("Timeout for packet id 1"));
 		});
 		t2.test("signals the process without an RCON connection", async t3 => {
 			for (const platform of ["linux", "win32"]) {
 				const restore = t3.intercept(process, "platform", { value: platform });
-				const { server, factorio } = startedServer(t3);
+				const { server, factorio } = setupStartedServer(t3);
 				server._rconReady = true;
 				const warnings = t3.capture(server._logger, "warn");
 				const stopped = server.stop();
@@ -1810,7 +1810,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("arms the stop timeout", async t3 => {
 			const clock = mockClock(t3);
-			const { server, factorio } = startedServer(t3);
+			const { server, factorio } = setupStartedServer(t3);
 			server.shutdownTimeoutMs = 1000;
 			server._rconReady = true;
 			const stopped = server.stop();
@@ -1823,7 +1823,7 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(server._state, "stopped");
 		});
 		t2.test("returns if the process exits before RCON is ready", async t3 => {
-			const { server, factorio } = startedServer(t3);
+			const { server, factorio } = setupStartedServer(t3);
 			const stopped = server.stop();
 			factorio.emit("exit", 1, null);
 			await stopped;
@@ -1832,7 +1832,7 @@ t.test("FactorioServer", async t1 => {
 			t3.same(factorio.signals, []);
 		});
 		t2.test("returns if the process fails before RCON is ready", async t3 => {
-			const { server, factorio } = startedServer(t3);
+			const { server, factorio } = setupStartedServer(t3);
 			factorio.pid = undefined;
 			const stopped = server.stop();
 			factorio.emit("error", Object.assign(new Error("spawn failed"), { code: "EACCES" }));
@@ -1841,7 +1841,7 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(server.listenerCount("rcon-ready"), 0);
 		});
 		t2.test("stops the server once RCON becomes ready", async t3 => {
-			const { server, factorio } = startedServer(t3);
+			const { server, factorio } = setupStartedServer(t3);
 			const stopped = server.stop();
 			server._rconReady = true;
 			server.emit("rcon-ready");
@@ -1851,7 +1851,7 @@ t.test("FactorioServer", async t1 => {
 			await stopped;
 		});
 		t2.test("throws when already stopping", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._state = "stopping";
 			await t3.rejects(
 				server.stop(), new lib.InvalidStateTransitionError("server state", "stopping", "stopping"),
@@ -1860,7 +1860,7 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("kill()", async t2 => {
 		function killable(t3: Test, state: "running" | "stopping") {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			const factorio = new MockProcess();
 			factorio.kill = (signal?: string) => {
 				factorio.signals.push(signal);
@@ -1894,7 +1894,7 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(clock.pending().length, 0);
 		});
 		t2.test("throws when stopped", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			server._state = "stopped";
 			await t3.rejects(server.kill(), new lib.InvalidStateTransitionError("server state", "stopped", "killing"));
 			await t3.rejects(
@@ -1906,23 +1906,23 @@ t.test("FactorioServer", async t1 => {
 	t1.test("disableAchievements()", async t2 => {
 		const respond = (responses: string[]) => () => responses.shift()!;
 		t2.test("returns false when already disabled", async t3 => {
-			const { server, rcon } = await runningServer(t3, respond(["disabled\n"]));
+			const { server, rcon } = await setupRunningServer(t3, respond(["disabled\n"]));
 			t3.equal(await server.disableAchievements(), false);
 			t3.same(rcon.commands, ["/sc rcon.print('disabled')"]);
 		});
 		t2.test("runs the command again to disable them", async t3 => {
-			const { server, rcon } = await runningServer(t3, respond(["Warning: achievements\n", "disabled\n"]));
+			const { server, rcon } = await setupRunningServer(t3, respond(["Warning: achievements\n", "disabled\n"]));
 			t3.equal(await server.disableAchievements(), true);
 			t3.equal(rcon.commands.length, 2);
 		});
 		t2.test("throws when they stay enabled", async t3 => {
-			const { server } = await runningServer(t3, respond(["warning\n", "warning\n"]));
+			const { server } = await setupRunningServer(t3, respond(["warning\n", "warning\n"]));
 			await t3.rejects(
 				server.disableAchievements(), new Error("An error occured trying to disable acheivements"),
 			);
 		});
 		t2.test("throws unless running", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			await t3.rejects(server.disableAchievements(), new Error("Expected state running but state is new"));
 		});
 	});
@@ -1935,7 +1935,7 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("binaryPath()", async t2 => {
 		const layouts: Record<string, string[]> = { none: [], x64: ["x64"], arm64: ["arm64"], both: ["x64", "arm64"] };
-		function serverFor(t3: Test, layout: string, options: Partial<FactorioServerOptions> = {}) {
+		function setupLayoutServer(t3: Test, layout: string, options: Partial<FactorioServerOptions> = {}) {
 			const bin = Object.fromEntries(layouts[layout].map(arch => [arch, { factorio: "" }]));
 			const dir = t3.testdir({ data: {}, bin });
 			const server = new FactorioServer(dir, dir, path.join(dir, "data"), "2.1.24", {
@@ -1958,30 +1958,30 @@ t.test("FactorioServer", async t1 => {
 		]) {
 			t2.test(`picks bin/${expected} on ${platform} ${arch} with ${layout} installed`, async t3 => {
 				host(t3, platform, arch);
-				const { server, dir } = serverFor(t3, layout);
+				const { server, dir } = setupLayoutServer(t3, layout);
 				t3.equal(server.binaryPath(), path.join(dir, "bin", expected, "factorio"));
 			});
 		}
 		t2.test("uses MacOS/factorio on darwin", async t3 => {
 			host(t3, "darwin", "arm64");
-			const { server, dir } = serverFor(t3, "both");
+			const { server, dir } = setupLayoutServer(t3, "both");
 			t3.equal(server.binaryPath(), path.join(dir, "MacOS", "factorio"));
 		});
 		t2.test("uses the executable path relative to the install", async t3 => {
-			const { server, dir } = serverFor(t3, "both", { executablePath: "custom/factorio" });
+			const { server, dir } = setupLayoutServer(t3, "both", { executablePath: "custom/factorio" });
 			t3.equal(server.binaryPath(), path.join(dir, "custom", "factorio"));
 		});
 	});
 	t1.test("exampleSettings()", async t2 => {
 		t2.test("reads the example settings from the data dir", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			await fs.writeFile(server.dataPath("server-settings.example.json"), '{"name":"Example"}');
 			t3.same(await server.exampleSettings(), { name: "Example" });
 		});
 	});
 	t1.test("_writeConfigIniSync()", async t2 => {
 		t2.test("points Factorio at the data and write dirs", async t3 => {
-			const server = testServer(t3);
+			const server = setupServer(t3);
 			// eslint-disable-next-line node/no-sync
 			server._writeConfigIniSync();
 			t3.equal(

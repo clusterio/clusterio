@@ -11,7 +11,7 @@ function chat(message: string) {
 }
 
 /** Instance with the plugin loaded, the host connected to the controller unless changed */
-async function load(t1: Test) {
+async function setup(t1: Test) {
 	const loaded = await setupInstancePlugin(t1, { plugin, entrypoint: instanceEntrypoint });
 	const { sendTo } = loaded;
 	/** Chat messages the instance sent to the other instances */
@@ -48,17 +48,17 @@ t.test("removeTags()", async t1 => {
 t.test("instance entrypoint", async t1 => {
 	t1.test("ChatEvent handler", async t2 => {
 		t2.test("prints received chat with the instance name", async t3 => {
-			const { rcon, handle } = await load(t3);
+			const { rcon, handle } = await setup(t3);
 			await handle(new ChatEvent("other", "User: message"));
 			t3.same(rcon.calls, [["/sc game.print('[other] User: message')", true, "global_chat"]]);
 		});
 		t2.test("strips server specific tags", async t3 => {
-			const { rcon, handle } = await load(t3);
+			const { rcon, handle } = await setup(t3);
 			await handle(new ChatEvent("other", "Train [train=1235]"));
 			t3.same(rcon.calls, [["/sc game.print('[other] Train ')", true, "global_chat"]]);
 		});
 		t2.test("escapes the message for Lua", async t3 => {
-			const { rcon, handle } = await load(t3);
+			const { rcon, handle } = await setup(t3);
 			await handle(new ChatEvent("it's", "a 'quote' \\ \n"));
 			const text = lib.escapeString("[it's] a 'quote' \\ \n");
 			t3.same(rcon.calls, [[`/sc game.print('${text}')`, true, "global_chat"]]);
@@ -67,12 +67,12 @@ t.test("instance entrypoint", async t1 => {
 
 	t1.test("output hook", async t2 => {
 		t2.test("sends chat to all instances", async t3 => {
-			const { instance, chats } = await load(t3);
+			const { instance, chats } = await setup(t3);
 			await instance.hooks.output.invoke(chat("User: hello"), "line");
 			t3.same(chats(), [{ instanceName: "test", content: "User: hello" }]);
 		});
 		t2.test("ignores other actions and output", async t3 => {
-			const { instance, chats } = await load(t3);
+			const { instance, chats } = await setup(t3);
 			await instance.hooks.output.invoke(
 				{ ...chat("User joined the game"), action: "JOIN" },
 				"line",
@@ -84,7 +84,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.same(chats(), []);
 		});
 		t2.test("queues chat while the controller is disconnected", async t3 => {
-			const { instance, hostConnector, chats } = await load(t3);
+			const { instance, hostConnector, chats } = await setup(t3);
 			hostConnector.connected = false;
 			await instance.hooks.output.invoke(chat("one"), "line");
 			await instance.hooks.output.invoke(chat("two"), "line");
@@ -98,7 +98,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.equal(chats().length, 2, "queue is emptied after sending");
 		});
 		t2.test("sends queued chat when the controller connection resumes", async t3 => {
-			const { instance, hostConnector, chats } = await load(t3);
+			const { instance, hostConnector, chats } = await setup(t3);
 			await instance.hooks.controllerConnectionEvent.invoke("drop");
 			hostConnector.connected = false;
 			await instance.hooks.output.invoke(chat("during drop"), "line");
@@ -108,7 +108,7 @@ t.test("instance entrypoint", async t1 => {
 			t3.same(chats().map(c => c.content), ["during drop"]);
 		});
 		t2.test("keeps queued chat on close", async t3 => {
-			const { instance, hostConnector, chats } = await load(t3);
+			const { instance, hostConnector, chats } = await setup(t3);
 			hostConnector.connected = false;
 			await instance.hooks.output.invoke(chat("queued"), "line");
 			await instance.hooks.controllerConnectionEvent.invoke("close");

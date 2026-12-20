@@ -43,7 +43,7 @@ function manualIntervals(t1: Test) {
 	};
 }
 
-function newConnector(t1: Test, maxSendBufferSize?: number) {
+function setupConnector(t1: Test, maxSendBufferSize?: number) {
 	const clock = mockClock(t1);
 	const heartbeats = manualIntervals(t1);
 	const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 7, 60, 15, maxSendBufferSize);
@@ -60,7 +60,7 @@ function newConnector(t1: Test, maxSendBufferSize?: number) {
 
 /** Connector with a session on a socket */
 function readyConnector(t1: Test) {
-	const ctx = newConnector(t1);
+	const ctx = setupConnector(t1);
 	const socket = new ServerSocket();
 	ctx.connector.ready(socket as any, addr({ hostId: 1 }), "token", undefined);
 	ctx.emitted.length = 0;
@@ -113,7 +113,7 @@ t.test("WsServerConnector", async t1 => {
 
 	t1.test("ready()", async t2 => {
 		t2.test("sends ready and starts the session", async t3 => {
-			const { connector, heartbeats, emitted } = newConnector(t3);
+			const { connector, heartbeats, emitted } = setupConnector(t3);
 			const socket = new ServerSocket();
 			const account = new lib.AccountDetails("admin", []);
 			const connect = events.once(connector, "connect");
@@ -132,7 +132,7 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(heartbeats.active[0].ms, 15_000);
 		});
 		t2.test("sends ready without an account", async t3 => {
-			const { connector } = newConnector(t3);
+			const { connector } = setupConnector(t3);
 			const socket = new ServerSocket();
 			connector.ready(socket as any, addr({ hostId: 1 }), "token", undefined);
 			t3.equal(socket.sentJson()[0].data.account, undefined);
@@ -141,7 +141,7 @@ t.test("WsServerConnector", async t1 => {
 
 	t1.test("_attachSocketHandlers()", async t2 => {
 		t2.test("throws without a socket", async t3 => {
-			const { connector } = newConnector(t3);
+			const { connector } = setupConnector(t3);
 			t3.throws(() => connector._attachSocketHandlers(), new Error("this._socket is null"));
 		});
 		t2.test("logs open, ping and pong", async t3 => {
@@ -303,7 +303,7 @@ t.test("WsServerConnector", async t1 => {
 
 	t1.test("close()", async t2 => {
 		t2.test("does nothing when closed", async t3 => {
-			const { connector, emitted } = newConnector(t3);
+			const { connector, emitted } = setupConnector(t3);
 			await connector.close(1000, "Bye");
 			t3.equal(connector._state, "closed");
 			t3.same(emitted, []);
@@ -330,7 +330,7 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(connector._state, "closed");
 		});
 		t2.test("waits for the close without a socket", async t3 => {
-			const { connector } = newConnector(t3);
+			const { connector } = setupConnector(t3);
 			connector._state = "connected";
 			const closing = connector.close(1000, "Bye");
 			t3.equal(connector._closing, true);

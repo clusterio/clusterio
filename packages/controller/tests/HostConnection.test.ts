@@ -56,7 +56,7 @@ function addInstance(controller: Controller, id: number, hostId: number | null, 
 	return controller.instances.getMutable(id)!;
 }
 
-function recordHook<A extends unknown[]>(hook: lib.AsyncHook<A>) {
+function captureHook<A extends unknown[]>(hook: lib.AsyncHook<A>) {
 	const calls: A[] = [];
 	hook.attach("test", async (...args: A) => { calls.push(args); });
 	return calls;
@@ -100,7 +100,7 @@ t.test("HostConnection", async t1 => {
 		});
 		t2.test("invokes hostConnectionEvent for connector events", async t3 => {
 			const { controller, connector, connection } = setup(t3);
-			const calls = recordHook(controller.hooks.hostConnectionEvent);
+			const calls = captureHook(controller.hooks.hostConnectionEvent);
 			t3.capture(controller, "updateHostSystem", async () => {});
 			for (const event of ["connect", "drop", "resume", "close"] as const) {
 				connector.emit(event);
@@ -132,7 +132,7 @@ t.test("HostConnection", async t1 => {
 			const { controller, connector } = setup(t3);
 			addInstance(controller, 1, 10, "running");
 			addInstance(controller, 2, 20, "running");
-			const calls = recordHook(controller.hooks.instanceStatusChanged);
+			const calls = captureHook(controller.hooks.instanceStatusChanged);
 			connector.emit("close");
 			await settle();
 			t3.equal(controller.instances.get(1)!.status, "unknown");
@@ -236,7 +236,7 @@ t.test("HostConnection", async t1 => {
 	t1.test("prepareDisconnect()", async t2 => {
 		t2.test("invokes prepareHostDisconnect before waiting for pending requests", async t3 => {
 			const { controller, connection } = setup(t3);
-			const calls = recordHook(controller.hooks.prepareHostDisconnect);
+			const calls = captureHook(controller.hooks.prepareHostDisconnect);
 			await connection.prepareDisconnect();
 			t3.same(calls, [[connection]]);
 		});
@@ -299,7 +299,7 @@ t.test("HostConnection", async t1 => {
 		t2.test("applies the status, port and version", async t3 => {
 			const { controller, connection } = setup(t3);
 			const instance = addInstance(controller, 1, 10, "starting");
-			const calls = recordHook(controller.hooks.instanceStatusChanged);
+			const calls = captureHook(controller.hooks.instanceStatusChanged);
 			await connection.handleInstanceStatusChangedEvent(
 				new lib.InstanceStatusChangedEvent(1, "running", 34197, "2.0.0")
 			);
@@ -322,7 +322,7 @@ t.test("HostConnection", async t1 => {
 			const { controller, connection } = setup(t3);
 			const instance = addInstance(controller, 1, 10, "running");
 			instance.gamePort = 34197;
-			const calls = recordHook(controller.hooks.instanceStatusChanged);
+			const calls = captureHook(controller.hooks.instanceStatusChanged);
 			await connection.handleInstanceStatusChangedEvent(
 				new lib.InstanceStatusChangedEvent(1, "running", 34197, "2.0.0")
 			);
@@ -371,7 +371,7 @@ t.test("HostConnection", async t1 => {
 		t2.test("applies status from the host for known instances", async t3 => {
 			const { controller, connection } = setup(t3);
 			const instance = addInstance(controller, 1, 10, "starting");
-			const calls = recordHook(controller.hooks.instanceStatusChanged);
+			const calls = captureHook(controller.hooks.instanceStatusChanged);
 			await connection.handleInstancesUpdateRequest(new lib.InstancesUpdateRequest([
 				hostUpdate(1, "running"),
 			]));
@@ -383,7 +383,7 @@ t.test("HostConnection", async t1 => {
 		t2.test("keeps known instances whose status did not change", async t3 => {
 			const { controller, connection } = setup(t3);
 			addInstance(controller, 1, 10, "running");
-			const calls = recordHook(controller.hooks.instanceStatusChanged);
+			const calls = captureHook(controller.hooks.instanceStatusChanged);
 			await connection.handleInstancesUpdateRequest(new lib.InstancesUpdateRequest([
 				hostUpdate(1, "running"),
 			]));
@@ -423,7 +423,7 @@ t.test("HostConnection", async t1 => {
 		});
 		t2.test("adds instances the controller does not have", async t3 => {
 			const { controller, connection, received } = setup(t3);
-			const calls = recordHook(controller.hooks.instanceStatusChanged);
+			const calls = captureHook(controller.hooks.instanceStatusChanged);
 			await connection.handleInstancesUpdateRequest(new lib.InstancesUpdateRequest([
 				hostUpdate(3, "running"),
 			]));
@@ -447,7 +447,7 @@ t.test("HostConnection", async t1 => {
 	});
 
 	t1.test("handleInstanceSaveDetailsUpdatesEvent()", async t2 => {
-		function saveSetup(t3: Test, saves: lib.SaveDetails[] = []) {
+		function setupSave(t3: Test, saves: lib.SaveDetails[] = []) {
 			const result = setup(t3);
 			addInstance(result.controller, 1, 10, "running");
 			addInstance(result.controller, 2, 20, "running");
@@ -456,14 +456,14 @@ t.test("HostConnection", async t1 => {
 			return { ...result, ids };
 		}
 		t2.test("applies updates for an instance assigned to this host", async t3 => {
-			const { connection, ids } = saveSetup(t3);
+			const { connection, ids } = setupSave(t3);
 			await connection.handleInstanceSaveDetailsUpdatesEvent(
 				new lib.InstanceSaveDetailsUpdatesEvent([makeSave(1, "a.zip")], 1)
 			);
 			t3.same(ids(), ["1/a.zip"]);
 		});
 		t2.test("deletes missing saves of the instance only", async t3 => {
-			const { connection, ids } = saveSetup(t3, [
+			const { connection, ids } = setupSave(t3, [
 				makeSave(1, "old.zip"), makeSave(1, "kept.zip"), makeSave(2, "other.zip"),
 			]);
 			await connection.handleInstanceSaveDetailsUpdatesEvent(
@@ -472,7 +472,7 @@ t.test("HostConnection", async t1 => {
 			t3.same(ids(), ["1/kept.zip", "2/other.zip"]);
 		});
 		t2.test("skips saves that did not change", async t3 => {
-			const { controller, connection } = saveSetup(t3, [makeSave(1, "same.zip"), makeSave(1, "changed.zip")]);
+			const { controller, connection } = setupSave(t3, [makeSave(1, "same.zip"), makeSave(1, "changed.zip")]);
 			const setMany = t3.capture(controller.saves, "setMany", () => {});
 			await connection.handleInstanceSaveDetailsUpdatesEvent(new lib.InstanceSaveDetailsUpdatesEvent(
 				[makeSave(1, "same.zip"), makeSave(1, "changed.zip", 10)]
@@ -480,7 +480,7 @@ t.test("HostConnection", async t1 => {
 			t3.same(setMany()[0].args[0].map((s: lib.SaveDetails) => s.id), ["1/changed.zip"]);
 		});
 		t2.test("ignores saves for an instance on another host", async t3 => {
-			const { connection, ids, warnings } = saveSetup(t3);
+			const { connection, ids, warnings } = setupSave(t3);
 			await connection.handleInstanceSaveDetailsUpdatesEvent(
 				new lib.InstanceSaveDetailsUpdatesEvent([makeSave(1, "a.zip"), makeSave(2, "HACKED.zip")])
 			);
@@ -488,13 +488,13 @@ t.test("HostConnection", async t1 => {
 			t3.same(warnings(), ["Got bogus save updates from host id 10"]);
 		});
 		t2.test("ignores a wipe of an instance on another host", async t3 => {
-			const { connection, ids, warnings } = saveSetup(t3, [makeSave(2, "keep.zip")]);
+			const { connection, ids, warnings } = setupSave(t3, [makeSave(2, "keep.zip")]);
 			await connection.handleInstanceSaveDetailsUpdatesEvent(new lib.InstanceSaveDetailsUpdatesEvent([], 2));
 			t3.same(ids(), ["2/keep.zip"]);
 			t3.same(warnings(), ["Got bogus save updates for instance id 2"]);
 		});
 		t2.test("ignores saves for an instance that does not exist", async t3 => {
-			const { connection, ids } = saveSetup(t3);
+			const { connection, ids } = setupSave(t3);
 			await connection.handleInstanceSaveDetailsUpdatesEvent(
 				new lib.InstanceSaveDetailsUpdatesEvent([makeSave(999, "x.zip")])
 			);
@@ -503,7 +503,7 @@ t.test("HostConnection", async t1 => {
 	});
 
 	t1.test("handleLogMessageEvent()", async t2 => {
-		function logSetup(t3: Test) {
+		function setupLog(t3: Test) {
 			const result = setup(t3);
 			addInstance(result.controller, 1, 10, "running");
 			addInstance(result.controller, 2, 20, "running");
@@ -513,12 +513,12 @@ t.test("HostConnection", async t1 => {
 			return { ...result, log };
 		}
 		t2.test("logs host level messages with the host fields", async t3 => {
-			const { log, logged } = logSetup(t3);
+			const { log, logged } = setupLog(t3);
 			await log({ level: "info", message: "hello", host_id: 99, host_name: "spoofed" });
 			t3.same(logged, [{ level: "info", message: "hello", host_id: 10, host_name: "host-10" }]);
 		});
 		t2.test("keeps instance fields for an instance assigned to this host", async t3 => {
-			const { log, logged, warnings } = logSetup(t3);
+			const { log, logged, warnings } = setupLog(t3);
 			await log({ level: "info", message: "hello", instance_id: 1, instance_name: "i1" });
 			t3.same(logged, [{
 				level: "info", message: "hello", instance_id: 1, instance_name: "i1", host_id: 10, host_name: "host-10",
@@ -526,21 +526,21 @@ t.test("HostConnection", async t1 => {
 			t3.same(warnings(), []);
 		});
 		t2.test("corrects an instance name which does not match the controller", async t3 => {
-			const { log, logged, warnings } = logSetup(t3);
+			const { log, logged, warnings } = setupLog(t3);
 			await log({ level: "info", message: "hi", instance_id: 1, instance_name: "wrong" });
 			t3.equal(logged[0].instance_name, "i1");
 			t3.same(warnings(), ["Got log message for instance id 1 named wrong which is named i1 on the controller"]);
 		});
 		for (const [name, id] of [["on another host", 2], ["that does not exist", 999]] as const) {
 			t2.test(`strips instance fields claiming an instance ${name}`, async t3 => {
-				const { log, logged, warnings } = logSetup(t3);
+				const { log, logged, warnings } = setupLog(t3);
 				await log({ level: "info", message: "hi", instance_id: id, instance_name: "x" });
 				t3.same(logged, [{ level: "info", message: "hi", host_id: 10, host_name: "host-10" }]);
 				t3.same(warnings(), [`Got bogus log message for instance id ${id}`]);
 			});
 		}
 		t2.test("suppresses warnings for five minutes", async t3 => {
-			const { log, logged, warnings } = logSetup(t3);
+			const { log, logged, warnings } = setupLog(t3);
 			let now = 1_000_000;
 			t3.capture(Date, "now", () => now);
 			const misnamed = { level: "info", message: "hi", instance_id: 1, instance_name: "wrong" };
@@ -557,15 +557,15 @@ t.test("HostConnection", async t1 => {
 	});
 
 	t1.test("handleInstancePlayerUpdateEvent()", async t2 => {
-		function playerSetup(t3: Test) {
+		function setupPlayer(t3: Test) {
 			const result = setup(t3);
 			addInstance(result.controller, 1, 10, "running");
-			const calls = recordHook(result.controller.hooks.playerEvent);
+			const calls = captureHook(result.controller.hooks.playerEvent);
 			return { ...result, calls };
 		}
 		const stats = new lib.PlayerStats({ join_count: 2 });
 		t2.test("marks the player online on join and invokes playerEvent", async t3 => {
-			const { controller, connection, calls } = playerSetup(t3);
+			const { controller, connection, calls } = setupPlayer(t3);
 			await connection.handleInstancePlayerUpdateEvent(
 				new lib.InstancePlayerUpdateEvent("join", "Alice", stats), addr({ instanceId: 1 }),
 			);
@@ -577,7 +577,7 @@ t.test("HostConnection", async t1 => {
 			t3.same(calls[0][1], { type: "join", name: "Alice", reason: undefined, stats });
 		});
 		t2.test("marks the player offline on leave", async t3 => {
-			const { controller, connection, calls } = playerSetup(t3);
+			const { controller, connection, calls } = setupPlayer(t3);
 			controller.users.createUser("Alice").notifyJoin(1);
 			await connection.handleInstancePlayerUpdateEvent(
 				new lib.InstancePlayerUpdateEvent("leave", "Alice", stats, "quit"), addr({ instanceId: 1 }),
@@ -586,7 +586,7 @@ t.test("HostConnection", async t1 => {
 			t3.equal(calls[0][1].reason, "quit");
 		});
 		t2.test("only stores stats on import", async t3 => {
-			const { controller, connection, calls } = playerSetup(t3);
+			const { controller, connection, calls } = setupPlayer(t3);
 			await connection.handleInstancePlayerUpdateEvent(
 				new lib.InstancePlayerUpdateEvent("import", "Alice", stats), addr({ instanceId: 1 }),
 			);
@@ -598,10 +598,10 @@ t.test("HostConnection", async t1 => {
 	});
 
 	t1.test("snoop handlers", async t2 => {
-		function snoopSetup(t3: Test) {
+		function setupSnoop(t3: Test) {
 			const result = setup(t3);
 			addInstance(result.controller, 1, 10, "running");
-			const calls = recordHook(result.controller.hooks.playerEvent);
+			const calls = captureHook(result.controller.hooks.playerEvent);
 			const stats = new lib.PlayerStats({ join_count: 1 });
 			result.controller.users.createUser("Alice").instanceStats.set(1, stats);
 			return { ...result, calls, stats };
@@ -610,7 +610,7 @@ t.test("HostConnection", async t1 => {
 		const fromHost = addr({ hostId: 10 });
 
 		t2.test("snoopInstanceAdminlistUpdateEvent() promotes and demotes", async t3 => {
-			const { controller, connection, calls, stats } = snoopSetup(t3);
+			const { controller, connection, calls, stats } = setupSnoop(t3);
 			await connection.snoopInstanceAdminlistUpdateEvent(
 				new lib.InstanceAdminlistUpdateEvent("Alice", true), fromInstance,
 			);
@@ -625,7 +625,7 @@ t.test("HostConnection", async t1 => {
 			]);
 		});
 		t2.test("snoopInstanceBanlistUpdateEvent() bans and unbans", async t3 => {
-			const { controller, connection, calls, stats } = snoopSetup(t3);
+			const { controller, connection, calls, stats } = setupSnoop(t3);
 			await connection.snoopInstanceBanlistUpdateEvent(
 				new lib.InstanceBanlistUpdateEvent("Alice", true, "griefing"), fromInstance,
 			);
@@ -642,7 +642,7 @@ t.test("HostConnection", async t1 => {
 			]);
 		});
 		t2.test("snoopInstanceWhitelistUpdateEvent() adds and removes", async t3 => {
-			const { controller, connection, calls, stats } = snoopSetup(t3);
+			const { controller, connection, calls, stats } = setupSnoop(t3);
 			await connection.snoopInstanceWhitelistUpdateEvent(
 				new lib.InstanceWhitelistUpdateEvent("Alice", true), fromInstance,
 			);
@@ -657,7 +657,7 @@ t.test("HostConnection", async t1 => {
 			]);
 		});
 		t2.test("ignore events that do not come from an instance", async t3 => {
-			const { controller, connection, calls } = snoopSetup(t3);
+			const { controller, connection, calls } = setupSnoop(t3);
 			await connection.snoopInstanceAdminlistUpdateEvent(
 				new lib.InstanceAdminlistUpdateEvent("Bob", true), fromHost,
 			);

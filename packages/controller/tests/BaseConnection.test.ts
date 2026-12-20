@@ -42,7 +42,7 @@ for (const Class of [TestRequest, TestFallbackRequest, TestEvent, TestSnoopedEve
 
 const v1 = "1.0.0" as lib.SourceVersion;
 
-function makeController(t1: Test, config: Record<string, unknown> = {}) {
+function setupController(t1: Test, config: Record<string, unknown> = {}) {
 	const logger = nullLogger();
 	const controllerConfig = new lib.ControllerConfig("controller", config as any);
 	const controller = new Controller(logger, {} as any, [], controllerConfig);
@@ -61,7 +61,7 @@ function makeController(t1: Test, config: Record<string, unknown> = {}) {
  * JsonVirtualConnector pair. register runs before the connection is made.
  */
 function setup(t1: Test, config: Record<string, unknown> = {}, register?: (controller: Controller) => void) {
-	const { controller, logger } = makeController(t1, config);
+	const { controller, logger } = setupController(t1, config);
 	register?.(controller);
 	const [connector, peerConnector] = JsonVirtualConnector.makePair(addr("controller"), addr({ controlId: 1 }));
 	const connection = new BaseConnection(connector as any, controller);
@@ -73,7 +73,7 @@ function setup(t1: Test, config: Record<string, unknown> = {}, register?: (contr
 
 /** BaseConnection on a WebSocket connector, which can disconnect */
 function setupWs(t1: Test) {
-	const { controller } = makeController(t1);
+	const { controller } = setupController(t1);
 	const logger = nullLogger();
 	t1.intercept(controller, "logger", { value: logger });
 	const connector = new TestWebSocketConnector(addr("controller"), addr({ controlId: 1 }));
