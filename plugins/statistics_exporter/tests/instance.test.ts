@@ -1,50 +1,31 @@
 import t, { type Test } from "tap";
-import * as lib from "@clusterio/lib";
-import { testInstance } from "@clusterio/host/testing";
-import { nullLogger } from "@clusterio/lib/testing";
-import type { InstancePluginContext } from "@clusterio/host";
-import load, * as instancePlugin from "../dist/node/instance.js";
+import { testInstancePlugin } from "@clusterio/host/testing";
+import { deferred, settle } from "@clusterio/lib/testing";
+import instanceEntrypoint, * as instancePlugin from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
-
-const info = plugin as lib.PluginNodeEnvInfo;
-lib.addPluginConfigFields([info]);
 
 const exportCommand = "/sc statistics_exporter.export()";
 
 // The gauges are shared by every test, so each instance gets its own id
 let nextInstanceId = 1;
 
-/** Instance running the plugin whose server answers the export command with the given responses */
-async function setup(test: Test, responses: (() => Promise<string>)[] = []) {
+/** Running instance with the plugin loaded, RCON answers with the given replies in order */
+async function load(t1: Test, ...replies: unknown[]) {
 	const instanceId = nextInstanceId;
 	nextInstanceId += 1;
-	const { instance, server, logs } = testInstance(test, {
+	const loaded = await testInstancePlugin(t1, {
+		plugin,
+		entrypoint: instanceEntrypoint,
 		configure: config => {
 			config.set("instance.id", instanceId);
 			config.set("factorio.enable_script_commands", true);
 		},
 	});
-	const commands: string[] = [];
-	test.intercept(server, "sendRcon", {
-		value: async (command: string) => {
-			commands.push(command);
-			const response = responses.shift();
-			if (!response) {
-				throw new Error("No response left for the export command");
-			}
-			return response();
-		},
-	});
-	await load({
-		instance, host: instance._host, plugin: info, logger: nullLogger(), plugins: {},
-	} as unknown as InstancePluginContext);
-	instance._status = "running";
-	return { instance, id: String(instanceId), commands, logs };
+	loaded.rcon.queue(...replies);
+	return { ...loaded, id: String(instanceId) };
 }
 
-function respond(stats: unknown) {
-	return async () => JSON.stringify(stats);
-}
+const json = (stats: unknown) => JSON.stringify(stats);
 
 function exportResult(fields: Record<string, unknown> = {}) {
 	return {
@@ -78,7 +59,7 @@ function series(gauge: { _values: Map<string, number> }, id: string) {
 t.test("statistics_exporter instance", async t1 => {
 	t1.test("gatherMetrics()", async t2 => {
 		t2.test("records every statistic of the export", async t3 => {
-			const { instance, id, commands } = await setup(t3, [respond(exportResult({
+			const { instance, id, rcon } = await load(t3, json(exportResult({
 				surface_statistics: {
 					nauvis: surface(
 						{
@@ -92,11 +73,11 @@ t.test("statistics_exporter instance", async t1 => {
 				platforms: {
 					"platform-1": { force: "player", surface: "platform-1", speed: 1, weight: 2 },
 				},
-			}))]);
+			})));
 
 			await instancePlugin.gatherMetrics(instance, "statistics_exporter");
 
-			t3.same(commands, [exportCommand]);
+			t3.same(rcon.commands(), [exportCommand]);
 			t3.equal(instancePlugin._instanceGameTicksTotal.labels(id).get(), 100);
 			t3.equal(instancePlugin._instancePlayerCount.labels(id).get(), 3);
 			// Kill counts are not item or fluid flows, so the output direction is not filled in
@@ -113,7 +94,7 @@ t.test("statistics_exporter instance", async t1 => {
 		});
 
 		t2.test("fills in the other direction of item and fluid flows", async t3 => {
-			const { instance, id } = await setup(t3, [respond(exportResult({
+			const { instance, id } = await load(t3, json(exportResult({
 				surface_statistics: {
 					nauvis: surface({
 						player: {
@@ -122,7 +103,7 @@ t.test("statistics_exporter instance", async t1 => {
 						},
 					}),
 				},
-			}))]);
+			})));
 
 			await instancePlugin.gatherMetrics(instance, "statistics_exporter");
 
@@ -137,7 +118,7 @@ t.test("statistics_exporter instance", async t1 => {
 		});
 
 		t2.test("keeps a value the other direction set earlier in the same export", async t3 => {
-			const { instance, id } = await setup(t3, [respond(exportResult({
+			const { instance, id } = await load(t3, json(exportResult({
 				surface_statistics: {
 					nauvis: surface({
 						player: {
@@ -145,7 +126,7 @@ t.test("statistics_exporter instance", async t1 => {
 						},
 					}),
 				},
-			}))]);
+			})));
 
 			await instancePlugin.gatherMetrics(instance, "statistics_exporter");
 
@@ -159,8 +140,9 @@ t.test("statistics_exporter instance", async t1 => {
 			const flows = {
 				player: { item_production_statistics: { input: { "iron-plate": 1 }, output: {} } },
 			};
-			const { instance, id } = await setup(t3, [
-				respond(exportResult({
+			const { instance, id } = await load(
+				t3,
+				json(exportResult({
 					surface_statistics: {
 						"nauvis": surface(flows, { input: { boiler: 1 }, output: {} }),
 						"platform-1": surface(flows, { input: { boiler: 2 }, output: {} }),
@@ -169,12 +151,12 @@ t.test("statistics_exporter instance", async t1 => {
 						"platform-1": { force: "player", surface: "platform-1", speed: 1, weight: 2 },
 					},
 				})),
-				respond(exportResult({
+				json(exportResult({
 					surface_statistics: {
 						nauvis: surface(flows, { input: { boiler: 3 }, output: {} }),
 					},
 				})),
-			]);
+			);
 
 			await instancePlugin.gatherMetrics(instance, "statistics_exporter");
 			await instancePlugin.gatherMetrics(instance, "statistics_exporter");
@@ -198,8 +180,8 @@ t.test("statistics_exporter instance", async t1 => {
 				},
 				platforms: { p: { force: "player", surface: "p", speed: 1, weight: 1 } },
 			});
-			const first = await setup(t3, [respond(stats)]);
-			const second = await setup(t3, [respond(stats)]);
+			const first = await load(t3, json(stats));
+			const second = await load(t3, json(stats));
 
 			await instancePlugin.gatherMetrics(first.instance, "statistics_exporter");
 			await instancePlugin.gatherMetrics(second.instance, "statistics_exporter");
@@ -211,7 +193,7 @@ t.test("statistics_exporter instance", async t1 => {
 		});
 
 		t2.test("rejects output that is not JSON", async t3 => {
-			const { instance } = await setup(t3, [async () => "An error occured\n"]);
+			const { instance } = await load(t3, "An error occured\n");
 			await t3.rejects(
 				instancePlugin.gatherMetrics(instance, "statistics_exporter"),
 				{ message: /^Error parsing statistics JSON: [^]+, content "An error occured\n"$/ },
@@ -219,76 +201,69 @@ t.test("statistics_exporter instance", async t1 => {
 		});
 
 		t2.test("sends the command with the plugin name", async t3 => {
-			const { instance } = await setup(t3, [respond(exportResult())]);
-			const sendRcon = t3.capture(instance, "sendRcon", instance.sendRcon);
+			const { instance, rcon } = await load(t3, json(exportResult()));
 			await instancePlugin.gatherMetrics(instance, "statistics_exporter");
-			t3.same(sendRcon.args(), [[exportCommand, false, "statistics_exporter"]]);
+			t3.same(rcon.calls, [[exportCommand, false, "statistics_exporter"]]);
 		});
 	});
 
 	t1.test("metrics hook", async t2 => {
 		t2.test("does nothing unless the instance is running", async t3 => {
-			const { instance, commands } = await setup(t3);
+			const { instance, rcon } = await load(t3);
 			for (const status of ["stopped", "starting", "stopping", "creating_save", "exporting_data"] as const) {
 				instance._status = status;
 				await instance.hooks.metrics.invoke();
 			}
-			t3.same(commands, []);
+			t3.same(rcon.calls, []);
 		});
 
 		t2.test("gathers statistics on every invocation while running", async t3 => {
-			const { instance, id, commands } = await setup(t3, [
-				respond(exportResult({ game_tick: 1 })),
-				respond(exportResult({ game_tick: 2 })),
-			]);
+			const { instance, id, rcon } = await load(
+				t3,
+				json(exportResult({ game_tick: 1 })),
+				json(exportResult({ game_tick: 2 })),
+			);
 			await instance.hooks.metrics.invoke();
 			await instance.hooks.metrics.invoke();
-			t3.equal(commands.length, 2);
+			t3.equal(rcon.calls.length, 2);
 			t3.equal(instancePlugin._instanceGameTicksTotal.labels(id).get(), 2);
 		});
 
 		t2.test("gathers once while auto paused", async t3 => {
-			const { instance, commands } = await setup(t3, [
-				respond(exportResult()),
-				respond(exportResult()),
-				respond(exportResult()),
-			]);
+			const { instance, rcon } = await load(t3, json(exportResult()), json(exportResult()), json(exportResult()));
 			instance._autoPause = true;
 			await instance.hooks.metrics.invoke();
 			await instance.hooks.metrics.invoke();
-			t3.equal(commands.length, 1);
+			t3.equal(rcon.calls.length, 1);
 
 			// A player joining unpauses the game
 			instance.playersOnline.add("player");
 			await instance.hooks.metrics.invoke();
-			t3.equal(commands.length, 2);
+			t3.equal(rcon.calls.length, 2);
 
 			// The gather while unpaused does not count for the next pause
 			instance.playersOnline.delete("player");
 			await instance.hooks.metrics.invoke();
 			await instance.hooks.metrics.invoke();
-			t3.equal(commands.length, 3);
+			t3.equal(rcon.calls.length, 3);
 		});
 
 		t2.test("returns after the command timeout, keeping the previous values", async t3 => {
-			let release!: (value: string) => void;
-			const { instance, id } = await setup(t3, [
-				respond(exportResult({ game_tick: 1 })),
-				() => new Promise<string>(resolve => { release = resolve; }),
-			]);
+			const reply = deferred<string>();
+			const { instance, id } = await load(t3, json(exportResult({ game_tick: 1 })), reply.promise);
 			instance.config.set("statistics_exporter.command_timeout", 0.01);
 
 			await instance.hooks.metrics.invoke();
 			await instance.hooks.metrics.invoke();
 			t3.equal(instancePlugin._instanceGameTicksTotal.labels(id).get(), 1);
 
-			release(JSON.stringify(exportResult({ game_tick: 2 })));
-			await new Promise(resolve => setImmediate(resolve));
+			reply.resolve(json(exportResult({ game_tick: 2 })));
+			await settle();
 			t3.equal(instancePlugin._instanceGameTicksTotal.labels(id).get(), 2);
 		});
 
 		t2.test("logs gather errors", async t3 => {
-			const { instance, logs } = await setup(t3, [async () => "not json"]);
+			const { instance, logs } = await load(t3, "not json");
 			await instance.hooks.metrics.invoke();
 			t3.match(logs.error.args(), [[/Error parsing statistics JSON/]]);
 		});
