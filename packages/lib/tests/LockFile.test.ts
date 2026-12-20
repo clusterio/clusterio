@@ -1,17 +1,15 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
+import { errorWithCode, interceptCalls, lockContents } from "@clusterio/lib/testing";
 
-const ownContent = `${process.pid} ${performance.timeOrigin}\n`;
-// The parent process (tap) is alive but isn't this process
-const otherContent = `${process.ppid}\n`;
-const exitedContent = "999999999\n";
+const { own: ownContent, other: otherContent, exited: exitedContent } = lockContents;
 const signalEvents = ["SIGINT", "SIGTERM", "SIGHUP", "uncaughtException"];
 
 // A lock in a fresh directory that is released when the test ends
-function setup(t1: any, handleSignals?: boolean) {
+function setup(t1: Test, handleSignals?: boolean) {
 	const dir = t1.testdir();
 	const filePath = path.join(dir, "test.lock");
 	const recoveryPath = `${filePath}.recovery`;
@@ -32,7 +30,7 @@ async function writeOld(filePath: string, content: string) {
 }
 
 // Runs takeOver right before the lock starts clearing a stale lock, as another process could
-function beforeRecovery(t1: any, takeOver: () => Promise<void>) {
+function beforeRecovery(t1: Test, takeOver: () => Promise<void>) {
 	const writeFile = fs.writeFile;
 	let done = false;
 	t1.intercept(fs, "writeFile", {
@@ -118,9 +116,7 @@ t.test("LockFile", async t1 => {
 		t2.test("treats a process it may not signal as running", async t3 => {
 			const { filePath, lock } = setup(t3);
 			await fs.writeFile(filePath, "12345\n");
-			t3.intercept(process, "kill", {
-				value: () => { throw Object.assign(new Error("not permitted"), { code: "EPERM" }); },
-			});
+			interceptCalls(t3, process, "kill").error = errorWithCode("not permitted", "EPERM");
 			await t3.rejects(lock.acquire(), new lib.LockFileExistsError(filePath));
 		});
 		t2.test("acquires a lock left by an earlier process with the same pid", async t3 => {
@@ -206,7 +202,7 @@ t.test("LockFile", async t1 => {
 			t3.intercept(fs, "writeFile", {
 				value: async (...args: Parameters<typeof fs.writeFile>) => {
 					if (String(args[0]) === recoveryPath) {
-						throw Object.assign(new Error("exists"), { code: "EEXIST" });
+						throw errorWithCode("exists", "EEXIST");
 					}
 					return await writeFile(...args);
 				},
@@ -224,8 +220,8 @@ t.test("LockFile", async t1 => {
 		t2.test("rejects other errors creating the recovery file", async t3 => {
 			const { filePath, lock } = setup(t3);
 			await fs.writeFile(filePath, exitedContent);
-			const error = Object.assign(new Error("denied"), { code: "EACCES" });
-			t3.intercept(fs, "writeFile", { value: async () => { throw error; } });
+			const error = errorWithCode("denied", "EACCES");
+			interceptCalls(t3, fs, "writeFile").error = error;
 			await t3.rejects(lock.acquire(), error);
 			t3.equal(await fs.readFile(filePath, "utf8"), exitedContent);
 		});
@@ -297,7 +293,7 @@ t.test("LockFile", async t1 => {
 		t2.test("ignores errors removing the lock file", async t3 => {
 			const { filePath, lock } = setup(t3);
 			await lock.acquire();
-			t3.intercept(fs, "unlink", { value: async () => { throw new Error("unlink failed"); } });
+			interceptCalls(t3, fs, "unlink").error = new Error("unlink failed");
 			await lock.release();
 			t3.equal((lock as any).state, "idle");
 			t3.equal(await fs.readFile(filePath, "utf8"), ownContent);

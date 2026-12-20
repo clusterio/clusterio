@@ -2,7 +2,7 @@ import t, { type Test } from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { testJsonSerialisable } from "@clusterio/lib/testing";
+import { exists, readJson, testJsonSerialisable } from "@clusterio/lib/testing";
 
 const CA = lib.ConfigAccess;
 
@@ -387,8 +387,6 @@ t.test("Config", async t1 => {
 	});
 
 	t1.test("save()", async t2 => {
-		const exists = (file: string) => fs.access(file).then(() => true, () => false);
-
 		t2.test("throws if there is no filepath", async t3 => {
 			const config = makeConfig();
 			config.set("alpha.foo", "b");
@@ -402,14 +400,14 @@ t.test("Config", async t1 => {
 		t2.test("saves when forced", async t3 => {
 			const filepath = path.join(t3.testdir(), "config.json");
 			await makeConfig("controller", {}, filepath).save(true);
-			t3.strictSame(JSON.parse(await fs.readFile(filepath, "utf8")), defaults);
+			t3.strictSame(await readJson(filepath), defaults);
 		});
 		t2.test("writes the config as JSON", async t3 => {
 			const filepath = path.join(t3.testdir(), "config.json");
 			const config = makeConfig("controller", full, filepath);
 			config.set("alpha.foo", "b");
 			await config.save();
-			t3.strictSame(JSON.parse(await fs.readFile(filepath, "utf8")), { ...full, "alpha.foo": "b" });
+			t3.strictSame(await readJson(filepath), { ...full, "alpha.foo": "b" });
 		});
 		t2.test("writes the file readable by the owner only", { skip: process.platform === "win32" }, async t3 => {
 			const filepath = path.join(t3.testdir(), "config.json");

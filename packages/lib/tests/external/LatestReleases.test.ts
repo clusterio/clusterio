@@ -1,13 +1,8 @@
-import t, { type Test } from "tap";
+import t from "tap";
 import * as lib from "@clusterio/lib";
+import { mockFetch } from "@clusterio/lib/testing";
 
 const releasesUrl = "https://factorio.com/api/latest-releases";
-
-function mockFetch(t1: Test, respond: () => Promise<Response>) {
-	const urls: unknown[] = [];
-	t1.intercept(globalThis, "fetch", { value: async (url: unknown) => { urls.push(url); return respond(); } });
-	return urls;
-}
 
 const sample = {
 	experimental: { alpha: "2.1.8", demo: "2.0.77", expansion: "2.1.8", headless: "2.1.8" },
@@ -16,26 +11,26 @@ const sample = {
 
 t.test("fetchLatestReleases()", async t1 => {
 	t1.test("returns the releases json", async t2 => {
-		const urls = mockFetch(t2, async () => Response.json(sample));
+		const fetch = mockFetch(t2, () => Response.json(sample));
 		t2.strictSame(await lib.fetchLatestReleases(), sample);
-		t2.strictSame(urls, [releasesUrl]);
+		t2.strictSame(fetch.urls(), [releasesUrl]);
 	});
 	t1.test("throws on HTTP error status", async t2 => {
-		mockFetch(t2, async () => new Response("{}", { status: 503, statusText: "Service Unavailable" }));
+		mockFetch(t2, () => new Response("{}", { status: 503, statusText: "Service Unavailable" }));
 		await t2.rejects(
 			lib.fetchLatestReleases(),
 			new Error(`Failed to fetch Factorio releases from ${releasesUrl}: HTTP 503 Service Unavailable`),
 		);
 	});
 	t1.test("throws on network error", async t2 => {
-		mockFetch(t2, async () => { throw new TypeError("fetch failed"); });
+		mockFetch(t2, () => { throw new TypeError("fetch failed"); });
 		await t2.rejects(
 			lib.fetchLatestReleases(),
 			new Error(`Failed to fetch Factorio releases from ${releasesUrl}: TypeError: fetch failed`),
 		);
 	});
 	t1.test("rejects a body that is not JSON", async t2 => {
-		mockFetch(t2, async () => new Response("<html>"));
+		mockFetch(t2, () => new Response("<html>"));
 		await t2.rejects(lib.fetchLatestReleases(), { name: "SyntaxError" });
 	});
 });

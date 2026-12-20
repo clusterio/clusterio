@@ -2,8 +2,9 @@ import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
+import { readJson, readZip } from "@clusterio/lib/testing";
 
 const buildModPath = fileURLToPath(import.meta.resolve("../build_mod.js"));
 
@@ -14,20 +15,6 @@ function modFixture(info: Record<string, unknown>, files: Record<string, any> = 
 		module: { "a.lua": "-- a" },
 		...files,
 	};
-}
-
-/** Files in a zip with their content */
-async function readZip(zipPath: string) {
-	const zip = await lib.ZipArchive.fromFile(zipPath);
-	try {
-		const files: Record<string, string> = {};
-		for (const [name, entry] of zip.entries) {
-			files[name] = (await zip.readEntry(entry)).toString();
-		}
-		return files;
-	} finally {
-		zip.close();
-	}
 }
 
 /** Files in a directory with their content, by posix path */
@@ -42,7 +29,7 @@ async function readTree(dir: string) {
 	return files;
 }
 
-function setup(t1: any, info: Record<string, unknown>, files: Record<string, any> = {}) {
+function setup(t1: Test, info: Record<string, unknown>, files: Record<string, any> = {}) {
 	const dir = t1.testdir({ mod: modFixture(info, files), output: {} });
 	const logs = t1.capture(console, "log");
 	return {
@@ -72,7 +59,7 @@ t.test("build()", async t1 => {
 			const { sourceDir, outputDir, logs } = setup(t3, info);
 			await lib.build({ build: true, pack: true, sourceDir, outputDir });
 			const zipPath = path.join(outputDir, "test_mod_1.2.3.zip");
-			t3.strictSame(await readZip(zipPath), {
+			t3.strictSame(Object.fromEntries(await readZip(zipPath)), {
 				"test_mod_1.2.3/control.lua": "-- control",
 				"test_mod_1.2.3/module/a.lua": "-- a",
 				"test_mod_1.2.3/info.json": JSON.stringify(info, null, "\t"),
@@ -89,7 +76,7 @@ t.test("build()", async t1 => {
 			const { sourceDir, outputDir } = setup(t3, info);
 			await lib.build({ build: true, pack: true, sourceDir, outputDir, modName: "custom" });
 			const files = await readZip(path.join(outputDir, "custom.zip"));
-			t3.ok(files["custom/info.json"]);
+			t3.ok(files.get("custom/info.json"));
 		});
 		t2.test("adds additional files from outside the source dir", async t3 => {
 			const { sourceDir, outputDir } = setup(t3, {
@@ -100,9 +87,9 @@ t.test("build()", async t1 => {
 			await fs.writeFile(path.join(sourceDir, "..", "shared", "shared.lua"), "-- shared");
 			await lib.build({ build: true, pack: true, sourceDir, outputDir });
 			const files = await readZip(path.join(outputDir, "test_mod_1.2.3.zip"));
-			t3.equal(files["test_mod_1.2.3/shared.lua"], "-- shared");
-			t3.equal(files["test_mod_1.2.3/x.lua"], "-- a");
-			t3.strictSame(JSON.parse(files["test_mod_1.2.3/info.json"]), info, "additional_files is left out");
+			t3.equal(files.get("test_mod_1.2.3/shared.lua"), "-- shared");
+			t3.equal(files.get("test_mod_1.2.3/x.lua"), "-- a");
+			t3.strictSame(JSON.parse(files.get("test_mod_1.2.3/info.json")!), info, "additional_files is left out");
 		});
 		t2.test("rejects and removes the zip when an additional file is missing", async t3 => {
 			const { sourceDir, outputDir } = setup(t3, { ...info, additional_files: { "x.lua": ["missing.lua"] } });
@@ -163,7 +150,7 @@ t.test("build()", async t1 => {
 			build: true, pack: true, sourceDir, outputDir, factorioVersion: "2.1", dependencies: ["base >= 2.1"],
 		});
 		const files = await readZip(path.join(outputDir, "test_mod_1.2.3.zip"));
-		t2.strictSame(JSON.parse(files["test_mod_1.2.3/info.json"]), {
+		t2.strictSame(JSON.parse(files.get("test_mod_1.2.3/info.json")!), {
 			...info, factorio_version: "2.1", dependencies: ["base >= 2.1"],
 		});
 	});
@@ -177,7 +164,7 @@ t.test("build()", async t1 => {
 		await lib.build({ build: true, pack: true, sourceDir, outputDir });
 		t2.strictSame((await fs.readdir(outputDir)).sort(), ["test_mod_1.0.0.zip", "test_mod_2.0.0.zip"]);
 		const files = await readZip(path.join(outputDir, "test_mod_1.0.0.zip"));
-		t2.strictSame(JSON.parse(files["test_mod_1.0.0/info.json"]), {
+		t2.strictSame(JSON.parse(files.get("test_mod_1.0.0/info.json")!), {
 			name: "test_mod", title: "Test", version: "1.0.0", factorio_version: "1.1",
 		});
 	});
@@ -256,7 +243,7 @@ t.test("command line", async t1 => {
 		);
 		t2.equal(code, 0, output);
 		t2.strictSame(await fs.readdir(path.join(dir, "out")), ["test_mod_1.2.3"]);
-		const built = JSON.parse(await fs.readFile(path.join(dir, "out", "test_mod_1.2.3", "info.json"), "utf8"));
+		const built = await readJson(path.join(dir, "out", "test_mod_1.2.3", "info.json"));
 		t2.equal(built.factorio_version, "2.1");
 	});
 	t1.test("rejects unknown options", async t2 => {

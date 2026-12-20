@@ -4,7 +4,9 @@ import path from "node:path";
 import stream from "node:stream";
 import yargs from "yargs";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/testing";
+import {
+	inTestdir, keepExitCode, nullLogger, pluginPackage, readJson, recordingLogger, setEnv,
+} from "@clusterio/lib/testing";
 
 // Stand-in for npm on PATH. Installs a local package directory the way npm does for a path
 // spec: symlinks it into node_modules and records it in package.json.
@@ -43,55 +45,19 @@ exec sh -c "\${command%\\"}"
 
 const installPackageJson = JSON.stringify({ name: "clusterio-install", private: true });
 
-function pluginPackage(pluginName: string, packageName: string, main?: string) {
-	return {
-		"package.json": JSON.stringify({
-			name: packageName, version: "1.0.0", keywords: ["clusterio-plugin"], ...(main ? { main } : {}),
-		}),
-		[main ?? "index.js"]: `exports.plugin = { name: ${JSON.stringify(pluginName)} };\n`,
-	};
-}
-
-// process.env only takes plain values, so t.intercept does not work on it
-function setEnv(t1: Test, name: string, value: string | undefined) {
-	const old = process.env[name];
-	const set = (v: string | undefined) => {
-		if (v === undefined) {
-			delete process.env[name];
-		} else {
-			process.env[name] = v;
-		}
-	};
-	set(value);
-	t1.teardown(() => set(old));
-}
-
 // Run the test in a fresh directory with the mock npm first on PATH
 async function setup(t1: Test, files: Record<string, any> = {}, mode?: string) {
-	const dir = t1.testdir({
-		bin: { npm: mockNpm },
-		...files,
-	});
+	const dir = inTestdir(t1, { bin: { npm: mockNpm }, ...files });
 	await fs.chmod(path.join(dir, "bin", "npm"), 0o755);
-	const oldCwd = process.cwd();
-	process.chdir(dir);
 	setEnv(t1, "PATH", `${path.join(dir, "bin")}${path.delimiter}${process.env.PATH}`);
 	setEnv(t1, "MOCK_NPM_MODE", mode);
-	t1.teardown(() => {
-		process.chdir(oldCwd);
-		process.exitCode = undefined;
-	});
+	keepExitCode(t1);
 	return dir;
 }
 
 function capturePrint(t1: Test) {
 	const log = t1.capture(console, "log");
 	return () => log().map(c => c.args.join(" "));
-}
-
-function captureLogs(t1: Test, logger: lib.Logger, level: "error" | "warn" | "info") {
-	const calls = t1.capture(logger, level);
-	return () => calls().map(c => String(c.args[0]));
 }
 
 async function pluginCommand(
@@ -107,10 +73,6 @@ async function pluginCommand(
 		pluginList,
 		pluginListPath,
 	);
-}
-
-async function readPluginList() {
-	return JSON.parse(await fs.readFile("plugin-list.json", "utf8"));
 }
 
 t.test("pluginCommand()", async t1 => {
@@ -179,13 +141,12 @@ t.test("isClusterioInstall()", async t1 => {
 t.test("handlePluginCommand()", async t1 => {
 	t1.test("install", async t2 => {
 		t2.test("refuses to run outside a Clusterio installation", async t3 => {
-			const dir = await setup(t3, { plugin: pluginPackage("my_plugin", "my_plugin_pkg") });
-			const logger = nullLogger();
-			const errors = captureLogs(t3, logger, "error");
+			const dir = await setup(t3, { plugin: pluginPackage("my_plugin_pkg", {}, "my_plugin") });
+			const { logger, messages } = recordingLogger();
 			const pluginList = new Map();
 			await pluginCommand(logger, pluginList, "install", path.join(dir, "plugin"));
 			t3.equal(process.exitCode, 1);
-			t3.match(errors(), [/is not a Clusterio installation/]);
+			t3.match(messages("error"), [/is not a Clusterio installation/]);
 			t3.equal(pluginList.size, 0);
 			await t3.rejects(fs.access("node_modules"));
 		});
@@ -193,7 +154,7 @@ t.test("handlePluginCommand()", async t1 => {
 		t2.test("installs and adds a plugin", async t3 => {
 			const dir = await setup(t3, {
 				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin", "my_plugin_pkg"),
+				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
 			});
 			const print = capturePrint(t3);
 			const logger = nullLogger();
@@ -203,7 +164,7 @@ t.test("handlePluginCommand()", async t1 => {
 			await pluginCommand(logger, pluginList, "install", spec);
 			t3.equal(process.exitCode, undefined);
 			t3.strictSame([...pluginList], [["my_plugin", "my_plugin_pkg"]]);
-			t3.strictSame(await readPluginList(), [["my_plugin", "my_plugin_pkg"]]);
+			t3.strictSame(await readJson("plugin-list.json"), [["my_plugin", "my_plugin_pkg"]]);
 			t3.strictSame(print(), ["Installed my_plugin"]);
 			// stdout and stderr may interleave either way, blank lines are dropped
 			t3.strictSame(log().map(c => c.args).sort(), [
@@ -215,7 +176,7 @@ t.test("handlePluginCommand()", async t1 => {
 		t2.test("reports a plugin that is already installed", async t3 => {
 			const dir = await setup(t3, {
 				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin", "my_plugin_pkg"),
+				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
 			});
 			const print = capturePrint(t3);
 			const pluginList = new Map();
@@ -235,7 +196,7 @@ t.test("handlePluginCommand()", async t1 => {
 		t2.test("reports a listed plugin whose package was just installed", async t3 => {
 			const dir = await setup(t3, {
 				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin", "my_plugin_pkg"),
+				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
 			});
 			const print = capturePrint(t3);
 			const pluginList = new Map([["my_plugin", "my_plugin_pkg"]]);
@@ -249,35 +210,34 @@ t.test("handlePluginCommand()", async t1 => {
 				"package.json": installPackageJson,
 				"lib": { "package.json": JSON.stringify({ name: "not_a_plugin" }) },
 			});
-			const logger = nullLogger();
-			const warnings = captureLogs(t3, logger, "warn");
-			const errors = captureLogs(t3, logger, "error");
+			const { logger, messages } = recordingLogger();
 			const pluginList = new Map();
 			const spec = path.join(dir, "lib");
 			await pluginCommand(logger, pluginList, "install", spec);
 			t3.equal(process.exitCode, 1);
 			t3.equal(pluginList.size, 0);
-			t3.strictSame(warnings(), [`not_a_plugin@file:${spec} is not a clusterio-plugin`]);
-			t3.strictSame(errors(), [`${spec} was installed but did not provide any plugins`]);
+			t3.strictSame(messages("warn"), [
+				"npm warn something",
+				`not_a_plugin@file:${spec} is not a clusterio-plugin`,
+			]);
+			t3.strictSame(messages("error"), [`${spec} was installed but did not provide any plugins`]);
 		});
 
 		t2.test("fails when npm exits with an error", async t3 => {
 			const dir = await setup(t3, { "package.json": installPackageJson }, "fail");
-			const logger = nullLogger();
-			const log = t3.capture(logger, "log");
-			const errors = captureLogs(t3, logger, "error");
+			const { logger, messages } = recordingLogger();
 			const pluginList = new Map();
 			await pluginCommand(logger, pluginList, "install", "some-package");
 			t3.equal(process.exitCode, 1);
 			t3.equal(pluginList.size, 0);
-			t3.strictSame(errors(), ["Failed to install some-package: npm install exited with code 3"]);
-			t3.ok(log().some(c => c.args[0] === "warn" && c.args[1] === "npm error failed"));
+			t3.strictSame(messages("error"), ["Failed to install some-package: npm install exited with code 3"]);
+			t3.ok(messages("warn").includes("npm error failed"));
 		});
 
 		t2.test("runs npm.cmd through the shell on Windows", async t3 => {
 			const dir = await setup(t3, {
 				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin", "my_plugin_pkg"),
+				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
 			});
 			// Only npm.cmd is on PATH, and a .cmd file only runs through a shell
 			await fs.rename(path.join(dir, "bin", "npm"), path.join(dir, "bin", "npm.js"));
@@ -297,11 +257,10 @@ t.test("handlePluginCommand()", async t1 => {
 		t2.test("fails when npm cannot be started", async t3 => {
 			await setup(t3, { "package.json": installPackageJson, "empty": {} });
 			setEnv(t3, "PATH", path.resolve("empty"));
-			const logger = nullLogger();
-			const errors = captureLogs(t3, logger, "error");
+			const { logger, messages } = recordingLogger();
 			await pluginCommand(logger, new Map(), "install", "some-package");
 			t3.equal(process.exitCode, 1);
-			t3.match(errors(), [/^Failed to install some-package: spawn npm ENOENT/]);
+			t3.match(messages("error"), [/^Failed to install some-package: spawn npm ENOENT/]);
 		});
 
 		t2.test("matches package specs by name when npm changes nothing", async t3 => {
@@ -341,7 +300,7 @@ t.test("handlePluginCommand()", async t1 => {
 		t2.test("reads dependencies of a package.json without any", async t3 => {
 			const dir = await setup(t3, {
 				"package.json": JSON.stringify({ dependencies: { "@clusterio/ctl": "^2.0.0" } }),
-				"plugin": pluginPackage("my_plugin", "my_plugin_pkg"),
+				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
 			});
 			const print = capturePrint(t3);
 			await pluginCommand(nullLogger(), new Map(), "install", path.join(dir, "plugin"));
@@ -351,21 +310,21 @@ t.test("handlePluginCommand()", async t1 => {
 
 	t1.test("add", async t2 => {
 		t2.test("adds a plugin by absolute path", async t3 => {
-			const dir = await setup(t3, { plugin: pluginPackage("my_plugin", "my_plugin_pkg") });
+			const dir = await setup(t3, { plugin: pluginPackage("my_plugin_pkg", {}, "my_plugin") });
 			const print = capturePrint(t3);
 			const pluginList = new Map();
 			const pluginPath = path.join(dir, "plugin");
 			await pluginCommand(nullLogger(), pluginList, "add", pluginPath);
 			t3.equal(process.exitCode, undefined);
 			t3.strictSame([...pluginList], [["my_plugin", pluginPath]]);
-			t3.strictSame(await readPluginList(), [["my_plugin", pluginPath]]);
+			t3.strictSame(await readJson("plugin-list.json"), [["my_plugin", pluginPath]]);
 			t3.strictSame(print(), ["Added my_plugin"]);
 		});
 
 		t2.test("resolves relative paths", async t3 => {
 			const dir = await setup(t3, {
-				work: { a: pluginPackage("a", "a_pkg") },
-				b: pluginPackage("b", "b_pkg"),
+				work: { a: pluginPackage("a_pkg", {}, "a") },
+				b: pluginPackage("b_pkg", {}, "b"),
 			});
 			process.chdir(path.join(dir, "work"));
 			capturePrint(t3);
@@ -377,31 +336,29 @@ t.test("handlePluginCommand()", async t1 => {
 		});
 
 		t2.test("warns for a bare path outside a Clusterio installation", async t3 => {
-			await setup(t3, { plugin: pluginPackage("my_plugin", "my_plugin_pkg") });
+			await setup(t3, { plugin: pluginPackage("my_plugin_pkg", {}, "my_plugin") });
 			capturePrint(t3);
-			const logger = nullLogger();
-			const warnings = captureLogs(t3, logger, "warn");
+			const { logger, messages } = recordingLogger();
 			const pluginList = new Map();
 			await pluginCommand(logger, pluginList, "add", "plugin");
 			t3.equal(process.exitCode, undefined);
-			t3.match(warnings(), [/is not a Clusterio installation/]);
+			t3.match(messages("warn"), [/is not a Clusterio installation/]);
 			t3.strictSame([...pluginList], [["my_plugin", "plugin"]]);
 		});
 
 		t2.test("does not warn for a bare path inside a Clusterio installation", async t3 => {
 			await setup(t3, {
 				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin", "my_plugin_pkg"),
+				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
 			});
 			capturePrint(t3);
-			const logger = nullLogger();
-			const warnings = captureLogs(t3, logger, "warn");
+			const { logger, messages } = recordingLogger();
 			await pluginCommand(logger, new Map(), "add", "plugin");
-			t3.strictSame(warnings(), []);
+			t3.strictSame(messages("warn"), []);
 		});
 
 		t2.test("uses the main field of package.json", async t3 => {
-			const dir = await setup(t3, { plugin: pluginPackage("my_plugin", "my_plugin_pkg", "entry.js") });
+			const dir = await setup(t3, { plugin: pluginPackage("my_plugin_pkg", { main: "entry.js" }, "my_plugin") });
 			capturePrint(t3);
 			const pluginList = new Map();
 			await pluginCommand(nullLogger(), pluginList, "add", path.join(dir, "plugin"));
@@ -410,13 +367,12 @@ t.test("handlePluginCommand()", async t1 => {
 
 		t2.test("fails when the plugin cannot be imported", async t3 => {
 			const dir = await setup(t3);
-			const logger = nullLogger();
-			const errors = captureLogs(t3, logger, "error");
+			const { logger, messages } = recordingLogger();
 			const pluginList = new Map();
 			const pluginPath = path.join(dir, "missing");
 			await pluginCommand(logger, pluginList, "add", pluginPath);
 			t3.equal(process.exitCode, 1);
-			t3.match(errors(), [`Unable to import plugin info from ${pluginPath}:\n`]);
+			t3.match(messages("error"), [`Unable to import plugin info from ${pluginPath}:\n`]);
 			t3.equal(pluginList.size, 0);
 		});
 
@@ -424,23 +380,21 @@ t.test("handlePluginCommand()", async t1 => {
 			const dir = await setup(t3, {
 				plugin: { "package.json": JSON.stringify({ name: "x" }), "index.js": "exports.other = 1;\n" },
 			});
-			const logger = nullLogger();
-			const errors = captureLogs(t3, logger, "error");
+			const { logger, messages } = recordingLogger();
 			const pluginList = new Map();
 			await pluginCommand(logger, pluginList, "add", path.join(dir, "plugin"));
 			t3.equal(process.exitCode, 1);
-			t3.strictSame(errors(), ["Plugin does not correctly export a 'plugin' object"]);
+			t3.strictSame(messages("error"), ["Plugin does not correctly export a 'plugin' object"]);
 			t3.equal(pluginList.size, 0);
 		});
 
 		t2.test("fails when a plugin with the same name is listed", async t3 => {
-			const dir = await setup(t3, { plugin: pluginPackage("my_plugin", "my_plugin_pkg") });
-			const logger = nullLogger();
-			const errors = captureLogs(t3, logger, "error");
+			const dir = await setup(t3, { plugin: pluginPackage("my_plugin_pkg", {}, "my_plugin") });
+			const { logger, messages } = recordingLogger();
 			const pluginList = new Map([["my_plugin", "elsewhere"]]);
 			await pluginCommand(logger, pluginList, "add", path.join(dir, "plugin"));
 			t3.equal(process.exitCode, 1);
-			t3.strictSame(errors(), ["Plugin with the same my_plugin already exists"]);
+			t3.strictSame(messages("error"), ["Plugin with the same my_plugin already exists"]);
 			t3.strictSame([...pluginList], [["my_plugin", "elsewhere"]]);
 			await t3.rejects(fs.access("plugin-list.json"));
 		});
@@ -454,17 +408,16 @@ t.test("handlePluginCommand()", async t1 => {
 			await pluginCommand(nullLogger(), pluginList, "remove", "a");
 			t3.equal(process.exitCode, undefined);
 			t3.strictSame([...pluginList], [["b", "pb"]]);
-			t3.strictSame(await readPluginList(), [["b", "pb"]]);
+			t3.strictSame(await readJson("plugin-list.json"), [["b", "pb"]]);
 			t3.strictSame(print(), ["Removed a"]);
 		});
 		t2.test("fails for a plugin that is not listed", async t3 => {
 			await setup(t3);
-			const logger = nullLogger();
-			const errors = captureLogs(t3, logger, "error");
+			const { logger, messages } = recordingLogger();
 			const pluginList = new Map([["a", "pa"]]);
 			await pluginCommand(logger, pluginList, "remove", "b");
 			t3.equal(process.exitCode, 1);
-			t3.strictSame(errors(), ["Plugin with name b does not exist"]);
+			t3.strictSame(messages("error"), ["Plugin with name b does not exist"]);
 			t3.strictSame([...pluginList], [["a", "pa"]]);
 			await t3.rejects(fs.access("plugin-list.json"));
 		});
@@ -520,7 +473,7 @@ t.test("handleConfigCommand()", async t1 => {
 		const file = path.join(dir, "config.json");
 		const config = new lib.CtlConfig("control", undefined, file);
 		const lock = new lib.LockFile(`${file}.lock`);
-		return { logger: nullLogger(), file, config, lock };
+		return { ...recordingLogger(), file, config, lock };
 	}
 
 	async function run(
@@ -529,10 +482,6 @@ t.test("handleConfigCommand()", async t1 => {
 		rest: Record<string, unknown> = {},
 	) {
 		await lib.handleConfigCommand(logger, { _: ["config", command], ...rest }, config, lock);
-	}
-
-	async function readConfig(file: string) {
-		return JSON.parse(await fs.readFile(file, "utf8"));
 	}
 
 	t1.test("create does nothing", async t2 => {
@@ -565,9 +514,8 @@ t.test("handleConfigCommand()", async t1 => {
 		});
 		t2.test("logs an unknown field", async t3 => {
 			const ctx = await setupConfig(t3);
-			const errors = captureLogs(t3, ctx.logger, "error");
 			await run(ctx, "show", { field: "ctl.nope" });
-			t3.strictSame(errors(), ["No field named 'ctl.nope'"]);
+			t3.strictSame(ctx.messages("error"), ["No field named 'ctl.nope'"]);
 		});
 		t2.test("rethrows other errors", async t3 => {
 			const ctx = await setupConfig(t3);
@@ -581,7 +529,7 @@ t.test("handleConfigCommand()", async t1 => {
 			const ctx = await setupConfig(t3);
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay", value: "5" });
 			t3.equal(ctx.config.get("ctl.max_reconnect_delay"), 5);
-			t3.equal((await readConfig(ctx.file))["ctl.max_reconnect_delay"], 5);
+			t3.equal((await readJson(ctx.file))["ctl.max_reconnect_delay"], 5);
 			await t3.rejects(fs.access(`${ctx.file}.lock`), "releases the lock");
 		});
 		t2.test("sets the field to null without a value", async t3 => {
@@ -589,7 +537,7 @@ t.test("handleConfigCommand()", async t1 => {
 			ctx.config.set("ctl.controller_url", "http://x/");
 			await run(ctx, "set", { field: "ctl.controller_url" });
 			t3.equal(ctx.config.get("ctl.controller_url"), null);
-			t3.equal((await readConfig(ctx.file))["ctl.controller_url"], null);
+			t3.equal((await readJson(ctx.file))["ctl.controller_url"], null);
 		});
 		t2.test("reads the value from stdin", async t3 => {
 			const ctx = await setupConfig(t3);
@@ -605,18 +553,16 @@ t.test("handleConfigCommand()", async t1 => {
 		});
 		t2.test("logs an unknown field", async t3 => {
 			const ctx = await setupConfig(t3);
-			const errors = captureLogs(t3, ctx.logger, "error");
 			await run(ctx, "set", { field: "ctl.nope", value: "1" });
-			t3.strictSame(errors(), ["No field named 'ctl.nope'"]);
+			t3.strictSame(ctx.messages("error"), ["No field named 'ctl.nope'"]);
 			await t3.rejects(fs.access(ctx.file));
 			await t3.rejects(fs.access(`${ctx.file}.lock`), "releases the lock");
 		});
 		t2.test("logs an invalid value", async t3 => {
 			const ctx = await setupConfig(t3);
-			const errors = captureLogs(t3, ctx.logger, "error");
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay", value: "abc" });
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay" });
-			t3.strictSame(errors(), [
+			t3.strictSame(ctx.messages("error"), [
 				"Expected type of ctl.max_reconnect_delay to be number, not string",
 				"Field ctl.max_reconnect_delay cannot be null",
 			]);

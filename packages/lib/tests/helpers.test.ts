@@ -1,14 +1,9 @@
 import stream from "node:stream";
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { mockClock, recordingLogger } from "@clusterio/lib/testing";
+import { interceptCalls, mockClock, recordingLogger, settle } from "@clusterio/lib/testing";
 
 const nbsp = "\u{A0}";
-
-// Resolves after pending promise callbacks and I/O callbacks have run
-function settle() {
-	return new Promise(resolve => { setImmediate(resolve); });
-}
 
 t.test("basicType()", async t1 => {
 	t1.test("returns typeof for most values", async t2 => {
@@ -61,18 +56,18 @@ t.test("timeout()", async t1 => {
 		await t2.rejects(lib.timeout(Promise.reject(new Error("test")), 1000, "timeout"), new Error("test"));
 	});
 	t1.test("clears the timer when the promise settles first", async t2 => {
-		const cleared = t2.capture(globalThis, "clearTimeout", clearTimeout);
+		const clock = mockClock(t2);
 		await lib.timeout(Promise.resolve("value"), 60_000, "timeout");
-		t2.equal(cleared.calls.length, 1);
-		t2.ok(cleared.calls[0].args[0], "a timer was cleared");
+		t2.equal(clock.timers.length, 1);
+		t2.strictSame(clock.pending(), [], "the timer was cleared");
 	});
 });
 
 t.test("createShutdownGuard()", async t1 => {
 	// process.exit never returns, so the stand-in can throw to stop the guard
-	function setup(t2: any, callback: () => Promise<unknown>, exitImpl = () => undefined as never) {
+	function setup(t2: Test, callback: () => Promise<unknown>, exitImpl = () => undefined as never) {
 		const { logger, records } = recordingLogger();
-		const exit = t2.capture(process, "exit", exitImpl);
+		const exit = interceptCalls(t2, process, "exit", exitImpl);
 		const guard = lib.createShutdownGuard(logger, "SIGINT", callback);
 		return { guard, messages: records, exit };
 	}
@@ -99,7 +94,7 @@ t.test("createShutdownGuard()", async t1 => {
 			["info", "Caught SIGINT, shutting down"],
 			["fatal", "Caught second SIGINT, terminating immediately"],
 		]);
-		t2.strictSame(exit.calls.map((call: any) => call.args), [[1]]);
+		t2.strictSame(exit.calls, [[1]]);
 	});
 	t1.test("exits if the callback rejects", async t2 => {
 		const error = new Error("test");
@@ -111,7 +106,7 @@ t.test("createShutdownGuard()", async t1 => {
 			["fatal", "Error during shutdown, terminating immediately"],
 			["fatal", error.stack],
 		]);
-		t2.strictSame(exit.calls.map((call: any) => call.args), [[1]]);
+		t2.strictSame(exit.calls, [[1]]);
 	});
 });
 

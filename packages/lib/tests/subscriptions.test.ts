@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import {
-	addr, linkPair, nullLogger, recordedLink, settle, TestWebSocketConnector,
+	addr, linkPair, mockClock, nullLogger, permissionRecorder, recordedLink, settle, TestWebSocketConnector,
 } from "@clusterio/lib/testing";
 
 const controller = addr("controller");
@@ -75,20 +75,6 @@ const empty = () => lib.SubscriptionFilters.empty();
 const item = (id: number, updatedAtMs: number, extra: object = {}): Item => ({
 	id, updatedAtMs, isDeleted: false, ...extra,
 });
-
-/** User denying one permission and recording the checks */
-function mockUser(denied?: string) {
-	const checked: string[] = [];
-	const user = {
-		checkPermission(permission: string) {
-			checked.push(permission);
-			if (permission === denied) {
-				throw new lib.PermissionError("Permission denied");
-			}
-		},
-	} as unknown as lib.IUser;
-	return { user, checked };
-}
 
 t.test("SubscriptionFilters", async t1 => {
 	t1.test("SubscriptionFilters.all()", async t2 => {
@@ -292,7 +278,7 @@ t.test("SubscriptionRequest", async t1 => {
 
 	t1.test("SubscriptionRequest.permission()", async t2 => {
 		function check(data: unknown, denied?: string) {
-			const { user, checked } = mockUser(denied);
+			const { user, checked } = permissionRecorder(denied);
 			const message = new lib.MessageRequest(1, control1, controller, "SubscriptionRequest", data);
 			lib.SubscriptionRequest.permission(user, message);
 			return checked;
@@ -477,7 +463,7 @@ t.test("SubscriptionController", async t1 => {
 
 		t2.test("removes subscriptions with a string permission the user lost", async t3 => {
 			const { subscriptions, controls, broadcastAll } = await setupPermission();
-			subscriptions.checkLinkPermissions(controls[0].link, mockUser("StringPermission").user);
+			subscriptions.checkLinkPermissions(controls[0].link, permissionRecorder("StringPermission").user);
 			broadcastAll();
 			t3.strictSame(controls[0].events(), ["TestEvent", "FunctionPermissionEvent"]);
 			t3.equal(controls[1].events().length, 3, "other links keep their subscriptions");
@@ -485,14 +471,14 @@ t.test("SubscriptionController", async t1 => {
 
 		t2.test("removes subscriptions with a function permission the user lost", async t3 => {
 			const { subscriptions, controls, broadcastAll } = await setupPermission();
-			subscriptions.checkLinkPermissions(controls[0].link, mockUser("FunctionPermission").user);
+			subscriptions.checkLinkPermissions(controls[0].link, permissionRecorder("FunctionPermission").user);
 			broadcastAll();
 			t3.strictSame(controls[0].events(), ["TestEvent", "StringPermissionEvent"]);
 		});
 
 		t2.test("keeps subscriptions the user has permission for", async t3 => {
 			const { subscriptions, controls, broadcastAll } = await setupPermission();
-			const { user, checked } = mockUser();
+			const { user, checked } = permissionRecorder();
 			subscriptions.checkLinkPermissions(controls[0].link, user);
 			broadcastAll();
 			t3.equal(controls[0].events().length, 3);
@@ -727,15 +713,13 @@ function connected() {
 
 // Control whose requests are recorded, answered with respond().
 function recorded() {
-	const { link: control, connector, sent } = recordedLink(control1, controller);
+	const { link: control, connector, sent, log, receive } = recordedLink(control1, controller);
 	const requests = () => sent.filter(m => m.name === "SubscriptionRequest").map(m => m.data.toJSON());
 	const respond = (value: boolean, index = -1) => {
-		connector.emit("message", new lib.MessageResponse(1, controller, sent.at(index).src, value));
+		receive(new lib.MessageResponse(1, controller, sent.at(index).src, value));
 	};
-	return { control, connector, sent, requests, respond };
+	return { control, connector, sent, log, receive, requests, respond };
 }
-
-const nextTimeout = () => new Promise(resolve => { setTimeout(resolve); });
 
 t.test("EventSubscriber", async t1 => {
 	t1.test("constructor()", async t2 => {
@@ -804,55 +788,56 @@ t.test("EventSubscriber", async t1 => {
 
 		t2.test("replaces with the filters when the last callback unsubscribes", async t3 => {
 			const { control, requests } = recorded();
+			const clock = mockClock(t3);
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			const unsubscribe1 = subscriber.subscribe(() => {});
 			const unsubscribe2 = subscriber.subscribe(() => {});
 			unsubscribe1();
-			await nextTimeout();
+			clock.advance(0);
 			t3.equal(requests().length, 1);
 			unsubscribe2();
-			await nextTimeout();
+			clock.advance(0);
 			t3.strictSame(requests().at(-1), ["TestEvent", "replace", -1, []]);
 		});
 
 		t2.test("delays unsubscribing so a resubscribe in the same tick sends nothing", async t3 => {
 			const { control, requests } = recorded();
+			const clock = mockClock(t3);
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			const unsubscribe = subscriber.subscribe(() => {});
 			unsubscribe();
 			subscriber.subscribe(() => {});
-			await nextTimeout();
+			clock.advance(0);
 			t3.equal(requests().length, 1);
 		});
 
 		t2.test("unsubscribes without setImmediate, which browsers lack", async t3 => {
 			const { control, requests } = recorded();
+			const clock = mockClock(t3);
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			const unsubscribe = subscriber.subscribe(() => {});
-			const original = globalThis.setImmediate;
-			delete (globalThis as any).setImmediate;
-			try {
-				unsubscribe();
-			} finally {
-				globalThis.setImmediate = original;
-			}
-			await nextTimeout();
+			const immediate = t3.intercept(globalThis, "setImmediate", { value: undefined });
+			unsubscribe();
+			immediate.restore();
+			clock.advance(0);
 			t3.equal(requests().length, 2);
 		});
 
 		t2.test("ignores repeated calls of the returned function", async t3 => {
 			const { control, requests } = recorded();
+			const clock = mockClock(t3);
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			const unsubscribe = subscriber.subscribe(() => {});
 			unsubscribe();
-			await nextTimeout();
+			clock.advance(0);
 			unsubscribe();
-			await nextTimeout();
+			clock.advance(0);
 			t3.equal(requests().length, 2);
 		});
 
 		t2.test("calls every subscribed callback with received events", async t3 => {
 			const { control, subscriptions } = connected();
+			const clock = mockClock(t3);
 			subscriptions.handle(TestEvent);
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			const calls: unknown[] = [];
@@ -861,7 +846,7 @@ t.test("EventSubscriber", async t1 => {
 			await settle();
 			calls.length = 0;
 			unsubscribe();
-			await nextTimeout();
+			clock.advance(0);
 			subscriptions.broadcast(new TestEvent() as any);
 			t3.strictSame(calls, [["b", new TestEvent(), true]]);
 		});
@@ -1108,26 +1093,24 @@ t.test("EventSubscriber", async t1 => {
 		});
 
 		t2.test("logs unexpected errors and stores them", async t3 => {
-			const { control } = recorded();
-			const errors = t3.capture(control.logger, "error");
+			const { control, log } = recorded();
 			t3.capture(control, "sendTo", async () => { throw new Error("boom"); });
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			const calls: unknown[] = [];
 			subscriber.subscribe((event, synced) => { calls.push([event, synced]); });
 			await settle();
-			t3.match(errors.args(), [[/^Unexpected error updating TestEvent subscription:\nError: boom/]]);
+			t3.match(log.messages("error"), [/^Unexpected error updating TestEvent subscription:\nError: boom/]);
 			t3.match(subscriber.error, { message: "boom" });
 			t3.strictSame(calls, [[null, false]]);
 		});
 
 		t2.test("does not log SessionLost", async t3 => {
-			const { control, connector } = recorded();
-			const errors = t3.capture(control.logger, "error");
+			const { control, connector, log } = recorded();
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			subscriber.subscribe(() => {});
 			connector.emit("close");
 			await settle();
-			t3.strictSame(errors.args(), []);
+			t3.strictSame(log.messages("error"), []);
 			t3.type(subscriber.error, lib.SessionLost);
 		});
 
@@ -1207,10 +1190,10 @@ t.test("EventSubscriber", async t1 => {
 
 t.test("ValueSubscriber", async t1 => {
 	function setupValue() {
-		const { control, connector } = recorded();
-		const subscriber = new lib.ValueSubscriber(ValueEvent, control);
+		const recording = recorded();
+		const subscriber = new lib.ValueSubscriber(ValueEvent, recording.control);
 		const receive = (value: Item) => {
-			connector.emit("message", new lib.MessageEvent(1, controller, control1, "ValueEvent", { value }));
+			recording.receive(new lib.MessageEvent(1, controller, control1, "ValueEvent", { value }));
 		};
 		return { subscriber, receive };
 	}
@@ -1268,12 +1251,12 @@ t.test("ValueSubscriber", async t1 => {
 
 t.test("MapSubscriber", async t1 => {
 	function setupMap() {
-		const { control, connector, requests } = recorded();
-		const subscriber = new lib.MapSubscriber(MapEvent, control);
+		const recording = recorded();
+		const subscriber = new lib.MapSubscriber(MapEvent, recording.control);
 		const receive = (...updates: Item[]) => {
-			connector.emit("message", new lib.MessageEvent(1, controller, control1, "MapEvent", { updates }));
+			recording.receive(new lib.MessageEvent(1, controller, control1, "MapEvent", { updates }));
 		};
-		return { subscriber, receive, connector, requests, logger: control.logger };
+		return { ...recording, subscriber, receive };
 	}
 
 	t1.test("_handleEvent()", async t2 => {
@@ -1294,16 +1277,15 @@ t.test("MapSubscriber", async t1 => {
 		});
 
 		t2.test("warns about changed content with the same timestamp", async t3 => {
-			const { receive, logger } = setupMap();
-			const warnings = t3.capture(logger, "warn");
+			const { receive, log } = setupMap();
 			receive(item(1, 10, { foo: "a" }));
 			receive(item(1, 10, { foo: "a" }));
-			t3.strictSame(warnings.args(), [], "identical updates are fine");
+			t3.strictSame(log.messages("warn"), [], "identical updates are fine");
 			receive(item(1, 10, { foo: "b" }));
-			t3.strictSame(warnings.args(), [[
+			t3.strictSame(log.messages("warn"), [
 				"MapEvent contains update for value with id 1 that has an identical updatedAtMs timestamp " +
 				"but differing content",
-			]]);
+			]);
 		});
 	});
 

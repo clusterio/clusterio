@@ -6,6 +6,20 @@ type Method = (...args: any[]) => any;
 type MethodKeys<O> = { [K in keyof O]: O[K] extends Method ? K : never }[keyof O];
 type Entry = { value: unknown } | { error: unknown };
 
+/** Recorded calls and answer controls returned by interceptCalls */
+export type CallInterceptor<Args extends unknown[]> = {
+	/** Arguments of each call */
+	calls: Args[],
+	/** Answers calls when nothing is queued and no error is set */
+	respond: (...args: Args) => unknown,
+	/** Thrown by every call while set */
+	error: unknown,
+	/** Return values for the next calls, one per call */
+	queue(...values: unknown[]): CallInterceptor<Args>,
+	/** Errors for the next calls to throw, one per call */
+	queueError(...errors: unknown[]): CallInterceptor<Args>,
+};
+
 /**
  * Replace a method with one that records each call and answers from a
  * queue, a persistent error or a responder, in that order. Calls to an
@@ -29,20 +43,15 @@ export function interceptCalls<O extends object, K extends MethodKeys<O>>(
 	const original = target[method] as Method;
 	const isAsync = options.async ?? original?.constructor?.name === "AsyncFunction";
 	const queued: Entry[] = [];
-	const intercepted = {
-		/** Arguments of each call */
-		calls: [] as Args[],
-		/** Answers calls when nothing is queued and no error is set */
-		respond: respond ?? ((..._args: Args): unknown => undefined),
-		/** Thrown by every call while set */
-		error: undefined as unknown,
-		/** Return values for the next calls, one per call */
-		queue(...values: unknown[]) {
+	const intercepted: CallInterceptor<Args> = {
+		calls: [],
+		respond: respond ?? (() => undefined),
+		error: undefined,
+		queue(...values) {
 			queued.push(...values.map(value => ({ value })));
 			return intercepted;
 		},
-		/** Errors for the next calls to throw, one per call */
-		queueError(...errors: unknown[]) {
+		queueError(...errors) {
 			queued.push(...errors.map(error => ({ error })));
 			return intercepted;
 		},
@@ -85,6 +94,24 @@ type SendTarget = {
 	sendTo(dst: lib.AddressShorthand, message: lib.Request<unknown, unknown> | lib.Event<unknown>): unknown,
 };
 
+/** Recorded messages and reply controls returned by interceptSendTo */
+export type SendToInterceptor = CallInterceptor<Parameters<SendTarget["sendTo"]>> & {
+	/**
+	 * Set the reply for requests of a class.
+	 *
+	 * @param Class - Request class.
+	 * @param reply - Value to resolve with, or a function called with the request and destination.
+	 */
+	reply<C extends MessageClass>(
+		Class: C,
+		reply: ResponseOf<C> | ((message: InstanceType<C>, dst: lib.AddressShorthand) => Reply<ResponseOf<C>>),
+	): SendToInterceptor,
+	/** Messages sent, in order */
+	messages(): any[],
+	/** Messages sent that are instances of Class */
+	of<T>(Class: new (...args: any[]) => T): T[],
+};
+
 /**
  * Replace sendTo on a link, controller or other sender with one that
  * records each message. Requests resolve with the reply set for their class.
@@ -112,26 +139,15 @@ export function interceptSendTo(t: Test, target: SendTarget, options: { json?: b
 			.then(() => reply(received, dst))
 			.then(result => (json ? responseThroughJson(Class, result) : result));
 	});
-	const sendTo = Object.assign(intercepted, {
-		/**
-		 * Set the reply for requests of a class.
-		 *
-		 * @param Class - Request class.
-		 * @param reply - Value to resolve with, or a function called with the request and destination.
-		 */
-		reply<C extends MessageClass>(
-			Class: C,
-			reply: ResponseOf<C> | ((message: InstanceType<C>, dst: lib.AddressShorthand) => Reply<ResponseOf<C>>),
-		) {
+	const sendTo: SendToInterceptor = Object.assign(intercepted, {
+		reply(Class: MessageClass, reply: unknown) {
 			replies.set(
-				Class as unknown as MessageClass,
+				Class,
 				typeof reply === "function" ? reply as (message: any) => unknown : () => reply,
 			);
 			return sendTo;
 		},
-		/** Messages sent, in order */
 		messages: () => intercepted.calls.map(([, message]) => message as any),
-		/** Messages sent that are instances of Class */
 		of: <T>(Class: new (...args: any[]) => T) => (
 			intercepted.calls.map(([, message]) => message).filter(message => message instanceof Class) as T[]
 		),

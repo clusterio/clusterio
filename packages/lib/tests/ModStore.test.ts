@@ -2,7 +2,9 @@ import t, { type Test } from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/testing";
+import {
+	captureEvents, exists, jsonResponse, mockClock, mockFetch, nullLogger, readJson, recordingLogger, zipBuffer,
+} from "@clusterio/lib/testing";
 
 const { ModStore, ModInfo, ModVersionEquality } = lib;
 
@@ -23,17 +25,6 @@ function infoJson(name: string, version: string, extra: Record<string, unknown> 
 	};
 }
 
-async function zipBuffer(files: [string, string | Buffer][]) {
-	const writer = new lib.ZipWriter();
-	const chunks: Buffer[] = [];
-	writer.outputStream.on("data", chunk => chunks.push(chunk));
-	for (const [name, content] of files) {
-		await writer.addBuffer(Buffer.from(content), name);
-	}
-	await writer.end();
-	return Buffer.concat(chunks);
-}
-
 async function modZip(name: string, version: string, extra: Record<string, unknown> = {}) {
 	return zipBuffer([
 		[`${name}_${version}/info.json`, JSON.stringify(infoJson(name, version, extra))],
@@ -47,14 +38,12 @@ async function writeMod(dir: string, name: string, version: string, extra: Recor
 	return file;
 }
 
-function captureChanges(store: InstanceType<typeof ModStore>) {
-	const changes: lib.ModInfo[] = [];
-	store.on("change", mod => changes.push(mod));
-	return changes;
-}
-
 function pair(name: string, version: string) {
 	return { name, version: ModVersionEquality.fromString(version) };
+}
+
+function namelist(init?: RequestInit) {
+	return (init!.body as URLSearchParams).get("namelist")!;
 }
 
 function release(name: string, version: string) {
@@ -70,25 +59,6 @@ function release(name: string, version: string) {
 
 function portalMod(name: string, extra: Record<string, unknown> = {}) {
 	return { name, title: name, summary: "", owner: "owner", downloads_count: 0, ...extra };
-}
-
-type FetchCall = { url: URL, init?: RequestInit };
-
-// Replace fetch for the duration of the test, handler gets the parsed URL
-function mockFetch(t1: Test, handler: (url: URL, init?: RequestInit) => Response | Promise<Response>) {
-	const calls: FetchCall[] = [];
-	t1.intercept(globalThis, "fetch", {
-		value: async (input: string | URL, init?: RequestInit) => {
-			const url = new URL(String(input));
-			calls.push({ url, init });
-			return handler(url, init);
-		},
-	});
-	return calls;
-}
-
-function json(body: unknown, status = 200) {
-	return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
 async function setupStore(t1: Test) {
@@ -209,7 +179,7 @@ t.test("ModStore", async t1 => {
 		t2.test("adds the mod and emits a change", async t3 => {
 			const store = await setupStore(t3);
 			await writeMod(store.modsDirectory, "a", "1.0.0");
-			const changes = captureChanges(store);
+			const changes = captureEvents(store, "change");
 			const mod = await store.loadFile("a_1.0.0.zip");
 			t3.equal(store.files.get("a_1.0.0.zip"), mod);
 			t3.strictSame(changes, [mod]);
@@ -227,7 +197,7 @@ t.test("ModStore", async t1 => {
 	t1.test("addMod()", async t2 => {
 		t2.test("stores the mod and emits a change", async t3 => {
 			const store = new ModStore(nullLogger(), "mods", new Map());
-			const changes = captureChanges(store);
+			const changes = captureEvents(store, "change");
 			const mod = ModInfo.fromJSON(infoJson("a", "1.0.0"));
 			store.addMod(mod);
 			t3.equal(store.files.get("a_1.0.0.zip"), mod);
@@ -240,10 +210,10 @@ t.test("ModStore", async t1 => {
 			const store = await setupStore(t3);
 			const file = await writeMod(store.modsDirectory, "a", "1.0.0");
 			const mod = await store.loadFile("a_1.0.0.zip");
-			const changes = captureChanges(store);
-			t3.intercept(Date, "now", { value: () => 12345 });
+			const changes = captureEvents(store, "change");
+			mockClock(t3, 12345);
 			await store.deleteFile("a_1.0.0.zip");
-			await t3.rejects(fs.access(file));
+			t3.notOk(await exists(file));
 			t3.equal(store.files.size, 0);
 			t3.equal(mod.isDeleted, true);
 			t3.equal(mod.updatedAtMs, 12345);
@@ -257,7 +227,7 @@ t.test("ModStore", async t1 => {
 			const store = await setupStore(t3);
 			const mod = ModInfo.fromJSON(infoJson("a", "1.0.0"));
 			store.addMod(mod);
-			const changes = captureChanges(store);
+			const changes = captureEvents(store, "change");
 			await t3.rejects(store.deleteFile("a_1.0.0.zip"), { code: "ENOENT" });
 			t3.equal(store.files.get("a_1.0.0.zip"), mod);
 			t3.equal(mod.isDeleted, false);
@@ -284,22 +254,21 @@ t.test("ModStore", async t1 => {
 			const store = await ModStore.fromDirectory(nullLogger(), dir);
 			t3.equal(store.modsDirectory, dir);
 			t3.equal(store.files.size, 0);
-			await t3.rejects(fs.access(path.join(dir, cacheName)));
+			t3.notOk(await exists(path.join(dir, cacheName)));
 		});
 
 		t2.test("loads mods and writes the cache", async t3 => {
 			const dir = t3.testdir();
 			await writeMod(dir, "a", "1.0.0");
 			await writeMod(dir, "b", "2.0.0");
-			const logger = nullLogger();
-			const info = t3.capture(logger, "info");
+			const { logger, messages } = recordingLogger();
 			const store = await ModStore.fromDirectory(logger, dir);
 			t3.strictSame([...store.files.keys()].sort(), ["a_1.0.0.zip", "b_2.0.0.zip"]);
-			const cache = JSON.parse(await fs.readFile(path.join(dir, cacheName), "utf8"));
+			const cache = await readJson(path.join(dir, cacheName));
 			t3.strictSame(cache.map((m: any) => m.name).sort(), ["a", "b"]);
 			t3.strictSame(cache.find((m: any) => m.name === "a"), store.getMod("a", v("1.0.0"))!.toJSON());
 			t3.match(
-				info().map(c => c.args[0]),
+				messages("info"),
 				["Loading info for Mod", "Loading info for Mod", "Loaded info for 2 mods"],
 			);
 		});
@@ -307,22 +276,20 @@ t.test("ModStore", async t1 => {
 		t2.test("ignores directories, other files and temporary zips", async t3 => {
 			const dir = t3.testdir({ "subdir": {}, "readme.txt": "", "a_1.0.0.tmp.zip": "", "b_1.0.0.TMP.ZIP": "" });
 			await writeMod(dir, "a", "1.0.0");
-			const logger = nullLogger();
-			const warnings = t3.capture(logger, "warn");
+			const { logger, messages } = recordingLogger();
 			const store = await ModStore.fromDirectory(logger, dir);
 			t3.strictSame([...store.files.keys()], ["a_1.0.0.zip"]);
-			t3.strictSame(warnings().map(c => c.args[0]), [`Ignoring subdir${path.sep} in mods directory.`]);
+			t3.strictSame(messages("warn"), [`Ignoring subdir${path.sep} in mods directory.`]);
 		});
 
 		t2.test("accepts upper case extensions", async t3 => {
 			const dir = t3.testdir();
 			await fs.writeFile(path.join(dir, "a_1.0.0.ZIP"), await modZip("a", "1.0.0"));
-			const logger = nullLogger();
-			const errors = t3.capture(logger, "error");
+			const { logger, messages } = recordingLogger();
 			const store = await ModStore.fromDirectory(logger, dir);
 			// The file is read, but its name does not match the expected one
 			t3.equal(store.files.size, 0);
-			t3.strictSame(errors().map(c => c.args[0]), [
+			t3.strictSame(messages("error"), [
 				"Error loading mod a_1.0.0.ZIP: filename does not match the expected name a_1.0.0.zip.",
 			]);
 		});
@@ -330,11 +297,10 @@ t.test("ModStore", async t1 => {
 		t2.test("logs and skips mods that fail to load", async t3 => {
 			const dir = t3.testdir({ "broken_1.0.0.zip": "not a zip" });
 			await writeMod(dir, "a", "1.0.0");
-			const logger = nullLogger();
-			const errors = t3.capture(logger, "error");
+			const { logger, messages } = recordingLogger();
 			const store = await ModStore.fromDirectory(logger, dir);
 			t3.strictSame([...store.files.keys()], ["a_1.0.0.zip"]);
-			t3.match(errors().map(c => c.args[0]), [/^Error loading mod broken_1\.0\.0\.zip: /]);
+			t3.match(messages("error"), [/^Error loading mod broken_1\.0\.0\.zip: /]);
 		});
 
 		t2.test("uses cached info when the mtime matches", async t3 => {
@@ -343,11 +309,10 @@ t.test("ModStore", async t1 => {
 			const { mtimeMs } = await fs.stat(file);
 			const cached = { ...infoJson("a", "1.0.0"), title: "cached", mtime_ms: mtimeMs };
 			await fs.writeFile(path.join(dir, cacheName), JSON.stringify([cached]));
-			const logger = nullLogger();
-			const info = t3.capture(logger, "info");
+			const { logger, messages } = recordingLogger();
 			const store = await ModStore.fromDirectory(logger, dir);
 			t3.equal(store.getMod("a", v("1.0.0"))!.title, "cached");
-			t3.notOk(info().some(c => String(c.args[0]).startsWith("Loading info for Mod")));
+			t3.notOk(messages("info").some(m => m.startsWith("Loading info for Mod")));
 		});
 
 		t2.test("reloads mods whose mtime changed", async t3 => {
@@ -358,7 +323,7 @@ t.test("ModStore", async t1 => {
 			await fs.writeFile(path.join(dir, cacheName), JSON.stringify([cached]));
 			const store = await ModStore.fromDirectory(nullLogger(), dir);
 			t3.equal(store.getMod("a", v("1.0.0"))!.title, "a title");
-			const cache = JSON.parse(await fs.readFile(path.join(dir, cacheName), "utf8"));
+			const cache = await readJson(path.join(dir, cacheName));
 			t3.equal(cache[0].title, "a title");
 		});
 
@@ -368,18 +333,17 @@ t.test("ModStore", async t1 => {
 			await fs.writeFile(path.join(dir, cacheName), JSON.stringify([infoJson("gone", "1.0.0")]));
 			const store = await ModStore.fromDirectory(nullLogger(), dir);
 			t3.strictSame([...store.files.keys()], ["a_1.0.0.zip"]);
-			const cache = JSON.parse(await fs.readFile(path.join(dir, cacheName), "utf8"));
+			const cache = await readJson(path.join(dir, cacheName));
 			t3.strictSame(cache.map((m: any) => m.name), ["a"]);
 		});
 
 		t2.test("warns about an unreadable cache and loads the mods", async t3 => {
 			const dir = t3.testdir({ [cacheName]: "{ invalid" });
 			await writeMod(dir, "a", "1.0.0");
-			const logger = nullLogger();
-			const warnings = t3.capture(logger, "warn");
+			const { logger, messages } = recordingLogger();
 			const store = await ModStore.fromDirectory(logger, dir);
 			t3.equal(store.files.size, 1);
-			t3.match(warnings().map(c => c.args[0]), [`Error loading ${path.join(dir, cacheName)}:\nSyntaxError`]);
+			t3.match(messages("warn"), [`Error loading ${path.join(dir, cacheName)}:\nSyntaxError`]);
 		});
 
 		t2.test("rejects a mods directory that does not exist", async t3 => {
@@ -391,10 +355,11 @@ t.test("ModStore", async t1 => {
 	t1.test("downloadMods()", async t2 => {
 		// Portal that serves mods from a name -> response details map and zips on download
 		function portal(t3: Test, mods: Record<string, Record<string, unknown>>) {
-			return mockFetch(t3, async (url, init) => {
+			return mockFetch(t3, async (href, init) => {
+				const url = new URL(href);
 				if (url.pathname === "/api/mods") {
-					const names = (init!.body as URLSearchParams).get("namelist")!.split(",");
-					return json({
+					const names = namelist(init).split(",");
+					return jsonResponse({
 						pagination: null,
 						results: names.filter(n => mods[n]).map(n => portalMod(n, mods[n])),
 					});
@@ -409,21 +374,21 @@ t.test("ModStore", async t1 => {
 
 		t2.test("downloads the release matching the version", async t3 => {
 			const store = await setupStore(t3);
-			const calls = portal(t3, {
+			const fetch = portal(t3, {
 				a: { releases: [release("a", "1.0.0"), release("a", "1.1.0"), release("a", "2.0.0")] },
 			});
-			const changes = captureChanges(store);
+			const changes = captureEvents(store, "change");
 			await store.downloadMods([pair("a", "< 2.0.0")], "user", "secret", "2.0");
 			t3.strictSame(changes.map(m => m.filename), ["a_1.0.0.zip"]);
 			t3.ok(store.getMod("a", v("1.0.0")));
-			await fs.access(path.join(store.modsDirectory, "a_1.0.0.zip"));
+			t3.ok(await exists(path.join(store.modsDirectory, "a_1.0.0.zip")));
 
-			const [query, download] = calls;
+			const [query, download] = fetch.requests();
 			t3.equal(query.url.origin + query.url.pathname, "https://mods.factorio.com/api/mods");
 			t3.equal(query.url.searchParams.get("page_size"), "max");
 			t3.equal(query.url.searchParams.get("version"), "2.0");
 			t3.equal(query.init!.method, "POST");
-			t3.equal((query.init!.body as URLSearchParams).get("namelist"), "a");
+			t3.equal(namelist(query.init), "a");
 			t3.equal(download.url.origin + download.url.pathname, "https://mods.factorio.com/download/a/1.0.0");
 			t3.equal(download.url.searchParams.get("username"), "user");
 			t3.equal(download.url.searchParams.get("token"), "secret");
@@ -438,48 +403,48 @@ t.test("ModStore", async t1 => {
 
 		t2.test("defaults to Factorio 1.1 and skips built in mods", async t3 => {
 			const store = await setupStore(t3);
-			const calls = portal(t3, { a: { releases: [release("a", "1.0.0")] } });
+			const fetch = portal(t3, { a: { releases: [release("a", "1.0.0")] } });
 			await store.downloadMods(
 				[pair("base", "1.1.0"), pair("core", "1.1.0"), pair("a", "1.0.0")], "user", "secret",
 			);
-			t3.equal(calls[0].url.searchParams.get("version"), "1.1");
-			t3.equal((calls[0].init!.body as URLSearchParams).get("namelist"), "a");
+			t3.equal(fetch.requests()[0].url.searchParams.get("version"), "1.1");
+			t3.equal(namelist(fetch.calls[0][1]), "a");
 		});
 
 		t2.test("skips space age built in mods for 2.0", async t3 => {
 			const store = await setupStore(t3);
-			const calls = portal(t3, {});
+			const fetch = portal(t3, {});
 			await store.downloadMods(
 				[pair("space-age", "2.0.0"), pair("quality", "2.0.0"), pair("a", "1.0.0")], "user", "secret", "2.0",
 			);
-			t3.equal((calls[0].init!.body as URLSearchParams).get("namelist"), "a");
+			t3.equal(namelist(fetch.calls[0][1]), "a");
 		});
 
 		t2.test("makes no request when every mod is built in", async t3 => {
 			const store = await setupStore(t3);
-			const calls = portal(t3, {});
+			const fetch = portal(t3, {});
 			await store.downloadMods([pair("base", "1.1.0")], "user", "secret");
 			await store.downloadMods([], "user", "secret");
-			t3.equal(calls.length, 0);
+			t3.equal(fetch.calls.length, 0);
 		});
 
 		t2.test("splits requests into chunks of 500 mods", async t3 => {
 			const store = await setupStore(t3);
-			const calls = portal(t3, {});
+			const fetch = portal(t3, {});
 			const mods = Array.from({ length: 1001 }, (_, i) => pair(`m${i}`, "1.0.0"));
 			await store.downloadMods(mods, "user", "secret");
-			const namelists = calls.map(c => (c.init!.body as URLSearchParams).get("namelist")!.split(","));
+			const namelists = fetch.calls.map(([, init]) => namelist(init).split(","));
 			t3.strictSame(namelists.map(n => n.length), [500, 500, 1]);
 			t3.strictSame(namelists.flat(), mods.map(m => m.name));
 		});
 
 		t2.test("warns when no release matches the version", async t3 => {
 			const store = await setupStore(t3);
-			const calls = portal(t3, { a: { releases: [release("a", "1.0.0")] } });
+			const fetch = portal(t3, { a: { releases: [release("a", "1.0.0")] } });
 			const warnings = t3.capture(store.logger, "warn");
 			await store.downloadMods([pair("a", ">= 2.0.0")], "user", "secret");
 			t3.strictSame(warnings().map(c => c.args[0]), ["Mod release matching version >= 2.0.0 not found."]);
-			t3.equal(calls.length, 1);
+			t3.equal(fetch.calls.length, 1);
 			t3.equal(store.files.size, 0);
 		});
 
@@ -520,7 +485,7 @@ t.test("ModStore", async t1 => {
 
 		t2.test("rejects with the portal's error message", async t3 => {
 			const store = await setupStore(t3);
-			mockFetch(t3, () => json({ message: "Unsupported version" }, 400));
+			mockFetch(t3, () => jsonResponse({ message: "Unsupported version" }, 400));
 			await t3.rejects(
 				store.downloadMods([pair("a", "1.0.0")], "user", "secret"),
 				new Error("Mod portal request to https://mods.factorio.com/api/mods?page_size=max&version=1.1 " +
@@ -567,29 +532,29 @@ t.test("ModStore", async t1 => {
 	t1.test("fetchAllModsFromPortal()", async t2 => {
 		t2.test("fetches every page", async t3 => {
 			const pages = [[portalMod("a"), portalMod("b")], [portalMod("c")]];
-			const calls = mockFetch(t3, url => {
-				const page = Number(url.searchParams.get("page"));
-				return json({ pagination: { page_count: pages.length }, results: pages[page - 1] });
+			const fetch = mockFetch(t3, url => {
+				const page = Number(new URL(url).searchParams.get("page"));
+				return jsonResponse({ pagination: { page_count: pages.length }, results: pages[page - 1] });
 			});
 			const mods = await ModStore.fetchAllModsFromPortal(nullLogger(), "2.0", 2, true);
 			t3.strictSame(mods.map(m => m.name), ["a", "b", "c"]);
-			t3.strictSame(calls.map(c => Object.fromEntries(c.url.searchParams)), [
+			t3.strictSame(fetch.requests().map(c => Object.fromEntries(c.url.searchParams)), [
 				{ page_size: "2", version: "2.0", page: "1", hide_deprecated: "true" },
 				{ page_size: "2", version: "2.0", page: "2", hide_deprecated: "true" },
 			]);
-			t3.equal(calls[0].url.origin + calls[0].url.pathname, "https://mods.factorio.com/api/mods");
+			t3.equal(fetch.urls()[0].split("?")[0], "https://mods.factorio.com/api/mods");
 		});
 		t2.test("does not hide deprecated mods by default", async t3 => {
-			const calls = mockFetch(t3, () => json({ pagination: { page_count: 1 }, results: [] }));
+			const fetch = mockFetch(t3, () => jsonResponse({ pagination: { page_count: 1 }, results: [] }));
 			t3.strictSame(await ModStore.fetchAllModsFromPortal(nullLogger(), "1.1", 10), []);
-			t3.equal(calls[0].url.searchParams.get("hide_deprecated"), "false");
+			t3.equal(fetch.requests()[0].url.searchParams.get("hide_deprecated"), "false");
 		});
 		t2.test("rejects with the status and body of a failed page", async t3 => {
 			let page = 0;
 			mockFetch(t3, () => {
 				page += 1;
 				return page === 1
-					? json({ pagination: { page_count: 3 }, results: [] })
+					? jsonResponse({ pagination: { page_count: 3 }, results: [] })
 					: new Response("try later", { status: 503, statusText: "Service Unavailable" });
 			});
 			await t3.rejects(
@@ -604,22 +569,21 @@ t.test("ModStore", async t1 => {
 				statusText: "Internal Server Error",
 				text: async () => { throw new Error("stream broke"); },
 			}) as unknown as Response);
-			const logger = nullLogger();
-			const warnings = t3.capture(logger, "warn");
+			const { logger, messages } = recordingLogger();
 			await t3.rejects(
 				ModStore.fetchAllModsFromPortal(logger, "1.1", 10),
 				new Error("Mod portal fetch page 1 failed: 500 Internal Server Error"),
 			);
-			t3.strictSame(warnings().map(c => c.args[0]), ["Failed to read response body for failed portal request"]);
+			t3.strictSame(messages("warn"), ["Failed to read response body for failed portal request"]);
 		});
 	});
 
 	t1.test("fetchModReleases()", async t2 => {
 		t2.test("returns the full mod details", async t3 => {
 			const details = portalMod("a", { releases: [release("a", "1.0.0")] });
-			const calls = mockFetch(t3, () => json(details));
+			const fetch = mockFetch(t3, () => jsonResponse(details));
 			t3.strictSame(await ModStore.fetchModReleases("a"), details);
-			t3.equal(calls[0].url.href, "https://mods.factorio.com/api/mods/a/full");
+			t3.equal(fetch.urls()[0], "https://mods.factorio.com/api/mods/a/full");
 		});
 		t2.test("rejects a failed request", async t3 => {
 			mockFetch(t3, () => new Response("", { status: 404, statusText: "Not Found" }));

@@ -1,14 +1,8 @@
-import t, { type Test } from "tap";
+import t from "tap";
 import * as lib from "@clusterio/lib";
+import { mockFetch } from "@clusterio/lib/testing";
 
 const archiveUrl = "https://factorio.com/download/archive/";
-
-// Answer fetch with the given response and record the requested URLs
-function mockFetch(t1: Test, respond: () => Promise<Response>) {
-	const urls: unknown[] = [];
-	t1.intercept(globalThis, "fetch", { value: async (url: unknown) => { urls.push(url); return respond(); } });
-	return urls;
-}
 
 function anchor(kind: string, version: string) {
 	return `<a class=" slot-button-inline version-button-${kind} " href="/download/archive/${version}">${version}</a>`;
@@ -63,7 +57,7 @@ t.test("factorioHeadlessUrl()", async t1 => {
 
 t.test("fetchFactorioVersions()", async t1 => {
 	t1.test("parses stable and experimental versions from the archive page", async t2 => {
-		const urls = mockFetch(t2, async () => new Response(`
+		const fetch = mockFetch(t2, () => new Response(`
 			<html><body>
 				<a class="
 					slot-button-inline
@@ -75,20 +69,20 @@ t.test("fetchFactorioVersions()", async t1 => {
 			</body></html>
 		`));
 		t2.strictSame(await lib.fetchFactorioVersions(), [headless("2.0.73", false), headless("2.0.72", true)]);
-		t2.strictSame(urls, [archiveUrl]);
+		t2.strictSame(fetch.urls(), [archiveUrl]);
 	});
 	t1.test("keeps the last entry of a repeated version", async t2 => {
-		mockFetch(t2, async () => new Response(anchor("experimental", "2.0.73") + anchor("stable", "2.0.73")));
+		mockFetch(t2, () => new Response(anchor("experimental", "2.0.73") + anchor("stable", "2.0.73")));
 		t2.strictSame(await lib.fetchFactorioVersions(), [headless("2.0.73", true)]);
 	});
 	t1.test("leaves out versions before multiplayer support", async t2 => {
-		mockFetch(t2, async () => new Response(
+		mockFetch(t2, () => new Response(
 			anchor("stable", "0.12.34") + anchor("stable", "0.12.35") + anchor("stable", "0.11.22")
 		));
 		t2.strictSame(await lib.fetchFactorioVersions(), [headless("0.12.35", true)]);
 	});
 	t1.test("ignores links that are not version buttons", async t2 => {
-		mockFetch(t2, async () => new Response([
+		mockFetch(t2, () => new Response([
 			'<a class="other-button" href="/download/archive/2.0.70">2.0.70</a>',
 			'<a class="version-button-stable" href="/download/2.0.71">2.0.71</a>',
 			'<a class="version-button-alpha" href="/download/archive/2.0.72">2.0.72</a>',
@@ -99,18 +93,18 @@ t.test("fetchFactorioVersions()", async t1 => {
 		t2.strictSame(await lib.fetchFactorioVersions(), [headless("2.0.73", true)]);
 	});
 	t1.test("returns nothing for an empty page", async t2 => {
-		mockFetch(t2, async () => new Response(""));
+		mockFetch(t2, () => new Response(""));
 		t2.strictSame(await lib.fetchFactorioVersions(), []);
 	});
 	t1.test("throws on HTTP error status", async t2 => {
-		mockFetch(t2, async () => new Response("", { status: 500, statusText: "Server Error" }));
+		mockFetch(t2, () => new Response("", { status: 500, statusText: "Server Error" }));
 		await t2.rejects(
 			lib.fetchFactorioVersions(),
 			new Error(`Failed to fetch Factorio versions from ${archiveUrl}: HTTP 500 Server Error`),
 		);
 	});
 	t1.test("throws on network error", async t2 => {
-		mockFetch(t2, async () => { throw new TypeError("fetch failed"); });
+		mockFetch(t2, () => { throw new TypeError("fetch failed"); });
 		await t2.rejects(
 			lib.fetchFactorioVersions(),
 			new Error(`Failed to fetch Factorio versions from ${archiveUrl}: TypeError: fetch failed`),

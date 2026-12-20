@@ -23,3 +23,38 @@ export function registerPlugin(plugin: lib.PluginDeclaration) {
 		}
 	}
 }
+
+/**
+ * Plugin info as loading a plugin produces it, for code that takes one.
+ *
+ * @param name - Plugin name, also used as the title.
+ * @param fields - Other fields to set.
+ */
+export function pluginInfo(name: string, fields: Record<string, unknown> = {}) {
+	return { name, title: name, ...fields } as lib.PluginNodeEnvInfo;
+}
+
+/**
+ * Directory for t.testdir with a plugin package in it. The entry file
+ * exports the plugin as an ES module and goes where main points to.
+ *
+ * @param name - Package name.
+ * @param packageJson - Fields to add to or override in package.json.
+ * @param plugin - Plugin name, defaults to the package name.
+ * @param fields - Source of an object with more properties for the plugin export.
+ */
+export function pluginPackage(name: string, packageJson: Record<string, unknown> = {}, plugin = name, fields = "{}") {
+	const files: Record<string, any> = {
+		"package.json": JSON.stringify({
+			name, version: "0.0.1", type: "module", keywords: ["clusterio-plugin"], ...packageJson,
+		}),
+	};
+	const parts = String(packageJson.main ?? "index.js").split("/").filter(part => part !== ".");
+	let dir = files;
+	for (const part of parts.slice(0, -1)) {
+		dir[part] ??= {};
+		dir = dir[part];
+	}
+	dir[parts.at(-1)!] = `export const plugin = { name: ${JSON.stringify(plugin)}, ...${fields} };\n`;
+	return files;
+}

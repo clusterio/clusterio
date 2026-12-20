@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { readJson } from "@clusterio/lib/testing";
 
 t.test("mapToObject()", async t1 => {
 	t1.test("converts a string keyed map", async t2 => {
@@ -53,13 +54,13 @@ t.test("saveMapAsJson()", async t1 => {
 		const dir = t2.testdir({});
 		const file = path.join(dir, "file.json");
 		await lib.saveMapAsJson(file, new Map<string, unknown>([["a", 1], ["b", [2]]]));
-		t2.strictSame(JSON.parse(await fs.readFile(file, "utf8")), { a: 1, b: [2] });
+		t2.strictSame(await readJson(file), { a: 1, b: [2] });
 	});
 	t1.test("creates missing directories", async t2 => {
 		const dir = t2.testdir({});
 		const file = path.join(dir, "sub", "dir", "file.json");
 		await lib.saveMapAsJson(file, new Map([["a", 1]]));
-		t2.strictSame(JSON.parse(await fs.readFile(file, "utf8")), { a: 1 });
+		t2.strictSame(await readJson(file), { a: 1 });
 	});
 	t1.test("round trips through loadJsonAsMap", async t2 => {
 		const dir = t2.testdir({});
@@ -125,7 +126,7 @@ t.test("saveMapAsJsonArray()", async t1 => {
 		const file = path.join(dir, "sub", "file.json");
 		const map = new Map([[1, { id: 1, v: "a" }], [2, { id: 2, v: "b" }]]);
 		await lib.saveMapAsJsonArray(file, map);
-		t2.strictSame(JSON.parse(await fs.readFile(file, "utf8")), [{ id: 1, v: "a" }, { id: 2, v: "b" }]);
+		t2.strictSame(await readJson(file), [{ id: 1, v: "a" }, { id: 2, v: "b" }]);
 		t2.strictSame(await lib.loadJsonArrayAsMap(file), map);
 	});
 });

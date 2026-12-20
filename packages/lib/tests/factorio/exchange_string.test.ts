@@ -1,6 +1,7 @@
 import zlib from "node:zlib";
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { errorWithCode } from "@clusterio/lib/testing";
 
 import * as strings from "./exchange_string/strings.ts";
 import * as settings from "./exchange_string/settings.ts";
@@ -193,7 +194,7 @@ t.test("readMapExchangeString()", async t1 => {
 		}
 	});
 	t1.test("passes on errors from inflate that are not from zlib", async t2 => {
-		const error = Object.assign(new Error("Other"), { code: "ERR_OTHER" });
+		const error = errorWithCode("Other", "ERR_OTHER");
 		const { readMapExchangeString }: typeof lib = await t2.mockImport(
 			"../../dist/node/src/factorio/exchange_string.js",
 			{ "#zlib_sync": { inflateSync: () => { throw error; } } },

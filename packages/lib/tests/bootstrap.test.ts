@@ -2,14 +2,10 @@ import t from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/testing";
+import { exists, nullLogger, readJson, recordingLogger } from "@clusterio/lib/testing";
 
 function args(config: string, overrides: Partial<Parameters<typeof lib.loadConfigFromArgs>[1]> = {}) {
 	return { config, bypassLockFile: false, createConfig: false, _: ["run"], ...overrides };
-}
-
-async function exists(file: string) {
-	return fs.access(file).then(() => true, () => false);
 }
 
 t.test("loadConfigFromArgs()", async t1 => {
@@ -52,15 +48,14 @@ t.test("loadConfigFromArgs()", async t1 => {
 
 	t1.test("creates the config when createConfig is set", async t2 => {
 		const file = path.join(t2.testdir(), "config.json");
-		const logger = nullLogger();
-		const info = t2.capture(logger, "info");
+		const { logger, messages } = recordingLogger();
 		const [config] = await lib.loadConfigFromArgs(
 			logger, args(file, { createConfig: true }), lib.CtlConfig, "control",
 		);
 		t2.equal(config.get("ctl.controller_url"), null);
 		t2.equal(config.filepath, file);
-		t2.strictSame(info().map(c => c.args[0]), [`Creating config at ${file}`]);
-		t2.same(JSON.parse(await fs.readFile(file, "utf8")), config.toJSON());
+		t2.strictSame(messages("info"), [`Creating config at ${file}`]);
+		t2.same(await readJson(file), config.toJSON());
 	});
 
 	t1.test("creates the config for the config create command", async t2 => {
@@ -85,15 +80,13 @@ t.test("loadConfigFromArgs()", async t1 => {
 			"ctl.json": "{}",
 			"controller.json": "{}",
 		});
-		const logger = nullLogger();
-		const verbose = t2.capture(logger, "verbose");
-		const info = t2.capture(logger, "info");
+		const { logger, messages } = recordingLogger();
 		const ctlFile = path.join(dir, "ctl.json");
 		const controllerFile = path.join(dir, "controller.json");
 		await lib.loadConfigFromArgs(logger, args(ctlFile), lib.CtlConfig, "control");
 		await lib.loadConfigFromArgs(logger, args(controllerFile), lib.ControllerConfig, "controller");
-		t2.strictSame(verbose().map(c => c.args[0]), [`Loading config at ${ctlFile}`]);
-		t2.strictSame(info().map(c => c.args[0]), [`Loading config at ${controllerFile}`]);
+		t2.strictSame(messages("verbose"), [`Loading config at ${ctlFile}`]);
+		t2.strictSame(messages("info"), [`Loading config at ${controllerFile}`]);
 	});
 
 	t1.test("removes the lock file when bypassLockFile is set", async t2 => {

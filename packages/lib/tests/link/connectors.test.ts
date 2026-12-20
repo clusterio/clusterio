@@ -5,8 +5,9 @@ import type net from "node:net";
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import {
-	addr, assertTransitionPath, mockClock, MockSocket, nullLogger, settle, TestClientConnector, testTransitionMap,
-	TestWebSocketConnector,
+	addr, assertTransitionPath, captureEvents, interceptCalls, listen, mockClock, MockSocket, nullLogger,
+	recordedConnector, recordingLogger, setEnv, settle, TestClientConnector, testTransitionMap,
+	TestWebSocketConnector, waitFor,
 } from "@clusterio/lib/testing";
 
 const control = addr({ controlId: 1 });
@@ -53,38 +54,23 @@ type State = lib.WebSocketClientConnector["_state"];
 
 // Client connector with a MockSocket attached, in the given state
 function client(state: State = "connecting") {
-	const connector = new TestClientConnector(nullLogger(), "http://localhost/", 1);
+	const log = recordingLogger();
+	const connector = new TestClientConnector(log.logger, "http://localhost/", 1);
 	const socket = new MockSocket();
 	connector._socket = socket as any;
 	connector._attachSocketHandlers();
 	connector._state = state;
-	return { connector, socket };
-}
-
-// Run the rest of the test as the browser build
-function browser(t1: any) {
-	const previous = process.env.APP_ENV;
-	process.env.APP_ENV = "browser";
-	t1.teardown(() => {
-		if (previous === undefined) { delete process.env.APP_ENV; } else { process.env.APP_ENV = previous; }
-	});
+	return { connector, socket, log };
 }
 
 // Base connector with a MockSocket, in the given state
 function base(state: State = "connected") {
-	const connector = new TestWebSocketConnector(control, controller);
+	const log = recordingLogger();
+	const connector = new TestWebSocketConnector(control, controller, log.logger);
 	const socket = new MockSocket();
 	connector._socket = socket as any;
 	connector._state = state;
-	return { connector, socket };
-}
-
-function emitted(emitter: events.EventEmitter, ...names: string[]) {
-	const seen: [string, ...any[]][] = [];
-	for (const name of names) {
-		emitter.on(name, (...args: any[]) => { seen.push([name, ...args]); });
-	}
-	return seen;
+	return { connector, socket, log };
 }
 
 function textEvent(seq: number, text: string) {
@@ -138,22 +124,17 @@ async function wsServer(t1: any, frames: string[], answerClose = true) {
 			}
 		});
 	});
-	server.listen(0, "127.0.0.1");
-	await events.once(server, "listening");
+	const port = await listen(t1, server);
 	t1.teardown(() => {
 		for (const socket of sockets) { socket.destroy(); }
-		server.close();
 	});
-	const port = (server.address() as net.AddressInfo).port;
 	return { url: `http://127.0.0.1:${port}/`, urls };
 }
 
 t.test("BaseConnector", async t1 => {
 	t1.test("forward()", async t2 => {
 		t2.test("renumbers each routable message type", async t3 => {
-			const [connector, peer] = lib.VirtualConnector.makePair(control, controller);
-			const received: lib.Message[] = [];
-			peer.on("message", message => { received.push(message); });
+			const { connector, sent: received } = recordedConnector(control, controller);
 			const error = new lib.ResponseError("Failed", "Code");
 			const seqs = [
 				connector.forward(new lib.MessageRequest(7, control, controller, "Name", { a: 1 })),
@@ -180,18 +161,14 @@ t.test("BaseConnector", async t1 => {
 
 	t1.test("sendRequest()", async t2 => {
 		t2.test("sends a request without data from the request id", async t3 => {
-			const [connector, peer] = lib.VirtualConnector.makePair(control, controller);
-			const received: lib.Message[] = [];
-			peer.on("message", message => { received.push(message); });
+			const { connector, sent: received } = recordedConnector(control, controller);
 			t3.equal(connector.sendRequest(new PlainRequest(), 5, controller), 1);
 			t3.strictSame(received, [
 				new lib.MessageRequest(1, new lib.Address(lib.Address.control, 1, 5), controller, "PlainRequest"),
 			]);
 		});
 		t2.test("prefixes plugin requests and includes data", async t3 => {
-			const [connector, peer] = lib.VirtualConnector.makePair(control, controller);
-			const received: any[] = [];
-			peer.on("message", message => { received.push(message); });
+			const { connector, sent: received } = recordedConnector(control, controller);
 			const request = new PluginDataRequest(42);
 			connector.sendRequest(request, 6, controller);
 			t3.equal(received[0].name, "connector_test:PluginDataRequest");
@@ -201,9 +178,7 @@ t.test("BaseConnector", async t1 => {
 
 	t1.test("sendResponse()", async t2 => {
 		t2.test("sends from the connector by default", async t3 => {
-			const [connector, peer] = lib.VirtualConnector.makePair(controller, control);
-			const received: lib.Message[] = [];
-			peer.on("message", message => { received.push(message); });
+			const { connector, sent: received } = recordedConnector(controller, control);
 			connector.sendResponse({ ok: true }, control);
 			connector.sendResponse(1, control, addr({ hostId: 3 }));
 			t3.strictSame(received, [
@@ -215,9 +190,7 @@ t.test("BaseConnector", async t1 => {
 
 	t1.test("sendResponseError()", async t2 => {
 		t2.test("sends from the connector by default", async t3 => {
-			const [connector, peer] = lib.VirtualConnector.makePair(controller, control);
-			const received: lib.Message[] = [];
-			peer.on("message", message => { received.push(message); });
+			const { connector, sent: received } = recordedConnector(controller, control);
 			const error = new lib.ResponseError("Failed");
 			connector.sendResponseError(error, control);
 			connector.sendResponseError(error, control, addr({ hostId: 3 }));
@@ -230,9 +203,7 @@ t.test("BaseConnector", async t1 => {
 
 	t1.test("sendEvent()", async t2 => {
 		t2.test("sends events with and without data", async t3 => {
-			const [connector, peer] = lib.VirtualConnector.makePair(control, controller);
-			const received: lib.Message[] = [];
-			peer.on("message", message => { received.push(message); });
+			const { connector, sent: received } = recordedConnector(control, controller);
 			const event = new PluginDataEvent(3);
 			connector.sendEvent(new PlainEvent(), controller);
 			connector.sendEvent(event, controller);
@@ -246,7 +217,7 @@ t.test("BaseConnector", async t1 => {
 	t1.test("_reset()", async t2 => {
 		t2.test("restarts the sequence and emits reset", async t3 => {
 			const [connector] = lib.VirtualConnector.makePair(control, controller);
-			const seen = emitted(connector, "reset", "invalidate");
+			const seen = captureEvents(connector, ["reset", "invalidate"]);
 			connector.sendEvent(new PlainEvent(), controller);
 			connector._reset();
 			t3.strictSame(seen, [["reset"]]);
@@ -257,7 +228,7 @@ t.test("BaseConnector", async t1 => {
 	t1.test("_invalidate()", async t2 => {
 		t2.test("restarts the sequence and emits invalidate", async t3 => {
 			const [connector] = lib.VirtualConnector.makePair(control, controller);
-			const seen = emitted(connector, "reset", "invalidate");
+			const seen = captureEvents(connector, ["reset", "invalidate"]);
 			connector.sendEvent(new PlainEvent(), controller);
 			connector._invalidate();
 			t3.strictSame(seen, [["invalidate"]]);
@@ -373,17 +344,16 @@ t.test("WebSocketBaseConnector", async t1 => {
 	t1.test("_parseMessage()", async t2 => {
 		t2.test("closes on malformed JSON", async t3 => {
 			const { connector } = base();
-			const close = t3.capture(connector, "close", async () => {});
+			const close = interceptCalls(t3, connector, "close");
 			t3.equal(connector._parseMessage("{not json"), undefined);
-			t3.strictSame(close.args(), [[lib.ConnectionClosed.MalformedMessage, "Malformed JSON"]]);
+			t3.strictSame(close.calls, [[lib.ConnectionClosed.MalformedMessage, "Malformed JSON"]]);
 		});
 		t2.test("closes on an invalid message", async t3 => {
-			const { connector } = base();
-			const errors = t3.capture(connector.logger, "error");
-			const close = t3.capture(connector, "close", async () => {});
+			const { connector, log } = base();
+			const close = interceptCalls(t3, connector, "close");
 			t3.equal(connector._parseMessage('{"type":"bogus"}'), undefined);
-			t3.strictSame(errors.args(), [['Received malformed message: {"type":"bogus"}']]);
-			t3.strictSame(close.args(), [[lib.ConnectionClosed.MalformedMessage, "Malformed message"]]);
+			t3.strictSame(log.messages("error"), ['Received malformed message: {"type":"bogus"}']);
+			t3.strictSame(close.calls, [[lib.ConnectionClosed.MalformedMessage, "Malformed message"]]);
 		});
 		t2.test("returns the parsed message", async t3 => {
 			const { connector } = base();
@@ -394,10 +364,10 @@ t.test("WebSocketBaseConnector", async t1 => {
 	t1.test("_processMessage()", async t2 => {
 		t2.test("records heartbeats and drops acknowledged messages", async t3 => {
 			const { connector } = base();
-			t3.capture(Date, "now", () => 1234);
+			mockClock(t3, 1234);
 			connector._sendBuffer = [{ seq: 1, text: "a", size: 1 }, { seq: 2, text: "b", size: 1 }];
 			connector._sendBufferSize = 2;
-			const seen = emitted(connector, "message");
+			const seen = captureEvents(connector, ["message"]);
 			connector._processMessage(new lib.MessageHeartbeat(1));
 			t3.equal(connector._lastHeartbeatMs, 1234);
 			t3.strictSame(connector._sendBuffer.map(entry => entry.seq), [2]);
@@ -405,27 +375,27 @@ t.test("WebSocketBaseConnector", async t1 => {
 		});
 		t2.test("emits disconnectReady", async t3 => {
 			const { connector } = base();
-			const seen = emitted(connector, "disconnectReady", "disconnectPrepare");
+			const seen = captureEvents(connector, ["disconnectReady", "disconnectPrepare"]);
 			connector._processMessage(new lib.MessageDisconnect("ready"));
 			t3.strictSame(seen, [["disconnectReady"]]);
 			t3.equal(connector._closing, false);
 		});
 		t2.test("sets closing and emits disconnectPrepare", async t3 => {
 			const { connector } = base();
-			const seen = emitted(connector, "disconnectReady", "disconnectPrepare");
+			const seen = captureEvents(connector, ["disconnectReady", "disconnectPrepare"]);
 			connector._processMessage(new lib.MessageDisconnect("prepare"));
 			t3.strictSame(seen, [["disconnectPrepare"]]);
 			t3.equal(connector._closing, true);
 		});
 		t2.test("ignores unknown disconnect data", async t3 => {
 			const { connector } = base();
-			const seen = emitted(connector, "disconnectReady", "disconnectPrepare", "message");
+			const seen = captureEvents(connector, ["disconnectReady", "disconnectPrepare", "message"]);
 			connector._processMessage(new lib.MessageDisconnect("other"));
 			t3.strictSame(seen, []);
 		});
 		t2.test("emits other messages and records their sequence", async t3 => {
 			const { connector } = base();
-			const seen = emitted(connector, "message");
+			const seen = captureEvents(connector, ["message"]);
 			const event = textEvent(5, "x");
 			connector._processMessage(event);
 			t3.equal(connector._lastReceivedSeq, 5);
@@ -450,24 +420,23 @@ t.test("WebSocketBaseConnector", async t1 => {
 		});
 		t2.test("sends a heartbeat with the last received sequence", async t3 => {
 			const { connector, socket } = beating();
-			t3.capture(Date, "now", () => 1000 + 20000);
+			mockClock(t3, 1000 + 20000);
 			connector._doHeartbeat();
 			t3.strictSame(socket.sentJson(), [{ type: "heartbeat", seq: 4 }]);
 			t3.equal(socket.terminated, false);
 		});
 		t2.test("terminates the socket after two missed intervals", async t3 => {
-			const { connector, socket } = beating();
-			t3.capture(Date, "now", () => 1000 + 20001);
-			const verbose = t3.capture(connector.logger, "verbose");
+			const { connector, socket, log } = beating();
+			mockClock(t3, 1000 + 20001);
 			connector._doHeartbeat();
 			t3.equal(socket.terminated, true);
 			t3.strictSame(socket.sent, []);
-			t3.strictSame(verbose.args(), [["Connector | closing after heartbeat timed out"]]);
+			t3.strictSame(log.messages("verbose"), ["Connector | closing after heartbeat timed out"]);
 		});
 		t2.test("closes the socket in the browser", async t3 => {
 			const { connector, socket } = beating();
-			t3.capture(Date, "now", () => 1000 + 20001);
-			browser(t3);
+			mockClock(t3, 1000 + 20001);
+			setEnv(t3, "APP_ENV", "browser");
 			connector._doHeartbeat();
 			t3.equal(socket.terminated, false);
 			t3.strictSame(socket.closed, [[lib.ConnectionClosed.Timeout, "Heartbeat timeout"]]);
@@ -478,23 +447,20 @@ t.test("WebSocketBaseConnector", async t1 => {
 		t2.test("calls _doHeartbeat on the interval", async t3 => {
 			const { connector, socket } = base();
 			connector._heartbeatInterval = 15;
-			t3.capture(Date, "now", () => 5000);
-			const timers = t3.capture(globalThis, "setInterval", (() => 99) as any);
+			const clock = mockClock(t3, 5000);
 			connector.startHeartbeat();
-			timers.restore();
-			const [[callback, ms]] = timers.args() as any;
-			t3.equal(ms, 15000);
+			const [timer] = clock.intervals();
+			t3.equal(timer.ms, 15000);
 			t3.equal(connector._lastHeartbeatMs, 5000);
-			t3.equal(connector._heartbeatId, 99);
-			callback();
+			t3.equal(connector._heartbeatId, timer);
+			clock.run(timer);
 			t3.strictSame(socket.sentJson(), [{ type: "heartbeat" }]);
-			connector._heartbeatId = null;
 		});
 		t2.test("throws if already running", async t3 => {
 			const { connector } = base();
 			connector._heartbeatInterval = 60;
+			mockClock(t3);
 			connector.startHeartbeat();
-			t3.teardown(() => connector.stopHeartbeat());
 			t3.throws(() => connector.startHeartbeat(), new Error("heartbeat is already running"));
 		});
 	});
@@ -546,7 +512,7 @@ t.test("WebSocketBaseConnector", async t1 => {
 		});
 		t2.test("allows the limit to be reached exactly", async t3 => {
 			const { connector, socket } = base();
-			const close = t3.capture(connector, "close", async () => {});
+			const close = interceptCalls(t3, connector, "close");
 			const event = textEvent(1, "€€");
 			connector.maxSendBufferSize = utf8Size(event);
 			connector.forward(event);
@@ -555,23 +521,22 @@ t.test("WebSocketBaseConnector", async t1 => {
 			t3.equal(close.calls.length, 0);
 		});
 		t2.test("clears the buffer and closes one byte over the limit", async t3 => {
-			const { connector, socket } = base();
-			const warn = t3.capture(connector.logger, "warn");
-			const close = t3.capture(connector, "close", async () => {});
+			const { connector, socket, log } = base();
+			const close = interceptCalls(t3, connector, "close");
 			const event = textEvent(1, "€€");
 			connector.maxSendBufferSize = utf8Size(event) - 1;
 			connector.forward(event);
 			t3.equal(connector._sendBuffer.length, 0);
 			t3.equal(connector._sendBufferSize, 0);
 			t3.strictSame(socket.sent, []);
-			t3.strictSame(close.args(), [[lib.ConnectionClosed.TryAgainLater, "Send buffer limit exceeded"]]);
-			t3.strictSame(warn.args(), [[
+			t3.strictSame(close.calls, [[lib.ConnectionClosed.TryAgainLater, "Send buffer limit exceeded"]]);
+			t3.strictSame(log.messages("warn"), [
 				`Connector | closing connection to ${controller} after 1 messages were left unacknowledged`,
-			]]);
+			]);
 		});
 		t2.test("does not close again when already closing", async t3 => {
 			const { connector } = base();
-			const close = t3.capture(connector, "close", async () => {});
+			const close = interceptCalls(t3, connector, "close");
 			connector._closing = true;
 			connector.maxSendBufferSize = 1;
 			connector.forward(textEvent(1, "x"));
@@ -579,41 +544,40 @@ t.test("WebSocketBaseConnector", async t1 => {
 			t3.equal(close.calls.length, 0);
 		});
 		t2.test("logs errors from closing", async t3 => {
-			const { connector } = base();
-			const errors = t3.capture(connector.logger, "error");
+			const { connector, log } = base();
 			const error = new Error("Close failed");
 			error.stack = "stack";
-			t3.capture(connector, "close", async () => { throw error; });
+			interceptCalls(t3, connector, "close").error = error;
 			connector.maxSendBufferSize = 1;
 			connector.forward(textEvent(1, "x"));
-			await new Promise(resolve => { setImmediate(resolve); });
-			t3.strictSame(errors.args(), [["Connector | error closing connection:\nstack"]]);
+			await settle();
+			t3.strictSame(log.messages("error"), ["Connector | error closing connection:\nstack"]);
 		});
 	});
 
 	t1.test("disconnect()", async t2 => {
 		t2.test("closes right away when not connected", async t3 => {
 			const { connector, socket } = base("resuming");
-			const close = t3.capture(connector, "close", async () => {});
+			const close = interceptCalls(t3, connector, "close");
 			await connector.disconnect();
 			await connector.disconnect(4321, "Custom");
-			t3.strictSame(close.args(), [[1000, "Disconnect"], [4321, "Custom"]]);
+			t3.strictSame(close.calls, [[1000, "Disconnect"], [4321, "Custom"]]);
 			t3.strictSame(socket.sent, []);
 		});
 		t2.test("sends prepare and closes once the other side is ready", async t3 => {
 			const { connector, socket } = base();
-			const close = t3.capture(connector, "close", async () => {});
+			const close = interceptCalls(t3, connector, "close");
 			const done = connector.disconnect(4000, "Bye");
 			t3.equal(connector._closing, true);
 			t3.strictSame(socket.sentJson(), [{ type: "disconnect", data: "prepare" }]);
 			t3.equal(close.calls.length, 0);
 			connector.emit("disconnectReady");
 			await done;
-			t3.strictSame(close.args(), [[4000, "Bye"]]);
+			t3.strictSame(close.calls, [[4000, "Bye"]]);
 		});
 		t2.test("closes if the connection closes first", async t3 => {
 			const { connector } = base();
-			const close = t3.capture(connector, "close", async () => {});
+			const close = interceptCalls(t3, connector, "close");
 			const done = connector.disconnect();
 			connector.emit("close");
 			await done;
@@ -621,7 +585,7 @@ t.test("WebSocketBaseConnector", async t1 => {
 		});
 		t2.test("closes after 10 seconds without an answer", async t3 => {
 			const { connector } = base();
-			const close = t3.capture(connector, "close", async () => {});
+			const close = interceptCalls(t3, connector, "close");
 			const clock = mockClock(t3);
 			const done = connector.disconnect();
 			t3.strictSame(clock.delays(), [10000]);
@@ -673,7 +637,7 @@ t.test("WebSocketBaseConnector", async t1 => {
 			connector._lastReceivedSeq = 3 as any;
 			connector._sendBuffer.push({ seq: 1, text: "a", size: 1 });
 			connector._sendBufferSize = 1;
-			const seen = emitted(connector, "reset");
+			const seen = captureEvents(connector, ["reset"]);
 			connector._reset();
 			t3.equal(connector._state, "closed");
 			t3.equal(connector._closing, false);
@@ -696,7 +660,7 @@ t.test("WebSocketBaseConnector", async t1 => {
 			connector._lastReceivedSeq = 3 as any;
 			connector._sendBuffer.push({ seq: 1, text: "a", size: 1 });
 			connector._sendBufferSize = 1;
-			const seen = emitted(connector, "invalidate");
+			const seen = captureEvents(connector, ["invalidate"]);
 			connector._invalidate();
 			t3.equal(connector._state, "connecting");
 			t3.equal(connector._lastReceivedSeq, undefined);
@@ -744,7 +708,7 @@ t.test("WebSocketClientConnector", async t1 => {
 		});
 		t2.test("closes the socket and waits for it", async t3 => {
 			const { connector, socket } = client("connected");
-			const seen = emitted(connector, "close");
+			const seen = captureEvents(connector, ["close"]);
 			const done = connector.close(4000, "Done");
 			t3.equal(connector._closing, true);
 			t3.strictSame(socket.closed, [[4000, "Done"]]);
@@ -757,7 +721,7 @@ t.test("WebSocketClientConnector", async t1 => {
 		t2.test("closes the socket and waits for it before the handshake completes", async t3 => {
 			for (const state of ["connecting", "resuming"] as const) {
 				const { connector, socket } = client(state);
-				const seen = emitted(connector, "close");
+				const seen = captureEvents(connector, ["close"]);
 				const done = connector.close(4000, "Done");
 				t3.equal(connector._closing, true, state);
 				t3.strictSame(socket.closed, [[4000, "Done"]], state);
@@ -772,8 +736,9 @@ t.test("WebSocketClientConnector", async t1 => {
 		t2.test("closes right away while waiting to reconnect", async t3 => {
 			const { connector } = client("resuming");
 			connector._socket = null;
+			mockClock(t3);
 			connector._reconnectId = setTimeout(() => { t3.fail("reconnected"); }, 1000);
-			const seen = emitted(connector, "close");
+			const seen = captureEvents(connector, ["close"]);
 			await connector.close(1000, "Done");
 			t3.equal(connector._state, "closed");
 			t3.equal(connector._reconnectId, undefined);
@@ -796,7 +761,7 @@ t.test("WebSocketClientConnector", async t1 => {
 		t2.test("closes the socket while connecting or resuming", async t3 => {
 			for (const state of ["connecting", "resuming"] as const) {
 				const { connector, socket } = client(state);
-				const seen = emitted(connector, "close");
+				const seen = captureEvents(connector, ["close"]);
 				connector.setClosing();
 				t3.strictSame(socket.closed, [[lib.ConnectionClosed.NormalClosure, "Connector closing"]], state);
 				socket.onclose({ code: 1006, reason: "" });
@@ -807,7 +772,7 @@ t.test("WebSocketClientConnector", async t1 => {
 		t2.test("closes right away without a socket", async t3 => {
 			const { connector } = client("resuming");
 			connector._socket = null;
-			const seen = emitted(connector, "close");
+			const seen = captureEvents(connector, ["close"]);
 			connector.setClosing();
 			t3.equal(connector._state, "closed");
 			t3.strictSame(seen, [["close"]]);
@@ -825,7 +790,7 @@ t.test("WebSocketClientConnector", async t1 => {
 		t2.test("connects to the api/socket path and completes the handshake", async t3 => {
 			const server = await wsServer(t3, [JSON.stringify(hello()), JSON.stringify(ready(600))]);
 			const connector = new TestClientConnector(nullLogger(), server.url, 1);
-			const seen = emitted(connector, "hello");
+			const seen = captureEvents(connector, ["hello"]);
 			await connector.connect();
 			t3.strictSame(server.urls, ["/api/socket"]);
 			t3.equal(connector.registered, 1);
@@ -837,16 +802,14 @@ t.test("WebSocketClientConnector", async t1 => {
 		});
 		t2.test("schedules a reconnect when the server refuses", async t3 => {
 			const server = await wsServer(t3, []);
-			const connector = new TestClientConnector(nullLogger(), `${server.url}refuse/`, 1);
-			const verbose = t3.capture(connector.logger, "verbose");
-			const reconnecting = new Promise<void>(resolve => {
-				t3.capture(connector, "reconnect", () => { resolve(); });
-			});
+			const log = recordingLogger();
+			const connector = new TestClientConnector(log.logger, `${server.url}refuse/`, 1);
+			const reconnect = interceptCalls(t3, connector, "reconnect");
 			connector.connect().catch(() => {});
-			await reconnecting;
+			await waitFor(() => reconnect.calls.length, "reconnect");
 			t3.equal(connector._socket, null);
 			t3.equal(connector._state, "connecting");
-			const messages = verbose.args().map(args => args[0]);
+			const messages = log.messages("verbose");
 			const port = new URL(server.url).port;
 			t3.ok(messages.includes(`Connector | connecting to ws://127.0.0.1:${port}/refuse/api/socket`));
 			t3.ok(messages.some(message => message.startsWith("Connector | Socket error: ")));
@@ -877,7 +840,7 @@ t.test("WebSocketClientConnector", async t1 => {
 			t3.strictSame(await closeTimerDelays(t3), [2000]);
 		});
 		t2.test("leaves the close timeout to the WebSocket in the browser", async t3 => {
-			browser(t3);
+			setEnv(t3, "APP_ENV", "browser");
 			t3.strictSame(await closeTimerDelays(t3), [30000]);
 		});
 	});
@@ -890,53 +853,48 @@ t.test("WebSocketClientConnector", async t1 => {
 		t2.test("connects again after the backoff delay", async t3 => {
 			const { connector } = client("connecting");
 			connector._socket = null;
+			const clock = mockClock(t3);
 			t3.capture(connector._backoff, "delay", () => 1);
-			const connected = new Promise<void>(resolve => {
-				t3.capture(connector, "_doConnect", () => { resolve(); });
-			});
+			const doConnect = interceptCalls(t3, connector, "_doConnect");
 			connector.reconnect();
 			t3.not(connector._reconnectId, undefined);
-			await connected;
+			clock.advance(1);
+			t3.equal(doConnect.calls.length, 1);
 			t3.equal(connector._reconnectId, undefined);
 		});
 		t2.test("logs an unexpected second call", async t3 => {
-			const { connector } = client("connecting");
+			const { connector, log } = client("connecting");
 			connector._socket = null;
-			const errors = t3.capture(connector.logger, "error");
+			mockClock(t3);
 			t3.capture(connector._backoff, "delay", () => 60000);
 			connector.reconnect();
-			const first = connector._reconnectId;
 			connector.reconnect();
-			clearTimeout(first);
-			clearTimeout(connector._reconnectId);
-			t3.strictSame(errors.args(), [["Unexpected double call to reconnect"]]);
+			t3.strictSame(log.messages("error"), ["Unexpected double call to reconnect"]);
 		});
 		t2.test("invalidates the session once it can no longer resume", async t3 => {
-			const { connector } = client("resuming");
+			const { connector, log } = client("resuming");
 			connector._socket = null;
 			connector._sessionToken = "token";
 			connector._sessionTimeout = 10;
-			connector._startedResumingMs = Date.now() - 9000;
-			const errors = t3.capture(connector.logger, "error");
+			mockClock(t3, 10000);
+			connector._startedResumingMs = 1000;
 			t3.capture(connector._backoff, "delay", () => 2000);
-			const seen = emitted(connector, "invalidate");
+			const seen = captureEvents(connector, ["invalidate"]);
 			connector.reconnect();
-			t3.strictSame(errors.args(), [["Connector | Session timed out trying to resume"]]);
+			t3.strictSame(log.messages("error"), ["Connector | Session timed out trying to resume"]);
 			t3.equal(connector._state, "connecting");
 			t3.equal(connector._sessionToken, null);
 			t3.strictSame(seen, [["invalidate"]]);
 			t3.not(connector._reconnectId, undefined);
-			clearTimeout(connector._reconnectId);
 		});
 		t2.test("keeps resuming while the session is still valid", async t3 => {
 			const { connector } = client("resuming");
 			connector._socket = null;
 			connector._sessionToken = "token";
 			connector._sessionTimeout = 120;
-			connector._startedResumingMs = Date.now();
+			connector._startedResumingMs = mockClock(t3).now;
 			t3.capture(connector._backoff, "delay", () => 60000);
 			connector.reconnect();
-			clearTimeout(connector._reconnectId);
 			t3.equal(connector._state, "resuming");
 			t3.equal(connector._sessionToken, "token");
 		});
@@ -945,14 +903,14 @@ t.test("WebSocketClientConnector", async t1 => {
 			connector._socket = null;
 			connector._closing = true;
 			connector._sessionTimeout = 10;
-			connector._startedResumingMs = Date.now() - 20000;
+			mockClock(t3, 20000);
+			connector._startedResumingMs = 0;
 			t3.capture(connector._backoff, "delay", () => 60000);
-			const seen = emitted(connector, "close");
+			const seen = captureEvents(connector, ["close"]);
 			connector.reconnect();
 			t3.equal(connector._state, "closed");
 			t3.strictSame(seen, [["close"]]);
 			t3.equal(connector._reconnectId, undefined);
-			clearTimeout(connector._reconnectId);
 		});
 	});
 
@@ -964,67 +922,62 @@ t.test("WebSocketClientConnector", async t1 => {
 		] as const) {
 			t2.test(`emits ${ErrorClass.name} and closes on code ${code}`, async t3 => {
 				const { connector } = client("connecting");
-				const seen = emitted(connector, "error", "close");
+				const seen = captureEvents(connector, ["error", "close"]);
 				connector._socket!.onclose!({ code, reason: "Why" } as any);
 				t3.strictSame(seen, [["error", new ErrorClass("Why")], ["close"]]);
 				t3.equal(connector._state, "closed");
 			});
 		}
 		t2.test("closes when connected and closing", async t3 => {
-			const { connector, socket } = client("connected");
+			const { connector, socket, log } = client("connected");
 			connector._closing = true;
 			connector._heartbeatInterval = 60;
 			connector.startHeartbeat();
-			const verbose = t3.capture(connector.logger, "verbose");
-			const seen = emitted(connector, "close", "drop");
+			const seen = captureEvents(connector, ["close", "drop"]);
 			socket.onclose({ code: 1000, reason: "Bye" });
 			t3.equal(connector._heartbeatId, null);
 			t3.equal(connector._state, "closed");
 			t3.strictSame(seen, [["close"]]);
-			t3.strictSame(verbose.args(), [["Connector | Close (code: 1000, reason: Bye)"]]);
+			t3.strictSame(log.messages("verbose"), ["Connector | Close (code: 1000, reason: Bye)"]);
 		});
 		t2.test("starts resuming when the connection drops", async t3 => {
-			const { connector, socket } = client("connected");
-			t3.capture(Date, "now", () => 777);
-			const info = t3.capture(connector.logger, "info");
-			const reconnect = t3.capture(connector, "reconnect");
-			const seen = emitted(connector, "close", "drop");
+			const { connector, socket, log } = client("connected");
+			mockClock(t3, 777);
+			const reconnect = interceptCalls(t3, connector, "reconnect");
+			const seen = captureEvents(connector, ["close", "drop"]);
 			socket.onclose({ code: 1006, reason: "" });
 			t3.equal(connector._state, "resuming");
 			t3.equal(connector._startedResumingMs, 777);
 			t3.equal(reconnect.calls.length, 1);
 			t3.strictSame(seen, [["drop"]]);
-			t3.strictSame(info.args(), [["Connector | Close (code: 1006, reason: )"]]);
+			t3.strictSame(log.messages("info"), ["Connector | Close (code: 1006, reason: )"]);
 		});
 		t2.test("reconnects when not connected yet", async t3 => {
-			const { connector, socket } = client("connecting");
-			const verbose = t3.capture(connector.logger, "verbose");
-			const reconnect = t3.capture(connector, "reconnect");
+			const { connector, socket, log } = client("connecting");
+			const reconnect = interceptCalls(t3, connector, "reconnect");
 			socket.onclose({ code: 1006, reason: "" });
 			t3.equal(connector._state, "connecting");
 			t3.equal(reconnect.calls.length, 1);
-			t3.strictSame(verbose.args(), [["Connector | Close (code: 1006, reason: )"]]);
+			t3.strictSame(log.messages("verbose"), ["Connector | Close (code: 1006, reason: )"]);
 		});
 	});
 
 	t1.test("socket error", async t2 => {
 		t2.test("logs as error when connected", async t3 => {
-			const { connector, socket } = client("connected");
-			const errors = t3.capture(connector.logger, "error");
+			const { connector, socket, log } = client("connected");
 			socket.onerror({ message: "Broken", error: { code: "ECONNRESET" } });
-			t3.strictSame(errors.args(), [["Connector | Socket error: Broken, code: ECONNRESET"]]);
+			t3.strictSame(log.messages("error"), ["Connector | Socket error: Broken, code: ECONNRESET"]);
 			t3.equal(connector._closing, false);
 		});
 		t2.test("logs as verbose when not connected", async t3 => {
-			const { connector, socket } = client("connecting");
-			const verbose = t3.capture(connector.logger, "verbose");
+			const { socket, log } = client("connecting");
 			socket.onerror({});
-			t3.strictSame(verbose.args(), [["Connector | Socket error: unknown error"]]);
+			t3.strictSame(log.messages("verbose"), ["Connector | Socket error: unknown error"]);
 		});
 		t2.test("aborts on certificate errors", async t3 => {
 			for (const code of ["CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", "ERR_TLS_CERT_ALTNAME_INVALID"]) {
 				const { connector, socket } = client("connecting");
-				const seen = emitted(connector, "error");
+				const seen = captureEvents(connector, ["error"]);
 				socket.onerror({ message: "Cert", error: { code, message: "Bad cert" } });
 				t3.strictSame(seen, [["error", new lib.AuthenticationFailed("Bad cert")]], code);
 				t3.equal(connector._closing, true, code);
@@ -1034,10 +987,9 @@ t.test("WebSocketClientConnector", async t1 => {
 
 	t1.test("socket open", async t2 => {
 		t2.test("logs", async t3 => {
-			const { connector, socket } = client("connecting");
-			const verbose = t3.capture(connector.logger, "verbose");
+			const { socket, log } = client("connecting");
 			socket.onopen();
-			t3.strictSame(verbose.args(), [["Connector | Open"]]);
+			t3.strictSame(log.messages("verbose"), ["Connector | Open"]);
 		});
 	});
 
@@ -1059,7 +1011,7 @@ t.test("WebSocketClientConnector", async t1 => {
 		});
 		t2.test("emits messages when connected", async t3 => {
 			const { connector, socket } = client("connected");
-			const seen = emitted(connector, "message");
+			const seen = captureEvents(connector, ["message"]);
 			const event = textEvent(1, "x");
 			socket.onmessage({ data: JSON.stringify(event) });
 			t3.strictSame(seen, [["message", event]]);
@@ -1076,7 +1028,7 @@ t.test("WebSocketClientConnector", async t1 => {
 	t1.test("_processHandshake()", async t2 => {
 		t2.test("registers on hello without a session", async t3 => {
 			const { connector, socket } = client("connecting");
-			const seen = emitted(connector, "hello");
+			const seen = captureEvents(connector, ["hello"]);
 			const message = hello();
 			connector._processHandshake(message);
 			t3.equal(connector.registered, 1);
@@ -1095,7 +1047,7 @@ t.test("WebSocketClientConnector", async t1 => {
 			const { connector, socket } = client("connecting");
 			t3.teardown(() => connector.stopHeartbeat());
 			connector._sendBuffer.push({ seq: 1, text: "buffered", size: 8 });
-			const seen = emitted(connector, "connect");
+			const seen = captureEvents(connector, ["connect"]);
 			const message = ready(15);
 			connector._processHandshake(message);
 			t3.equal(connector._state, "connected");
@@ -1108,13 +1060,12 @@ t.test("WebSocketClientConnector", async t1 => {
 			t3.strictSame(seen, [["connect", message.data]]);
 		});
 		t2.test("resumes on continue and resends unacknowledged messages", async t3 => {
-			const { connector, socket } = client("resuming");
-			const info = t3.capture(connector.logger, "info");
+			const { connector, socket, log } = client("resuming");
 			t3.teardown(() => connector.stopHeartbeat());
 			connector._startedResumingMs = 100;
 			connector._sendBuffer.push({ seq: 1, text: "one", size: 3 }, { seq: 2, text: "two", size: 3 });
 			connector._sendBufferSize = 6;
-			const seen = emitted(connector, "resume");
+			const seen = captureEvents(connector, ["resume"]);
 			connector._processHandshake(new lib.MessageContinue(new lib.ContinueData(30, 5, 1)));
 			t3.equal(connector._state, "connected");
 			t3.equal(connector._sessionTimeout, 30);
@@ -1124,12 +1075,15 @@ t.test("WebSocketClientConnector", async t1 => {
 			t3.strictSame(socket.sent, ["two"]);
 			t3.equal(connector._sendBufferSize, 3);
 			t3.strictSame(seen, [["resume"]]);
-			t3.strictSame(info.args(), [["Connector | resuming existing session, resending 1 buffered messages"]]);
+			t3.strictSame(
+				log.messages("info"),
+				["Connector | resuming existing session, resending 1 buffered messages"],
+			);
 		});
 		t2.test("registers again on invalidate", async t3 => {
 			const { connector } = client("resuming");
 			connector._sessionToken = "token";
-			const seen = emitted(connector, "invalidate", "close");
+			const seen = captureEvents(connector, ["invalidate", "close"]);
 			connector._processHandshake(new lib.MessageInvalidate());
 			t3.equal(connector._state, "connecting");
 			t3.equal(connector._sessionToken, null);
@@ -1140,7 +1094,7 @@ t.test("WebSocketClientConnector", async t1 => {
 			const { connector } = client("resuming");
 			connector._socket = null;
 			connector._closing = true;
-			const seen = emitted(connector, "invalidate", "close");
+			const seen = captureEvents(connector, ["invalidate", "close"]);
 			connector._processHandshake(new lib.MessageInvalidate());
 			t3.equal(connector._state, "closed");
 			t3.equal(connector.registered, 0);

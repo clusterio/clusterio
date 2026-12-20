@@ -1,18 +1,11 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { modInfo, modRecord } from "@clusterio/lib/testing";
 
 const { ModInfo, ModDependency } = lib;
 
 function src(version: string) {
 	return version as lib.SourceVersion;
-}
-
-function mod(name: string, version = "1.0.0") {
-	return ModInfo.fromJSON({ name, version: src(version), title: name, author: "a" });
-}
-
-function record(name: string, version = "1.0.0"): lib.ModRecord {
-	return { name, version: src(version), enabled: true };
 }
 
 t.test("ModDependency", async t1 => {
@@ -69,28 +62,28 @@ t.test("ModDependency", async t1 => {
 			}
 		});
 		t2.test("reports a present incompatible mod", async t3 => {
-			t3.equal(new ModDependency("! a").checkUnsatisfiedReason([mod("a")]), "incompatible");
+			t3.equal(new ModDependency("! a").checkUnsatisfiedReason([modInfo("a")]), "incompatible");
 		});
 		t2.test("reports a present mod of the wrong version", async t3 => {
 			for (const spec of ["a >= 2.0", "? a >= 2.0", "+ a >= 2.0"]) {
-				t3.equal(new ModDependency(spec).checkUnsatisfiedReason([mod("a")]), "wrong_version", spec);
+				t3.equal(new ModDependency(spec).checkUnsatisfiedReason([modInfo("a")]), "wrong_version", spec);
 			}
 		});
 		t2.test("accepts a present mod of the right version", async t3 => {
-			t3.equal(new ModDependency("a >= 1.0").checkUnsatisfiedReason([mod("b"), mod("a")]), undefined);
-			t3.equal(new ModDependency("a").checkUnsatisfiedReason([mod("a")]), undefined);
+			t3.equal(new ModDependency("a >= 1.0").checkUnsatisfiedReason([modInfo("b"), modInfo("a")]), undefined);
+			t3.equal(new ModDependency("a").checkUnsatisfiedReason([modInfo("a")]), undefined);
 		});
 		t2.test("works on mod pack records", async t3 => {
-			t3.equal(new ModDependency("a = 1.0.0").checkUnsatisfiedReason([record("a", "1.0.0")]), undefined);
-			t3.equal(new ModDependency("a = 1.0.0").checkUnsatisfiedReason([record("a", "1.0.1")]), "wrong_version");
+			t3.equal(new ModDependency("a = 1.0.0").checkUnsatisfiedReason([modRecord("a", "1.0.0")]), undefined);
+			t3.equal(new ModDependency("a = 1.0.0").checkUnsatisfiedReason([modRecord("a", "1.0.1")]), "wrong_version");
 		});
 	});
 
 	t1.test("isSatisfied()", async t2 => {
 		t2.test("is true when there is no unsatisfied reason", async t3 => {
-			t3.equal(new ModDependency("a").isSatisfied([mod("a")]), true);
+			t3.equal(new ModDependency("a").isSatisfied([modInfo("a")]), true);
 			t3.equal(new ModDependency("a").isSatisfied([]), false);
-			t3.equal(new ModDependency("! a").isSatisfied([mod("a")]), false);
+			t3.equal(new ModDependency("! a").isSatisfied([modInfo("a")]), false);
 		});
 	});
 
@@ -149,10 +142,10 @@ t.test("ModInfo", async t1 => {
 			return ModInfo.fromJSON({ name: "x", version: src("1.0.0"), title: "", author: "", dependencies });
 		}
 		t2.test("returns undefined when every dependency is satisfied", async t3 => {
-			t3.equal(withDeps("a", "? b", "! c").checkDependencySatisfaction([mod("a")]), undefined);
+			t3.equal(withDeps("a", "? b", "! c").checkDependencySatisfaction([modInfo("a")]), undefined);
 		});
 		t2.test("returns the most severe reason", async t3 => {
-			const mods = [mod("a"), mod("c")];
+			const mods = [modInfo("a"), modInfo("c")];
 			t3.equal(withDeps("a >= 2.0", "b", "! c").checkDependencySatisfaction(mods), "incompatible");
 			t3.equal(withDeps("! c", "b", "a >= 2.0").checkDependencySatisfaction(mods), "incompatible");
 			t3.equal(withDeps("a >= 2.0", "b").checkDependencySatisfaction(mods), "missing_dependency");
@@ -194,7 +187,7 @@ t.test("ModInfo", async t1 => {
 
 	t1.test("toJSON()", async t2 => {
 		t2.test("writes dependencies other than the default base", async t3 => {
-			const info = mod("a");
+			const info = modInfo("a");
 			t3.equal(info.toJSON().dependencies, undefined);
 			info.dependencies = [];
 			t3.strictSame(info.toJSON().dependencies, []);

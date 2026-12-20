@@ -77,3 +77,13 @@ export function inTestdir(t: Test, fixture?: Parameters<Test["testdir"]>[0]) {
 export function errorWithCode(message: string, code: string) {
 	return Object.assign(new Error(message), { code });
 }
+
+/**
+ * Lock file contents as LockFile writes them: held by this process, by
+ * another process that is running (tap, the parent) and by one that exited.
+ */
+export const lockContents = {
+	own: `${process.pid} ${performance.timeOrigin}\n`,
+	other: `${process.ppid}\n`,
+	exited: "999999999\n",
+};

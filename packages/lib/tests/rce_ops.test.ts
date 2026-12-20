@@ -1,40 +1,25 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/testing";
+import { inTestdir, lockContents, mockFetch, pluginPackage, recordingLogger } from "@clusterio/lib/testing";
 
 const rceOpsPath = "../dist/node/src/rce_ops.js";
 const lockName = "npm-operation.lock";
 const inProgress = /^Another package operation is already in progress on this machine/;
-const ownContent = `${process.pid} ${performance.timeOrigin}\n`;
-// The parent process (tap) is alive but isn't this process
-const otherContent = `${process.ppid}\n`;
-const exitedContent = "999999999\n";
+const { own: ownContent, other: otherContent, exited: exitedContent } = lockContents;
 
 // Run the test in a fresh working directory and record audit log messages
-function setup(t1: any, files: Record<string, any> = {}) {
-	const dir = t1.testdir(files);
-	const cwd = process.cwd();
-	process.chdir(dir);
-	t1.teardown(() => process.chdir(cwd));
-	const logger = nullLogger();
-	const audits: string[] = [];
-	t1.intercept(logger, "audit", { value: (message: string) => { audits.push(message); } });
-	return { dir, logger, audits, lockPath: path.join(dir, lockName) };
+function setup(t1: Test, files: Record<string, any> = {}) {
+	const dir = inTestdir(t1, files);
+	const { logger, messages } = recordingLogger();
+	return { dir, logger, audits: () => messages("audit"), lockPath: path.join(dir, lockName) };
 }
 
-// Stub fetch so registry lookups return ok, recording the urls requested
-function mockRegistry(t1: any, ok = true) {
-	const urls: string[] = [];
-	t1.intercept(globalThis, "fetch", {
-		value: async (url: string) => {
-			urls.push(url);
-			return { ok };
-		},
-	});
-	return urls;
+// Registry lookups find every package, or none
+function mockRegistry(t1: Test, found = true) {
+	return mockFetch(t1, () => new Response(null, { status: found ? 200 : 404 }));
 }
 
 // Installation with dependencies from a path, an alias, git and the registry
@@ -53,17 +38,11 @@ const localDependencies = {
 	}),
 };
 
-function pluginPackage(name: string, packageJson: object = {}) {
-	return {
-		"package.json": JSON.stringify({ name, version: "1.0.0", keywords: ["clusterio-plugin"], ...packageJson }),
-	};
-}
-
 t.test("updatePackage()", async t1 => {
 	t1.test("logs the npm update command", async t2 => {
 		const { logger, audits, lockPath } = setup(t2);
 		await lib.updatePackage(logger, "foo", "bar");
-		t2.strictSame(audits, ["RCE | npm update --save foo bar"]);
+		t2.strictSame(audits(), ["RCE | npm update --save foo bar"]);
 		await t2.rejects(fs.access(lockPath), { code: "ENOENT" });
 	});
 });
@@ -72,7 +51,7 @@ t.test("installPackage()", async t1 => {
 	t1.test("logs the npm install command", async t2 => {
 		const { logger, audits } = setup(t2);
 		await lib.installPackage(logger, "foo");
-		t2.strictSame(audits, ["RCE | npm install --save foo"]);
+		t2.strictSame(audits(), ["RCE | npm install --save foo"]);
 	});
 	t1.test("runs the command outside a development checkout", async t2 => {
 		const { logger, audits } = setup(t2);
@@ -89,7 +68,7 @@ t.test("installPackage()", async t1 => {
 		});
 		await installPackage(logger, "foo");
 		t2.strictSame(commands, ["npm install --save foo"]);
-		t2.strictSame(audits, ["RCE | npm install --save foo"]);
+		t2.strictSame(audits(), ["RCE | npm install --save foo"]);
 	});
 	t1.test("runs the check while holding the lock", async t2 => {
 		const { logger, audits, lockPath } = setup(t2);
@@ -98,14 +77,14 @@ t.test("installPackage()", async t1 => {
 			lockContent = await fs.readFile(lockPath, "utf8");
 		});
 		t2.equal(lockContent, ownContent);
-		t2.strictSame(audits, ["RCE | npm install --save foo"]);
+		t2.strictSame(audits(), ["RCE | npm install --save foo"]);
 		await t2.rejects(fs.access(lockPath), { code: "ENOENT" });
 	});
 	t1.test("does not run the command when the check throws", async t2 => {
 		const { logger, audits, lockPath } = setup(t2);
 		const error = new Error("check failed");
 		await t2.rejects(lib.installPackage(logger, "foo", async () => { throw error; }), error);
-		t2.strictSame(audits, []);
+		t2.strictSame(audits(), []);
 		await t2.rejects(fs.access(lockPath), { code: "ENOENT" });
 	});
 	t1.test("holds the lock file while the command runs", async t2 => {
@@ -163,7 +142,7 @@ t.test("installPackage()", async t1 => {
 			`(${lockPath} is held by process ${process.ppid})`,
 		));
 		t2.equal(await fs.readFile(lockPath, "utf8"), otherContent);
-		t2.strictSame(audits, []);
+		t2.strictSame(audits(), []);
 		// The flag is cleared after a failed acquire
 		await fs.rm(lockPath);
 		await lib.installPackage(logger, "foo");
@@ -225,7 +204,7 @@ t.test("handleUpdateAll()", async t1 => {
 		await lib.handleUpdateAll(logger, "core", [
 			{ npmPackage: "foo" }, { name: "local" }, { npmPackage: "bar" },
 		] as lib.PluginNodeEnvInfo[]);
-		t2.strictSame(audits, ["RCE | npm update --save core foo bar"]);
+		t2.strictSame(audits(), ["RCE | npm update --save core foo bar"]);
 	});
 });
 
@@ -234,17 +213,17 @@ t.test("handlePluginUpdate()", async t1 => {
 
 	t1.test("updates an installed plugin", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = mockRegistry(t2);
+		const fetch = mockRegistry(t2);
 		await lib.handlePluginUpdate(logger, "foo", plugins("foo"));
-		t2.strictSame(audits, ["RCE | npm update --save foo"]);
-		t2.strictSame(urls, []);
+		t2.strictSame(audits(), ["RCE | npm update --save foo"]);
+		t2.strictSame(fetch.urls(), []);
 	});
 	t1.test("installs a pinned version", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = mockRegistry(t2);
+		const fetch = mockRegistry(t2);
 		await lib.handlePluginUpdate(logger, "@scope/foo@1.2.3", plugins("@scope/foo"));
-		t2.strictSame(urls, ["https://registry.npmjs.com/@scope/foo/1.2.3"]);
-		t2.strictSame(audits, ["RCE | npm install --save @scope/foo@1.2.3"]);
+		t2.strictSame(fetch.urls(), ["https://registry.npmjs.com/@scope/foo/1.2.3"]);
+		t2.strictSame(audits(), ["RCE | npm install --save @scope/foo@1.2.3"]);
 	});
 	t1.test("rejects a plugin that is not installed", async t2 => {
 		const { logger } = setup(t2);
@@ -262,7 +241,7 @@ t.test("handlePluginUpdate()", async t1 => {
 			lib.handlePluginUpdate(logger, "foo@9.9.9", plugins("foo")),
 			new lib.NotFoundError("Unknown plugin: foo@9.9.9"),
 		);
-		t2.strictSame(audits, []);
+		t2.strictSame(audits(), []);
 	});
 	t1.test("rejects pinned updates of dependencies not from the registry", async t2 => {
 		const { logger, audits } = setup(t2, localDependencies);
@@ -273,9 +252,9 @@ t.test("handlePluginUpdate()", async t1 => {
 				new lib.ConflictError(`${name} is not installed from npm on this machine`),
 			);
 		}
-		t2.strictSame(audits, []);
+		t2.strictSame(audits(), []);
 		await lib.handlePluginUpdate(logger, "published@2.0.0", plugins("published"));
-		t2.strictSame(audits, ["RCE | npm install --save published@2.0.0"]);
+		t2.strictSame(audits(), ["RCE | npm install --save published@2.0.0"]);
 	});
 	t1.test("rejects pinned updates of a plugin another plugin installs from git", async t2 => {
 		const { logger } = setup(t2, {
@@ -318,47 +297,45 @@ t.test("handlePluginUpdate()", async t1 => {
 		});
 		mockRegistry(t2);
 		await lib.handlePluginUpdate(logger, "child@2.0.0", plugins("child"));
-		t2.strictSame(audits, ["RCE | npm install --save child@2.0.0"]);
+		t2.strictSame(audits(), ["RCE | npm install --save child@2.0.0"]);
 	});
 	t1.test("checks the source again once it holds the lock", async t2 => {
 		const { logger, dir, audits } = setup(t2, localDependencies);
 		// Another operation switches it to git while the registry is being checked
-		t2.intercept(globalThis, "fetch", {
-			value: async () => {
-				const packageJson = JSON.parse(localDependencies["package.json"]);
-				packageJson.dependencies.published = "github:user/published";
-				await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(packageJson));
-				return { ok: true };
-			},
+		mockFetch(t2, async () => {
+			const packageJson = JSON.parse(localDependencies["package.json"]);
+			packageJson.dependencies.published = "github:user/published";
+			await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(packageJson));
+			return new Response();
 		});
 		await t2.rejects(
 			lib.handlePluginUpdate(logger, "published@2.0.0", plugins("published")),
 			new lib.ConflictError("published is not installed from npm on this machine"),
 		);
-		t2.strictSame(audits, []);
+		t2.strictSame(audits(), []);
 	});
 });
 
 t.test("handlePluginInstall()", async t1 => {
 	t1.test("installs the latest version and returns the name", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = mockRegistry(t2);
+		const fetch = mockRegistry(t2);
 		t2.equal(await lib.handlePluginInstall(logger, "foo"), "foo");
-		t2.strictSame(urls, ["https://registry.npmjs.com/foo"]);
-		t2.strictSame(audits, ["RCE | npm install --save foo"]);
+		t2.strictSame(fetch.urls(), ["https://registry.npmjs.com/foo"]);
+		t2.strictSame(audits(), ["RCE | npm install --save foo"]);
 	});
 	t1.test("installs a pinned version", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = mockRegistry(t2);
+		const fetch = mockRegistry(t2);
 		t2.equal(await lib.handlePluginInstall(logger, "foo@1.2.3"), "foo");
 		t2.equal(await lib.handlePluginInstall(logger, "@scope/foo@1.0.0-alpha.1"), "@scope/foo");
 		t2.equal(await lib.handlePluginInstall(logger, "@scope/foo"), "@scope/foo");
-		t2.strictSame(urls, [
+		t2.strictSame(fetch.urls(), [
 			"https://registry.npmjs.com/foo/1.2.3",
 			"https://registry.npmjs.com/@scope/foo/1.0.0-alpha.1",
 			"https://registry.npmjs.com/@scope/foo",
 		]);
-		t2.strictSame(audits, [
+		t2.strictSame(audits(), [
 			"RCE | npm install --save foo@1.2.3",
 			"RCE | npm install --save @scope/foo@1.0.0-alpha.1",
 			"RCE | npm install --save @scope/foo",
@@ -372,21 +349,21 @@ t.test("handlePluginInstall()", async t1 => {
 			lib.handlePluginInstall(logger, "foo@9.9.9"),
 			new lib.NotFoundError("Unknown plugin: foo@9.9.9"),
 		);
-		t2.strictSame(audits, []);
+		t2.strictSame(audits(), []);
 	});
 	t1.test("rejects invalid versions", async t2 => {
 		const { logger } = setup(t2);
-		const urls = mockRegistry(t2);
+		const fetch = mockRegistry(t2);
 		await t2.rejects(lib.handlePluginInstall(logger, "foo@"), new lib.ValidationError("Invalid plugin version: "));
 		await t2.rejects(
 			lib.handlePluginInstall(logger, "foo@-1"),
 			new lib.ValidationError("Invalid plugin version: -1"),
 		);
-		t2.strictSame(urls, []);
+		t2.strictSame(fetch.urls(), []);
 	});
 	t1.test("rejects invalid names without looking them up", async t2 => {
 		const { logger, audits } = setup(t2);
-		const urls = mockRegistry(t2);
+		const fetch = mockRegistry(t2);
 		for (const spec of [
 			"a".repeat(215), "?", ".", "..", "./foo", "../foo", "foo/latest", "@clusterio/lib/latest", "-/ping",
 			"-foo", ".foo", "_foo", "@scope", "@scope/", "@/foo", "@scope/foo/bar", "foo/bar@1.0.0", "github:foo/bar",
@@ -397,8 +374,8 @@ t.test("handlePluginInstall()", async t1 => {
 				spec,
 			);
 		}
-		t2.strictSame(urls, []);
-		t2.strictSame(audits, []);
+		t2.strictSame(fetch.urls(), []);
+		t2.strictSame(audits(), []);
 	});
 	t1.test("rejects pinned installs of dependencies not from the registry", async t2 => {
 		const { logger, audits } = setup(t2, localDependencies);
@@ -409,18 +386,16 @@ t.test("handlePluginInstall()", async t1 => {
 				new lib.ConflictError(`${name} is not installed from npm on this machine`),
 			);
 		}
-		t2.strictSame(audits, []);
+		t2.strictSame(audits(), []);
 		t2.equal(await lib.handlePluginInstall(logger, "published@2.0.0"), "published");
 	});
 	t1.test("checks the source again once it holds the lock", async t2 => {
 		const { logger, dir } = setup(t2, localDependencies);
-		t2.intercept(globalThis, "fetch", {
-			value: async () => {
-				const packageJson = JSON.parse(localDependencies["package.json"]);
-				packageJson.dependencies.published = "github:user/published";
-				await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(packageJson));
-				return { ok: true };
-			},
+		mockFetch(t2, async () => {
+			const packageJson = JSON.parse(localDependencies["package.json"]);
+			packageJson.dependencies.published = "github:user/published";
+			await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(packageJson));
+			return new Response();
 		});
 		await t2.rejects(
 			lib.handlePluginInstall(logger, "published@2.0.0"),

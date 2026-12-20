@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
+import { errorWithCode, inTestdir, listen, mockFetch } from "@clusterio/lib/testing";
 
 const fileOpsPath = "../dist/node/src/file_ops.js";
 
@@ -62,7 +63,7 @@ t.test("directorySize()", async t1 => {
 				...fs,
 				stat: async (file: string) => {
 					if (file.endsWith("a.txt")) {
-						throw Object.assign(new Error("gone"), { code: "ENOENT" });
+						throw errorWithCode("gone", "ENOENT");
 					}
 					return await fs.stat(file);
 				},
@@ -114,10 +115,7 @@ t.test("atomicOverwriteFile()", async t1 => {
 		t2.equal(await fs.readFile(target, "utf8"), "nested");
 	});
 	t1.test("writes a file in the working directory", async t2 => {
-		const dir = t2.testdir();
-		const cwd = process.cwd();
-		process.chdir(dir);
-		t2.teardown(() => process.chdir(cwd));
+		const dir = inTestdir(t2);
 		await lib.atomicOverwriteFile("cwd.txt", "here");
 		t2.equal(await fs.readFile(path.join(dir, "cwd.txt"), "utf8"), "here");
 	});
@@ -278,12 +276,7 @@ t.test("downloadFile()", async t1 => {
 			res.writeHead(404).end("not found");
 		}
 	});
-	await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-	t1.teardown(() => {
-		server.closeAllConnections();
-		server.close();
-	});
-	const { port } = server.address() as { port: number };
+	const port = await listen(t1, server);
 	const url = (pathname: string) => new URL(pathname, `http://127.0.0.1:${port}`);
 
 	for (const mode of ["overwrite", "rename", "error"] as const) {
@@ -311,9 +304,7 @@ t.test("downloadFile()", async t1 => {
 	t1.test("downloads an empty body", async t2 => {
 		const dir = t2.testdir();
 		const target = path.join(dir, "file.txt");
-		t2.intercept(globalThis, "fetch", {
-			value: async () => new Response(new Uint8Array(0), { status: 200 }),
-		});
+		mockFetch(t2, () => new Response(new Uint8Array(0), { status: 200 }));
 		await lib.downloadFile(url("/empty"), target, "overwrite");
 		t2.equal(await fs.readFile(target, "utf8"), "");
 	});
@@ -374,7 +365,7 @@ t.test("downloadFile()", async t1 => {
 	t1.test("removes the temporary file when the request fails", async t2 => {
 		const dir = t2.testdir();
 		const error = new TypeError("fetch failed");
-		t2.intercept(globalThis, "fetch", { value: async () => { throw error; } });
+		mockFetch(t2).error = error;
 		await t2.rejects(lib.downloadFile(url("/simple-file"), path.join(dir, "file.txt"), "overwrite"), error);
 		t2.strictSame(await fs.readdir(dir), []);
 	});
@@ -403,16 +394,16 @@ t.test("downloadFile()", async t1 => {
 				controller.close();
 			},
 		});
-		t2.intercept(globalThis, "fetch", { value: async () => new Response(body) });
+		mockFetch(t2, () => new Response(body));
 		await t2.rejects(lib.downloadFile(url("/x"), path.join(dir, "file.txt"), "overwrite"), { code: "ENOENT" });
 	});
 	t1.test("rejects errors removing the temporary file", async t2 => {
 		const dir = t2.testdir();
-		const error = Object.assign(new Error("busy"), { code: "EBUSY" });
+		const error = errorWithCode("busy", "EBUSY");
 		const { downloadFile }: typeof lib = await t2.mockImport(fileOpsPath, {
 			"node:fs/promises": { ...fs, unlink: async () => { throw error; } },
 		});
-		t2.intercept(globalThis, "fetch", { value: async () => { throw new Error("fetch failed"); } });
+		mockFetch(t2).error = new Error("fetch failed");
 		await t2.rejects(downloadFile(url("/simple-file"), path.join(dir, "file.txt"), "overwrite"), error);
 	});
 	t1.test(
@@ -428,13 +419,13 @@ t.test("downloadFile()", async t1 => {
 					controller.close();
 				},
 			});
-			t2.intercept(globalThis, "fetch", { value: async () => new Response(body) });
+			mockFetch(t2, () => new Response(body));
 			await t2.rejects(lib.downloadFile(url("/x"), path.join(sub, "file.txt"), "rename"), { code: "ENOENT" });
 		},
 	);
 	t1.test("rejects other errors claiming the numbered file with rename", async t2 => {
 		const dir = t2.testdir();
-		const error = Object.assign(new Error("denied"), { code: "EACCES" });
+		const error = errorWithCode("denied", "EACCES");
 		const { downloadFile }: typeof lib = await t2.mockImport(fileOpsPath, {
 			"node:fs/promises": {
 				...fs,

@@ -2,7 +2,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/testing";
+import { mockClock, nullLogger, pluginInfo, recordingLogger, waitFor } from "@clusterio/lib/testing";
 
 // Entrypoints shared by every test, they are only read
 const dir = t.testdir({
@@ -52,38 +52,21 @@ const dir = t.testdir({
 });
 const { Base } = await import(pathToFileURL(path.join(dir, "base.js")).href);
 
-// Logger recording warn and info messages, child() returns itself with the fields recorded
-function recordingLogger() {
-	const logger = {
-		warnings: [] as string[],
-		infos: [] as string[],
-		children: [] as object[],
-		warn(msg: string) { logger.warnings.push(msg); },
-		info(msg: string) { logger.infos.push(msg); },
-		child(fields: object) { logger.children.push(fields); return logger; },
-	};
-	return logger;
-}
-
 type Info = lib.PluginDeclaration & Record<string, any>;
 function info(name: string, entrypoint?: string, extra: Record<string, any> = {}): Info {
-	return {
-		name,
-		title: name,
-		packagePath: path.join(dir, "package.json"),
-		controllerEntrypoint: entrypoint,
-		...extra,
-	} as Info;
+	return pluginInfo(name, {
+		packagePath: path.join(dir, "package.json"), controllerEntrypoint: entrypoint, ...extra,
+	});
 }
 
 function setup(t1: any) {
-	const logger = recordingLogger();
+	const { logger, messages } = recordingLogger();
 	const record: Record<string, any> = {};
 	function load(pluginInfos: Info[], options: Partial<lib.PluginLoadOptions<object, Info>> = {}) {
 		return lib.PluginLoader.load<object, Info>({
 			type: "controller",
 			context: { record },
-			logger: logger as any,
+			logger,
 			installed: pluginInfos,
 			load: pluginInfos,
 			exportName: "Plugin",
@@ -91,11 +74,11 @@ function setup(t1: any) {
 			...options,
 		});
 	}
-	async function loadOne(pluginInfo: Info) {
-		const { loaded } = await load([pluginInfo]);
-		return loaded.get(pluginInfo);
+	async function loadOne(plugin: Info) {
+		const { loaded } = await load([plugin]);
+		return loaded.get(plugin);
 	}
-	return { logger, record, load, loadOne };
+	return { logger, messages, record, load, loadOne };
 }
 
 function pluginError(name: string, message: string) {
@@ -105,13 +88,13 @@ function pluginError(name: string, message: string) {
 t.test("PluginLoader", async t1 => {
 	t1.test("load()", async t2 => {
 		t2.test("loads plugins without the entrypoint as undefined", async t3 => {
-			const { load, logger, record } = setup(t3);
-			const pluginInfo = info("test");
-			const { loaded, failed } = await load([pluginInfo]);
-			t3.strictSame([...loaded], [[pluginInfo, undefined]]);
+			const { load, messages, record } = setup(t3);
+			const plugin = info("test");
+			const { loaded, failed } = await load([plugin]);
+			t3.strictSame([...loaded], [[plugin, undefined]]);
 			t3.equal(failed.size, 0);
 			t3.equal(record.loadedWith, undefined);
-			t3.strictSame(logger.infos, []);
+			t3.strictSame(messages("info"), []);
 		});
 		t2.test("loads nothing for an empty list", async t3 => {
 			const { load } = setup(t3);
@@ -120,18 +103,19 @@ t.test("PluginLoader", async t1 => {
 			t3.equal(failed.size, 0);
 		});
 		t2.test("calls the default export with the load context", async t3 => {
-			const { loadOne, logger, record } = setup(t3);
-			const pluginInfo = info("test", "function.js");
-			t3.strictSame(await loadOne(pluginInfo), { api: true });
+			const { loadOne, logger, messages, record } = setup(t3);
+			const child = t3.capture(logger, "child", () => logger);
+			const plugin = info("test", "function.js");
+			t3.strictSame(await loadOne(plugin), { api: true });
 			t3.equal(record.loadedWith.record, record);
-			t3.equal(record.loadedWith.plugin, pluginInfo);
+			t3.equal(record.loadedWith.plugin, plugin);
 			t3.equal(record.loadedWith.logger, logger);
-			t3.strictSame(logger.children, [{ plugin: "test" }]);
+			t3.strictSame(child.args(), [[{ plugin: "test" }]]);
 			t3.equal(typeof record.loadedWith.plugins.waitFor, "function");
 			t3.equal(typeof record.loadedWith.plugins.checkInstalled, "function");
 			t3.equal(typeof record.loadedWith.plugins.checkEnabled, "function");
-			t3.strictSame(logger.warnings, []);
-			t3.match(logger.infos, [/^Loaded plugin test in \d+ms$/]);
+			t3.strictSame(messages("warn"), []);
+			t3.match(messages("info"), [/^Loaded plugin test in \d+ms$/]);
 		});
 		t2.test("returns what a synchronous default export returns", async t3 => {
 			const { loadOne } = setup(t3);
@@ -147,29 +131,29 @@ t.test("PluginLoader", async t1 => {
 			t3.strictSame(seen, ["a"], "not built for plugins without the entrypoint");
 		});
 		t2.test("loads the entrypoint for the given type", async t3 => {
-			const { load, record, logger } = setup(t3);
-			const pluginInfo = info("test", undefined, { hostEntrypoint: "function.js" });
-			const { loaded } = await load([pluginInfo], { type: "host" });
-			t3.strictSame(loaded.get(pluginInfo), { api: true });
-			t3.equal(record.loadedWith.plugin, pluginInfo);
-			t3.match(logger.infos, [/^Loaded plugin test in \d+ms$/]);
+			const { load, record, messages } = setup(t3);
+			const plugin = info("test", undefined, { hostEntrypoint: "function.js" });
+			const { loaded } = await load([plugin], { type: "host" });
+			t3.strictSame(loaded.get(plugin), { api: true });
+			t3.equal(record.loadedWith.plugin, plugin);
+			t3.match(messages("info"), [/^Loaded plugin test in \d+ms$/]);
 		});
 		t2.test("does not log loading migrations", async t3 => {
-			const { load, logger } = setup(t3);
-			const pluginInfo = info("test", undefined, { migrationEntrypoint: "function.js" });
-			const { loaded } = await load([pluginInfo], { type: "migration" });
-			t3.strictSame(loaded.get(pluginInfo), { api: true });
-			t3.strictSame(logger.infos, []);
+			const { load, messages } = setup(t3);
+			const plugin = info("test", undefined, { migrationEntrypoint: "function.js" });
+			const { loaded } = await load([plugin], { type: "migration" });
+			t3.strictSame(loaded.get(plugin), { api: true });
+			t3.strictSame(messages("info"), []);
 		});
 		t2.test("loads a deprecated class export", async t3 => {
-			const { loadOne, record, logger } = setup(t3);
-			const pluginInfo = info("test", "class.js");
-			const plugin = await loadOne(pluginInfo) as any;
-			t3.equal(plugin, record.loadedWith);
-			t3.ok(plugin instanceof Base);
-			t3.equal(plugin.context.plugin, pluginInfo);
-			t3.equal(plugin.detached, false);
-			t3.strictSame(logger.warnings, ["Plugin test is using deprecated class export"]);
+			const { loadOne, record, messages } = setup(t3);
+			const plugin = info("test", "class.js");
+			const loaded = await loadOne(plugin) as any;
+			t3.equal(loaded, record.loadedWith);
+			t3.ok(loaded instanceof Base);
+			t3.equal(loaded.context.plugin, plugin);
+			t3.equal(loaded.detached, false);
+			t3.strictSame(messages("warn"), ["Plugin test is using deprecated class export"]);
 		});
 		t2.test("does not accept class exports without exportName", async t3 => {
 			const { load } = setup(t3);
@@ -254,11 +238,11 @@ t.test("PluginLoader", async t1 => {
 
 	t1.test("plugins.waitFor()", async t2 => {
 		t2.test("resolves to what a plugin later in the list returned", async t3 => {
-			const { load, logger } = setup(t3);
+			const { load, messages } = setup(t3);
 			const { loaded } = await load([info("a", "waiting.js", { waitFor: "b" }), info("b", "waiting.js")]);
 			const b = { name: "b", got: undefined };
 			t3.strictSame([...loaded.values()], [{ name: "a", got: b }, b]);
-			t3.strictSame(logger.warnings, []);
+			t3.strictSame(messages("warn"), []);
 		});
 		t2.test("resolves every waiter for the same plugin", async t3 => {
 			const { load } = setup(t3);
@@ -271,74 +255,77 @@ t.test("PluginLoader", async t1 => {
 			t3.strictSame([...loaded.values()], [{ name: "a", got: c }, { name: "b", got: c }, c]);
 		});
 		t2.test("resolves to undefined for a plugin without the entrypoint", async t3 => {
-			const { load, logger } = setup(t3);
+			const { load, messages } = setup(t3);
 			const { loaded } = await load([info("a", "waiting.js", { waitFor: "b" }), info("b")]);
 			t3.strictSame([...loaded.values()], [{ name: "a", got: undefined }, undefined]);
-			t3.strictSame(logger.warnings, [], "a plugin without the entrypoint counts as loaded");
+			t3.strictSame(messages("warn"), [], "a plugin without the entrypoint counts as loaded");
 		});
 		t2.test("resolves after loading finished", async t3 => {
-			const { load, record, logger } = setup(t3);
+			const { load, record, messages } = setup(t3);
 			await load([info("test", "function.js"), info("b", "waiting.js")]);
 			const { plugins } = record.loadedWith;
 			t3.strictSame(await plugins.waitFor("b"), { name: "b", got: undefined });
 			t3.equal(await plugins.waitFor("missing"), undefined);
-			t3.strictSame(logger.warnings, ["Plugin test waited for plugin missing which is not loaded"]);
+			t3.strictSame(messages("warn"), ["Plugin test waited for plugin missing which is not loaded"]);
 		});
 		t2.test("resolves undefined with a warning for a plugin not in the load list", async t3 => {
-			const { load, logger } = setup(t3);
+			const { load, messages } = setup(t3);
 			const installed = [info("off", "function.js")];
 			const waiting = info("a", "waiting.js", { waitFor: "off", timeoutMs: 60_000 });
 			const { loaded } = await load([waiting], { installed });
 			t3.strictSame(loaded.get(waiting), { name: "a", got: undefined });
-			t3.strictSame(logger.warnings, ["Plugin a waited for plugin off which is not loaded"]);
+			t3.strictSame(messages("warn"), ["Plugin a waited for plugin off which is not loaded"]);
 		});
 		t2.test("resolves undefined with a warning if the plugin failed", async t3 => {
-			const { load, logger } = setup(t3);
+			const { load, messages } = setup(t3);
 			const waiting = info("a", "waiting.js", { waitFor: "b", timeoutMs: 60_000 });
 			const { loaded } = await load([waiting, info("b", "throwing.js")], { continueOnError: true });
 			t3.strictSame(loaded.get(waiting), { name: "a", got: undefined });
-			t3.strictSame(logger.warnings, ["Plugin a waited for plugin b which is not loaded"]);
+			t3.strictSame(messages("warn"), ["Plugin a waited for plugin b which is not loaded"]);
 		});
 		t2.test("breaks a wait cycle with the timeout", async t3 => {
-			const { load, logger } = setup(t3);
+			const { load, messages } = setup(t3);
 			const { loaded } = await load([
 				info("a", "waiting.js", { waitFor: "b", timeoutMs: 10 }),
 				info("b", "waiting.js", { waitFor: "a", timeoutMs: 60_000 }),
 			]);
 			const a = { name: "a", got: undefined };
 			t3.strictSame([...loaded.values()], [a, { name: "b", got: a }]);
-			t3.strictSame(logger.warnings, ["Plugin a timed out after 10ms waiting for plugin b"]);
+			t3.strictSame(messages("warn"), ["Plugin a timed out after 10ms waiting for plugin b"]);
 		});
 		t2.test("keeps other waiters when one times out", async t3 => {
-			const { load, logger } = setup(t3);
+			const { load, messages } = setup(t3);
 			const { loaded } = await load([
 				info("a", "waiting.js", { waitFor: "c", timeoutMs: 5 }),
 				info("b", "waiting.js", { waitFor: "c", timeoutMs: 60_000 }),
 				info("c", "throwing.js", { delay: 30 }),
 			], { continueOnError: true });
 			t3.strictSame([...loaded.values()], [{ name: "a", got: undefined }, { name: "b", got: undefined }]);
-			t3.strictSame(logger.warnings, [
+			t3.strictSame(messages("warn"), [
 				"Plugin a timed out after 5ms waiting for plugin c",
 				"Plugin b waited for plugin c which is not loaded",
 			]);
 		});
 		t2.test("defaults to a 30 second timeout", async t3 => {
 			const { load } = setup(t3);
-			const delays: number[] = [];
-			const setTimeout = globalThis.setTimeout;
-			t3.intercept(globalThis, "setTimeout", {
-				value: (fn: () => void, ms: number) => { delays.push(ms); return setTimeout(fn, ms); },
-			});
-			await load([info("a", "waiting.js", { waitFor: "b" }), info("b", "waiting.js")]);
-			t3.ok(delays.includes(30_000), String(delays));
+			const clock = mockClock(t3);
+			// A cycle so a waits on b whichever plugin loads first
+			const loading = load([
+				info("a", "waiting.js", { waitFor: "b" }),
+				info("b", "waiting.js", { waitFor: "a", timeoutMs: 10 }),
+			]);
+			await waitFor(() => clock.pending().length === 2, "both waits");
+			clock.advance(10);
+			await loading;
+			t3.strictSame(clock.timers.map(timer => timer.ms).sort(), [10, 30_000]);
 		});
 	});
 
 	t1.test("plugins.checkInstalled()", async t2 => {
 		t2.test("checks the installed list", async t3 => {
 			const { load, record } = setup(t3);
-			const pluginInfo = info("test", "function.js");
-			await load([pluginInfo], { installed: [pluginInfo, info("off")] });
+			const plugin = info("test", "function.js");
+			await load([plugin], { installed: [plugin, info("off")] });
 			const { plugins } = record.loadedWith;
 			t3.equal(plugins.checkInstalled("test"), true);
 			t3.equal(plugins.checkInstalled("off"), true);
@@ -349,8 +336,8 @@ t.test("PluginLoader", async t1 => {
 	t1.test("plugins.checkEnabled()", async t2 => {
 		t2.test("checks the load list", async t3 => {
 			const { load, record } = setup(t3);
-			const pluginInfo = info("test", "function.js");
-			await load([pluginInfo], { installed: [pluginInfo, info("off")] });
+			const plugin = info("test", "function.js");
+			await load([plugin], { installed: [plugin, info("off")] });
 			const { plugins } = record.loadedWith;
 			t3.equal(plugins.checkEnabled("test"), true);
 			t3.equal(plugins.checkEnabled("off"), false);
@@ -361,13 +348,8 @@ t.test("PluginLoader", async t1 => {
 
 t.test("loadPluginMigrations()", async t1 => {
 	function migrationInfo(entrypoint?: string, name = "test", version = "1.0.0") {
-		return {
-			name,
-			title: name,
-			version,
-			packagePath: path.join(dir, "package.json"),
-			migrationEntrypoint: entrypoint,
-		} as lib.PluginNodeEnvInfo;
+		const packagePath = path.join(dir, "package.json");
+		return pluginInfo(name, { version, packagePath, migrationEntrypoint: entrypoint });
 	}
 	function cleanUp(t2: any) {
 		t2.teardown(() => {

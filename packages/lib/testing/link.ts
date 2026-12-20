@@ -1,25 +1,40 @@
 import events from "node:events";
 import * as lib from "../index.js";
-import { nullLogger } from "./logger.js";
+import { nullLogger, recordingLogger } from "./logger.js";
 
 export const addr = lib.Address.fromShorthand;
 
 /**
+ * VirtualConnector pair with nothing but a recorder on the other end.
+ *
+ * @param src - Address of the connector.
+ * @param dst - Address of the other end.
+ * @returns the connector, the peer connector and the messages that
+ *     arrived at the peer.
+ */
+export function recordedConnector(src: lib.Address, dst: lib.Address) {
+	const [connector, peer] = lib.VirtualConnector.makePair(src, dst);
+	const sent: any[] = [];
+	peer.on("message", message => { sent.push(message); });
+	return { connector, peer, sent };
+}
+
+/**
  * Link on one end of a VirtualConnector pair with nothing but a recorder on
- * the other end.
+ * the other end, logging to a recording logger.
  *
  * @param src - Address of the link.
  * @param dst - Address of the other end.
- * @param logger - Logger for the link.
- * @returns the link, its connector, the peer connector and the messages
- *     that arrived at the peer.
+ * @returns the link, its connector, the peer connector, the messages that
+ *     arrived at the peer, the recording logger as `log` and `receive` to
+ *     deliver a message to the link as if the peer sent it.
  */
-export function recordedLink(src: lib.Address, dst: lib.Address, logger = nullLogger()) {
-	const [connector, peer] = lib.VirtualConnector.makePair(src, dst);
-	const link = new lib.Link(logger, connector);
-	const sent: any[] = [];
-	peer.on("message", message => { sent.push(message); });
-	return { link, connector, peer, sent };
+export function recordedLink(src: lib.Address, dst: lib.Address) {
+	const { connector, peer, sent } = recordedConnector(src, dst);
+	const log = recordingLogger();
+	const link = new lib.Link(log.logger, connector);
+	const receive = (message: any) => { connector.emit("message", message); };
+	return { link, connector, peer, sent, log, receive };
 }
 
 /** VirtualConnector which sends messages through JSON like a WebSocket would */

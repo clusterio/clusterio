@@ -1,18 +1,13 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { permissionRecorder } from "@clusterio/lib/testing";
+import { controlRequest, permissionRecorder } from "@clusterio/lib/testing";
 
 function save(overrides: Partial<lib.SaveDetails> = {}) {
 	const s = new lib.SaveDetails(1, "file", "world.zip", 100, 2000, false, true, 3000, false);
 	return Object.assign(s, overrides);
 }
 
-function request(data: unknown) {
-	return new lib.MessageRequest(
-		1, new lib.Address(lib.Address.control, 1), new lib.Address(lib.Address.controller, 0),
-		"InstanceTransferSaveRequest", data,
-	);
-}
+const request = (data: unknown) => controlRequest("InstanceTransferSaveRequest", data);
 
 t.test("SaveDetails", async t1 => {
 	t1.test("id", async t2 => {

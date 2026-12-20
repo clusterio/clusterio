@@ -1,10 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 
-function stats(json: ConstructorParameters<typeof lib.PlayerStats>[0]) {
-	return new lib.PlayerStats(json);
-}
-
 t.test("UserDetails", async t1 => {
 	t1.test("constructor", async t2 => {
 		t2.test("defaults to an empty user", async t3 => {
@@ -22,7 +18,7 @@ t.test("UserDetails", async t1 => {
 		t2.test("calculates the player stats from the instance stats", async t3 => {
 			const user = new lib.UserDetails(
 				"Player", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-				new Map([[1, stats({ join_count: 1 })], [2, stats({ join_count: 2 })]]),
+				new Map([[1, new lib.PlayerStats({ join_count: 1 })], [2, new lib.PlayerStats({ join_count: 2 })]]),
 			);
 			t3.equal(user.playerStats.joinCount, 3);
 		});
@@ -41,7 +37,7 @@ t.test("UserDetails", async t1 => {
 		t2.test("includes values that differ from the defaults", async t3 => {
 			const user = new lib.UserDetails(
 				"Player", new Set([1, 2]), new Set([3]), true, true, true, "griefing", 10, true,
-				new Map([[3, stats({ join_count: 1 })]]),
+				new Map([[3, new lib.PlayerStats({ join_count: 1 })]]),
 			);
 			t3.strictSame(user.toJSON(), {
 				name: "Player",
@@ -81,7 +77,7 @@ t.test("UserDetails", async t1 => {
 	t1.test("recalculatePlayerStats()", async t2 => {
 		t2.test("picks up changes to the instance stats", async t3 => {
 			const user = new lib.UserDetails("Player");
-			user.instanceStats.set(1, stats({ join_count: 2, online_time_ms: 100 }));
+			user.instanceStats.set(1, new lib.PlayerStats({ join_count: 2, online_time_ms: 100 }));
 			t3.equal(user.playerStats.joinCount, 0);
 			user.recalculatePlayerStats();
 			t3.equal(user.playerStats.joinCount, 2);
@@ -92,15 +88,15 @@ t.test("UserDetails", async t1 => {
 	t1.test("_calculatePlayerStats()", async t2 => {
 		t2.test("sums counts and takes the earliest join and latest join and leave", async t3 => {
 			const combined = lib.UserDetails._calculatePlayerStats(new Map([
-				[1, stats({
+				[1, new lib.PlayerStats({
 					join_count: 1, online_time_ms: 100, first_join_at_ms: 20,
 					last_join_at_ms: 50, last_leave_at_ms: 40, last_leave_reason: "a",
 				})],
-				[2, stats({
+				[2, new lib.PlayerStats({
 					join_count: 2, online_time_ms: 200, first_join_at_ms: 10,
 					last_join_at_ms: 30, last_leave_at_ms: 60, last_leave_reason: "b",
 				})],
-				[3, stats({
+				[3, new lib.PlayerStats({
 					first_join_at_ms: 15, last_join_at_ms: 35, last_leave_at_ms: 45, last_leave_reason: "c",
 				})],
 			]));
@@ -111,8 +107,8 @@ t.test("UserDetails", async t1 => {
 		});
 		t2.test("skips instances without timestamps", async t3 => {
 			const combined = lib.UserDetails._calculatePlayerStats(new Map([
-				[1, stats({ first_join_at_ms: 10, last_join_at_ms: 20, last_leave_at_ms: 30 })],
-				[2, stats({ join_count: 1 })],
+				[1, new lib.PlayerStats({ first_join_at_ms: 10, last_join_at_ms: 20, last_leave_at_ms: 30 })],
+				[2, new lib.PlayerStats({ join_count: 1 })],
 			]));
 			t3.strictSame(combined.toJSON(), {
 				join_count: 1, first_join_at_ms: 10, last_join_at_ms: 20,

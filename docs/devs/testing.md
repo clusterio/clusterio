@@ -142,18 +142,23 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
   `clock.advance(ms)` runs the timers that become due, intervals as often as they would have run.
   `clock.pending()` and `clock.delays()` show what is scheduled, `clock.run(timer)` runs one now.
   Pass `{ timers: false }` as the third argument to only mock `Date.now`, for code that waits on real time passing.
-- Promises: `deferred()` controls when a mocked call returns, `settle(times?)` waits for pending callbacks and `waitFor(condition)` polls until a condition holds.
+- Promises: `deferred()` controls when a mocked call returns, `settle(times?)` waits for pending callbacks, `waitFor(condition)` polls until a condition holds and `collect(iterable)` gathers what an async iterable yields.
 - Calls: `interceptCalls(t, object, method, respond?)` records each call in `calls` and answers from `queue(...values)`, `queueError(...errors)`, the persistent `error` or `respond`.
   `interceptSendTo(t, link)` builds on it for links and the controller: `reply(Class, value)` answers requests, `of(Class)` lists the messages sent of a class.
   `interceptRcon(t, instance)` does the same for RCON: `reply(command, text)` and `commands()`.
-  `mockFetch(t, respond)` replaces `fetch`, `jsonResponse(body)` builds a response.
+  `mockFetch(t, respond)` replaces `fetch` and lists `urls()` and `requests()`, `jsonResponse(body)` builds a response.
+- Events: `captureEvents(emitter, "update")` records the argument of each `update` event, `captureEvents(emitter, ["close", "error"])` records which of the events fired, with their arguments.
 - Handlers: `messageHandler(linkOrController, { src, dst })` returns `handle(message)` as above.
 - Logging: `nullLogger()` discards everything, `recordingLogger()` records each message and `messages(level)` lists them.
+  `captureConsole(t)` records console output without printing it.
 - Links: `addr` is `lib.Address.fromShorthand`.
-  `recordedLink`, `linkPair`, `JsonVirtualConnector`, `TestWebSocketConnector`, `TestClientConnector` and `MockSocket` connect links without a network, `nextMessage` waits for a message.
-- Users: `permissionRecorder(denied)` makes a user that records permission checks and denies one permission.
+  `recordedConnector` and `recordedLink` put a recorder on the other end of a connector or link, `recordedLink` also returns its `log` and `receive(message)`.
+  `linkPair`, `JsonVirtualConnector`, `TestWebSocketConnector`, `TestClientConnector` and `MockSocket` connect links without a network, `nextMessage` waits for a message.
+- Users: `permissionRecorder(denied)` makes a user that records permission checks and denies one permission, `controlRequest(name, data)` makes the request message a permission check gets.
 - Plugins: `registerPlugin(plugin)` adds a plugin's config fields and registers its messages, skipping those already registered.
-- Files and processes: `inTestdir(t)` changes into a test dir until the test ends, `readJson`, `exists`, `zipBuffer`, `writeZip` and `readZip` read and write fixtures, `errorWithCode` makes errors like the ones `fs` throws.
+  `pluginInfo(name)` makes plugin info for code that takes it, `pluginPackage(name)` makes a plugin package for `t.testdir`.
+- Mods: `modInfo(name, version)` and `modRecord(name, version)` make mod info and mod pack entries.
+- Files and processes: `inTestdir(t)` changes into a test dir until the test ends, `readJson`, `exists`, `zipBuffer`, `writeZip` and `readZip` read and write fixtures, `errorWithCode` makes errors like the ones `fs` throws, `lockContents` holds lock files as `LockFile` writes them.
   `keepExitCode(t)` and `setEnv(t, name, value)` restore the process state after the test, `listen(t, server)` listens on a free localhost port.
 - Schemas: `testJsonSerialisable` checks the [JSON serialisable class pattern](json-serialisable-classes.md): a value survives `JSON.stringify` and `fromJSON`, and the serialised form matches `jsonSchema`.
   Samples are generated from the schema, with and without optional properties.

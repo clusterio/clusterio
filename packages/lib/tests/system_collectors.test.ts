@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
+import { mockClock } from "@clusterio/lib/testing";
 
 const collectorsPath = "../dist/node/src/system_collectors.js";
 
@@ -108,7 +109,7 @@ t.test("disk collectors", async t1 => {
 
 t.test("gatherSystemInfo()", async t1 => {
 	t1.test("returns info about the system", async t2 => {
-		t2.capture(Date, "now", () => 1_000_000);
+		mockClock(t2, 1_000_000);
 		const { collectors } = await setup(t2, [cpu("Some CPU")]);
 		const plugins = [new lib.PluginDetails("p", "P", "1.0.0", "loaded")];
 		const info = await collectors.gatherSystemInfo(7, true, false, 500, plugins);
