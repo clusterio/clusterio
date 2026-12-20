@@ -1,3 +1,4 @@
+import type { Test } from "tap";
 import type * as lib from "../index.js";
 
 /** Logger that discards everything logged to it */
@@ -28,4 +29,20 @@ export function recordingLogger() {
 		/** Messages logged at a level */
 		messages: (level: string) => records.filter(([l]) => l === level).map(([, m]) => m),
 	};
+}
+
+/**
+ * Record what is written to the console until the test ends, without
+ * printing it.
+ *
+ * @param t - Test to restore the console after.
+ * @param methods - Console methods to record.
+ * @returns each call as the method name followed by its arguments, in order.
+ */
+export function captureConsole(t: Test, methods: ("error" | "warn" | "info" | "log")[] = ["error", "warn", "log"]) {
+	const calls: [method: string, ...args: unknown[]][] = [];
+	for (const method of methods) {
+		t.intercept(console, method, { value: (...args: unknown[]) => { calls.push([method, ...args]); } });
+	}
+	return calls;
 }

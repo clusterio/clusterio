@@ -1,13 +1,8 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { permissionRecorder } from "@clusterio/lib/testing";
+import { controlRequest, permissionRecorder } from "@clusterio/lib/testing";
 
-function request(data: unknown) {
-	return new lib.MessageRequest(
-		1, new lib.Address(lib.Address.control, 1), new lib.Address(lib.Address.controller, 0),
-		"UserBulkImportRequest", data,
-	);
-}
+const request = (data: unknown) => controlRequest("UserBulkImportRequest", data);
 
 t.test("UserBulkImportRequest", async t1 => {
 	t1.test("UserBulkImportRequest.permission()", async t2 => {

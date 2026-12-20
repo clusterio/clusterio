@@ -2,7 +2,9 @@ import t from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/testing";
+import {
+	captureEvents, deferred, mockClock, nullLogger, readJson, recordingLogger, settle,
+} from "@clusterio/lib/testing";
 
 type Value = { id: number, name: string, updatedAtMs: number, isDeleted: boolean };
 
@@ -23,10 +25,6 @@ class RecordingProvider extends lib.MemoryDatastoreProvider<string, number> {
 		this.loads += 1;
 		return await super.load();
 	}
-}
-
-async function readJson(file: string) {
-	return JSON.parse(await fs.readFile(file, "utf8"));
 }
 
 async function backups(dir: string) {
@@ -120,16 +118,15 @@ t.test("JsonDatastoreProvider", async t1 => {
 		t2.test("writes a backup when finalise drops entries", async t3 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify({ a: 1, b: 2 }) });
 			const file = path.join(dir, "data.json");
-			t3.intercept(Date, "now", { value: () => 1234 });
-			const logger = nullLogger();
-			const warnings = t3.capture(logger, "warn");
+			mockClock(t3, 1234);
+			const { logger, messages } = recordingLogger();
 			const provider = new lib.JsonDatastoreProvider<number, number>({
 				logger, filePath: file, finalise: obj => (obj === 2 ? undefined : obj),
 			});
 			t3.strictSame(await provider.load(), new Map([["a", 1]]));
 			t3.strictSame(await backups(dir), ["data.json.1234.bak"]);
 			t3.strictSame(await readJson(`${file}.1234.bak`), { a: 1, b: 2 });
-			t3.match(warnings()[0].args[0], `Duplicates detected in ${file}`);
+			t3.match(messages("warn")[0], `Duplicates detected in ${file}`);
 		});
 		t2.test("does not write a backup when nothing is dropped", async t3 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify({ a: 1 }) });
@@ -199,14 +196,13 @@ t.test("JsonIdDatastoreProvider", async t1 => {
 			const raw = [value(1, "first"), value(1, "second"), value(2)];
 			const dir = t3.testdir({ "data.json": JSON.stringify(raw) });
 			const file = path.join(dir, "data.json");
-			t3.intercept(Date, "now", { value: () => 1234 });
-			const logger = nullLogger();
-			const warnings = t3.capture(logger, "warn");
+			mockClock(t3, 1234);
+			const { logger, messages } = recordingLogger();
 			const provider = new lib.JsonIdDatastoreProvider<Value, Value>({ logger, filePath: file });
 			t3.strictSame(await provider.load(), new Map([[1, value(1, "second")], [2, value(2)]]));
 			t3.strictSame(await backups(dir), ["data.json.1234.bak"]);
 			t3.strictSame(await readJson(`${file}.1234.bak`), raw);
-			t3.equal(warnings().length, 1);
+			t3.equal(messages("warn").length, 1);
 		});
 		t2.test("writes a backup when finalise drops entries", async t3 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify([value(1), value(2)]) });
@@ -272,23 +268,22 @@ t.test("Datastore", async t1 => {
 		});
 		t2.test("writes overlapping saves in order with the latest data", async t3 => {
 			const provider = new RecordingProvider();
-			let release!: () => void;
-			const blocked = new Promise<void>(resolve => { release = resolve; });
+			const blocked = deferred();
 			const save = provider.save.bind(provider);
 			provider.save = async data => {
 				const snapshot = new Map(data);
 				if (!provider.saves.length) {
-					await blocked;
+					await blocked.promise;
 				}
 				await save(snapshot);
 			};
 			const datastore = new lib.KeyValueDatastore(provider);
 			datastore.set("a", 1);
 			const first = datastore.save();
-			await new Promise(resolve => setImmediate(resolve));
+			await settle();
 			datastore.set("b", 2);
 			const second = datastore.save();
-			release();
+			blocked.resolve();
 			await Promise.all([first, second]);
 			t3.strictSame(provider.saves, [new Map([["a", 1]]), new Map([["a", 1], ["b", 2]])]);
 		});
@@ -359,12 +354,6 @@ t.test("Datastore", async t1 => {
 });
 
 t.test("KeyValueDatastore", async t1 => {
-	function captureUpdates(datastore: lib.KeyValueDatastore<string, number>) {
-		const events: unknown[] = [];
-		datastore.on("update", updates => events.push(updates));
-		return events;
-	}
-
 	t1.test("fromProvider()", async t2 => {
 		t2.test("loads data from the provider", async t3 => {
 			const provider = new RecordingProvider(new Map([["a", 1]]));
@@ -385,7 +374,7 @@ t.test("KeyValueDatastore", async t1 => {
 		t2.test("stores the value and emits an update", async t3 => {
 			const provider = new RecordingProvider();
 			const datastore = new lib.KeyValueDatastore(provider);
-			const events = captureUpdates(datastore);
+			const events = captureEvents(datastore, "update");
 			datastore.set("a", 1);
 			t3.equal(datastore.get("a"), 1);
 			t3.strictSame(events, [[["a", 1]]]);
@@ -397,7 +386,7 @@ t.test("KeyValueDatastore", async t1 => {
 	t1.test("setMany()", async t2 => {
 		t2.test("stores all values and emits one update", async t3 => {
 			const datastore = new lib.KeyValueDatastore<string, number>();
-			const events = captureUpdates(datastore);
+			const events = captureEvents(datastore, "update");
 			datastore.setMany([["a", 1], ["b", 2]]);
 			t3.strictSame([...datastore], [["a", 1], ["b", 2]]);
 			t3.strictSame(events, [[["a", 1], ["b", 2]]]);
@@ -405,7 +394,7 @@ t.test("KeyValueDatastore", async t1 => {
 		t2.test("does nothing for an empty list", async t3 => {
 			const provider = new RecordingProvider();
 			const datastore = new lib.KeyValueDatastore(provider);
-			const events = captureUpdates(datastore);
+			const events = captureEvents(datastore, "update");
 			datastore.setMany([]);
 			await datastore.save();
 			t3.strictSame(events, []);
@@ -416,7 +405,7 @@ t.test("KeyValueDatastore", async t1 => {
 	t1.test("delete()", async t2 => {
 		t2.test("removes the value and emits a deletion", async t3 => {
 			const datastore = new lib.KeyValueDatastore(undefined, new Map([["a", 1]]));
-			const events = captureUpdates(datastore);
+			const events = captureEvents(datastore, "update");
 			datastore.delete("a");
 			t3.equal(datastore.has("a"), false);
 			t3.strictSame(events, [[["a", 1, true]]]);
@@ -424,7 +413,7 @@ t.test("KeyValueDatastore", async t1 => {
 		t2.test("does nothing for a missing key", async t3 => {
 			const provider = new RecordingProvider();
 			const datastore = new lib.KeyValueDatastore(provider);
-			const events = captureUpdates(datastore);
+			const events = captureEvents(datastore, "update");
 			datastore.delete("a");
 			await datastore.save();
 			t3.strictSame(events, []);
@@ -435,20 +424,20 @@ t.test("KeyValueDatastore", async t1 => {
 	t1.test("deleteMany()", async t2 => {
 		t2.test("removes the values and emits one update", async t3 => {
 			const datastore = new lib.KeyValueDatastore(undefined, new Map([["a", 1], ["b", 2], ["c", 3]]));
-			const events = captureUpdates(datastore);
+			const events = captureEvents(datastore, "update");
 			datastore.deleteMany(["a", "b"]);
 			t3.strictSame([...datastore], [["c", 3]]);
 			t3.strictSame(events, [[["a", 1, true], ["b", 2, true]]]);
 		});
 		t2.test("does nothing for an empty list", async t3 => {
 			const datastore = new lib.KeyValueDatastore<string, number>();
-			const events = captureUpdates(datastore);
+			const events = captureEvents(datastore, "update");
 			datastore.deleteMany([]);
 			t3.strictSame(events, []);
 		});
 		t2.test("skips keys that are not present, like delete()", async t3 => {
 			const datastore = new lib.KeyValueDatastore(undefined, new Map([["a", 1]]));
-			const events = captureUpdates(datastore);
+			const events = captureEvents(datastore, "update");
 			datastore.deleteMany(["a", "missing"]);
 			t3.strictSame(events, [[["a", 1, true]]]);
 		});
@@ -456,11 +445,10 @@ t.test("KeyValueDatastore", async t1 => {
 });
 
 t.test("SubscribableDatastore", async t1 => {
-	function captureUpdates(datastore: lib.SubscribableDatastore<Value>) {
-		const events: Value[][] = [];
-		datastore.on("update", updates => events.push(updates.map(v => ({ ...v }))));
-		return events;
-	}
+	// Copies the values, they change after the event
+	const captureUpdates = (datastore: lib.SubscribableDatastore<Value>) => (
+		captureEvents(datastore, "update", (updates: Value[]) => updates.map(v => ({ ...v })))
+	);
 
 	t1.test("constructor", async t2 => {
 		t2.test("starts lastUpdatedAtMs at the newest value", async t3 => {
@@ -506,7 +494,7 @@ t.test("SubscribableDatastore", async t1 => {
 
 	t1.test("set()", async t2 => {
 		t2.test("stores the value with the current time", async t3 => {
-			t3.intercept(Date, "now", { value: () => 1000 });
+			mockClock(t3, 1000);
 			const datastore = new lib.SubscribableDatastore<Value>();
 			const events = captureUpdates(datastore);
 			const v = value(1);
@@ -517,7 +505,7 @@ t.test("SubscribableDatastore", async t1 => {
 			t3.strictSame(events, [[value(1, "v1", 1000)]]);
 		});
 		t2.test("keeps updatedAtMs increasing when the clock does not move", async t3 => {
-			t3.intercept(Date, "now", { value: () => 1000 });
+			mockClock(t3, 1000);
 			const datastore = new lib.SubscribableDatastore<Value>();
 			const a = value(1);
 			const b = value(2);
@@ -527,7 +515,7 @@ t.test("SubscribableDatastore", async t1 => {
 			t3.equal(b.updatedAtMs, 1001);
 		});
 		t2.test("keeps updatedAtMs increasing when the clock goes back", async t3 => {
-			t3.intercept(Date, "now", { value: () => 1000 });
+			mockClock(t3, 1000);
 			const datastore = new lib.SubscribableDatastore(undefined, new Map([[1, value(1, "a", 5000)]]));
 			const v = value(2);
 			datastore.set(v);
@@ -537,7 +525,7 @@ t.test("SubscribableDatastore", async t1 => {
 
 	t1.test("setMany()", async t2 => {
 		t2.test("stores all values with the same time and emits one update", async t3 => {
-			t3.intercept(Date, "now", { value: () => 1000 });
+			mockClock(t3, 1000);
 			const datastore = new lib.SubscribableDatastore<Value>();
 			const events = captureUpdates(datastore);
 			datastore.setMany([value(1), value(2)]);
@@ -548,7 +536,7 @@ t.test("SubscribableDatastore", async t1 => {
 
 	t1.test("delete()", async t2 => {
 		t2.test("removes the value and marks it deleted", async t3 => {
-			t3.intercept(Date, "now", { value: () => 1000 });
+			mockClock(t3, 1000);
 			const v = value(1);
 			const datastore = new lib.SubscribableDatastore(undefined, new Map([[1, v]]));
 			const events = captureUpdates(datastore);
@@ -562,7 +550,7 @@ t.test("SubscribableDatastore", async t1 => {
 
 	t1.test("deleteMany()", async t2 => {
 		t2.test("removes all values and emits one update", async t3 => {
-			t3.intercept(Date, "now", { value: () => 1000 });
+			mockClock(t3, 1000);
 			const a = value(1);
 			const b = value(2);
 			const datastore = new lib.SubscribableDatastore(undefined, new Map([[1, a], [2, b], [3, value(3)]]));

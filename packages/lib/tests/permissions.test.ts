@@ -1,13 +1,10 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { pluginInfo } from "@clusterio/lib/testing";
 
 // Permissions are registered in a module level map, so each test uses its own names.
 function def(name: string, extra: Partial<lib.PermissionDefinition> = {}) {
 	return { name: name as lib.PermissionName, title: "Title", description: "Description", ...extra };
-}
-
-function pluginInfo(name: string, permissions?: lib.PermissionDefinition[]) {
-	return { name, title: name, permissions } as lib.PluginNodeEnvInfo;
 }
 
 t.test("corePermissions", async t1 => {
@@ -64,8 +61,8 @@ t.test("definePermission()", async t1 => {
 t.test("registerPluginPermissions()", async t1 => {
 	t1.test("defines the permissions of every plugin", async t2 => {
 		lib.registerPluginPermissions([
-			pluginInfo("alpha", [def("alpha.one"), def("alpha.two", { grantByDefault: true })]),
-			pluginInfo("beta", [def("beta.one")]),
+			pluginInfo("alpha", { permissions: [def("alpha.one"), def("alpha.two", { grantByDefault: true })] }),
+			pluginInfo("beta", { permissions: [def("beta.one")] }),
 		]);
 		t2.ok(lib.permissions.has("alpha.one"));
 		t2.equal(lib.permissions.get("alpha.two")!.grantByDefault, true);
@@ -73,20 +70,20 @@ t.test("registerPluginPermissions()", async t1 => {
 	});
 	t1.test("skips plugins without permissions", async t2 => {
 		const before = lib.permissions.size;
-		lib.registerPluginPermissions([pluginInfo("gamma"), pluginInfo("delta", [])]);
+		lib.registerPluginPermissions([pluginInfo("gamma"), pluginInfo("delta", { permissions: [] })]);
 		t2.equal(lib.permissions.size, before);
 	});
 	t1.test("rejects names without the plugin prefix", async t2 => {
 		t2.throws(
-			() => lib.registerPluginPermissions([pluginInfo("eps", [def("other.one")])]),
+			() => lib.registerPluginPermissions([pluginInfo("eps", { permissions: [def("other.one")] })]),
 			new Error("Expected name of permission 'other.one' for eps to start with 'eps.'")
 		);
 		t2.throws(
-			() => lib.registerPluginPermissions([pluginInfo("eps", [def("epsilon.one")])]),
+			() => lib.registerPluginPermissions([pluginInfo("eps", { permissions: [def("epsilon.one")] })]),
 			new Error("Expected name of permission 'epsilon.one' for eps to start with 'eps.'")
 		);
 		t2.throws(
-			() => lib.registerPluginPermissions([pluginInfo("eps", [def(1 as any)])]),
+			() => lib.registerPluginPermissions([pluginInfo("eps", { permissions: [def(1 as any)] })]),
 			new Error("Expected name of permission '1' for eps to start with 'eps.'")
 		);
 		t2.notOk(lib.permissions.has("other.one"));

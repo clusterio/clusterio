@@ -1,11 +1,11 @@
 // The browser variant is the WebSocket global, the node variant is ws. Node.js
 // has a browser compatible WebSocket global, so every case runs against both,
 // using the parts of the API connectors.ts relies on.
-import events from "node:events";
 import { createRequire } from "node:module";
 import net from "node:net";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
+import { listen } from "@clusterio/lib/testing";
 import { WebSocket as BrowserWebSocket } from "../../dist/browser/src/link/WebSocket.browser.js";
 import { WebSocket as NodeWebSocket } from "../../dist/node/src/link/WebSocket.node.js";
 
@@ -98,9 +98,8 @@ t.test("WebSocket", async t1 => {
 			});
 			t2.test("emits error then close with code 1006 when the connection fails", async t3 => {
 				// Take a free port and release it so the connection is refused.
-				const listener = net.createServer().listen(0, "127.0.0.1");
-				await events.once(listener, "listening");
-				const port = (listener.address() as net.AddressInfo).port;
+				const listener = net.createServer();
+				const port = await listen(t3, listener);
 				await new Promise(resolve => listener.close(resolve));
 				const seen: string[] = [];
 				const socket = new WebSocket(`ws://127.0.0.1:${port}/api/socket`);

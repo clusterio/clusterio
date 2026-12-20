@@ -1,8 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import stream from "node:stream";
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { collect } from "@clusterio/lib/testing";
 
 type Splitter = typeof lib.LineSplitter | typeof lib.ReverseLineSplitter;
 
@@ -16,14 +16,6 @@ function split(Splitter: Splitter, ...chunks: string[]) {
 	}
 	splitter.end();
 	return lines;
-}
-
-async function readAll(readable: stream.Readable) {
-	const chunks: any[] = [];
-	for await (const chunk of readable) {
-		chunks.push(chunk);
-	}
-	return chunks;
 }
 
 t.test("LineSplitter", async t1 => {
@@ -135,31 +127,31 @@ t.test("createReverseReadStream()", async t1 => {
 		for (let i = 0; i < 10; i++) { content += String(i).repeat(10); }
 		await fs.writeFile(file, content);
 		const reverseStream = await lib.createReverseReadStream(file, { encoding: "utf8", highWaterMark: 10 });
-		t2.strictSame(await readAll(reverseStream), [9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(i => String(i).repeat(10)));
+		t2.strictSame(await collect(reverseStream), [9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(i => String(i).repeat(10)));
 	});
 	t1.test("returns a short first chunk when the size is not a multiple", async t2 => {
 		const file = path.join(t2.testdir(), "reverse.txt");
 		await fs.writeFile(file, "abcdefg");
 		const reverseStream = await lib.createReverseReadStream(file, { encoding: "utf8", highWaterMark: 3 });
-		t2.strictSame(await readAll(reverseStream), ["efg", "bcd", "a"]);
+		t2.strictSame(await collect(reverseStream), ["efg", "bcd", "a"]);
 	});
 	t1.test("accepts an encoding string as options", async t2 => {
 		const file = path.join(t2.testdir(), "reverse.txt");
 		await fs.writeFile(file, "abc");
 		const reverseStream = await lib.createReverseReadStream(file, "hex");
-		t2.strictSame(await readAll(reverseStream), ["616263"]);
+		t2.strictSame(await collect(reverseStream), ["616263"]);
 	});
 	t1.test("gives Buffers without options", async t2 => {
 		const file = path.join(t2.testdir(), "reverse.txt");
 		await fs.writeFile(file, "abc");
-		const chunks = await readAll(await lib.createReverseReadStream(file));
+		const chunks = await collect(await lib.createReverseReadStream(file));
 		t2.equal(Buffer.concat(chunks).toString(), "abc");
 		t2.ok(Buffer.isBuffer(chunks[0]));
 	});
 	t1.test("ends immediately for an empty file", async t2 => {
 		const file = path.join(t2.testdir(), "empty.txt");
 		await fs.writeFile(file, "");
-		t2.strictSame(await readAll(await lib.createReverseReadStream(file)), []);
+		t2.strictSame(await collect(await lib.createReverseReadStream(file)), []);
 	});
 	t1.test("rejects for a missing file", async t2 => {
 		await t2.rejects(
@@ -172,7 +164,7 @@ t.test("createReverseReadStream()", async t1 => {
 		await fs.writeFile(file, "abc");
 		const reverseStream = await lib.createReverseReadStream(file);
 		const closed = new Promise<void>(resolve => reverseStream.once("close", () => resolve()));
-		await readAll(reverseStream);
+		await collect(reverseStream);
 		await closed;
 		t2.equal(reverseStream.closed, true);
 	});
@@ -185,7 +177,7 @@ t.test("createReverseReadStream()", async t1 => {
 
 		const lineStream = new lib.ReverseLineSplitter({ readableObjectMode: true });
 		(await lib.createReverseReadStream(file, { highWaterMark: 1000 })).pipe(lineStream);
-		const lines = (await readAll(lineStream)).map(line => Number(line.toString()));
+		const lines = (await collect(lineStream)).map(line => Number(line.toString()));
 		t2.equal(lines.length, lineCount);
 		t2.ok(lines.every((n, index) => n === lineCount - index), "lines are in reverse order");
 	});

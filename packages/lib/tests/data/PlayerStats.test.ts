@@ -1,10 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 
-function stats(json: ConstructorParameters<typeof lib.PlayerStats>[0]) {
-	return new lib.PlayerStats(json);
-}
-
 t.test("PlayerStats", async t1 => {
 	t1.test("constructor", async t2 => {
 		t2.test("defaults to zero counts and no timestamps", async t3 => {
@@ -17,7 +13,7 @@ t.test("PlayerStats", async t1 => {
 			t3.equal(empty.lastLeaveReason, undefined);
 		});
 		t2.test("reads every field", async t3 => {
-			const read = stats({
+			const read = new lib.PlayerStats({
 				join_count: 2, online_time_ms: 300, first_join_at_ms: 10,
 				last_join_at_ms: 20, last_leave_at_ms: 30, last_leave_reason: "kicked",
 			});
@@ -29,23 +25,25 @@ t.test("PlayerStats", async t1 => {
 			t3.equal(read.lastLeaveReason, "kicked");
 		});
 		t2.test("migrates the alpha 13 field names", async t3 => {
-			const read = stats({ last_join_at: 20, last_leave_at: 30 });
+			const read = new lib.PlayerStats({ last_join_at: 20, last_leave_at: 30 });
 			t3.strictSame(read.lastJoinAt, new Date(20));
 			t3.strictSame(read.lastLeaveAt, new Date(30));
 		});
 		t2.test("prefers the new field names over the alpha 13 ones", async t3 => {
-			const read = stats({ last_join_at_ms: 20, last_join_at: 1, last_leave_at_ms: 30, last_leave_at: 2 });
+			const read = new lib.PlayerStats({
+				last_join_at_ms: 20, last_join_at: 1, last_leave_at_ms: 30, last_leave_at: 2,
+			});
 			t3.strictSame(read.lastJoinAt, new Date(20));
 			t3.strictSame(read.lastLeaveAt, new Date(30));
 		});
 		t2.test("uses the last join as first join when it is missing", async t3 => {
-			t3.strictSame(stats({ last_join_at_ms: 20 }).firstJoinAt, new Date(20));
+			t3.strictSame(new lib.PlayerStats({ last_join_at_ms: 20 }).firstJoinAt, new Date(20));
 		});
 		t2.test("defaults the leave reason to quit", async t3 => {
-			t3.equal(stats({ last_leave_at_ms: 30 }).lastLeaveReason, "quit");
+			t3.equal(new lib.PlayerStats({ last_leave_at_ms: 30 }).lastLeaveReason, "quit");
 		});
 		t2.test("ignores a leave reason without a leave time", async t3 => {
-			t3.equal(stats({ last_leave_reason: "kicked" }).lastLeaveReason, undefined);
+			t3.equal(new lib.PlayerStats({ last_leave_reason: "kicked" }).lastLeaveReason, undefined);
 		});
 	});
 
@@ -66,10 +64,10 @@ t.test("PlayerStats", async t1 => {
 				join_count: 2, online_time_ms: 300, first_join_at_ms: 10,
 				last_join_at_ms: 20, last_leave_at_ms: 30, last_leave_reason: "kicked",
 			};
-			t3.strictSame(stats(json).toJSON(), json);
+			t3.strictSame(new lib.PlayerStats(json).toJSON(), json);
 		});
 		t2.test("writes the alpha 13 field names under the new names", async t3 => {
-			t3.strictSame(stats({ last_join_at: 20, last_leave_at: 30 }).toJSON(), {
+			t3.strictSame(new lib.PlayerStats({ last_join_at: 20, last_leave_at: 30 }).toJSON(), {
 				first_join_at_ms: 20, last_join_at_ms: 20, last_leave_at_ms: 30, last_leave_reason: "quit",
 			});
 		});
@@ -77,11 +75,11 @@ t.test("PlayerStats", async t1 => {
 
 	t1.test("merge()", async t2 => {
 		t2.test("adds counts and takes the outer timestamps", async t3 => {
-			const merged = stats({
+			const merged = new lib.PlayerStats({
 				join_count: 1, online_time_ms: 100, first_join_at_ms: 20,
 				last_join_at_ms: 30, last_leave_at_ms: 40, last_leave_reason: "a",
 			});
-			merged.merge(stats({
+			merged.merge(new lib.PlayerStats({
 				join_count: 2, online_time_ms: 200, first_join_at_ms: 10,
 				last_join_at_ms: 50, last_leave_at_ms: 60, last_leave_reason: "b",
 			}));
@@ -94,20 +92,20 @@ t.test("PlayerStats", async t1 => {
 			const json = {
 				join_count: 1, first_join_at_ms: 10, last_join_at_ms: 50, last_leave_at_ms: 60, last_leave_reason: "a",
 			};
-			const merged = stats(json);
-			merged.merge(stats({ first_join_at_ms: 20, last_join_at_ms: 30, last_leave_at_ms: 40 }));
+			const merged = new lib.PlayerStats(json);
+			merged.merge(new lib.PlayerStats({ first_join_at_ms: 20, last_join_at_ms: 30, last_leave_at_ms: 40 }));
 			t3.strictSame(merged.toJSON(), json);
 		});
 		t2.test("keeps its timestamps when the other has none", async t3 => {
 			const json = { first_join_at_ms: 10, last_join_at_ms: 50, last_leave_at_ms: 60, last_leave_reason: "a" };
-			const merged = stats(json);
+			const merged = new lib.PlayerStats(json);
 			merged.merge(new lib.PlayerStats());
 			t3.strictSame(merged.toJSON(), json);
 		});
 		t2.test("takes the other's timestamps when it has none", async t3 => {
 			const json = { first_join_at_ms: 10, last_join_at_ms: 50, last_leave_at_ms: 60, last_leave_reason: "a" };
 			const merged = new lib.PlayerStats();
-			merged.merge(stats(json));
+			merged.merge(new lib.PlayerStats(json));
 			t3.strictSame(merged.toJSON(), json);
 		});
 	});

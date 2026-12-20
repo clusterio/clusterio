@@ -4,20 +4,15 @@ import path from "node:path";
 import util from "node:util";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { addr, nullLogger, recordedLink } from "@clusterio/lib/testing";
+import {
+	addr, errorWithCode, interceptCalls, mockClock, nullLogger, recordedLink, recordingLogger, settle, waitFor,
+} from "@clusterio/lib/testing";
 
 const LEVEL = Symbol.for("level");
 const MESSAGE = Symbol.for("message");
 
 function plain(text: string) {
 	return util.stripVTControlCharacters(text);
-}
-
-// Resolves once condition() is true, checking after each round of I/O
-async function until(condition: () => boolean) {
-	for (let i = 0; i < 1000 && !condition(); i++) {
-		await new Promise(resolve => { setImmediate(resolve); });
-	}
 }
 
 // Log files for queryLog and LogIndex, lines are objects or plain text
@@ -354,28 +349,25 @@ t.test("LogIndex", async t1 => {
 	});
 	t1.test("load()", async t2 => {
 		t2.test("creates an empty index if index.json does not exist", async t3 => {
-			const logger = nullLogger();
-			const warn = t3.capture(logger, "warn");
-			const index = await lib.LogIndex.load(logger, t3.testdir());
+			const log = recordingLogger();
+			const index = await lib.LogIndex.load(log.logger, t3.testdir());
 			t3.strictSame(index.index, new Map());
-			t3.equal(warn.calls.length, 0);
+			t3.equal(log.messages("warn").length, 0);
 		});
 		t2.test("warns and creates an empty index for broken JSON", async t3 => {
-			const logger = nullLogger();
-			const warn = t3.capture(logger, "warn");
+			const log = recordingLogger();
 			const dir = t3.testdir({ "index.json": "Broken JSON" });
-			const index = await lib.LogIndex.load(logger, dir);
+			const index = await lib.LogIndex.load(log.logger, dir);
 			t3.strictSame(index.index, new Map());
-			t3.equal(warn.calls.length, 1);
-			t3.match(warn.calls[0].args[0], `Failed to load ${path.join(dir, "index.json")}: SyntaxError`);
+			t3.equal(log.messages("warn").length, 1);
+			t3.match(log.messages("warn")[0], `Failed to load ${path.join(dir, "index.json")}: SyntaxError`);
 		});
 		t2.test("warns and creates an empty index if it cannot be read", async t3 => {
-			const logger = nullLogger();
-			const warn = t3.capture(logger, "warn");
+			const log = recordingLogger();
 			const dir = t3.testdir({ "index.json": {} });
-			const index = await lib.LogIndex.load(logger, dir);
+			const index = await lib.LogIndex.load(log.logger, dir);
 			t3.strictSame(index.index, new Map());
-			t3.match(warn.calls[0].args[0], "EISDIR");
+			t3.match(log.messages("warn")[0], "EISDIR");
 		});
 	});
 	t1.test("save()", async t2 => {
@@ -430,7 +422,7 @@ t.test("LogIndex", async t1 => {
 		t2.test("indexes past log files only", async t3 => {
 			const dir = await logDir(t3);
 			await fs.writeFile(path.join(dir, "test-2021-12-13.log"), "");
-			t3.capture(Date, "now", () => Date.parse("2021-12-13T12:00:00Z"));
+			mockClock(t3, Date.parse("2021-12-13T12:00:00Z"));
 			const index = await lib.LogIndex.load(nullLogger(), dir);
 			await index.buildIndex();
 			t3.strictSame(
@@ -440,7 +432,7 @@ t.test("LogIndex", async t1 => {
 		});
 		t2.test("treats the 5 minutes after midnight as the previous day", async t3 => {
 			const dir = await logDir(t3);
-			t3.capture(Date, "now", () => Date.parse("2021-12-13T00:04:59Z"));
+			mockClock(t3, Date.parse("2021-12-13T00:04:59Z"));
 			const index = await lib.LogIndex.load(nullLogger(), dir);
 			await index.buildIndex();
 			t3.notOk(index.index.has("test-2021-12-12.log"));
@@ -579,7 +571,7 @@ t.test("deleteOldLogs()", async t1 => {
 	t1.test("counts files deleted by someone else as deleted", async t2 => {
 		const dir = setup(t2);
 		t2.capture(fs, "unlink", async () => {
-			throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+			throw errorWithCode("ENOENT", "ENOENT");
 		});
 		const deleted = await lib.deleteOldLogs(dir, 30, now);
 		t2.strictSame(deleted.sort(), ["cluster-2026-10-01.log", "cluster-2026-10-12.log"]);
@@ -587,62 +579,56 @@ t.test("deleteOldLogs()", async t1 => {
 	t1.test("throws other errors deleting files", async t2 => {
 		const dir = setup(t2);
 		t2.capture(fs, "unlink", async () => {
-			throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+			throw errorWithCode("EACCES", "EACCES");
 		});
 		await t2.rejects(lib.deleteOldLogs(dir, 30, now), { code: "EACCES" });
 	});
 });
 
 t.test("startLogRetention()", async t1 => {
+	// Starts at the real time, deleteOldLogs compares file dates to Date.now()
 	function setup(t2: any) {
-		const timer = { unref: () => { timer.unrefed = true; return timer; }, unrefed: false };
-		const intervals = t2.capture(globalThis, "setInterval", () => timer);
-		const logger = nullLogger();
-		const info = t2.capture(logger, "info");
-		const error = t2.capture(logger, "error");
-		return { logger, timer, intervals, info, error };
+		const clock = mockClock(t2, Date.now());
+		const log = recordingLogger();
+		const logged = () => waitFor(() => log.messages("info").length, "info log");
+		return { clock, log, logged };
 	}
 
 	t1.test("deletes old logs right away", async t2 => {
-		const { logger, timer, intervals, info } = setup(t2);
+		const { clock, log, logged } = setup(t2);
 		const dir = t2.testdir({ "a-2000-01-01.log": "", "a-2000-01-02.log": "", "a-2999-01-01.log": "" });
-		const result = lib.startLogRetention(logger, [dir], () => 7);
+		const result = lib.startLogRetention(log.logger, [dir], () => 7);
+		const [timer] = clock.intervals();
 		t2.equal(result, timer);
-		t2.equal(timer.unrefed, true);
-		t2.equal(intervals.calls[0].args[1], 3600e3);
-		await until(() => info.calls.length > 0);
-		t2.strictSame(
-			info.calls.map((call: any) => call.args),
-			[[`Deleted 2 log files older than 7 days from ${dir}`]],
-		);
+		t2.equal(timer.hasRef(), false);
+		t2.equal(timer.ms, 3600e3);
+		await logged();
+		t2.strictSame(log.messages("info"), [`Deleted 2 log files older than 7 days from ${dir}`]);
 		t2.strictSame(await fs.readdir(dir), ["a-2999-01-01.log"]);
 	});
 	t1.test("runs again every hour with the current retention", async t2 => {
-		const { logger, intervals, info } = setup(t2);
+		const { clock, log, logged } = setup(t2);
 		const dir = t2.testdir({ "a-2000-01-01.log": "" });
 		let days = 0;
-		lib.startLogRetention(logger, [dir], () => days);
-		await until(() => false);
-		t2.equal(info.calls.length, 0);
+		lib.startLogRetention(log.logger, [dir], () => days);
+		await settle();
+		t2.equal(log.messages("info").length, 0);
 		t2.strictSame(await fs.readdir(dir), ["a-2000-01-01.log"]);
 		days = 1;
-		intervals.calls[0].args[0]();
-		await until(() => info.calls.length > 0);
+		clock.advance(3600e3);
+		await logged();
 		t2.strictSame(await fs.readdir(dir), []);
 	});
 	t1.test("logs errors and continues with the next directory", async t2 => {
-		const { logger, info, error } = setup(t2);
+		const { log, logged } = setup(t2);
 		const root = t2.testdir({ file: "", dir: { "a-2000-01-01.log": "" } });
 		const file = path.join(root, "file");
 		const dir = path.join(root, "dir");
-		lib.startLogRetention(logger, [file, dir], () => 1);
-		await until(() => info.calls.length > 0);
-		t2.equal(error.calls.length, 1);
-		t2.match(error.calls[0].args[0], `Failed to delete old logs from ${file}:\nError: ENOTDIR`);
-		t2.strictSame(
-			info.calls.map((call: any) => call.args),
-			[[`Deleted 1 log files older than 1 days from ${dir}`]],
-		);
+		lib.startLogRetention(log.logger, [file, dir], () => 1);
+		await logged();
+		t2.equal(log.messages("error").length, 1);
+		t2.match(log.messages("error")[0], `Failed to delete old logs from ${file}:\nError: ENOTDIR`);
+		t2.strictSame(log.messages("info"), [`Deleted 1 log files older than 1 days from ${dir}`]);
 	});
 });
 
@@ -748,11 +734,10 @@ t.test("handleUnhandledErrors()", async t1 => {
 			handlers.set(event, handler);
 			return process;
 		});
-		const exit = t2.capture(process, "exit", () => undefined as never);
-		const logger = nullLogger();
-		const fatal = t2.capture(logger, "fatal");
-		lib.handleUnhandledErrors(logger);
-		return { handlers, exit, fatal };
+		const exit = interceptCalls(t2, process, "exit");
+		const log = recordingLogger();
+		lib.handleUnhandledErrors(log.logger);
+		return { handlers, exit, log };
 	}
 
 	t1.test("registers handlers", async t2 => {
@@ -760,21 +745,18 @@ t.test("handleUnhandledErrors()", async t1 => {
 		t2.strictSame([...handlers.keys()], ["uncaughtException", "unhandledRejection"]);
 	});
 	t1.test("logs uncaught exceptions and exits", async t2 => {
-		const { handlers, exit, fatal } = setup(t2);
+		const { handlers, exit, log } = setup(t2);
 		const err = new Error("test");
 		handlers.get("uncaughtException")!(err);
-		t2.strictSame(fatal.calls.map((call: any) => call.args), [[`Uncaught exception:\n${err.stack}`]]);
-		t2.strictSame(exit.calls.map((call: any) => call.args), [[1]]);
+		t2.strictSame(log.messages("fatal"), [`Uncaught exception:\n${err.stack}`]);
+		t2.strictSame(exit.calls, [[1]]);
 	});
 	t1.test("logs unhandled rejections and exits", async t2 => {
-		const { handlers, exit, fatal } = setup(t2);
+		const { handlers, exit, log } = setup(t2);
 		const err = new Error("test");
 		handlers.get("unhandledRejection")!(err, Promise.resolve());
 		handlers.get("unhandledRejection")!("reason", Promise.resolve());
-		t2.strictSame(fatal.calls.map((call: any) => call.args), [
-			[`Unhandled rejection:\n${err.stack}`],
-			["Unhandled rejection:\nreason"],
-		]);
-		t2.strictSame(exit.calls.map((call: any) => call.args), [[1], [1]]);
+		t2.strictSame(log.messages("fatal"), [`Unhandled rejection:\n${err.stack}`, "Unhandled rejection:\nreason"]);
+		t2.strictSame(exit.calls, [[1], [1]]);
 	});
 });

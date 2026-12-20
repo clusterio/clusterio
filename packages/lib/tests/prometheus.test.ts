@@ -1,15 +1,8 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
+import { collect, mockClock, settle } from "@clusterio/lib/testing";
 
 type Result = lib.CollectorResult;
-
-async function collectAll(iterable: AsyncIterable<Result>) {
-	const results: Result[] = [];
-	for await (const result of iterable) {
-		results.push(result);
-	}
-	return results;
-}
 
 // Register collectors to a fresh registry and return its exposition
 async function expose(...collectors: lib.Collector[]) {
@@ -25,7 +18,7 @@ function labeledGauge() {
 }
 
 // Stub process.hrtime.bigint so durations are exact
-function mockHrtime(t1: any, ...times: bigint[]) {
+function mockHrtime(t1: Test, ...times: bigint[]) {
 	const queue = [...times];
 	return t1.capture(process.hrtime, "bigint", () => queue.shift());
 }
@@ -84,7 +77,7 @@ t.test("Collector", async t1 => {
 	});
 	t1.test("collect()", async t2 => {
 		t2.test("yields no results", async t3 => {
-			t3.strictSame(await collectAll(new lib.Collector(false).collect()), []);
+			t3.strictSame(await collect(new lib.Collector(false).collect()), []);
 		});
 	});
 });
@@ -255,7 +248,7 @@ t.test("ValueCollector", async t1 => {
 		t2.test("yields the metric and its values", async t3 => {
 			const gauge = labeledGauge();
 			gauge.labels("1", "2").set(3);
-			const results = await collectAll(gauge.collect());
+			const results = await collect(gauge.collect());
 			t3.equal(results.length, 1);
 			t3.equal(results[0].metric, gauge.metric);
 			t3.strictSame(results[0].samples, new Map([["", new Map([['a="1",b="2"', 3]])]]));
@@ -264,11 +257,11 @@ t.test("ValueCollector", async t1 => {
 			const gauge = new lib.Gauge("test", "Help", {
 				register: false,
 				callback: async collector => {
-					await new Promise(resolve => setImmediate(resolve));
+					await settle();
 					collector.set(5);
 				},
 			});
-			const results = await collectAll(gauge.collect());
+			const results = await collect(gauge.collect());
 			t3.equal(results[0].samples.get("")!.get(""), 5);
 		});
 		t2.test("passes the collector to the callback", async t3 => {
@@ -277,7 +270,7 @@ t.test("ValueCollector", async t1 => {
 				register: false,
 				callback: collector => { received = collector; },
 			});
-			await collectAll(counter.collect());
+			await collect(counter.collect());
 			t3.equal(received, counter);
 		});
 	});
@@ -411,13 +404,13 @@ t.test("Gauge", async t1 => {
 
 	t1.test("setToCurrentTime()", async t2 => {
 		t2.test("sets the value to the unix time in seconds", async t3 => {
-			t3.capture(Date, "now", () => 1_700_000_123_456);
+			mockClock(t3, 1_700_000_123_456);
 			const g = gauge();
 			g.setToCurrentTime();
 			t3.equal(g.get(), 1_700_000_123.456);
 		});
 		t2.test("sets a labeled child", async t3 => {
-			t3.capture(Date, "now", () => 2000);
+			mockClock(t3, 2000);
 			const g = labeled();
 			g.labels("x").setToCurrentTime();
 			t3.equal(g.labels("x").get(), 2);
@@ -530,7 +523,7 @@ t.test("Summary", async t1 => {
 				register: false,
 				callback: collector => { collector.observe(3); },
 			});
-			const [result] = await collectAll(s.collect());
+			const [result] = await collect(s.collect());
 			t3.equal(result.metric, s.metric);
 			t3.strictSame(result.samples, new Map([
 				["_sum", new Map([["", 3]])],
@@ -717,7 +710,7 @@ t.test("Histogram", async t1 => {
 				buckets: [1],
 				callback: collector => { collector.observe(0.5); },
 			});
-			const [result] = await collectAll(h.collect());
+			const [result] = await collect(h.collect());
 			t3.strictSame(result.samples, new Map([
 				["_bucket", new Map([['le="1"', 1], ['le="+Inf"', 1]])],
 				["_sum", new Map([["", 0.5]])],
@@ -828,7 +821,7 @@ t.test("CollectorRegistry", async t1 => {
 			registry.register(a);
 			registry.register(new lib.Collector(false));
 			registry.register(b);
-			const results = await collectAll(registry.collect());
+			const results = await collect(registry.collect());
 			t3.strictSame(results.map(r => r.metric), [a.metric, b.metric]);
 		});
 	});
@@ -844,7 +837,7 @@ t.test("defaultRegistry", async t1 => {
 
 t.test("defaultCollectors", async t1 => {
 	async function value(collector: lib.Gauge) {
-		const [result] = await collectAll(collector.collect());
+		const [result] = await collect(collector.collect());
 		return result.samples.get("")!.get("");
 	}
 
@@ -979,7 +972,7 @@ t.test("exposition()", async t1 => {
 	});
 	t1.test("accepts a synchronous iterable of results", async t2 => {
 		const counter = new lib.Counter("a", "Help", { register: false });
-		const results = await collectAll(counter.collect());
+		const results = await collect(counter.collect());
 		t2.equal(await lib.exposition(results), "# HELP a Help\n# TYPE a counter\na 0\n");
 	});
 	t1.test("collects the default registry by default", async t2 => {
@@ -1012,7 +1005,7 @@ t.test("serializeResult()", async t1 => {
 		gauge.labels("1", "2").set(1);
 		gauge.labels("3", "4").set(5);
 
-		const serialized = (await collectAll(registry.collect())).map(r => lib.serializeResult(r));
+		const serialized = (await collect(registry.collect())).map(r => lib.serializeResult(r));
 		t2.strictSame(serialized, [
 			{
 				metric: { type: "counter", name: "a_counter", help: "Counter", labels: [] },
@@ -1089,7 +1082,7 @@ t.test("deserializeResult()", async t1 => {
 		registry.register(histogram);
 		registry.register(summary);
 
-		const results = await collectAll(registry.collect());
+		const results = await collect(registry.collect());
 		const json = JSON.parse(JSON.stringify(results.map(r => lib.serializeResult(r))));
 		const deserialized = json.map((r: any) => lib.deserializeResult(r));
 		t2.strictSame(deserialized, results);
@@ -1100,7 +1093,7 @@ t.test("deserializeResult()", async t1 => {
 		gauge.labels("1").set(Infinity);
 		gauge.labels("2").set(-Infinity);
 		gauge.labels("3").set(NaN);
-		const results = await collectAll(gauge.collect());
+		const results = await collect(gauge.collect());
 		const json = JSON.parse(JSON.stringify(results.map(r => lib.serializeResult(r))));
 		const validate = lib.compile(lib.CollectorResultSerialized as any);
 		t2.ok(validate(json[0]), "matches CollectorResultSerialized", { errors: validate.errors });

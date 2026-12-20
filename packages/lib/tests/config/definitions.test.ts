@@ -1,9 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-
-function pluginInfo(info: object) {
-	return info as lib.PluginNodeEnvInfo;
-}
+import { pluginInfo } from "@clusterio/lib/testing";
 
 // Copy of InstanceConfig whose field definitions tests can add to
 function makeInstanceConfigClass() {
@@ -258,7 +255,7 @@ t.test("InstanceConfig", async t1 => {
 t.test("addPluginFieldDefinitions()", async t1 => {
 	t1.test("adds hidden load_plugin and version fields", async t2 => {
 		const Config = makeInstanceConfigClass();
-		lib.addPluginFieldDefinitions(pluginInfo({ name: "plain" }), "instanceConfigFields", Config);
+		lib.addPluginFieldDefinitions(pluginInfo("plain"), "instanceConfigFields", Config);
 		const config = new Config("controller");
 		t2.equal(config.get("plain.load_plugin"), true);
 		t2.equal(config.get("plain.version"), "");
@@ -267,8 +264,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 	});
 	t1.test("merges in the plugin's fields for the given kind", async t2 => {
 		const Config = makeInstanceConfigClass();
-		lib.addPluginFieldDefinitions(pluginInfo({
-			name: "fields",
+		lib.addPluginFieldDefinitions(pluginInfo("fields", {
 			instanceConfigFields: { "fields.a": { type: "string", initialValue: "a" } },
 			hostConfigFields: { "fields.b": { type: "string", initialValue: "b" } },
 		}), "instanceConfigFields", Config);
@@ -279,8 +275,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 	t1.test("rejects fields not named after the plugin", async t2 => {
 		const Config = makeInstanceConfigClass();
 		t2.throws(
-			() => lib.addPluginFieldDefinitions(pluginInfo({
-				name: "fields",
+			() => lib.addPluginFieldDefinitions(pluginInfo("fields", {
 				instanceConfigFields: { "fieldsx.a": { type: "string", optional: true } },
 			}), "instanceConfigFields", Config),
 			new Error("Expected name of config field 'fieldsx.a' for fields to start with 'fields.'"),
@@ -289,14 +284,14 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 	t1.test("ignores features outside of instance configs", async t2 => {
 		const Config = makeInstanceConfigClass();
 		lib.addPluginFieldDefinitions(
-			pluginInfo({ name: "feat", features: ["SavePatching"] }), "hostConfigFields", Config,
+			pluginInfo("feat", { features: ["SavePatching"] }), "hostConfigFields", Config,
 		);
 		t2.equal(Config.fieldDefinitions["feat.load_plugin"].validator, undefined);
 		t2.equal(Config.fieldDefinitions["feat.load_plugin"].initialValue, true);
 	});
 	t1.test("ignores features without config requirements", async t2 => {
 		const Config = makeInstanceConfigClass();
-		lib.addPluginFieldDefinitions(pluginInfo({ name: "feat", features: [] }), "instanceConfigFields", Config);
+		lib.addPluginFieldDefinitions(pluginInfo("feat", { features: [] }), "instanceConfigFields", Config);
 		const config = new Config("controller", { "factorio.enable_save_patching": false });
 		t2.equal(config.get("feat.load_plugin"), true);
 		t2.equal(Config.fieldDefinitions["feat.load_plugin"].validator, undefined);
@@ -311,7 +306,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 			t2.test("defaults load_plugin to whether the field is enabled", async t3 => {
 				const Config = makeInstanceConfigClass();
 				lib.addPluginFieldDefinitions(
-					pluginInfo({ name: "feat", features: [feature] }), "instanceConfigFields", Config,
+					pluginInfo("feat", { features: [feature] }), "instanceConfigFields", Config,
 				);
 				t3.equal(new Config("controller", { [field]: true }).get("feat.load_plugin"), true);
 				t3.equal(new Config("controller", { [field]: false }).get("feat.load_plugin"), false);
@@ -319,7 +314,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 			t2.test("rejects loading the plugin while the field is disabled", async t3 => {
 				const Config = makeInstanceConfigClass();
 				lib.addPluginFieldDefinitions(
-					pluginInfo({ name: "feat", features: [feature] }), "instanceConfigFields", Config,
+					pluginInfo("feat", { features: [feature] }), "instanceConfigFields", Config,
 				);
 				const config = new Config("controller", { [field]: false });
 				t3.throws(
@@ -335,7 +330,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 			t2.test("rejects disabling the field while the plugin is loaded", async t3 => {
 				const Config = makeInstanceConfigClass();
 				lib.addPluginFieldDefinitions(
-					pluginInfo({ name: "feat", features: [feature] }), "instanceConfigFields", Config,
+					pluginInfo("feat", { features: [feature] }), "instanceConfigFields", Config,
 				);
 				const config = new Config("controller", { [field]: true });
 				t3.throws(
@@ -352,7 +347,7 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 	t1.test("requires every listed feature", async t2 => {
 		const Config = makeInstanceConfigClass();
 		lib.addPluginFieldDefinitions(
-			pluginInfo({ name: "feat", features: ["SavePatching", "ScriptCommands"] }),
+			pluginInfo("feat", { features: ["SavePatching", "ScriptCommands"] }),
 			"instanceConfigFields", Config,
 		);
 		t2.strictSame(
@@ -373,15 +368,14 @@ t.test("addPluginFieldDefinitions()", async t1 => {
 t.test("addPluginConfigFields()", async t1 => {
 	t1.test("adds only controller fields for plugins without host or instance code", async t2 => {
 		cleanupFields(t2, "web_only");
-		lib.addPluginConfigFields([pluginInfo({ name: "web_only" })]);
+		lib.addPluginConfigFields([pluginInfo("web_only")]);
 		t2.ok(Object.hasOwn(lib.ControllerConfig.fieldDefinitions, "web_only.load_plugin"));
 		t2.notOk(Object.hasOwn(lib.HostConfig.fieldDefinitions, "web_only.load_plugin"));
 		t2.notOk(Object.hasOwn(lib.InstanceConfig.fieldDefinitions, "web_only.load_plugin"));
 	});
 	t1.test("adds host fields for plugins with a host entrypoint", async t2 => {
 		cleanupFields(t2, "host_only");
-		lib.addPluginConfigFields([pluginInfo({
-			name: "host_only",
+		lib.addPluginConfigFields([pluginInfo("host_only", {
 			hostEntrypoint: "host",
 			hostConfigFields: { "host_only.a": { type: "string", initialValue: "a" } },
 		})]);
@@ -391,15 +385,14 @@ t.test("addPluginConfigFields()", async t1 => {
 	});
 	t1.test("adds host and instance fields for plugins with an instance entrypoint", async t2 => {
 		cleanupFields(t2, "inst");
-		lib.addPluginConfigFields([pluginInfo({ name: "inst", instanceEntrypoint: "instance" })]);
+		lib.addPluginConfigFields([pluginInfo("inst", { instanceEntrypoint: "instance" })]);
 		t2.ok(Object.hasOwn(lib.ControllerConfig.fieldDefinitions, "inst.load_plugin"));
 		t2.ok(Object.hasOwn(lib.HostConfig.fieldDefinitions, "inst.load_plugin"));
 		t2.ok(Object.hasOwn(lib.InstanceConfig.fieldDefinitions, "inst.load_plugin"));
 	});
 	t1.test("adds ctl config fields", async t2 => {
 		cleanupFields(t2, "ctl_test");
-		lib.addPluginConfigFields([pluginInfo({
-			name: "ctl_test",
+		lib.addPluginConfigFields([pluginInfo("ctl_test", {
 			ctlConfigFields: { "ctl_test.field": { type: "string", initialValue: "value" } },
 		})]);
 		t2.equal(new lib.CtlConfig("control").get("ctl_test.field" as "ctl.controller_url"), "value");
@@ -407,8 +400,7 @@ t.test("addPluginConfigFields()", async t1 => {
 	t1.test("rejects ctl config fields not named after the plugin", async t2 => {
 		cleanupFields(t2, "ctl_bad");
 		t2.throws(
-			() => lib.addPluginConfigFields([pluginInfo({
-				name: "ctl_bad",
+			() => lib.addPluginConfigFields([pluginInfo("ctl_bad", {
 				ctlConfigFields: { "other.field": { type: "string" } },
 			})]),
 			new Error("Expected name of config field 'other.field' for ctl_bad to start with 'ctl_bad.'"),

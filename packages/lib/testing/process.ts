@@ -72,5 +72,7 @@ export function mockFetch(
 	return Object.assign(fetch, {
 		/** URLs fetched, in order */
 		urls: () => fetch.calls.map(([input]) => String(input)),
+		/** Parsed URL and init options of each request, in order */
+		requests: () => fetch.calls.map(([input, init]) => ({ url: new URL(String(input)), init })),
 	});
 }

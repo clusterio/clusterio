@@ -5,25 +5,9 @@ import path from "node:path";
 import stream from "node:stream";
 import zlib from "node:zlib";
 import * as lib from "@clusterio/lib";
+import { settle, waitFor, zipBuffer } from "@clusterio/lib/testing";
 
-async function readAll(readable: AsyncIterable<Buffer>) {
-	const chunks: Buffer[] = [];
-	for await (const chunk of readable) {
-		chunks.push(chunk);
-	}
-	return Buffer.concat(chunks);
-}
-
-// Build a zip with ZipWriter, names ending in / are directories
-async function zipBuffer(files: [string, string | Buffer][], options?: lib.ZipWriterOptions) {
-	const writer = new lib.ZipWriter(options);
-	const output = readAll(writer.outputStream);
-	for (const [name, content] of files) {
-		await writer.addBuffer(Buffer.from(content), name, { mtime: new Date(2020, 0, 2, 3, 4, 6) });
-	}
-	await writer.end();
-	return await output;
-}
+const mtime = new Date(2020, 0, 2, 3, 4, 6);
 
 const sourceFiles: [string, string][] = [
 	["root/", ""],
@@ -34,13 +18,6 @@ const sourceFiles: [string, string][] = [
 
 // Incompressible, so writing it fills the output stream buffer
 const bigData = crypto.randomBytes(256 * 1024);
-
-// Resolve once a write to the writer is waiting for drain
-async function waitForBackpressure(writer: lib.ZipWriter) {
-	while (!writer.outputStream.writableNeedDrain) {
-		await new Promise(resolve => setImmediate(resolve));
-	}
-}
 
 t.test("ZipArchive", async t1 => {
 	t1.test("fromBuffer()", async t2 => {
@@ -103,7 +80,7 @@ t.test("ZipArchive", async t1 => {
 			const zip = await lib.ZipArchive.fromBuffer(await zipBuffer(sourceFiles));
 			t3.teardown(() => zip.close());
 			const entry = zip.file("root/big.txt")!;
-			const raw = await readAll(await zip.openRawStream(entry));
+			const raw = await lib.readStream(await zip.openRawStream(entry));
 			t3.equal(raw.length, entry.compressedSize);
 			// eslint-disable-next-line node/no-sync
 			t3.equal(zlib.inflateRawSync(raw).toString(), sourceFiles[2][1]);
@@ -164,13 +141,13 @@ t.test("zipOutputStream()", async t1 => {
 
 t.test("ZipWriter", async t1 => {
 	async function roundTrip(forceZip64: boolean) {
-		const source = await lib.ZipArchive.fromBuffer(await zipBuffer(sourceFiles));
+		const source = await lib.ZipArchive.fromBuffer(await zipBuffer(sourceFiles, undefined, mtime));
 		const writer = new lib.ZipWriter({ forceZip64 });
-		const output = readAll(writer.outputStream);
+		const output = lib.readStream(writer.outputStream);
 		for (const entry of source.entries.values()) {
 			await writer.addEntry(source, entry);
 		}
-		await writer.addBuffer(Buffer.from("added"), "root/added.txt", { mtime: new Date(2020, 0, 2, 3, 4, 6) });
+		await writer.addBuffer(Buffer.from("added"), "root/added.txt", { mtime });
 		await writer.end();
 		return { source, copy: await lib.ZipArchive.fromBuffer(await output) };
 	}
@@ -197,14 +174,14 @@ t.test("ZipWriter", async t1 => {
 			const added = copy.entries.get("root/added.txt")!;
 			t2.equal((await copy.readEntry(added)).toString(), "added");
 			t2.equal(added.crc32, zlib.crc32("added"));
-			t2.same(added.getLastModDate(), new Date(2020, 0, 2, 3, 4, 6));
+			t2.same(added.getLastModDate(), mtime);
 		});
 	}
 
 	t1.test("constructor", async t2 => {
 		t2.test("defaults to no options", async t3 => {
 			const writer = new lib.ZipWriter();
-			const output = readAll(writer.outputStream);
+			const output = lib.readStream(writer.outputStream);
 			await writer.end();
 			const buffer = await output;
 			// Only the end of central directory record
@@ -218,7 +195,7 @@ t.test("ZipWriter", async t1 => {
 			// DOS times have a 2 second resolution
 			const before = Date.now() - 2000;
 			const writer = new lib.ZipWriter();
-			const output = readAll(writer.outputStream);
+			const output = lib.readStream(writer.outputStream);
 			await writer.addBuffer(Buffer.from("x"), "x.txt");
 			await writer.end();
 			const zip = await lib.ZipArchive.fromBuffer(await output);
@@ -227,7 +204,7 @@ t.test("ZipWriter", async t1 => {
 		});
 		t2.test("records dates before 1980 as the start of 1980", async t3 => {
 			const writer = new lib.ZipWriter();
-			const output = readAll(writer.outputStream);
+			const output = lib.readStream(writer.outputStream);
 			await writer.addBuffer(Buffer.from("x"), "x.txt", { mtime: new Date(1970, 0, 1) });
 			await writer.end();
 			const zip = await lib.ZipArchive.fromBuffer(await output);
@@ -235,7 +212,7 @@ t.test("ZipWriter", async t1 => {
 		});
 		t2.test("records dates after 2107 with the year 2107", async t3 => {
 			const writer = new lib.ZipWriter();
-			const output = readAll(writer.outputStream);
+			const output = lib.readStream(writer.outputStream);
 			await writer.addBuffer(Buffer.from("x"), "x.txt", { mtime: new Date(2200, 3, 4, 5, 6, 8) });
 			await writer.end();
 			const zip = await lib.ZipArchive.fromBuffer(await output);
@@ -246,7 +223,7 @@ t.test("ZipWriter", async t1 => {
 	t1.test("end()", async t2 => {
 		t2.test("writes ZIP64 end records when forced", async t3 => {
 			const writer = new lib.ZipWriter({ forceZip64: true });
-			const output = readAll(writer.outputStream);
+			const output = lib.readStream(writer.outputStream);
 			await writer.addBuffer(Buffer.from("x"), "x.txt");
 			await writer.end();
 			const buffer = await output;
@@ -267,7 +244,7 @@ t.test("ZipWriter", async t1 => {
 				generalPurposeBitFlag: 0x800, compressionMethod: 0, lastModFileTime: 0, lastModFileDate: 0x21,
 				crc32: 0, compressedSize: 0, uncompressedSize: 0, externalFileAttributes: 0, offset: 0,
 			}));
-			const output = readAll(writer.outputStream);
+			const output = lib.readStream(writer.outputStream);
 			await writer.end();
 			const buffer = await output;
 			t3.equal(buffer.subarray(-42, -38).readUInt32LE(0), 0x07064b50);
@@ -282,7 +259,7 @@ t.test("ZipWriter", async t1 => {
 				crc32: 0, compressedSize: big, uncompressedSize: big, externalFileAttributes: 0, offset: big,
 			}];
 			(writer as any).offset = big + 30;
-			const output = readAll(writer.outputStream);
+			const output = lib.readStream(writer.outputStream);
 			await writer.end();
 			const buffer = await output;
 			t3.equal(buffer.readUInt32LE(0), 0x02014b50);
@@ -316,10 +293,10 @@ t.test("ZipWriter", async t1 => {
 			writer.outputStream.pause();
 			let done = false;
 			const adding = writer.addBuffer(bigData, "foo.txt").then(() => { done = true; });
-			await waitForBackpressure(writer);
-			await new Promise(resolve => setImmediate(resolve));
+			await waitFor(() => writer.outputStream.writableNeedDrain, "backpressure");
+			await settle();
 			t3.equal(done, false);
-			const output = readAll(writer.outputStream);
+			const output = lib.readStream(writer.outputStream);
 			await adding;
 			await writer.end();
 			const zip = await lib.ZipArchive.fromBuffer(await output);
@@ -329,7 +306,7 @@ t.test("ZipWriter", async t1 => {
 			const writer = new lib.ZipWriter();
 			writer.outputStream.pause();
 			const adding = writer.addBuffer(bigData, "foo.txt");
-			await waitForBackpressure(writer);
+			await waitFor(() => writer.outputStream.writableNeedDrain, "backpressure");
 			writer.outputStream.destroy();
 			await t3.rejects(adding, new Error("Zip output stream was closed"));
 		});
@@ -338,7 +315,7 @@ t.test("ZipWriter", async t1 => {
 			writer.outputStream.pause();
 			writer.outputStream.on("error", () => {});
 			const adding = writer.addBuffer(bigData, "foo.txt");
-			await waitForBackpressure(writer);
+			await waitFor(() => writer.outputStream.writableNeedDrain, "backpressure");
 			writer.outputStream.destroy(new Error("Test error"));
 			await t3.rejects(adding, new Error("Test error"));
 		});

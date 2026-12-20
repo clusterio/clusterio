@@ -5,11 +5,13 @@
  */
 export * from "./calls.js";
 export * from "./clock.js";
+export * from "./events.js";
 export * from "./files.js";
 export * from "./handlers.js";
 export * from "./json_serialisable.js";
 export * from "./link.js";
 export * from "./logger.js";
+export * from "./mod.js";
 export * from "./plugin.js";
 export * from "./process.js";
 export * from "./promise.js";

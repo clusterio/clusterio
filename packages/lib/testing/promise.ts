@@ -38,3 +38,12 @@ export async function waitFor(
 		await settle();
 	}
 }
+
+/** Every value an async iterable yields, such as the chunks of a stream */
+export async function collect<T>(iterable: AsyncIterable<T>) {
+	const values: T[] = [];
+	for await (const value of iterable) {
+		values.push(value);
+	}
+	return values;
+}

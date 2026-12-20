@@ -1,5 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
+import { captureConsole, settle } from "@clusterio/lib/testing";
 
 // triple-beam keys winston uses for the level and formatted message
 const LEVEL = Symbol.for("level");
@@ -11,10 +12,7 @@ function entry(level: string, message: string, fields: Record<string, unknown> =
 
 // Log each entry through the transport and return the console calls it made
 function logEntries(t1: Test, transport: lib.ConsoleTransport, entries: object[]) {
-	const calls: [string, unknown][] = [];
-	for (const method of ["error", "warn", "log"] as const) {
-		t1.intercept(console, method, { value: (message: unknown) => { calls.push([method, message]); } });
-	}
+	const calls = captureConsole(t1);
 	const callbacks = { count: 0 };
 	const callback = () => { callbacks.count += 1; };
 	for (const info of entries) {
@@ -64,14 +62,13 @@ t.test("ConsoleTransport", async t1 => {
 		});
 	});
 	t1.test("works as a winston transport", async t2 => {
-		const calls: unknown[] = [];
-		t2.intercept(console, "warn", { value: (message: unknown) => { calls.push(message); } });
+		const calls = captureConsole(t2);
 		const transport = new lib.ConsoleTransport({ format: new lib.WebConsoleFormat() });
 		const logger = lib.createLogger();
 		logger.add(transport);
 		logger.warn("careful", { plugin: "test" });
-		await new Promise(resolve => setImmediate(resolve));
-		t2.strictSame(calls, ["[warn] test: careful"]);
+		await settle();
+		t2.strictSame(calls, [["warn", "[warn] test: careful"]]);
 	});
 });
 
