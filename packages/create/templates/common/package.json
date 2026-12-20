@@ -9,6 +9,32 @@
 //%if !typescript
 	"main": "index.js",
 //%endif
+	"files": [
+//%if typescript
+		"dist/node",
+//%endif
+//%if web_build
+		"dist/web",
+		"web",
+//%endif
+//%if module
+		"module",
+//%endif
+//%if controller
+		"controller.__ext__",
+		"messages.__ext__",
+//%endif
+//%if host
+		"host.__ext__",
+//%endif
+//%if instance | module
+		"instance.__ext__",
+//%endif
+//%if ctl
+		"ctl.__ext__",
+//%endif
+		"index.__ext__"
+	],
 	"scripts": {
 		"prepare": "__prepare__",
 //%if typescript

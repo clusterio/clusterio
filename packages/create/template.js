@@ -100,7 +100,6 @@ export async function copyPluginTemplates(pluginName, templates) {
 
 	// Files included in all templates
 	files.set(".gitignore", path.join(commonPath, "template.gitignore"));
-	files.set(".npmignore", path.join(commonPath, "template.npmignore"));
 	files.set("package.json", path.join(commonPath, "package.json"));
 	files.set(`index.${ext}`, path.join(templatePath, `index.${ext}`));
 	files.set(`tests/index.test.${ext}`, path.join(templatePath, `test_index.${ext}`));
