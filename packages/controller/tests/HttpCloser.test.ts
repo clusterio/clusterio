@@ -2,9 +2,10 @@ import events from "node:events";
 import fs from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
-import type { AddressInfo, Socket } from "node:net";
+import type { Socket } from "node:net";
 import path from "node:path";
 import t, { type Test } from "tap";
+import { collect, deferred, listen, waitFor } from "@clusterio/lib/testing";
 import HttpCloser from "../dist/node/src/HttpCloser.js";
 
 const tlsDir = path.join(import.meta.dirname, "tls");
@@ -24,17 +25,11 @@ async function setup(t1: Test, proto: Proto, handler: Handler = (_req, res) => {
 	const connectionEvent = proto === "http" ? "connection" : "secureConnection";
 	server.on(connectionEvent, (socket: Socket) => { serverSockets.push(socket); });
 	const closed = events.once(server, "close");
-	server.listen(0, "127.0.0.1");
-	await events.once(server, "listening");
-	const port = (server.address() as AddressInfo).port;
+	const port = await listen(t1, server);
 	const agents: http.Agent[] = [];
 	t1.teardown(() => {
 		for (const created of agents) {
 			created.destroy();
-		}
-		if (server.listening) {
-			server.closeAllConnections();
-			server.close();
 		}
 	});
 
@@ -49,11 +44,7 @@ async function setup(t1: Test, proto: Proto, handler: Handler = (_req, res) => {
 		const request = api.request({ host: "127.0.0.1", port, path: "/", ca: cert, agent: false, ...options });
 		request.end();
 		const [response] = await events.once(request, "response") as [http.IncomingMessage];
-		const chunks: Buffer[] = [];
-		for await (const chunk of response) {
-			chunks.push(chunk);
-		}
-		return { response, body: Buffer.concat(chunks).toString() };
+		return { response, body: Buffer.concat(await collect<Buffer>(response)).toString() };
 	}
 
 	/** GET with the rejection handled until the test awaits it */
@@ -64,13 +55,6 @@ async function setup(t1: Test, proto: Proto, handler: Handler = (_req, res) => {
 	}
 
 	return { server, serverSockets, port, closer, closed, agent, get, pendingGet };
-}
-
-/** Promise and its resolve function, for holding a response until the test continues */
-function gate() {
-	let open!: () => void;
-	const opened = new Promise<void>(resolve => { open = resolve; });
-	return { open, opened };
 }
 
 t.test("HttpCloser", async t1 => {
@@ -91,20 +75,18 @@ t.test("HttpCloser", async t1 => {
 				t3.equal(sockets.size, 1, "socket is tracked while open");
 				t3.equal(responses.size, 0, "finished response is not tracked");
 				keepAlive.destroy();
-				while (sockets.size) {
-					await new Promise(resolve => { setImmediate(resolve); });
-				}
+				await waitFor(() => !sockets.size, "the socket to close");
 				t3.equal(sockets.size, 0);
 			});
 		}
 		t2.test("stops tracking a response closed before it finished", async t3 => {
-			const received = gate();
-			const { port, closer, agent } = await setup(t3, "http", () => { received.open(); });
+			const received = deferred();
+			const { port, closer, agent } = await setup(t3, "http", () => { received.resolve(); });
 			const responses = (closer as any)._responses as Set<http.ServerResponse>;
 			const request = http.request({ host: "127.0.0.1", port, agent: agent() });
 			request.on("error", () => {});
 			request.end();
-			await received.opened;
+			await received.promise;
 			t3.equal(responses.size, 1);
 			const [response] = responses;
 			request.destroy();
@@ -136,16 +118,16 @@ t.test("HttpCloser", async t1 => {
 				t3.equal(serverSockets[0].writableEnded, true);
 			});
 			t2.test("lets a pending request finish with Connection: close", async t3 => {
-				const received = gate();
-				const release = gate();
+				const received = deferred();
+				const release = deferred();
 				const { closer, agent, pendingGet } = await setup(t3, proto, (_req, res) => {
-					received.open();
-					release.opened.then(() => { res.end("late"); });
+					received.resolve();
+					release.promise.then(() => { res.end("late"); });
 				});
 				const request = pendingGet({ agent: agent() });
-				await received.opened;
+				await received.promise;
 				const closing = closer.close();
-				release.open();
+				release.resolve();
 				await closing;
 				const { response, body } = await request;
 				t3.equal(response.statusCode, 200);
@@ -153,19 +135,19 @@ t.test("HttpCloser", async t1 => {
 				t3.equal(response.headers.connection, "close");
 			});
 			t2.test("ends the connection once a response in progress finishes", async t3 => {
-				const received = gate();
-				const release = gate();
+				const received = deferred();
+				const release = deferred();
 				const { closer, agent, pendingGet } = await setup(t3, proto, (_req, res) => {
 					res.write("part-");
-					received.open();
-					release.opened.then(() => { res.end("end"); });
+					received.resolve();
+					release.promise.then(() => { res.end("end"); });
 				});
 				const single = agent({ maxSockets: 1 });
 				const request = pendingGet({ agent: single });
 				const queued = pendingGet({ agent: single });
-				await received.opened;
+				await received.promise;
 				const closing = closer.close();
-				release.open();
+				release.resolve();
 				await closing;
 				const { response, body } = await request;
 				t3.equal(response.statusCode, 200);
@@ -175,28 +157,28 @@ t.test("HttpCloser", async t1 => {
 				await t3.rejects(queued, { code: /^ECONN(RESET|REFUSED)$/ });
 			});
 			t2.test("refuses connections after close() starts", async t3 => {
-				const received = gate();
-				const release = gate();
+				const received = deferred();
+				const release = deferred();
 				const { closer, agent, get, pendingGet } = await setup(t3, proto, (_req, res) => {
-					received.open();
-					release.opened.then(() => { res.end("first"); });
+					received.resolve();
+					release.promise.then(() => { res.end("first"); });
 				});
 				const request = pendingGet({ agent: agent() });
-				await received.opened;
+				await received.promise;
 				const closing = closer.close();
 				await t3.rejects(get({ agent: agent() }), { code: "ECONNREFUSED" });
-				release.open();
+				release.resolve();
 				t3.equal((await request).body, "first");
 				await closing;
 			});
 			t2.test("destroys connections still open after the timeout", async t3 => {
-				const received = gate();
+				const received = deferred();
 				const { closer, pendingGet } = await setup(t3, proto, (_req, res) => {
 					res.write("part");
-					received.open();
+					received.resolve();
 				});
 				const request = pendingGet();
-				await received.opened;
+				await received.promise;
 				await closer.close(20);
 				await t3.rejects(request);
 			});

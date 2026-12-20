@@ -1,14 +1,15 @@
 import crypto from "node:crypto";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { Controller } from "@clusterio/controller";
+import { setupController } from "@clusterio/controller/testing";
 import HostPairingManager, {
 	HostPairingError, addressKey, normaliseCode, pollTimeoutMs, maxPendingPerAddress, maxNameLength,
 } from "../dist/node/src/HostPairingManager.js";
-import { mockClock, nullLogger } from "@clusterio/lib/testing";
+import { interceptCalls, mockClock } from "@clusterio/lib/testing";
 
 const codePattern = /^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$/;
 const timeoutMs = 3600e3;
+const randomInt = crypto.randomInt;
 const tooManyFromAddress = "Too many pending requests from this address";
 
 /** Message of the error for a code that is not pending */
@@ -19,9 +20,7 @@ function notPending(code: string) {
 /** Controller on a mock clock with a recorder on pairing record updates */
 function setup(t1: Test) {
 	const clock = mockClock(t1);
-	const config = new lib.ControllerConfig("controller");
-	config.set("controller.auth_secret", Buffer.from("TestSecretDoNotUse").toString("base64"));
-	const controller = new Controller(nullLogger(), {} as any, [], config);
+	const { controller } = setupController(t1);
 	const manager = controller.hostPairing;
 	const updates: [string, boolean][] = [];
 	manager.records.on("update", (changed: lib.HostPairingDetails[]) => {
@@ -31,11 +30,8 @@ function setup(t1: Test) {
 }
 
 /** Make crypto.randomInt return the given values before falling back to random ones */
-function mockRandomInt(t1: Test, values: number[]) {
-	const original = crypto.randomInt as (...args: unknown[]) => number;
-	t1.intercept(crypto, "randomInt", {
-		value: (...args: unknown[]) => (values.length ? values.shift() : original(...args)),
-	});
+function queueRandomInt(t1: Test, ...values: number[]) {
+	interceptCalls(t1, crypto, "randomInt", randomInt).queue(...values);
 }
 
 /** Assert fn throws a HostPairingError with the given fields */
@@ -46,12 +42,7 @@ function assertPairingError(
 	message: string,
 	retryAfter?: number,
 ) {
-	let caught: unknown;
-	try {
-		fn();
-	} catch (err) {
-		caught = err;
-	}
+	const caught = t1.throws(fn);
 	t1.ok(caught instanceof HostPairingError, "throws HostPairingError");
 	t1.match(caught, { status, message, retryAfter });
 	t1.equal((caught as Error)?.message, message);
@@ -148,34 +139,27 @@ t.test("HostPairingManager", async t1 => {
 
 	t1.test("start()", async t2 => {
 		t2.test("prunes every 5 seconds on an unref'd timer", async t3 => {
-			const { manager } = setup(t3);
-			let unrefs = 0;
-			const intervals = t3.capture(globalThis, "setInterval", ((_fn: () => void, _ms: number) => ({
-				unref() { unrefs += 1; },
-			})) as any);
+			const { clock, manager } = setup(t3);
 			manager.start();
-			const calls = intervals();
-			t3.equal(calls.length, 1);
-			t3.equal(calls[0].args[1], 5e3);
-			t3.equal(unrefs, 1);
+			const intervals = clock.intervals();
+			t3.equal(intervals.length, 1);
+			t3.equal(intervals[0].ms, 5e3);
+			t3.equal(intervals[0].hasRef(), false);
 
 			const prunes = t3.capture(manager, "prune");
-			(calls[0].args[0] as () => void)();
+			clock.advance(5e3);
 			t3.equal(prunes().length, 1);
 		});
 	});
 
 	t1.test("stop()", async t2 => {
 		t2.test("clears the prune timer", async t3 => {
-			const { manager } = setup(t3);
-			const timer = { unref() {} };
-			t3.intercept(globalThis, "setInterval", { value: () => timer });
-			const cleared = t3.capture(globalThis, "clearInterval", () => {});
+			const { clock, manager } = setup(t3);
 			manager.start();
 			manager.stop();
-			t3.same(cleared().map(call => call.args[0]), [timer]);
+			t3.same(clock.intervals(), []);
 			manager.stop();
-			t3.same(cleared().map(call => call.args[0]), [undefined]);
+			t3.same(clock.pending(), []);
 		});
 	});
 
@@ -212,27 +196,27 @@ t.test("HostPairingManager", async t1 => {
 		});
 		t2.test("does not reuse the code of a pending request", async t3 => {
 			const { manager } = setup(t3);
-			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+			queueRandomInt(t3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1);
 			t3.equal(manager.create("Host A", "", "10.0.0.1").code, "222-222");
 			t3.equal(manager.create("Host B", "", "10.0.0.2").code, "333-333");
 		});
 		t2.test("does not reuse the code of an approved request not yet picked up", async t3 => {
 			const { manager } = setup(t3);
-			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 1234, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+			queueRandomInt(t3, 0, 0, 0, 0, 0, 0, 1234, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1);
 			const { code } = manager.create("Host A", "", "10.0.0.1");
 			t3.equal(manager.approve(code, undefined, "admin"), 1234);
 			t3.equal(manager.create("Host B", "", "10.0.0.2").code, "333-333");
 		});
 		t2.test("does not reuse the code of a rejection not yet picked up", async t3 => {
 			const { manager } = setup(t3);
-			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
+			queueRandomInt(t3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1);
 			const { code } = manager.create("Host A", "", "10.0.0.1");
 			manager.reject(code, "admin");
 			t3.equal(manager.create("Host B", "", "10.0.0.2").code, "333-333");
 		});
 		t2.test("reuses a code once its result was picked up", async t3 => {
 			const { manager } = setup(t3);
-			mockRandomInt(t3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+			queueRandomInt(t3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 			const first = manager.create("Host A", "", "10.0.0.1");
 			manager.reject(first.code, "admin");
 			assertPairingError(t3, () => manager.poll(first.requestId), 403, "Request was rejected");

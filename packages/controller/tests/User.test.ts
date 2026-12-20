@@ -244,11 +244,7 @@ t.test("User", async t1 => {
 		});
 		t2.test("throws for a permission that does not exist", async t3 => {
 			const { user } = makeUser({ name: "Alice", roles: [2] });
-			const err = (() => {
-				try {
-					user.checkPermission("no.such.permission" as lib.PermissionName);
-				} catch (e) { return e; }
-			})();
+			const err = t3.throws(() => user.checkPermission("no.such.permission" as lib.PermissionName));
 			t3.ok(err instanceof Error);
 			t3.notOk(err instanceof lib.PermissionError);
 			t3.equal((err as Error).message, "permission no.such.permission does not exist");

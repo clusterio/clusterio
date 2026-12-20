@@ -1,43 +1,27 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { Controller, InstanceRecord } from "@clusterio/controller";
-import { nullLogger } from "@clusterio/lib/testing";
+import { type Controller, InstanceManager, InstanceRecord } from "@clusterio/controller";
+import { addHostConnection, addInstance, setupController } from "@clusterio/controller/testing";
+import { interceptCalls, interceptSendTo, mockClock, settle } from "@clusterio/lib/testing";
 
 /** Controller with instance 1 and a recorder on the instanceStatusChanged hook */
-function setup(status: lib.InstanceStatus = "unassigned", assignedHost: number | null = null) {
-	const config = new lib.InstanceConfig("controller", {
-		"instance.id": 1,
-		"instance.name": "Test",
-		"instance.assigned_host": assignedHost,
-	});
-	const records = new lib.SubscribableDatastore<InstanceRecord>();
-	records.set(new InstanceRecord(config, status));
-	const controller = new Controller(
-		nullLogger(), {} as any, [], new lib.ControllerConfig("controller", { "controller.name": "TestController" }),
-		undefined, undefined, undefined, undefined, records,
-	);
+function setup(t1: Test, status: lib.InstanceStatus = "unassigned", assignedHost: number | null = null) {
+	const { controller, log } = setupController(t1, { config: { "controller.name": "TestController" } });
+	const instance = addInstance(controller, 1, { hostId: assignedHost, status, config: { "instance.name": "Test" } });
+	controller.instances.addInstanceHooks(instance);
 	const calls: [lib.InstanceStatus, lib.InstanceStatus | undefined][] = [];
-	controller.hooks.instanceStatusChanged.attach("test", async (instance, prev) => {
-		calls.push([instance.status, prev]);
+	controller.hooks.instanceStatusChanged.attach("test", async (changed, prev) => {
+		calls.push([changed.status, prev]);
 	});
-	const instance = controller.instances.getMutable(1)!;
-	return { controller, instances: controller.instances, instance, calls };
+	return { controller, instances: controller.instances, instance, calls, log };
 }
 
-function addHost(
-	controller: Controller,
-	id: number,
-	send: (request: unknown) => Promise<unknown>,
-	closing = false,
-) {
-	controller.wsServer.hostConnections.set(id, { send, connector: { closing } } as any);
-}
-
-/** Host connection that records the requests sent to it */
-function recordingHost(controller: Controller, id: number, closing = false) {
-	const sent: unknown[] = [];
-	addHost(controller, id, async request => { sent.push(request); }, closing);
-	return sent;
+/** Host connection that accepts assign and unassign requests, returns its sendTo interceptor */
+function connectHost(t1: Test, controller: Controller, id: number, closing = false) {
+	const { sendTo } = addHostConnection(t1, controller, id, { closing });
+	sendTo.reply(lib.InstanceAssignInternalRequest, undefined);
+	sendTo.reply(lib.InstanceUnassignInternalRequest, undefined);
+	return sendTo;
 }
 
 type Instances = ReturnType<typeof setup>["instances"];
@@ -53,7 +37,7 @@ async function createInheritor(instances: Instances, id: number, templateId: num
 
 /** Template 10 with inheritor 11, and a recorder on instanceConfigUpdated */
 async function setupTemplate(t1: Test) {
-	const base = setup();
+	const base = setup(t1);
 	const { controller, instances } = base;
 	const template = await instances.createInstance(new lib.InstanceConfig("controller", {
 		"instance.id": 10,
@@ -64,8 +48,8 @@ async function setupTemplate(t1: Test) {
 		"factorio.settings": { name: "Template server", max_players: 5 },
 	}));
 	const child = await createInheritor(instances, 11, 10, { "factorio.game_port": 34197 });
-	const updated = t1.capture(controller, "instanceConfigUpdated", async () => {});
-	return { ...base, template, child, updated: () => updated().map(call => call.args[0].id) };
+	const configUpdated = interceptCalls(t1, controller, "instanceConfigUpdated");
+	return { ...base, template, child, configUpdated, updated: () => configUpdated.calls.map(([i]) => i.id) };
 }
 
 /** Add an optional object field like a plugin can, its value can be null */
@@ -86,7 +70,9 @@ function settingsOf(instance: InstanceRecord) {
 t.test("InstanceManager", async t1 => {
 	t1.test("constructor()", async t2 => {
 		t2.test("hooks config changes of existing records", async t3 => {
-			const { controller, instances, instance } = setup();
+			const { controller } = setupController(t3);
+			const instance = addInstance(controller, 1, { config: { "instance.name": "Test" } });
+			const instances = new InstanceManager(controller.instances.records, controller);
 			const fields = t3.capture(controller.hooks.instanceConfigFieldChanged, "invoke");
 			const updates: InstanceRecord[] = [];
 			instances.records.on("update", (changed: InstanceRecord[]) => updates.push(...changed));
@@ -98,7 +84,7 @@ t.test("InstanceManager", async t1 => {
 
 	t1.test("has()", async t2 => {
 		t2.test("tells if the instance exists", async t3 => {
-			const { instances } = setup();
+			const { instances } = setup(t3);
 			t3.equal(instances.has(1), true);
 			t3.equal(instances.has(999), false);
 		});
@@ -106,7 +92,7 @@ t.test("InstanceManager", async t1 => {
 
 	t1.test("get()", async t2 => {
 		t2.test("returns the record or undefined", async t3 => {
-			const { instances, instance } = setup();
+			const { instances, instance } = setup(t3);
 			t3.equal(instances.get(1), instance);
 			t3.equal(instances.getMutable(1), instance);
 			t3.equal(instances.get(999), undefined);
@@ -116,7 +102,7 @@ t.test("InstanceManager", async t1 => {
 
 	t1.test("values()", async t2 => {
 		t2.test("iterates all instances", async t3 => {
-			const { instances, instance } = setup();
+			const { instances, instance } = setup(t3);
 			const second = await instances.createInstance(
 				new lib.InstanceConfig("controller", { "instance.id": 2, "instance.name": "A" })
 			);
@@ -127,11 +113,11 @@ t.test("InstanceManager", async t1 => {
 
 	t1.test("getForRequest()", async t2 => {
 		t2.test("returns the instance", async t3 => {
-			const { instances, instance } = setup();
+			const { instances, instance } = setup(t3);
 			t3.equal(instances.getForRequest(1), instance);
 		});
 		t2.test("throws NotFoundError for a missing instance", async t3 => {
-			const { instances } = setup();
+			const { instances } = setup(t3);
 			const err = t3.throws(
 				() => instances.getForRequest(999), new lib.NotFoundError("Instance with ID 999 does not exist"),
 			);
@@ -141,7 +127,7 @@ t.test("InstanceManager", async t1 => {
 
 	t1.test("setStatus()", async t2 => {
 		t2.test("saves the record and invokes the hook with the previous status", async t3 => {
-			const { instances, instance, calls } = setup("stopped");
+			const { instances, instance, calls } = setup(t3, "stopped");
 			const updates: InstanceRecord[] = [];
 			instances.records.on("update", (changed: InstanceRecord[]) => updates.push(...changed));
 			await instances.setStatus(instance, "starting");
@@ -150,19 +136,19 @@ t.test("InstanceManager", async t1 => {
 			t3.same(calls, [["starting", "stopped"]]);
 		});
 		t2.test("sets startedAtMs when going from starting to running", async t3 => {
-			const { instances, instance } = setup("starting");
-			const before = Date.now();
+			const clock = mockClock(t3);
+			const { instances, instance } = setup(t3, "starting");
 			await instances.setStatus(instance, "running");
-			t3.ok(instance.startedAtMs >= before);
+			t3.equal(instance.startedAtMs, clock.now);
 		});
 		t2.test("keeps startedAtMs when running is reached from another status", async t3 => {
-			const { instances, instance } = setup("unknown");
+			const { instances, instance } = setup(t3, "unknown");
 			await instances.setStatus(instance, "running");
 			t3.equal(instance.startedAtMs, 0);
 		});
 		t2.test("marks players offline on the instance when it can have no players", async t3 => {
 			for (const status of ["stopped", "unknown", "unassigned"] as const) {
-				const { controller, instances, instance } = setup("running");
+				const { controller, instances, instance } = setup(t3, "running");
 				const user = controller.users.createUser("Alice");
 				user.notifyJoin(1);
 				user.notifyJoin(2);
@@ -172,7 +158,7 @@ t.test("InstanceManager", async t1 => {
 		});
 		t2.test("keeps players online while the instance can have players", async t3 => {
 			for (const status of ["running", "stopping", "starting"] as const) {
-				const { controller, instances, instance } = setup("running");
+				const { controller, instances, instance } = setup(t3, "running");
 				const user = controller.users.createUser("Alice");
 				user.notifyJoin(1);
 				await instances.setStatus(instance, status);
@@ -183,7 +169,7 @@ t.test("InstanceManager", async t1 => {
 
 	t1.test("createInstance()", async t2 => {
 		t2.test("stores the instance and invokes the hook", async t3 => {
-			const { instances, calls } = setup();
+			const { instances, calls } = setup(t3);
 			const created = await instances.createInstance(
 				new lib.InstanceConfig("controller", { "instance.id": 2, "instance.name": "Second" })
 			);
@@ -193,7 +179,7 @@ t.test("InstanceManager", async t1 => {
 			t3.same(calls, [["unassigned", undefined]]);
 		});
 		t2.test("fills in the default Factorio settings", async t3 => {
-			const { instances } = setup();
+			const { instances } = setup(t3);
 			const created = await instances.createInstance(new lib.InstanceConfig("controller", {
 				"instance.id": 2, "instance.name": "Second", "factorio.settings": { max_players: 8, tags: ["x"] },
 			}));
@@ -207,14 +193,14 @@ t.test("InstanceManager", async t1 => {
 			});
 		});
 		t2.test("keeps a server name given in the settings", async t3 => {
-			const { instances } = setup();
+			const { instances } = setup(t3);
 			const created = await instances.createInstance(new lib.InstanceConfig("controller", {
 				"instance.id": 2, "instance.name": "Second", "factorio.settings": { name: "Mine" },
 			}));
 			t3.equal(settingsOf(created).name, "Mine");
 		});
 		t2.test("hooks config changes of the new instance", async t3 => {
-			const { controller, instances } = setup();
+			const { controller, instances } = setup(t3);
 			const fields = t3.capture(controller.hooks.instanceConfigFieldChanged, "invoke");
 			const created = await instances.createInstance(
 				new lib.InstanceConfig("controller", { "instance.id": 2, "instance.name": "Second" })
@@ -223,7 +209,7 @@ t.test("InstanceManager", async t1 => {
 			t3.same(fields().map(call => call.args.slice(1)), [["instance.name", "Updated", "Second"]]);
 		});
 		t2.test("throws ConflictError if the id is taken", async t3 => {
-			const { instances, instance } = setup();
+			const { instances, instance } = setup(t3);
 			const err = await t3.rejects(
 				instances.createInstance(new lib.InstanceConfig("controller", { "instance.id": 1 })),
 				new lib.ConflictError("Instance with ID 1 already exists"),
@@ -232,7 +218,7 @@ t.test("InstanceManager", async t1 => {
 			t3.equal(instances.get(1), instance);
 		});
 		t2.test("leaves storing the instance to the caller when suppressed", async t3 => {
-			const { instances, calls } = setup();
+			const { instances, calls } = setup(t3);
 			const created = await instances.createInstance(
 				new lib.InstanceConfig("controller", { "instance.id": 2, "instance.name": "Suppressed" }), true,
 			);
@@ -244,13 +230,13 @@ t.test("InstanceManager", async t1 => {
 
 	t1.test("assignInstance()", async t2 => {
 		t2.test("throws NotFoundError for a missing instance", async t3 => {
-			const { instances } = setup();
+			const { instances } = setup(t3);
 			await t3.rejects(
 				instances.assignInstance(999, 5), new lib.NotFoundError("Instance with ID 999 does not exist"),
 			);
 		});
 		t2.test("throws UnavailableError if the host is not connected", async t3 => {
-			const { instances, instance } = setup();
+			const { instances, instance } = setup(t3);
 			const err = await t3.rejects(
 				instances.assignInstance(1, 5),
 				new lib.UnavailableError("Target host is not connected to the controller"),
@@ -259,150 +245,143 @@ t.test("InstanceManager", async t1 => {
 			t3.equal(instance.config.get("instance.assigned_host"), null);
 		});
 		t2.test("does nothing if the host would not change", async t3 => {
-			for (const host of [5, null]) {
-				const { controller, instances, instance, calls } = setup("running", host);
-				const sent = recordingHost(controller, 5);
+			for (const hostId of [5, null]) {
+				const { controller, instances, instance, calls } = setup(t3, "running", hostId);
+				const host = connectHost(t3, controller, 5);
 				const emits = t3.capture(instance.config, "emit");
-				await instances.assignInstance(1, host);
-				t3.same(sent, []);
+				await instances.assignInstance(1, hostId);
+				t3.same(host.calls, []);
 				t3.same(calls, []);
 				t3.same(emits(), []);
 			}
 		});
 		t2.test("does not unassign from the old host if the new host is not connected", async t3 => {
-			const { controller, instances, instance } = setup("running", 5);
-			const sent = recordingHost(controller, 5);
+			const { controller, instances, instance } = setup(t3, "running", 5);
+			const host = connectHost(t3, controller, 5);
 			await t3.rejects(
 				instances.assignInstance(1, 6),
 				new lib.UnavailableError("Target host is not connected to the controller"),
 			);
-			t3.same(sent, []);
+			t3.same(host.calls, []);
 			t3.equal(instance.config.get("instance.assigned_host"), 5);
 		});
 		t2.test("assigns to a connected host", async t3 => {
-			const { controller, instances, instance } = setup();
-			const sent = recordingHost(controller, 5);
+			const { controller, instances, instance } = setup(t3);
+			const host = connectHost(t3, controller, 5);
 			const cleared = t3.capture(controller, "clearSavesOfInstance");
 			await instances.assignInstance(1, 5);
 			t3.equal(instance.config.get("instance.assigned_host"), 5);
-			t3.equal(sent.length, 1);
-			const request = sent[0] as lib.InstanceAssignInternalRequest;
+			t3.equal(host.calls.length, 1);
+			const request = host.messages()[0];
 			t3.ok(request instanceof lib.InstanceAssignInternalRequest);
 			t3.equal(request.instanceId, 1);
 			t3.equal((request.config as any)["instance.assigned_host"], 5);
 			t3.same(cleared().map(call => call.args), [[1]]);
 		});
 		t2.test("handles a host with id 0", async t3 => {
-			const { controller, instances, instance } = setup();
-			const sent = recordingHost(controller, 0);
+			const { controller, instances, instance } = setup(t3);
+			const host = connectHost(t3, controller, 0);
 			await instances.assignInstance(1, 0);
 			t3.equal(instance.config.get("instance.assigned_host"), 0);
 			await instances.assignInstance(1, null);
 			t3.equal(instance.config.get("instance.assigned_host"), null);
-			t3.same(sent.map(request => request!.constructor), [
+			t3.same(host.messages().map(request => request.constructor), [
 				lib.InstanceAssignInternalRequest, lib.InstanceUnassignInternalRequest,
 			]);
 		});
 		t2.test("unassigns from the old host if connected", async t3 => {
-			const { controller, instances } = setup("stopped", 5);
-			const oldSent = recordingHost(controller, 5);
-			const newSent = recordingHost(controller, 6);
+			const { controller, instances } = setup(t3, "stopped", 5);
+			const oldHost = connectHost(t3, controller, 5);
+			const newHost = connectHost(t3, controller, 6);
 			await instances.assignInstance(1, 6);
-			t3.same(oldSent.map(request => request!.constructor), [lib.InstanceUnassignInternalRequest]);
-			t3.equal((oldSent[0] as lib.InstanceUnassignInternalRequest).instanceId, 1);
-			t3.same(newSent.map(request => request!.constructor), [lib.InstanceAssignInternalRequest]);
+			t3.same(oldHost.messages().map(request => request.constructor), [lib.InstanceUnassignInternalRequest]);
+			t3.equal(oldHost.messages()[0].instanceId, 1);
+			t3.same(newHost.messages().map(request => request.constructor), [lib.InstanceAssignInternalRequest]);
 		});
 		t2.test("skips the old host if it is closing", async t3 => {
-			const { controller, instances } = setup("stopped", 5);
-			const oldSent = recordingHost(controller, 5, true);
-			const newSent = recordingHost(controller, 6);
+			const { controller, instances } = setup(t3, "stopped", 5);
+			const oldHost = connectHost(t3, controller, 5, true);
+			const newHost = connectHost(t3, controller, 6);
 			await instances.assignInstance(1, 6);
-			t3.same(oldSent, []);
-			t3.equal(newSent.length, 1);
+			t3.same(oldHost.calls, []);
+			t3.equal(newHost.calls.length, 1);
 		});
 		t2.test("skips the old host if it is not connected", async t3 => {
-			const { instances, instance, calls } = setup("unknown", 5);
+			const { instances, instance, calls } = setup(t3, "unknown", 5);
 			await instances.unassignInstance(1);
 			t3.equal(instance.config.get("instance.assigned_host"), null);
 			t3.same(calls, [["unassigned", "unknown"]]);
 		});
 		t2.test("keeps the assignment if the old host fails the unassign", async t3 => {
-			const { controller, instances, instance, calls } = setup("stopped", 5);
-			addHost(controller, 5, async () => { throw new lib.InternalServerError("busy"); });
-			const newSent = recordingHost(controller, 6);
+			const { controller, instances, instance, calls } = setup(t3, "stopped", 5);
+			connectHost(t3, controller, 5).error = new lib.InternalServerError("busy");
+			const newHost = connectHost(t3, controller, 6);
 			await t3.rejects(instances.assignInstance(1, 6), new lib.InternalServerError("busy"));
 			t3.equal(instance.config.get("instance.assigned_host"), 5);
-			t3.same(newSent, []);
+			t3.same(newHost.calls, []);
 			t3.same(calls, []);
 		});
 		t2.test("invokes the hook when unassigning", async t3 => {
-			const { controller, instances, calls } = setup("running", 5);
-			addHost(controller, 5, async () => {});
+			const { controller, instances, calls } = setup(t3, "running", 5);
+			connectHost(t3, controller, 5);
 			await instances.assignInstance(1, null);
 			t3.same(calls, [["unassigned", "running"]]);
 		});
 		t2.test("invokes the hook when the new host fails the assign", async t3 => {
-			const { controller, instances, instance, calls } = setup("unknown", 5);
-			addHost(controller, 6, async () => { throw new lib.InternalServerError("failed"); });
+			const { controller, instances, instance, calls } = setup(t3, "unknown", 5);
+			connectHost(t3, controller, 6).error = new lib.InternalServerError("failed");
 			await t3.rejects(instances.assignInstance(1, 6), new lib.InternalServerError("failed"));
 			t3.equal(instance.config.get("instance.assigned_host"), null);
 			t3.same(calls, [["unassigned", "unknown"]]);
 		});
 		t2.test("can retry an assign the new host failed", async t3 => {
-			const { controller, instances, instance } = setup("stopped", 5);
-			const oldSent = recordingHost(controller, 5);
-			let fail = true;
-			const newSent: unknown[] = [];
-			addHost(controller, 6, async request => {
-				if (fail) {
-					throw new lib.InternalServerError("EACCES: permission denied");
-				}
-				newSent.push(request);
-			});
-			await t3.rejects(instances.assignInstance(1, 6), new lib.InternalServerError("EACCES: permission denied"));
-			t3.equal(oldSent.length, 1);
+			const { controller, instances, instance } = setup(t3, "stopped", 5);
+			const oldHost = connectHost(t3, controller, 5);
+			const failure = new lib.InternalServerError("EACCES: permission denied");
+			const newHost = connectHost(t3, controller, 6).queueError(failure);
+			await t3.rejects(instances.assignInstance(1, 6), failure);
+			t3.equal(oldHost.calls.length, 1);
 			t3.equal(instance.status, "unassigned");
-			fail = false;
 			await instances.assignInstance(1, 6);
 			t3.equal(instance.config.get("instance.assigned_host"), 6);
-			t3.equal(newSent.length, 1);
-			t3.equal(oldSent.length, 1);
+			t3.equal(newHost.calls.length, 2, "failed assign and the retry");
+			t3.equal(oldHost.calls.length, 1);
 		});
 		t2.test("leaves the status to the new host when the assign succeeds", async t3 => {
-			const { controller, instances, instance, calls } = setup();
-			addHost(controller, 5, async () => {});
+			const { controller, instances, instance, calls } = setup(t3);
+			connectHost(t3, controller, 5);
 			await instances.assignInstance(1, 5);
 			t3.equal(instance.status, "unassigned");
 			t3.same(calls, []);
 		});
 		t2.test("refuses to assign a template", async t3 => {
-			const { controller, instances, instance } = setup();
+			const { controller, instances, instance } = setup(t3);
 			instance.config.set("instance.is_template", true);
-			const sent = recordingHost(controller, 5);
+			const host = connectHost(t3, controller, 5);
 			const err = await t3.rejects(
 				instances.assignInstance(1, 5), new lib.ValidationError("Templates cannot be assigned to a host"),
 			);
 			t3.ok(err instanceof lib.ValidationError);
-			t3.same(sent, []);
+			t3.same(host.calls, []);
 			await instances.assignInstance(1, null);
 		});
 	});
 
 	t1.test("unassignInstance()", async t2 => {
 		t2.test("unassigns from the current host", async t3 => {
-			const { controller, instances, instance } = setup("stopped", 5);
-			const sent = recordingHost(controller, 5);
+			const { controller, instances, instance } = setup(t3, "stopped", 5);
+			const host = connectHost(t3, controller, 5);
 			await instances.unassignInstance(1);
 			t3.equal(instance.config.get("instance.assigned_host"), null);
 			t3.equal(instance.status, "unassigned");
-			t3.same(sent.map(request => request!.constructor), [lib.InstanceUnassignInternalRequest]);
+			t3.same(host.messages().map(request => request.constructor), [lib.InstanceUnassignInternalRequest]);
 		});
 	});
 
 	t1.test("deleteInstance()", async t2 => {
 		t2.test("deletes the instance, its saves and stats and invokes the hook", async t3 => {
-			const { controller, instances, instance, calls } = setup("stopped");
-			const sendTo = t3.capture(controller, "sendTo", async () => {});
+			const { controller, instances, instance, calls } = setup(t3, "stopped");
+			const sendTo = interceptSendTo(t3, controller);
 			const saves = t3.capture(controller, "clearSavesOfInstance");
 			const stats = t3.capture(controller.users, "clearStatsOfInstance");
 			const updates: InstanceRecord[] = [];
@@ -410,23 +389,21 @@ t.test("InstanceManager", async t1 => {
 			await instances.deleteInstance(1);
 			t3.equal(instances.get(1), undefined);
 			t3.same(updates, [instance]);
-			t3.same(sendTo(), []);
+			t3.same(sendTo.calls, []);
 			t3.same(saves().map(call => call.args), [[1]]);
 			t3.same(stats().map(call => call.args), [[1]]);
 			t3.same(calls, [["deleted", "stopped"]]);
 		});
 		t2.test("sends the delete to the assigned host", async t3 => {
-			const { controller, instances } = setup("stopped", 0);
-			const sendTo = t3.capture(controller, "sendTo", async () => {});
+			const { controller, instances } = setup(t3, "stopped", 0);
+			const sendTo = interceptSendTo(t3, controller).reply(lib.InstanceDeleteInternalRequest, undefined);
 			await instances.deleteInstance(1);
-			const [target, request] = sendTo()[0].args as [object, lib.InstanceDeleteInternalRequest];
-			t3.same(target, { hostId: 0 });
-			t3.ok(request instanceof lib.InstanceDeleteInternalRequest);
-			t3.equal(request.instanceId, 1);
+			t3.same(sendTo.calls.map(([target]) => target), [{ hostId: 0 }]);
+			t3.same(sendTo.of(lib.InstanceDeleteInternalRequest).map(request => request.instanceId), [1]);
 		});
 		t2.test("keeps the instance if the host fails the delete", async t3 => {
-			const { controller, instances, calls } = setup("stopped", 5);
-			t3.capture(controller, "sendTo", async () => { throw new lib.InternalServerError("failed"); });
+			const { controller, instances, calls } = setup(t3, "stopped", 5);
+			interceptSendTo(t3, controller).error = new lib.InternalServerError("failed");
 			await t3.rejects(instances.deleteInstance(1), new lib.InternalServerError("failed"));
 			t3.ok(instances.has(1));
 			t3.same(calls, []);
@@ -440,7 +417,7 @@ t.test("InstanceManager", async t1 => {
 			t3.equal(instances.get(10), template);
 		});
 		t2.test("throws NotFoundError for a missing instance", async t3 => {
-			const { instances } = setup();
+			const { instances } = setup(t3);
 			await t3.rejects(
 				instances.deleteInstance(999), new lib.NotFoundError("Instance with ID 999 does not exist"),
 			);
@@ -511,7 +488,7 @@ t.test("InstanceManager", async t1 => {
 			instances.checkInheritance(instance.config, false, 10);
 		});
 		t2.test("throws ConflictError when making an assigned instance a template", async t3 => {
-			const { instances } = setup("stopped", 5);
+			const { instances } = setup(t3, "stopped", 5);
 			const config = instances.getMutable(1)!.config;
 			const err = t3.throws(
 				() => instances.checkInheritance(config, true, null),
@@ -668,15 +645,12 @@ t.test("InstanceManager", async t1 => {
 			t3.same(updated().sort(), [11, 12]);
 		});
 		t2.test("log a failure to send the config to the host", async t3 => {
-			const { controller, template, child } = await setupTemplate(t3);
-			t3.intercept(controller, "instanceConfigUpdated", {
-				value: async () => { throw new Error("host gone"); },
-			});
-			const errors = t3.capture(controller.logger, "error");
+			const { template, child, configUpdated, log } = await setupTemplate(t3);
+			configUpdated.error = new Error("host gone");
 			template.config.set("factorio.version", "2.1");
 			t3.equal(child.config.get("factorio.version"), "2.1");
-			await new Promise(resolve => { setImmediate(resolve); });
-			const logged = errors().map(call => call.args[0]);
+			await settle();
+			const logged = log.messages("error");
 			t3.equal(logged.length, 1);
 			t3.match(logged[0], /^Failed to send config of instance 11 to its host:\nError: host gone/);
 		});

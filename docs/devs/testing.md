@@ -75,7 +75,7 @@ Tests that need an exclusive resource such as a fixed port go in a directory mar
 
 ### Test helpers
 
-`@clusterio/lib/testing`, `@clusterio/host/testing` and `@clusterio/controller/testing` export helpers for tap tests.
+`@clusterio/lib/testing`, `@clusterio/host/testing`, `@clusterio/controller/testing` and `@clusterio/ctl/testing` export helpers for tap tests.
 Their sources are in each package's `testing/` folder.
 Plugins use them the same way, with tap installed as a dev dependency.
 Neither the main entry points nor the web UI bundle import them.
@@ -146,6 +146,7 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 - Calls: `interceptCalls(t, object, method, respond?)` records each call in `calls` and answers from `queue(...values)`, `queueError(...errors)`, the persistent `error` or `respond`.
   `interceptSendTo(t, link)` builds on it for links and the controller: `reply(Class, value)` answers requests, `of(Class)` lists the messages sent of a class.
   `interceptRcon(t, instance)` does the same for RCON: `reply(command, text)` and `commands()`.
+  `t.intercept` makes the method non-enumerable, so copy it to a plain object before passing it to `t.mockImport`.
   `mockFetch(t, respond)` replaces `fetch` and lists `urls()` and `requests()`, `jsonResponse(body)` builds a response.
 - Events: `captureEvents(emitter, "update")` records the argument of each `update` event, `captureEvents(emitter, ["close", "error"])` records which of the events fired, with their arguments.
 - Handlers: `messageHandler(linkOrController, { src, dst })` returns `handle(message)` as above.
@@ -180,8 +181,20 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 #### From controller
 
 - `setupController(t)` makes a `Controller` that is not started, with its database in a test dir and the auth secret `testAuthSecret`.
-- `addInstance`, `addHost` and `addUser` add records to it.
+  It logs to a recording logger returned as `log`.
+  Pass `dir` if the test also calls `t.testdir()`, a second call wipes the directory.
+- `addInstance`, `addHost`, `addUser` and `addMods` add records to it.
+  `addUser(controller, name, permissions)` gives the user a role with those permissions.
+- `addHostConnection(t, controller, id)` adds a stand-in host connection and returns the `sendTo` interceptor every message to the host goes through.
+- `connectControl(controller, id)` and `connectHost(controller, id)` add a real `ControlConnection` or `HostConnection` with a `Link` on the other end, `controllerPeer(dst)` makes the connector pair under them.
+- `serveController(t, controller)` serves the web app and WebSocket on a free localhost port and returns its `url`, `postJson(url, body)` posts to it.
+- `MockServerSocket` stands in for the `ws` socket a `WsServerConnector` reads from.
 - `setupControllerPlugin(t, { plugin, entrypoint })`, see above.
+
+#### From ctl
+
+- `setupCtlPlugin(t, { plugin, entrypoint })` loads a plugin's ctl entrypoint and intercepts what its commands send to the controller as `sendTo`.
+  `run("plugin command", args)` runs a command and `printed()` lists the lines it logged.
 
 
 ## Running

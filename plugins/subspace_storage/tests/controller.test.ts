@@ -1,10 +1,9 @@
 import fs from "node:fs/promises";
-import http from "node:http";
 import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { addInstance, setupControllerPlugin } from "@clusterio/controller/testing";
-import { addr, interceptCalls, listen, mockClock, readJson } from "@clusterio/lib/testing";
+import { addInstance, serveController, setupControllerPlugin } from "@clusterio/controller/testing";
+import { addr, interceptCalls, mockClock, readJson } from "@clusterio/lib/testing";
 import controllerEntrypoint from "../dist/node/controller.js";
 import { plugin } from "../dist/node/index.js";
 import {
@@ -273,7 +272,7 @@ t.test("save hook", async t1 => {
 t.test("API routes", async t1 => {
 	const dir = t1.testdir({ "items.json": JSON.stringify({ a: { normal: 5, rare: 2 }, b: { normal: 0 } }) });
 	const { controller } = await setup(t1, { dir });
-	const url = `http://127.0.0.1:${await listen(t1, http.createServer(controller.app))}`;
+	const { url } = await serveController(t1, controller);
 
 	t1.test("/api/inventory lists every item", async t2 => {
 		const response = await fetch(`${url}/api/inventory`);

@@ -1,14 +1,15 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-// ControlConnection.js imported first hits an import cycle through BaseConnection
-import { ControlConnection, Controller, HostRecord, InstanceRecord } from "@clusterio/controller";
-import { addr, mockClock, JsonVirtualConnector, nullLogger, settle } from "@clusterio/lib/testing";
+import { ControlConnection, type Controller } from "@clusterio/controller";
+import {
+	addHost, addHostConnection, addInstance, addMods, addUser, connectControl, setupController,
+} from "@clusterio/controller/testing";
+import {
+	addr, inTestdir, interceptCalls, interceptSendTo, jsonResponse, lockContents, mockClock, mockFetch, modInfo,
+	recordingLogger, settle, waitFor,
+} from "@clusterio/lib/testing";
 
 const v1 = "1.0.0" as lib.SourceVersion;
-const authSecret = Buffer.from("TestSecretDoNotUse").toString("base64");
-
-/** Lock file content of a live npm operation held by this process */
-const liveLock = `${process.pid} ${performance.timeOrigin}\n`;
 
 /**
  * Controller with a control connection from user Tester, which has a role
@@ -16,59 +17,23 @@ const liveLock = `${process.pid} ${performance.timeOrigin}\n`;
  */
 function setup(
 	t1: Test,
-	{ permissions = ["core.admin"], config = {} }: { permissions?: string[], config?: Record<string, unknown> } = {},
+	{ permissions = ["core.admin"], config = {}, dir }: {
+		permissions?: string[], config?: Record<string, unknown>, dir?: string,
+	} = {},
 ) {
-	const logger = nullLogger();
+	const log = recordingLogger();
 	const transports = new Set<unknown>();
 	const clusterLogger = {
 		add(transport: unknown) { transports.add(transport); },
 		remove(transport: unknown) { transports.delete(transport); },
 	};
-	const controllerConfig = new lib.ControllerConfig("controller", {
-		"controller.auth_secret": authSecret, ...config,
-	} as any);
-	const controller = new Controller(logger, clusterLogger as any, [], controllerConfig);
-	controller.roles.set(new lib.Role(1, "Tester", "", new Set(permissions)));
-	const user = controller.users.createUser("Tester");
-	user.set("roleIds", new Set([1]));
-	const { connection, connector, peer, received } = connect(controller, user, 1);
-	const audits = t1.capture(logger, "audit");
-	const errors = t1.capture(logger, "error");
-	t1.teardown(() => {
-		// Clear the timeouts of streams left behind
-		for (const stream of [...controller.app.locals.streams.values()]) {
-			stream.events.emit("close");
-		}
-	});
-	return { controller, connection, connector, peer, received, user, logger, audits, errors, transports };
-}
-
-/** Add a control connection for a user to the controller */
-function connect(controller: Controller, user: any, id: number) {
-	const [connector, peerConnector] = JsonVirtualConnector.makePair(addr("controller"), addr({ controlId: id }));
-	const socket: Record<string, unknown> = {};
-	Object.assign(connector, {
-		_socket: socket,
-		connected: true,
-		terminated: false,
-		terminate() { (connector as any).terminated = true; },
-	});
-	const connection = new ControlConnection({ version: "2.0.0" }, connector as any, controller, user, id);
-	controller.wsServer.controlConnections.set(id, connection);
-	const peer = new lib.Link(nullLogger(), peerConnector);
-	const received: any[] = [];
-	peerConnector.on("message", message => { received.push(message); });
-	peer.handle(lib.AccountUpdateEvent, async () => {});
-	peer.handle(lib.DebugWsMessageEvent, async () => {});
-	return { connection, connector: connector as any, peer, received };
-}
-
-function addInstance(controller: Controller, id: number, fields: Record<string, unknown> = {}) {
-	const config = new lib.InstanceConfig("controller", {
-		"instance.id": id, "instance.name": `i${id}`, ...fields,
-	} as any);
-	controller.instances.records.set(new InstanceRecord(config, "stopped"));
-	return controller.instances.getMutable(id)!;
+	const { controller } = setupController(t1, { logger: log.logger, clusterLogger, config, dir });
+	const user = addUser(controller, "Tester", permissions);
+	const { connection, connector, peer, received } = connectControl(controller, 1, user);
+	return {
+		controller, connection, connector, peer, received, user, transports,
+		audits: () => log.messages("audit"), errors: () => log.messages("error"),
+	};
 }
 
 /** Instance 1 is a template with factorio.version 2.0 and instance 2 inherits from it */
@@ -83,73 +48,13 @@ async function addTemplate(controller: Controller) {
 	await controller.instances.createInstance(config);
 }
 
-/** Host connection stand in which records the requests sent to it */
-function addHost(controller: Controller, id: number, response?: (request: any) => unknown) {
-	const sent: any[] = [];
-	const host = {
-		connector: { closing: false, terminate() {} },
-		async send(request: unknown) {
-			sent.push(request);
-			return response?.(request);
-		},
-	};
-	controller.wsServer.hostConnections.set(id, host as any);
-	return { host, sent };
-}
-
-/** Resolves once a proxy stream exists, creating one waits on crypto.randomBytes */
-async function streamCreated(controller: Controller) {
-	while (!controller.app.locals.streams.size) {
-		await settle();
-	}
-}
-
-function mod(name: string, version: string, fields: Record<string, unknown> = {}) {
-	return lib.ModInfo.fromJSON({ name, version, factorio_version: "2.0", ...fields } as any);
-}
-
-function addMods(controller: Controller, ...mods: lib.ModInfo[]) {
-	for (const modInfo of mods) {
-		controller.modStore.files.set(modInfo.filename, modInfo);
-	}
-}
-
-/** Run the test in a fresh working directory, where npm operations take their lock */
-function inTestdir(t1: Test, files: Record<string, string> = {}) {
-	const dir = t1.testdir(files);
-	const cwd = process.cwd();
-	process.chdir(dir);
-	t1.teardown(() => process.chdir(cwd));
-	return dir;
-}
-
-/** Stub fetch, responding with the given function and recording the urls requested */
-function interceptFetch(t1: Test, respond: (url: string) => unknown) {
-	const urls: string[] = [];
-	t1.intercept(globalThis, "fetch", {
-		value: async (url: string | URL) => {
-			urls.push(String(url));
-			return respond(String(url));
-		},
-	});
-	return urls;
-}
+const mod = (name: string, version: string, extra: Record<string, unknown> = {}) => (
+	modInfo(name, version, { factorio_version: "2.0", ...extra })
+);
 
 function userFlags(controller: Controller, name: string) {
 	const user = controller.users.getByName(name)!;
 	return { admin: user.isAdmin, banned: user.isBanned, whitelisted: user.isWhitelisted, reason: user.banReason };
-}
-
-function addUser(controller: Controller, name: string, flags: Record<string, unknown> = {}) {
-	const user = controller.users.createUser(name);
-	Object.assign(user, flags);
-	user.saveRecord();
-	return user;
-}
-
-/** Events of the given class sent by the controller through sendTo */
-function captureSendTo(t1: Test, controller: Controller) {
-	return t1.capture(controller, "sendTo", (() => {}) as any);
 }
 
 t.test("ControlConnection", async t1 => {
@@ -219,7 +124,7 @@ t.test("ControlConnection", async t1 => {
 				peer.send(new lib.ControllerConfigGetRequest()),
 				{ name: "InvalidMessage", message: /^Received message with invalid src/ },
 			);
-			t3.match(errors().map(call => call.args[0]), [/^Received message with invalid src/]);
+			t3.match(errors(), [/^Received message with invalid src/]);
 		});
 	});
 
@@ -245,22 +150,22 @@ t.test("ControlConnection", async t1 => {
 			t3.equal(received[0].data.message, "Permission denied");
 			t3.equal(received[0].data.code, "PermissionError");
 			t3.same(
-				audits().map(call => call.args[0]),
+				audits(),
 				["Permission denied for ControllerConfigGetRequest by tester from [Address control:1]"],
 			);
 		});
 		t2.test("rejects a request through the link without running the handler", async t3 => {
 			const { controller, peer, audits } = setup(t3, { permissions: ["core.control.connect"] });
-			const stops = t3.capture(controller, "stop", (() => {}) as any);
+			const stops = interceptCalls(t3, controller, "stop");
 			await t3.rejects(peer.send(new lib.ControllerStopRequest()), new lib.PermissionError("Permission denied"));
-			t3.equal(stops().length, 0);
+			t3.equal(stops.calls.length, 0);
 			t3.equal(audits().length, 1);
 		});
 		t2.test("lets a request through the link with the permission", async t3 => {
 			const { controller, peer } = setup(t3, { permissions: ["core.controller.stop"] });
-			const stops = t3.capture(controller, "stop", (() => {}) as any);
+			const stops = interceptCalls(t3, controller, "stop");
 			await peer.send(new lib.ControllerStopRequest());
-			t3.equal(stops().length, 1);
+			t3.equal(stops.calls.length, 1);
 		});
 		t2.test("checks the permission function of a request through the link", async t3 => {
 			const { peer, controller } = setup(t3, { permissions: ["core.user.bulk_import"] });
@@ -328,27 +233,26 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleControllerStopRequest()", async t2 => {
 		t2.test("stops the controller", async t3 => {
 			const { controller, connection } = setup(t3);
-			const stops = t3.capture(controller, "stop", (() => {}) as any);
+			const stops = interceptCalls(t3, controller, "stop");
 			await connection.handleControllerStopRequest();
-			t3.equal(stops().length, 1);
+			t3.equal(stops.calls.length, 1);
 			t3.equal(controller.shouldRestart, false);
 		});
 	});
 
 	t1.test("handleControllerRestartRequest()", async t2 => {
 		function restartable(t3: Test, files: Record<string, string> = {}) {
-			inTestdir(t3, files);
-			const context = setup(t3);
+			const context = setup(t3, { dir: inTestdir(t3, files) });
 			context.controller.canRestart = true;
-			const stops = t3.capture(context.controller, "stop", (() => {}) as any);
-			t3.intercept(context.controller, "checkRestartDowngrade", { value: async () => null });
-			return { ...context, stops };
+			const stops = interceptCalls(t3, context.controller, "stop");
+			const downgrade = interceptCalls(t3, context.controller, "checkRestartDowngrade");
+			return { ...context, stops, downgrade };
 		}
 		t2.test("restarts the controller", async t3 => {
 			const { controller, connection, stops } = restartable(t3);
 			await connection.handleControllerRestartRequest();
 			t3.equal(controller.shouldRestart, true);
-			t3.equal(stops().length, 1);
+			t3.equal(stops.calls.length, 1);
 		});
 		t2.test("rejects without a process monitor", async t3 => {
 			const { controller, connection, stops } = restartable(t3);
@@ -357,22 +261,20 @@ t.test("ControlConnection", async t1 => {
 				connection.handleControllerRestartRequest(),
 				new lib.ConflictError("Cannot restart, controller does not have a process monitor to restart it."),
 			);
-			t3.equal(stops().length, 0);
+			t3.equal(stops.calls.length, 0);
 		});
 		t2.test("rejects while a package operation runs", async t3 => {
-			const { controller, connection, stops } = restartable(t3, { "npm-operation.lock": liveLock });
+			const { controller, connection, stops } = restartable(t3, { "npm-operation.lock": lockContents.own });
 			await t3.rejects(
 				connection.handleControllerRestartRequest(),
 				new lib.ConflictError("Cannot restart while a plugin install or update is running on this machine."),
 			);
 			t3.equal(controller.shouldRestart, false);
-			t3.equal(stops().length, 0);
+			t3.equal(stops.calls.length, 0);
 		});
 		t2.test("rejects a downgrade", async t3 => {
-			const { controller, connection, stops } = restartable(t3);
-			t3.intercept(controller, "checkRestartDowngrade", {
-				value: async () => ({ installedVersion: "1.0.0", runningVersion: "2.0.0" }),
-			});
+			const { controller, connection, stops, downgrade } = restartable(t3);
+			downgrade.queue({ installedVersion: "1.0.0", runningVersion: "2.0.0" });
 			await t3.rejects(
 				connection.handleControllerRestartRequest(),
 				new lib.ConflictError(
@@ -381,7 +283,7 @@ t.test("ControlConnection", async t1 => {
 				),
 			);
 			t3.equal(controller.shouldRestart, false);
-			t3.equal(stops().length, 0);
+			t3.equal(stops.calls.length, 0);
 		});
 	});
 
@@ -413,14 +315,11 @@ t.test("ControlConnection", async t1 => {
 		});
 		t2.test("sets properties of object fields", async t3 => {
 			const { controller, connection } = setup(t3);
-			const staged: unknown[][] = [];
-			t3.intercept(controller.config, "stageProp", {
-				value: (...args: unknown[]) => { staged.push(args); },
-			});
+			const staged = interceptCalls(t3, controller.config, "stageProp");
 			await connection.handleControllerConfigSetRequest(new lib.ControllerConfigSetRequest({
 				"controller.name": { a: 1, b: "x" },
 			}));
-			t3.same(staged, [["controller.name", "a", 1, "control"], ["controller.name", "b", "x", "control"]]);
+			t3.same(staged.calls, [["controller.name", "a", 1, "control"], ["controller.name", "b", "x", "control"]]);
 		});
 		t2.test("sets nothing when one field is invalid", async t3 => {
 			const { controller, connection } = setup(t3);
@@ -455,23 +354,23 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleControllerConfigSetPropRequest()", async t2 => {
 		t2.test("sets the property from control", async t3 => {
 			const { controller, connection } = setup(t3);
-			const calls = t3.capture(controller.config, "setProp", (() => {}) as any);
+			const calls = interceptCalls(t3, controller.config, "setProp");
 			await connection.handleControllerConfigSetPropRequest(
 				new lib.ControllerConfigSetPropRequest("controller.name", "a", 1),
 			);
-			t3.same(calls().map(call => call.args), [["controller.name", "a", 1, "control"]]);
+			t3.same(calls.calls, [["controller.name", "a", 1, "control"]]);
 		});
 	});
 
 	t1.test("handleHostRevokeRequest()", async t2 => {
 		t2.test("revokes the host in the name of the user", async t3 => {
 			const { controller, connection, audits } = setup(t3);
-			controller.hosts.records.set(new HostRecord(10, "host-10", "", new Map()));
+			addHost(controller, 10);
 			controller.setNote("host", "10", "rack 3", "someone");
 			await connection.handleHostRevokeRequest(new lib.HostRevokeRequest(10));
 			t3.equal(controller.hosts.has(10), false);
 			t3.equal(controller.notes.get("host/10")!.updatedBy, "Tester");
-			t3.same(audits().map(call => call.args[0]), ["User Tester revoked host host-10 (10)"]);
+			t3.same(audits(), ["User Tester revoked host host-10 (10)"]);
 		});
 		t2.test("rejects an unknown host", async t3 => {
 			const { connection } = setup(t3);
@@ -485,8 +384,8 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleHostListRequest()", async t2 => {
 		t2.test("lists the details of every host", async t3 => {
 			const { controller, connection } = setup(t3);
-			controller.hosts.records.set(new HostRecord(10, "a", "2.0.0", new Map()));
-			controller.hosts.records.set(new HostRecord(11, "b", "2.0.0", new Map()));
+			addHost(controller, 10, { name: "a" });
+			addHost(controller, 11, { name: "b" });
 			const list = await connection.handleHostListRequest();
 			t3.ok(list.every(host => host instanceof lib.HostDetails));
 			t3.same(list.map(host => [host.id, host.name]), [[10, "a"], [11, "b"]]);
@@ -513,7 +412,7 @@ t.test("ControlConnection", async t1 => {
 				new lib.HostPairingApproveRequest(code, "Renamed"),
 			);
 			t3.equal(controller.hosts.get(hostId)!.name, "Renamed");
-			t3.match(audits().map(call => call.args[0]), [/^User Tester approved host Renamed/]);
+			t3.match(audits(), [/^User Tester approved host Renamed/]);
 		});
 	});
 
@@ -523,7 +422,7 @@ t.test("ControlConnection", async t1 => {
 			const { code } = controller.hostPairing.create("Host A", "2.0.0", "10.0.0.1");
 			await connection.handleHostPairingRejectRequest(new lib.HostPairingRejectRequest(code));
 			t3.equal(controller.hostPairing.records.has(code), false);
-			t3.match(audits().map(call => call.args[0]), [/^User Tester rejected host Host A/]);
+			t3.match(audits(), [/^User Tester rejected host Host A/]);
 		});
 	});
 
@@ -533,7 +432,7 @@ t.test("ControlConnection", async t1 => {
 			addInstance(controller, 1);
 			const details = await connection.handleInstanceDetailsGetRequest(new lib.InstanceDetailsGetRequest(1));
 			t3.ok(details instanceof lib.InstanceDetails);
-			t3.equal(details.name, "i1");
+			t3.equal(details.name, "instance 1");
 		});
 		t2.test("rejects an unknown instance", async t3 => {
 			const { connection } = setup(t3);
@@ -550,7 +449,7 @@ t.test("ControlConnection", async t1 => {
 			addInstance(controller, 1);
 			addInstance(controller, 2);
 			const list = await connection.handleInstanceDetailsListRequest();
-			t3.same(list.map(details => details.name), ["i1", "i2"]);
+			t3.same(list.map(details => details.name), ["instance 1", "instance 2"]);
 		});
 	});
 
@@ -583,7 +482,7 @@ t.test("ControlConnection", async t1 => {
 		});
 		t2.test("creates an unassigned clone", async t3 => {
 			const { controller, connection } = setup(t3);
-			addInstance(controller, 1, { "instance.assigned_host": 10, "factorio.version": "2.0" });
+			addInstance(controller, 1, { hostId: 10, config: { "factorio.version": "2.0" } });
 			await create(connection, { "instance.id": 2, "instance.name": "clone", "instance.assigned_host": null }, 1);
 			const clone = controller.instances.get(2)!;
 			t3.equal(clone.config.get("instance.name"), "clone");
@@ -605,7 +504,7 @@ t.test("ControlConnection", async t1 => {
 			addInstance(controller, 1);
 			await t3.rejects(
 				create(connection, { "instance.id": 2, "instance.name": "child", "instance.template_id": 1 }),
-				new lib.ValidationError("Instance i1 is not a template"),
+				new lib.ValidationError("Instance instance 1 is not a template"),
 			);
 			t3.equal(controller.instances.has(2), false);
 		});
@@ -636,7 +535,7 @@ t.test("ControlConnection", async t1 => {
 			const { controller, connection } = setup(t3);
 			addInstance(controller, 1);
 			const config = await connection.handleInstanceConfigGetRequest(new lib.InstanceConfigGetRequest(1));
-			t3.equal(config["instance.name"], "i1");
+			t3.equal(config["instance.name"], "instance 1");
 		});
 	});
 
@@ -644,14 +543,16 @@ t.test("ControlConnection", async t1 => {
 		const setFields = (id: number, fields: Record<string, any>) => new lib.InstanceConfigSetRequest(id, fields);
 		t2.test("sets fields and pushes the config to the host", async t3 => {
 			const { controller, connection } = setup(t3);
-			addInstance(controller, 1, { "instance.assigned_host": 5 });
-			const { sent } = addHost(controller, 5);
+			addInstance(controller, 1, { hostId: 5 });
+			const { sendTo } = addHostConnection(t3, controller, 5);
+			sendTo.reply(lib.InstanceAssignInternalRequest, undefined);
 			await connection.handleInstanceConfigSetRequest(
 				setFields(1, { "instance.name": "renamed", "factorio.settings": { max_players: 3 } }),
 			);
 			const config = controller.instances.get(1)!.config;
 			t3.equal(config.get("instance.name"), "renamed");
 			t3.equal(config.get("factorio.settings").max_players, 3);
+			const sent = sendTo.messages();
 			t3.equal(sent.length, 1);
 			t3.ok(sent[0] instanceof lib.InstanceAssignInternalRequest);
 			t3.equal(sent[0].config["instance.name"], "renamed");
@@ -679,9 +580,9 @@ t.test("ControlConnection", async t1 => {
 					new lib.ValidationError(message),
 				);
 				const config = controller.instances.get(1)!.config;
-				t3.equal(config.get("instance.name"), "i1");
+				t3.equal(config.get("instance.name"), "instance 1");
 				t3.equal(config.get("instance.assigned_host"), null);
-				t3.equal(config.staging.get("instance.name"), "i1", "staging was reverted");
+				t3.equal(config.staging.get("instance.name"), "instance 1", "staging was reverted");
 			});
 		}
 		t2.test("rejects unmarking a template with inheritors", async t3 => {
@@ -834,10 +735,10 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleInstanceAssignRequest()", async t2 => {
 		t2.test("assigns the instance to the host", async t3 => {
 			const { controller, connection } = setup(t3);
-			const assigns = t3.capture(controller.instances, "assignInstance", (async () => {}) as any);
+			const assigns = interceptCalls(t3, controller.instances, "assignInstance");
 			await connection.handleInstanceAssignRequest(new lib.InstanceAssignRequest(1, 5));
 			await connection.handleInstanceAssignRequest(new lib.InstanceAssignRequest(1, undefined));
-			t3.same(assigns().map(call => call.args), [[1, 5], [1, null]]);
+			t3.same(assigns.calls, [[1, 5], [1, null]]);
 		});
 	});
 
@@ -853,12 +754,15 @@ t.test("ControlConnection", async t1 => {
 	t1.test("save requests forwarded to the host", async t2 => {
 		t2.test("sends rename, copy and delete to the host of the instance", async t3 => {
 			const { controller, peer } = setup(t3);
-			addInstance(controller, 1, { "instance.assigned_host": 5 });
-			const { sent } = addHost(controller, 5);
+			addInstance(controller, 1, { hostId: 5 });
+			const { sendTo } = addHostConnection(t3, controller, 5);
+			sendTo.reply(lib.InstanceRenameSaveRequest, undefined)
+				.reply(lib.InstanceCopySaveRequest, undefined)
+				.reply(lib.InstanceDeleteSaveRequest, undefined);
 			await peer.send(new lib.InstanceRenameSaveRequest(1, "a.zip", "b.zip"));
 			await peer.send(new lib.InstanceCopySaveRequest(1, "b.zip", "c.zip"));
 			await peer.send(new lib.InstanceDeleteSaveRequest(1, "c.zip"));
-			t3.same(sent.map(request => request.constructor), [
+			t3.same(sendTo.messages().map(request => request.constructor), [
 				lib.InstanceRenameSaveRequest, lib.InstanceCopySaveRequest, lib.InstanceDeleteSaveRequest,
 			]);
 		});
@@ -867,30 +771,24 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleInstanceDownloadSaveRequest()", async t2 => {
 		t2.test("returns the stream id once the host pushes the save", async t3 => {
 			const { controller, connection } = setup(t3);
-			const pushed: lib.InstancePushSaveRequest[] = [];
-			t3.intercept(controller, "sendToHostByInstanceId", {
-				value: async (request: lib.InstancePushSaveRequest) => {
-					pushed.push(request);
-					controller.app.locals.streams.get(request.streamId)!.events.emit("source");
-				},
+			const pushes = interceptCalls(t3, controller, "sendToHostByInstanceId", (request: any) => {
+				controller.app.locals.streams.get(request.streamId)!.events.emit("source");
 			});
 			const streamId = await connection.handleInstanceDownloadSaveRequest(
 				new lib.InstanceDownloadSaveRequest(1, "a.zip"),
 			);
-			t3.equal(pushed.length, 1);
-			t3.equal(pushed[0].instanceId, 1);
-			t3.equal(pushed[0].streamId, streamId);
-			t3.equal(pushed[0].name, "a.zip");
+			t3.equal(pushes.calls.length, 1);
+			t3.match(pushes.calls[0][0], { instanceId: 1, streamId, name: "a.zip" });
 			t3.equal(controller.app.locals.streams.get(streamId)!.filename, "a.zip");
 		});
 		t2.test("rejects when the stream times out", async t3 => {
 			const clock = mockClock(t3);
 			const { controller, connection } = setup(t3);
-			t3.intercept(controller, "sendToHostByInstanceId", { value: async () => {} });
+			interceptCalls(t3, controller, "sendToHostByInstanceId");
 			const download = connection.handleInstanceDownloadSaveRequest(
 				new lib.InstanceDownloadSaveRequest(1, "a.zip"),
 			);
-			await streamCreated(controller);
+			await waitFor(() => controller.app.locals.streams.size, "stream");
 			clock.advance(15_000);
 			await t3.rejects(download, new lib.TimeoutError("Timed out establishing stream from host"));
 			t3.equal(controller.app.locals.streams.size, 0);
@@ -912,27 +810,23 @@ t.test("ControlConnection", async t1 => {
 		function hosts(t3: Test) {
 			const context = setup(t3);
 			const { controller } = context;
-			addInstance(controller, 1, { "instance.assigned_host": 5 });
-			addInstance(controller, 2, { "instance.assigned_host": 6 });
-			addHost(controller, 5);
-			addHost(controller, 6);
-			const sent: [unknown, any][] = [];
+			addInstance(controller, 1, { hostId: 5 });
+			addInstance(controller, 2, { hostId: 6 });
+			addHostConnection(t3, controller, 5);
+			addHostConnection(t3, controller, 6);
 			let pushSource = true;
-			t3.intercept(controller, "sendTo", {
-				value: async (address: unknown, request: any) => {
-					sent.push([address, request]);
-					if (request instanceof lib.InstancePushSaveRequest && pushSource) {
+			const sendTo = interceptSendTo(t3, controller)
+				.reply(lib.InstancePushSaveRequest, async request => {
+					if (pushSource) {
 						// The handler starts listening for the source after sending the push
 						await settle();
 						controller.app.locals.streams.get(request.streamId)!.events.emit("source");
 					}
-					if (request instanceof lib.InstancePullSaveRequest) {
-						return "stored.zip";
-					}
-					return undefined;
-				},
-			});
-			return { ...context, sent, noSource() { pushSource = false; } };
+				})
+				.reply(lib.InstancePullSaveRequest, "stored.zip")
+				.reply(lib.InstanceDeleteSaveRequest, undefined)
+				.reply(lib.InstanceTransferSaveRequest, "b.zip");
+			return { ...context, sent: sendTo.calls as [unknown, any][], noSource() { pushSource = false; } };
 		}
 		t2.test("rejects the same source and target", async t3 => {
 			const { connection } = hosts(t3);
@@ -955,7 +849,7 @@ t.test("ControlConnection", async t1 => {
 		});
 		t2.test("lets the host handle a transfer within it", async t3 => {
 			const { controller, connection, sent } = hosts(t3);
-			addInstance(controller, 3, { "instance.assigned_host": 5 });
+			addInstance(controller, 3, { hostId: 5 });
 			const request = transfer(false, "a.zip", "b.zip", 3);
 			await connection.handleInstanceTransferSaveRequest(request);
 			t3.same(sent, [[{ hostId: 5 }, request]]);
@@ -1004,7 +898,7 @@ t.test("ControlConnection", async t1 => {
 			const { controller, connection, sent, noSource } = hosts(t3);
 			noSource();
 			const result = connection.handleInstanceTransferSaveRequest(transfer());
-			await streamCreated(controller);
+			await waitFor(() => controller.app.locals.streams.size, "stream");
 			const stream = controller.app.locals.streams.get(sent[0][1].streamId)!;
 			let destroyed = false;
 			stream.source = { destroy() { destroyed = true; } } as any;
@@ -1018,7 +912,7 @@ t.test("ControlConnection", async t1 => {
 			const { controller, connection, noSource } = hosts(t3);
 			noSource();
 			const result = connection.handleInstanceTransferSaveRequest(transfer());
-			await streamCreated(controller);
+			await waitFor(() => controller.app.locals.streams.size, "stream");
 			clock.advance(15_000);
 			await t3.rejects(result, new lib.TimeoutError("Timed out establishing transfer stream"));
 		});
@@ -1111,9 +1005,9 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleModGetRequest()", async t2 => {
 		t2.test("returns the mod", async t3 => {
 			const { controller, connection } = setup(t3);
-			const modInfo = mod("a", "1.0.0");
-			addMods(controller, modInfo);
-			t3.equal(await connection.handleModGetRequest(new lib.ModGetRequest("a", v1)), modInfo);
+			const info = mod("a", "1.0.0");
+			addMods(controller, info);
+			t3.equal(await connection.handleModGetRequest(new lib.ModGetRequest("a", v1)), info);
 		});
 	});
 
@@ -1127,19 +1021,19 @@ t.test("ControlConnection", async t1 => {
 	});
 
 	t1.test("termsMatchesMod()", async t2 => {
-		const modInfo = mod("rail", "1.0.0", { title: "Rail Tools", author: "alice", sha1: "abc" });
+		const info = mod("rail", "1.0.0", { title: "Rail Tools", author: "alice", sha1: "abc" });
 		const terms = (query: string) => lib.parseSearchString(query, { author: "word", sha1: "word" }).terms;
 		t2.test("matches words against any text of the mod", async t3 => {
-			t3.equal(ControlConnection.termsMatchesMod(terms("Tools alice"), modInfo), true);
-			t3.equal(ControlConnection.termsMatchesMod(terms("Tools bob"), modInfo), false);
-			t3.equal(ControlConnection.termsMatchesMod(terms("-bob"), modInfo), true);
+			t3.equal(ControlConnection.termsMatchesMod(terms("Tools alice"), info), true);
+			t3.equal(ControlConnection.termsMatchesMod(terms("Tools bob"), info), false);
+			t3.equal(ControlConnection.termsMatchesMod(terms("-bob"), info), true);
 		});
 		t2.test("matches attributes against that field", async t3 => {
-			t3.equal(ControlConnection.termsMatchesMod(terms("author:alice"), modInfo), true);
-			t3.equal(ControlConnection.termsMatchesMod(terms("author:rail"), modInfo), false);
+			t3.equal(ControlConnection.termsMatchesMod(terms("author:alice"), info), true);
+			t3.equal(ControlConnection.termsMatchesMod(terms("author:rail"), info), false);
 		});
 		t2.test("matches everything without terms", async t3 => {
-			t3.equal(ControlConnection.termsMatchesMod([], modInfo), true);
+			t3.equal(ControlConnection.termsMatchesMod([], info), true);
 		});
 		t2.test("does not match an attribute the mod lacks", async t3 => {
 			const noHash = mod("rail", "1.0.0");
@@ -1226,44 +1120,42 @@ t.test("ControlConnection", async t1 => {
 		const portalMods = [{ name: "a" }];
 		t2.test("fetches the mods and caches them", async t3 => {
 			const { controller, connection } = setup(t3);
-			const fetches = t3.capture(lib.ModStore, "fetchAllModsFromPortal", (async () => portalMods) as any);
+			const fetches = interceptCalls(t3, lib.ModStore, "fetchAllModsFromPortal", () => portalMods);
 			const first = await connection.handleModPortalGetAllRequest(new lib.ModPortalGetAllRequest("2.0"));
 			const second = await connection.handleModPortalGetAllRequest(new lib.ModPortalGetAllRequest("2.0", false));
 			t3.ok(first instanceof lib.ModPortalGetAllRequest.Response);
 			t3.same(first.mods, portalMods);
 			t3.same(second.mods, portalMods);
-			t3.same(fetches().map(call => call.args.slice(1)), [["2.0", 1000, false]]);
+			t3.same(fetches.calls.map(args => args.slice(1)), [["2.0", 1000, false]]);
 			t3.same([...controller.modPortalCache.keys()], ["2.0-false"]);
 		});
 		t2.test("caches hidden deprecated mods separately", async t3 => {
 			const { connection } = setup(t3);
-			const fetches = t3.capture(lib.ModStore, "fetchAllModsFromPortal", (async () => portalMods) as any);
+			const fetches = interceptCalls(t3, lib.ModStore, "fetchAllModsFromPortal", () => portalMods);
 			await connection.handleModPortalGetAllRequest(new lib.ModPortalGetAllRequest("2.0", false));
 			await connection.handleModPortalGetAllRequest(new lib.ModPortalGetAllRequest("2.0", true));
-			t3.same(fetches().map(call => call.args[3]), [false, true]);
+			t3.same(fetches.calls.map(args => args[3]), [false, true]);
 		});
 		t2.test("fetches again once the cache expires", async t3 => {
 			const clock = mockClock(t3);
 			const { connection } = setup(t3);
-			const fetches = t3.capture(lib.ModStore, "fetchAllModsFromPortal", (async () => portalMods) as any);
+			const fetches = interceptCalls(t3, lib.ModStore, "fetchAllModsFromPortal", () => portalMods);
 			await connection.handleModPortalGetAllRequest(new lib.ModPortalGetAllRequest("2.0"));
 			clock.advance(30 * 60e3 - 1);
 			await connection.handleModPortalGetAllRequest(new lib.ModPortalGetAllRequest("2.0"));
-			t3.equal(fetches().length, 1);
+			t3.equal(fetches.calls.length, 1);
 			clock.advance(1);
 			await connection.handleModPortalGetAllRequest(new lib.ModPortalGetAllRequest("2.0"));
-			t3.equal(fetches().length, 1);
+			t3.equal(fetches.calls.length, 2);
 		});
 		t2.test("rejects when the fetch fails", async t3 => {
 			const { controller, connection, errors } = setup(t3);
-			t3.intercept(lib.ModStore, "fetchAllModsFromPortal", {
-				value: async () => { throw new Error("offline"); },
-			});
+			interceptCalls(t3, lib.ModStore, "fetchAllModsFromPortal").error = new Error("offline");
 			await t3.rejects(
 				connection.handleModPortalGetAllRequest(new lib.ModPortalGetAllRequest("2.0")),
 				new lib.InternalServerError("Portal mod fetch failed: Error: offline"),
 			);
-			t3.same(errors().map(call => call.args[0]), ["Error fetching all mods from portal (2.0): Error: offline"]);
+			t3.same(errors(), ["Error fetching all mods from portal (2.0): Error: offline"]);
 			t3.equal(controller.modPortalCache.size, 0);
 		});
 	});
@@ -1274,19 +1166,19 @@ t.test("ControlConnection", async t1 => {
 		});
 		t2.test("downloads the mods and returns their info", async t3 => {
 			const { controller, connection } = setup(t3);
-			const downloads = t3.capture(controller, "downloadModsFromPortal", (async () => {
+			const downloads = interceptCalls(t3, controller, "downloadModsFromPortal", () => {
 				addMods(controller, mod("a", "1.0.0"), mod("b", "2.0.0"));
-			}) as any);
+			});
 			const mods = [pair("a", "1.0.0"), pair("b", "2.0.0")];
 			const result = await connection.handleModPortalDownloadRequest(
 				new lib.ModPortalDownloadRequest(mods, "2.0"),
 			);
 			t3.same(result.map(info => info.id), ["a_1.0.0", "b_2.0.0"]);
-			t3.same(downloads().map(call => call.args), [[mods, "2.0"]]);
+			t3.same(downloads.calls, [[mods, "2.0"]]);
 		});
 		t2.test("rejects when a mod is missing after the download", async t3 => {
 			const { controller, connection } = setup(t3);
-			t3.intercept(controller, "downloadModsFromPortal", { value: async () => {} });
+			interceptCalls(t3, controller, "downloadModsFromPortal");
 			addMods(controller, mod("a", "0.9.0"));
 			await t3.rejects(
 				connection.handleModPortalDownloadRequest(
@@ -1301,29 +1193,27 @@ t.test("ControlConnection", async t1 => {
 		t2.test("resolves through the controller", async t3 => {
 			const { controller, connection } = setup(t3);
 			const resolved = { mods: [] };
-			const calls = t3.capture(controller, "resolveModDependencies", (async () => resolved) as any);
+			const calls = interceptCalls(t3, controller, "resolveModDependencies", () => resolved);
 			const deps = [new lib.ModDependency("a >= 1.0.0")];
 			const result = await connection.handleModDependencyResolveRequest(
 				new lib.ModDependencyResolveRequest(deps, "2.0", true),
 			);
 			t3.equal(result, resolved);
-			t3.same(calls().map(call => call.args), [[deps, "2.0", true]]);
+			t3.same(calls.calls, [[deps, "2.0", true]]);
 		});
 	});
 
 	t1.test("handleModDeleteRequest()", async t2 => {
 		t2.test("deletes the mod and its note", async t3 => {
 			const { controller, connection } = setup(t3);
-			const deletes = t3.capture(controller.modStore, "deleteMod", (async () => {}) as any);
+			const deletes = interceptCalls(t3, controller.modStore, "deleteMod");
 			controller.setNote("mod", "a_1.0.0", "note", "someone");
 			await connection.handleModDeleteRequest(new lib.ModDeleteRequest("a", v1));
-			t3.same(deletes().map(call => call.args), [["a", "1.0.0"]]);
+			t3.same(deletes.calls, [["a", "1.0.0"]]);
 			t3.equal(controller.notes.get("mod/a_1.0.0")!.isDeleted, true);
 		});
 		t2.test("deletes a mod file in the mods directory", async t3 => {
-			const dir = t3.testdir({ "a_1.0.0.zip": "zip" });
-			const { controller, connection } = setup(t3);
-			controller.modStore.modsDirectory = dir;
+			const { controller, connection } = setup(t3, { dir: t3.testdir({ mods: { "a_1.0.0.zip": "zip" } }) });
 			addMods(controller, mod("a", "1.0.0"));
 			await connection.handleModDeleteRequest(new lib.ModDeleteRequest("a", v1));
 			t3.equal(controller.modStore.getMod("a", v1), undefined);
@@ -1398,8 +1288,8 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleLogQueryRequest()", async t2 => {
 		function querying(t3: Test) {
 			const context = setup(t3);
-			const controllerLog = t3.capture(context.controller, "queryControllerLog", (async () => ["c"]) as any);
-			const clusterLog = t3.capture(context.controller, "queryClusterLog", (async () => ["cl"]) as any);
+			const controllerLog = interceptCalls(t3, context.controller, "queryControllerLog", () => ["c"]);
+			const clusterLog = interceptCalls(t3, context.controller, "queryClusterLog", () => ["cl"]);
 			return { ...context, controllerLog, clusterLog };
 		}
 		const query = (all: boolean, controller: boolean, hostIds: number[] = [], instanceIds: number[] = []) => (
@@ -1408,10 +1298,10 @@ t.test("ControlConnection", async t1 => {
 		t2.test("queries the controller log for the controller alone", async t3 => {
 			const { connection, controllerLog, clusterLog } = querying(t3);
 			t3.same(await connection.handleLogQueryRequest(query(false, true)), { log: ["c"] });
-			t3.same(controllerLog().map(call => call.args), [[{
+			t3.same(controllerLog.calls, [[{
 				limit: 10, order: "desc", maxLevel: "info", all: false, controller: true, hostIds: [], instanceIds: [],
 			}]]);
-			t3.same(clusterLog(), []);
+			t3.same(clusterLog.calls, []);
 		});
 		for (const [name, request] of [
 			["everything", query(true, true)],
@@ -1422,8 +1312,8 @@ t.test("ControlConnection", async t1 => {
 			t2.test(`queries the cluster log for ${name}`, async t3 => {
 				const { connection, controllerLog, clusterLog } = querying(t3);
 				t3.same(await connection.handleLogQueryRequest(request), { log: ["cl"] });
-				t3.equal(clusterLog().length, 1);
-				t3.same(controllerLog(), []);
+				t3.equal(clusterLog.calls.length, 1);
+				t3.same(controllerLog.calls, []);
 			});
 		}
 	});
@@ -1602,32 +1492,32 @@ t.test("ControlConnection", async t1 => {
 
 	t1.test("handleUserRevokeTokenRequest()", async t2 => {
 		t2.test("revokes the token of the user and terminates their connections", async t3 => {
-			const { controller, connection } = setup(t3);
+			const { controller, connection, connector } = setup(t3);
 			const other = addUser(controller, "Other");
-			const otherConnection = connect(controller, other, 2);
+			const otherConnection = connectControl(controller, 2, other);
 			const before = controller.users.getByName("Other")!.tokenValidAfter;
 			const clock = mockClock(t3, (before + 10) * 1000);
 			await connection.handleUserRevokeTokenRequest(new lib.UserRevokeTokenRequest("other"));
 			t3.equal(controller.users.getByName("Other")!.tokenValidAfter, Math.floor(clock.now / 1000));
-			t3.equal(otherConnection.connector.terminated, true);
-			t3.equal((connection.connector as any).terminated, false);
+			t3.equal(otherConnection.connector.terminated, 1);
+			t3.equal(connector.terminated, 0);
 		});
 		t2.test("revokes its own token without revoke_other_token", async t3 => {
-			const { connection } = setup(t3, { permissions: ["core.user.revoke_token"] });
+			const { connection, connector } = setup(t3, { permissions: ["core.user.revoke_token"] });
 			await connection.handleUserRevokeTokenRequest(new lib.UserRevokeTokenRequest("Tester"));
-			t3.equal((connection.connector as any).terminated, true);
+			t3.equal(connector.terminated, 1);
 		});
 		t2.test("needs revoke_other_token for another user", async t3 => {
 			const { controller, connection } = setup(t3, { permissions: ["core.user.revoke_token"] });
 			const other = addUser(controller, "Other");
-			const otherConnection = connect(controller, other, 2);
+			const otherConnection = connectControl(controller, 2, other);
 			const before = controller.users.getByName("Other")!.tokenValidAfter;
 			await t3.rejects(
 				connection.handleUserRevokeTokenRequest(new lib.UserRevokeTokenRequest("Other")),
 				new lib.PermissionError("Permission denied"),
 			);
 			t3.equal(controller.users.getByName("Other")!.tokenValidAfter, before);
-			t3.equal(otherConnection.connector.terminated, false);
+			t3.equal(otherConnection.connector.terminated, 0);
 		});
 		t2.test("rejects an unknown user", async t3 => {
 			const { connection } = setup(t3);
@@ -1701,68 +1591,68 @@ t.test("ControlConnection", async t1 => {
 			t2.test("sets the flag and tells every instance", async t3 => {
 				const { controller, connection } = setup(t3);
 				addUser(controller, "Other");
-				const sends = captureSendTo(t3, controller);
+				const sends = interceptSendTo(t3, controller);
 				await (connection as any)[handler](request("Other", false));
 				t3.equal((userFlags(controller, "Other") as any)[flag], true);
-				const calls = sends();
-				t3.equal(calls.length, 1);
-				t3.equal(calls[0].args[0], "allInstances");
-				t3.ok(calls[0].args[1] instanceof event);
-				t3.match(calls[0].args[1], fields);
+				t3.equal(sends.calls.length, 1);
+				t3.equal(sends.calls[0][0], "allInstances");
+				t3.ok(sends.calls[0][1] instanceof event);
+				t3.match(sends.calls[0][1], fields);
 			});
 			t2.test("rejects an unknown user without create", async t3 => {
 				const { controller, connection } = setup(t3);
-				const sends = captureSendTo(t3, controller);
+				const sends = interceptSendTo(t3, controller);
 				await t3.rejects(
 					(connection as any)[handler](request("Other", false)),
 					new lib.NotFoundError("User 'Other' does not exist"),
 				);
 				t3.equal(controller.users.getByName("Other"), undefined);
-				t3.same(sends(), []);
+				t3.same(sends.calls, []);
 			});
 			t2.test("creates the user with create", async t3 => {
 				const { controller, connection } = setup(t3);
-				captureSendTo(t3, controller);
+				interceptSendTo(t3, controller);
 				await (connection as any)[handler](request("Other", true));
 				t3.equal((userFlags(controller, "Other") as any)[flag], true);
 			});
 			t2.test("needs core.user.create to create the user", async t3 => {
 				const { controller, connection } = setup(t3, { permissions: ["core.user.set_admin"] });
-				const sends = captureSendTo(t3, controller);
+				const sends = interceptSendTo(t3, controller);
 				await t3.rejects(
 					(connection as any)[handler](request("Other", true)),
 					new lib.PermissionError("Permission denied"),
 				);
 				t3.equal(controller.users.getByName("Other"), undefined);
-				t3.same(sends(), []);
+				t3.same(sends.calls, []);
 			});
 		});
 	}
 
 	t1.test("handleUserDeleteRequest()", async t2 => {
 		t2.test("deletes the user, its note and terminates its connections", async t3 => {
-			const { controller, connection } = setup(t3);
+			const { controller, connection, connector } = setup(t3);
 			const other = addUser(controller, "Other");
-			const first = connect(controller, other, 2);
-			const second = connect(controller, other, 3);
+			const first = connectControl(controller, 2, other);
+			const second = connectControl(controller, 3, other);
 			controller.setNote("user", "other", "note", "someone");
-			const sends = captureSendTo(t3, controller);
+			const sends = interceptSendTo(t3, controller);
 			await connection.handleUserDeleteRequest(new lib.UserDeleteRequest("Other"));
 			t3.equal(controller.users.getByName("Other"), undefined);
-			t3.equal(first.connector.terminated, true);
-			t3.equal(second.connector.terminated, true);
-			t3.equal((connection.connector as any).terminated, false);
+			t3.equal(first.connector.terminated, 1);
+			t3.equal(second.connector.terminated, 1);
+			t3.equal(connector.terminated, 0);
 			t3.equal(controller.notes.get("user/other")!.isDeleted, true);
-			t3.same(sends(), [], "no list updates for a plain user");
+			t3.same(sends.calls, [], "no list updates for a plain user");
 		});
 		t2.test("removes the user from the lists on the instances", async t3 => {
 			const { controller, connection } = setup(t3);
-			addUser(controller, "Other", { isAdmin: true, isWhitelisted: true, isBanned: true, banReason: "x" });
-			const sends = captureSendTo(t3, controller);
+			addUser(controller, "Other", undefined, {
+				isAdmin: true, isWhitelisted: true, isBanned: true, banReason: "x",
+			});
+			const sends = interceptSendTo(t3, controller);
 			await connection.handleUserDeleteRequest(new lib.UserDeleteRequest("Other"));
-			const calls = sends();
-			t3.ok(calls.every(call => call.args[0] === "allInstances"));
-			t3.same(calls.map(call => call.args[1]), [
+			t3.ok(sends.calls.every(([dst]) => dst === "allInstances"));
+			t3.same(sends.messages(), [
 				new lib.InstanceAdminlistUpdateEvent("Other", false),
 				new lib.InstanceWhitelistUpdateEvent("Other", false),
 				new lib.InstanceBanlistUpdateEvent("Other", false, ""),
@@ -1781,10 +1671,10 @@ t.test("ControlConnection", async t1 => {
 		function users(t3: Test) {
 			const context = setup(t3);
 			const { controller } = context;
-			addUser(controller, "Admin", { isAdmin: true });
-			addUser(controller, "Banned", { isBanned: true, banReason: "grief" });
-			addUser(controller, "Silent", { isBanned: true });
-			addUser(controller, "Listed", { isWhitelisted: true });
+			addUser(controller, "Admin", undefined, { isAdmin: true });
+			addUser(controller, "Banned", undefined, { isBanned: true, banReason: "grief" });
+			addUser(controller, "Silent", undefined, { isBanned: true });
+			addUser(controller, "Listed", undefined, { isWhitelisted: true });
 			return context;
 		}
 		const exported = (connection: ControlConnection, type: "users" | "bans" | "admins" | "whitelist") => (
@@ -1815,7 +1705,7 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleUserBulkImportRequest()", async t2 => {
 		function importing(t3: Test, permissions?: string[]) {
 			const context = setup(t3, { permissions });
-			const syncs = t3.capture(context.controller, "sendEvent", (() => {}) as any);
+			const syncs = interceptCalls(t3, context.controller, "sendEvent");
 			return { ...context, syncs };
 		}
 		const bulkImport = (
@@ -1836,7 +1726,7 @@ t.test("ControlConnection", async t1 => {
 		}
 		t2.test("adds bans with and without a reason", async t3 => {
 			const { controller, connection } = importing(t3);
-			addUser(controller, "Kept", { isBanned: true, banReason: "first" });
+			addUser(controller, "Kept", undefined, { isBanned: true, banReason: "first" });
 			await bulkImport(connection, "bans", ["Plain", { username: "Reason", reason: "grief" }, "Kept"]);
 			await bulkImport(connection, "bans", [{ username: "Kept", reason: "second" }]);
 			t3.match(userFlags(controller, "Plain"), { banned: true, reason: "" });
@@ -1856,7 +1746,9 @@ t.test("ControlConnection", async t1 => {
 		});
 		t2.test("leaves users that already have the flags alone", async t3 => {
 			const { controller, connection } = importing(t3);
-			addUser(controller, "All", { isAdmin: true, isBanned: true, banReason: "old", isWhitelisted: true });
+			addUser(controller, "All", undefined, {
+				isAdmin: true, isBanned: true, banReason: "old", isWhitelisted: true,
+			});
 			const updates: unknown[][] = [];
 			controller.users.records.on("update", (changed: unknown[]) => { updates.push(changed); });
 			await bulkImport(connection, "users", [
@@ -1867,12 +1759,11 @@ t.test("ControlConnection", async t1 => {
 		});
 		t2.test("syncs the user lists of every host", async t3 => {
 			const { controller, connection, syncs } = importing(t3);
-			addUser(controller, "Banned", { isBanned: true, banReason: "grief" });
+			addUser(controller, "Banned", undefined, { isBanned: true, banReason: "grief" });
 			await bulkImport(connection, "admins", ["Admin"]);
 			await bulkImport(connection, "whitelist", ["Listed"]);
-			const calls = syncs();
-			t3.equal(calls.length, 2);
-			const [event, address] = calls[1].args as [lib.SyncUserListsEvent, lib.Address];
+			t3.equal(syncs.calls.length, 2);
+			const [event, address] = syncs.calls[1] as [lib.SyncUserListsEvent, lib.Address];
 			t3.ok(event instanceof lib.SyncUserListsEvent);
 			t3.same(address, lib.Address.fromShorthand("allHosts"));
 			t3.same([...event.adminlist], ["admin"]);
@@ -1888,12 +1779,14 @@ t.test("ControlConnection", async t1 => {
 			);
 			t3.equal(controller.users.getByName("New"), undefined);
 			t3.equal(userFlags(controller, "Old").admin, false, "nothing was saved");
-			t3.same(syncs(), []);
+			t3.same(syncs.calls, []);
 		});
 		t2.test("restores users, returning a backup", async t3 => {
 			const { controller, connection } = importing(t3);
-			addUser(controller, "Gone", { isAdmin: true, isBanned: true, banReason: "x", isWhitelisted: true });
-			addUser(controller, "Kept", { isAdmin: true });
+			addUser(controller, "Gone", undefined, {
+				isAdmin: true, isBanned: true, banReason: "x", isWhitelisted: true,
+			});
+			addUser(controller, "Kept", undefined, { isAdmin: true });
 			const backup = await bulkImport(connection, "users", [
 				{ username: "Kept", is_admin: true }, { username: "New", is_whitelisted: true },
 			], true);
@@ -1905,9 +1798,9 @@ t.test("ControlConnection", async t1 => {
 		});
 		t2.test("restores bans", async t3 => {
 			const { controller, connection } = importing(t3);
-			addUser(controller, "Gone", { isBanned: true, banReason: "x" });
-			addUser(controller, "Plain", { isBanned: true });
-			addUser(controller, "Reason", { isBanned: true, banReason: "y" });
+			addUser(controller, "Gone", undefined, { isBanned: true, banReason: "x" });
+			addUser(controller, "Plain", undefined, { isBanned: true });
+			addUser(controller, "Reason", undefined, { isBanned: true, banReason: "y" });
 			const backup = await bulkImport(connection, "bans", ["plain", { username: "reason", reason: "y" }], true);
 			t3.same(backup, [{ username: "Gone", reason: "x" }, "Plain", { username: "Reason", reason: "y" }]);
 			t3.match(userFlags(controller, "Gone"), { banned: false, reason: "" });
@@ -1919,8 +1812,8 @@ t.test("ControlConnection", async t1 => {
 		] as const) {
 			t2.test(`restores ${type}`, async t3 => {
 				const { controller, connection } = importing(t3);
-				addUser(controller, "Gone", { [prop]: true });
-				addUser(controller, "kept", { [prop]: true });
+				addUser(controller, "Gone", undefined, { [prop]: true });
+				addUser(controller, "kept", undefined, { [prop]: true });
 				const backup = await bulkImport(connection, type, ["KEPT"], true);
 				t3.same(backup, ["Gone", "kept"]);
 				t3.equal(userFlags(controller, "Gone")[flag], false);
@@ -1929,8 +1822,8 @@ t.test("ControlConnection", async t1 => {
 		}
 		t2.test("restoring bans keeps the reason of users on the list", async t3 => {
 			const { controller, connection } = importing(t3);
-			addUser(controller, "lower", { isBanned: true, banReason: "grief" });
-			addUser(controller, "Mixed", { isBanned: true, banReason: "grief" });
+			addUser(controller, "lower", undefined, { isBanned: true, banReason: "grief" });
+			addUser(controller, "Mixed", undefined, { isBanned: true, banReason: "grief" });
 			await bulkImport(connection, "bans", ["lower", "Mixed"], true);
 			t3.match(userFlags(controller, "lower"), { banned: true, reason: "grief" });
 			t3.match(userFlags(controller, "Mixed"), { banned: true });
@@ -1940,10 +1833,9 @@ t.test("ControlConnection", async t1 => {
 
 	t1.test("handleControllerUpdateRequest()", async t2 => {
 		t2.test("updates the controller package", async t3 => {
-			inTestdir(t3);
-			const { connection, audits } = setup(t3);
+			const { connection, audits } = setup(t3, { dir: inTestdir(t3) });
 			await connection.handleControllerUpdateRequest(new lib.ControllerUpdateRequest());
-			t3.same(audits().map(call => call.args[0]), ["RCE | npm update --save @clusterio/controller"]);
+			t3.same(audits(), ["RCE | npm update --save @clusterio/controller"]);
 		});
 		t2.test("rejects when remote updates are disabled", async t3 => {
 			const { connection, audits } = setup(t3, { config: { "controller.allow_remote_updates": false } });
@@ -1957,11 +1849,10 @@ t.test("ControlConnection", async t1 => {
 
 	t1.test("handlePluginUpdateRequest()", async t2 => {
 		t2.test("updates an installed plugin", async t3 => {
-			inTestdir(t3);
-			const { controller, connection, audits } = setup(t3);
+			const { controller, connection, audits } = setup(t3, { dir: inTestdir(t3) });
 			controller.pluginInfos = [{ name: "p", npmPackage: "p", version: "1.0.0" }] as any;
 			await connection.handlePluginUpdateRequest(new lib.PluginUpdateRequest("p"));
-			t3.same(audits().map(call => call.args[0]), ["RCE | npm update --save p"]);
+			t3.same(audits(), ["RCE | npm update --save p"]);
 		});
 		t2.test("rejects a plugin that is not installed", async t3 => {
 			const { connection } = setup(t3);
@@ -1985,17 +1876,18 @@ t.test("ControlConnection", async t1 => {
 
 	t1.test("handlePluginInstallRequest()", async t2 => {
 		function installing(t3: Test, config?: Record<string, unknown>) {
-			inTestdir(t3);
-			const context = setup(t3, { config: { "controller.allow_plugin_install": true, ...config } });
+			const context = setup(t3, {
+				dir: inTestdir(t3), config: { "controller.allow_plugin_install": true, ...config },
+			});
 			context.controller.pluginInfos = [{ name: "loaded", npmPackage: "loaded", version: "1.0.0" }] as any;
-			const urls = interceptFetch(t3, () => ({ ok: true }));
-			return { ...context, urls };
+			const fetch = mockFetch(t3, () => jsonResponse({}));
+			return { ...context, urls: fetch.urls };
 		}
 		t2.test("installs a new plugin and marks a restart as required", async t3 => {
 			const { controller, connection, audits, urls } = installing(t3);
 			await connection.handlePluginInstallRequest(new lib.PluginInstallRequest("new_plugin"));
-			t3.same(urls, ["https://registry.npmjs.com/new_plugin"]);
-			t3.same(audits().map(call => call.args[0]), ["RCE | npm install --save new_plugin"]);
+			t3.same(urls(), ["https://registry.npmjs.com/new_plugin"]);
+			t3.same(audits(), ["RCE | npm install --save new_plugin"]);
 			t3.equal(controller.config.restartRequired, true);
 		});
 		t2.test("leaves the restart flag alone for a loaded plugin", async t3 => {
@@ -2009,20 +1901,19 @@ t.test("ControlConnection", async t1 => {
 				connection.handlePluginInstallRequest(new lib.PluginInstallRequest("new_plugin")),
 				new lib.ForbiddenError("Plugin installs are disabled on this machine"),
 			);
-			t3.same(urls, []);
+			t3.same(urls(), []);
 			t3.equal(controller.config.restartRequired, false);
 		});
 	});
 
 	t1.test("handleUpdateAllRequest()", async t2 => {
 		t2.test("updates the controller and every plugin", async t3 => {
-			inTestdir(t3);
-			const { controller, connection, audits } = setup(t3);
+			const { controller, connection, audits } = setup(t3, { dir: inTestdir(t3) });
 			controller.pluginInfos = [
 				{ name: "p", npmPackage: "p", version: "1.0.0" }, { name: "local", version: "1.0.0" },
 			] as any;
 			await connection.handleUpdateAllRequest(new lib.UpdateAllRequest());
-			t3.same(audits().map(call => call.args[0]), ["RCE | npm update --save @clusterio/controller p"]);
+			t3.same(audits(), ["RCE | npm update --save @clusterio/controller p"]);
 		});
 		for (const [field, message] of [
 			["controller.allow_remote_updates", "Remote updates are disabled on this machine"],
@@ -2042,14 +1933,13 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handlePluginSearchRequest()", async t2 => {
 		t2.test("searches npm for plugins", async t3 => {
 			const { connection } = setup(t3);
-			const urls = interceptFetch(t3, () => ({
-				ok: true,
-				json: async () => ({ total: 1, objects: [{ package: { name: "p", version: "1.0.0" } }] }),
+			const fetch = mockFetch(t3, () => jsonResponse({
+				total: 1, objects: [{ package: { name: "p", version: "1.0.0" } }],
 			}));
 			const result = await connection.handlePluginSearchRequest(new lib.PluginSearchRequest("map", 2, 5));
 			t3.equal(result.total, 1);
 			t3.same(result.results.map(plugin => plugin.name), ["p"]);
-			const url = new URL(urls[0]);
+			const url = new URL(fetch.urls()[0]);
 			t3.equal(url.searchParams.get("text"), "keywords:clusterio-plugin map");
 			t3.equal(url.searchParams.get("from"), "5");
 		});
@@ -2058,13 +1948,13 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handlePluginLatestVersionsRequest()", async t2 => {
 		t2.test("looks up versions through the controller cache", async t3 => {
 			const { controller, connection } = setup(t3);
-			const urls = interceptFetch(t3, () => ({ ok: true, json: async () => ({ version: "2.0.0" }) }));
+			const fetch = mockFetch(t3, () => jsonResponse({ version: "2.0.0" }));
 			const request = new lib.PluginLatestVersionsRequest(["p"]);
 			const result = await connection.handlePluginLatestVersionsRequest(request);
 			t3.ok(result instanceof lib.PluginLatestVersionsRequest.Response);
 			t3.same(result.versions, { p: "2.0.0" });
 			await connection.handlePluginLatestVersionsRequest(request);
-			t3.equal(urls.length, 1);
+			t3.equal(fetch.calls.length, 1);
 			t3.equal(controller.pluginLatestVersionCache.get("p")!.version, "2.0.0");
 		});
 	});
@@ -2073,7 +1963,7 @@ t.test("ControlConnection", async t1 => {
 		t2.test("lists the plugins of the controller", async t3 => {
 			const { controller, connection } = setup(t3);
 			const plugins = [{ name: "p" }];
-			t3.intercept(controller, "listPlugins", { value: async () => plugins });
+			interceptCalls(t3, controller, "listPlugins", () => plugins);
 			t3.equal(await connection.handlePluginListRequest(new lib.PluginListRequest()), plugins);
 		});
 	});

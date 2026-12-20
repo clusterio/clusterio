@@ -10,11 +10,18 @@ import { HostRecord, InstanceRecord, UserRecord } from "@clusterio/controller";
 import Controller, {
 	controllerStateTransitions as transitions,
 } from "../dist/node/src/Controller.js";
-import { assertTransitionPath, nullLogger, settle, testTransitionMap } from "@clusterio/lib/testing";
+import {
+	addHost, addHostConnection, addInstance, setupController, type SetupControllerOptions,
+} from "@clusterio/controller/testing";
+import {
+	assertTransitionPath, deferred, interceptCalls, jsonResponse, keepExitCode, listen, mockClock, mockFetch,
+	modInfo, nullLogger, readJson, recordingLogger, settle, testTransitionMap,
+} from "@clusterio/lib/testing";
 
 const controllerPackageJson = fileURLToPath(import.meta.resolve("@clusterio/controller/package.json"));
-const controllerVersion: string = JSON.parse(await fs.readFile(controllerPackageJson, "utf8")).version;
+const controllerVersion: string = (await readJson(controllerPackageJson)).version;
 const tlsDir = path.join(import.meta.dirname, "..", "..", "..", "test", "file", "tls");
+const hostInfo = await lib.gatherSystemInfo(1 as any, false, false, 0);
 
 // Plugin config fields only exist once added, this file runs in its own process
 lib.addPluginConfigFields([
@@ -24,77 +31,62 @@ lib.addPluginConfigFields([
 	...["wait_early", "wait_late", "wait_off"].map(name => ({ name, version: "1.0.0", controllerEntrypoint: "x" })),
 ] as any);
 
-function newController(
-	config = new lib.ControllerConfig("controller"),
-	pluginInfos: any[] = [],
-	logger = nullLogger(),
-	recoveryMode = false,
-) {
-	return new Controller(logger, nullLogger() as any, pluginInfos, config, false, recoveryMode) as any;
+/** setupController with the controller untyped, to reach its private members */
+function setup(t1: Test, options: SetupControllerOptions = {}) {
+	const made = setupController(t1, options);
+	return { ...made, controller: made.controller as any };
 }
 
-/** Controller with instance records 1 assigned to host 5 and 2 unassigned */
-function withInstances() {
-	const records = new lib.SubscribableDatastore<InstanceRecord>();
-	records.set(new InstanceRecord(new lib.InstanceConfig("controller", {
-		"instance.id": 1, "instance.name": "one", "instance.assigned_host": 5,
-	}), "running"));
-	records.set(new InstanceRecord(new lib.InstanceConfig("controller", {
-		"instance.id": 2, "instance.name": "two",
-	}), "unassigned"));
-	return new Controller(
-		nullLogger(), nullLogger() as any, [], new lib.ControllerConfig("controller"),
-		undefined, undefined, undefined, undefined, records,
-	) as any;
+function newController(t1: Test, options: SetupControllerOptions = {}) {
+	return setup(t1, options).controller;
+}
+
+/** Controller with instance 1 assigned to host 5 and instance 2 unassigned */
+function withInstances(t1: Test) {
+	const controller = newController(t1);
+	addInstance(controller, 1, { hostId: 5, status: "running" });
+	addInstance(controller, 2, { status: "unassigned" });
+	return controller;
 }
 
 /** Controller whose shutdown waits until finishStop is called */
 function setupRunningController(t1: Test) {
-	const controller = newController();
-	let finishStop!: () => void;
+	const controller = newController(t1);
+	const stop = deferred();
 	t1.intercept(controller, "_stopInternal", {
 		value: () => {
 			controller._setState("stopping");
-			return new Promise<void>(resolve => { finishStop = resolve; });
+			return stop.promise;
 		},
 	});
 	controller._state = "running";
-	return { controller, finishStop: () => finishStop() };
+	return { controller, finishStop: stop.resolve };
 }
 
-/** Restore process.exitCode after the test */
-function keepExitCode(t1: Test) {
-	const previous = process.exitCode;
-	t1.teardown(() => { process.exitCode = previous; });
-}
-
-/**
- * Controller with its database in a test dir that listens on a free port
- * on localhost instead of the configured one.
- */
-function setupStartable(t1: Test, fields: Record<string, unknown> = {}, pluginInfos: any[] = []) {
-	const dir = t1.testdir();
-	const config = new lib.ControllerConfig("controller", {
-		"controller.version": controllerVersion,
-		"controller.database_directory": path.join(dir, "database"),
-		"controller.mods_directory": path.join(dir, "mods"),
-		"controller.bind_address": "127.0.0.1",
-		"controller.system_metrics_interval": 0,
-		...fields,
-	} as any, path.join(dir, "config-controller.json"));
-	const logger = nullLogger();
-	const controller = newController(config, pluginInfos, logger);
-	const listen = controller.listen;
+/** Controller that listens on a free port on localhost instead of the configured one */
+function setupStartable(t1: Test, fields: Record<string, unknown> = {}, plugins: any[] = [], dir?: string) {
+	const made = setup(t1, {
+		dir,
+		plugins,
+		config: {
+			"controller.version": controllerVersion,
+			"controller.bind_address": "127.0.0.1",
+			"controller.system_metrics_interval": 0,
+			...fields,
+		},
+	});
+	const { controller } = made;
+	const controllerListen = controller.listen;
 	const listens: [number, string][] = [];
 	t1.intercept(controller, "listen", {
 		value: (server: http.Server, configuredPort: number, address: string) => {
 			listens.push([configuredPort, address]);
-			return listen.call(controller, server, 0, "127.0.0.1");
+			return controllerListen.call(controller, server, 0, "127.0.0.1");
 		},
 	});
 	t1.teardown(() => controller.stop());
-	const args = { logDirectory: path.join(dir, "logs"), _: ["run"] } as any;
-	return { controller, config, logger, dir, args, listens };
+	const args = { logDirectory: path.join(made.dir, "logs"), _: ["run"] } as any;
+	return { ...made, logger: made.log.logger, args, listens };
 }
 
 /** Error without a stack trace */
@@ -125,7 +117,7 @@ function subscription(action: string, lastRequestTimeMs = 0) {
 	return { action, lastRequestTimeMs } as any;
 }
 
-/** Mock control connection recording what is sent to it */
+/** Control connection stand-in recording what is sent to it */
 function controlConnection(user: any) {
 	const sent: any[] = [];
 	return {
@@ -139,24 +131,9 @@ function controlConnection(user: any) {
 	};
 }
 
-/** Mock host connection recording what is sent to it */
-function hostConnection(id: number, plugins: string[] = [], send = async (_message: any): Promise<any> => {}) {
-	const sent: any[] = [];
-	return {
-		id,
-		connected: true,
-		plugins: new Map(plugins.map(name => [name, "1.0.0"])),
-		sent,
-		send: async (message: any) => { sent.push(message); return send(message); },
-		sendEvent(event: any, dst: any) { sent.push([event, dst]); },
-		sendRequest(request: any, dst: any) { sent.push([request, dst]); return Promise.resolve("response"); },
-	};
-}
-
-function modInfo(name: string, version: string, factorioVersion = "2.0", dependencies: string[] = []) {
-	return lib.ModInfo.fromJSON({
-		name, version, title: name, author: "a", factorio_version: factorioVersion, dependencies,
-	} as any);
+/** Mod info for a Factorio version, 2.0 by default */
+function localMod(name: string, version: string, factorioVersion = "2.0", dependencies: string[] = []) {
+	return modInfo(name, version, { factorio_version: factorioVersion, dependencies });
 }
 
 function modStore(mods: lib.ModInfo[]) {
@@ -179,7 +156,7 @@ function portalMod(name: string, releases: [string, string, string[]?][] | undef
 
 /** Replace the mod portal with the given mods, missing mods give a 404 */
 function mockPortal(t1: Test, mods: Record<string, any>) {
-	return t1.capture(lib.ModStore, "fetchModReleases", async (name: string) => {
+	return interceptCalls(t1, lib.ModStore, "fetchModReleases", async name => {
 		if (mods[name] instanceof Error) {
 			throw mods[name];
 		}
@@ -209,9 +186,9 @@ t.test("controllerStateTransitions", async t1 => {
 t.test("Controller", async t1 => {
 	t1.test("constructor", async t2 => {
 		t2.test("broadcasts mods changed in the mod store", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			const updated = t3.capture(controller, "modsUpdated");
-			const mod = modInfo("a", "1.0.0");
+			const mod = localMod("a", "1.0.0");
 			controller.modStore.emit("change", mod);
 			t3.same(updated.args(), [[[mod]]]);
 		});
@@ -219,59 +196,53 @@ t.test("Controller", async t1 => {
 
 	t1.test("factorioVersions", async t2 => {
 		t2.test("fetches versions from factorio.com", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			const html = "<a class=\"version-button-stable\" href=\"/download/archive/2.0.72\">2.0.72</a>";
-			const fetches = t3.capture(globalThis, "fetch", async () => new Response(html));
+			const fetch = mockFetch(t3, () => new Response(html));
 			const versions = await controller.factorioVersions.get();
 			t3.same(versions.map((v: any) => v.version), ["2.0.72"]);
-			t3.match(String(fetches.args()[0][0]), /\/download/);
+			t3.match(fetch.urls()[0], /\/download/);
 		});
 		t2.test("returns no versions and warns when the fetch fails", async t3 => {
-			const logger = nullLogger();
-			const warns = t3.capture(logger, "warn");
-			const controller = newController(undefined, [], logger);
-			t3.capture(globalThis, "fetch", async () => new Response("", { status: 503 }));
+			const { controller, log } = setup(t3);
+			mockFetch(t3, () => new Response("", { status: 503 }));
 			t3.same(await controller.factorioVersions.get(), []);
-			t3.match(warns.args(), [[/^Failed to retrieve Factorio versions .*HTTP 503/]]);
+			t3.match(log.messages("warn"), [/^Failed to retrieve Factorio versions .*HTTP 503/]);
 		});
 	});
 
 	t1.test("latestReleases", async t2 => {
 		function releasesController(t3: Test) {
-			const dir = t3.testdir();
-			const logger = nullLogger();
-			const warns = t3.capture(logger, "warn");
-			const config = new lib.ControllerConfig("controller", { "controller.database_directory": dir });
-			const controller = newController(config, [], logger);
-			return { controller, warns, cachePath: path.join(dir, "latest-releases.json") };
+			const { controller, dir, log } = setup(t3);
+			return { controller, warns: () => log.messages("warn"), cachePath: path.join(dir, "latest-releases.json") };
 		}
 		const releases = { stable: { headless: "2.0.72" } };
 
 		t2.test("fetches the releases and caches them on disk", async t3 => {
 			const { controller, cachePath } = releasesController(t3);
-			t3.capture(globalThis, "fetch", async () => Response.json(releases));
+			mockFetch(t3, () => jsonResponse(releases));
 			t3.same(await controller.latestReleases.get(), releases);
-			t3.same(JSON.parse(await fs.readFile(cachePath, "utf8")), releases);
+			t3.same(await readJson(cachePath), releases);
 		});
 		t2.test("returns the cached releases when the fetch fails", async t3 => {
 			const { controller, warns, cachePath } = releasesController(t3);
 			await fs.writeFile(cachePath, JSON.stringify(releases));
-			t3.capture(globalThis, "fetch", async () => { throw new Error("offline"); });
+			mockFetch(t3).error = new Error("offline");
 			t3.same(await controller.latestReleases.get(), releases);
-			t3.match(warns.args(), [[/^Failed to retrieve Factorio releases .*offline/]]);
+			t3.match(warns(), [/^Failed to retrieve Factorio releases .*offline/]);
 		});
 		t2.test("returns no releases without a cache", async t3 => {
 			const { controller, warns } = releasesController(t3);
-			t3.capture(globalThis, "fetch", async () => { throw new Error("offline"); });
+			mockFetch(t3).error = new Error("offline");
 			t3.same(await controller.latestReleases.get(), {});
-			t3.equal(warns.args().length, 1);
+			t3.equal(warns().length, 1);
 		});
 		t2.test("warns about an unreadable cache", async t3 => {
 			const { controller, warns, cachePath } = releasesController(t3);
 			await fs.writeFile(cachePath, "{ not json");
-			t3.capture(globalThis, "fetch", async () => { throw new Error("offline"); });
+			mockFetch(t3).error = new Error("offline");
 			t3.same(await controller.latestReleases.get(), {});
-			t3.match(warns.args(), [[/^Failed to retrieve/], [/^Failed to read cached Factorio releases/]]);
+			t3.match(warns(), [/^Failed to retrieve/, /^Failed to read cached Factorio releases/]);
 		});
 	});
 
@@ -350,7 +321,7 @@ t.test("Controller", async t1 => {
 			const loaded = await Controller.fromConfig(nullLogger(), config, [], {} as any);
 			await loaded.instances.records.save();
 			const instancesPath = path.join(dir, "database", "instances.json");
-			const [saved] = JSON.parse(await fs.readFile(instancesPath, "utf8"));
+			const [saved] = await readJson(instancesPath);
 			t3.equal(saved.config["from_config_plugin.version"], "1.2.0");
 		});
 		t2.test("removes exports whose files are missing", async t3 => {
@@ -364,7 +335,7 @@ t.test("Controller", async t1 => {
 
 	t1.test("_setState()", async t2 => {
 		t2.test("throws on a transition the map does not allow", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller._state = "stopped";
 			t3.throws(
 				() => controller._setState("running"),
@@ -376,22 +347,21 @@ t.test("Controller", async t1 => {
 
 	t1.test("authSecret", async t2 => {
 		t2.test("decodes the configured secret", async t3 => {
-			const config = new lib.ControllerConfig("controller", {
+			const controller = newController(t3, { config: {
 				"controller.auth_secret": Buffer.from("secret").toString("base64"),
-			});
-			t3.equal(newController(config).authSecret.toString(), "secret");
+			} });
+			t3.equal(controller.authSecret.toString(), "secret");
 		});
 	});
 
 	t1.test("start()", async t2 => {
 		t2.test("serves the web interface and API on HTTP", async t3 => {
-			const { controller, logger, args } = setupStartable(t3);
-			const infos = t3.capture(logger, "info");
+			const { controller, log, args } = setupStartable(t3);
 			await controller.start(args);
 			t3.equal(controller._state, "running");
 			const url = `http://127.0.0.1:${port(controller.httpServer)}`;
-			t3.match(infos.args(), [
-				[`Listening for HTTP on port ${port(controller.httpServer)}`], ["Started controller"],
+			t3.match(log.messages("info"), [
+				`Listening for HTTP on port ${port(controller.httpServer)}`, "Started controller",
 			]);
 			const response = await fetch(`${url}/`);
 			t3.equal(response.status, 200);
@@ -464,17 +434,16 @@ t.test("Controller", async t1 => {
 			t3.equal(upgrades.args().length, 1);
 		});
 		t2.test("listens for HTTPS with the configured certificate", async t3 => {
-			const { controller, logger, args } = setupStartable(t3, {
+			const { controller, log, args } = setupStartable(t3, {
 				"controller.http_port": null,
 				"controller.https_port": 4443,
 				"controller.tls_certificate": path.join(tlsDir, "cert.pem"),
 				"controller.tls_private_key": path.join(tlsDir, "key.pem"),
 			});
-			const infos = t3.capture(logger, "info");
 			await controller.start(args);
 			t3.equal(controller.httpServer, null);
 			t3.ok(controller.httpsServer.listening);
-			t3.match(infos.args(), [[`Listening for HTTPS on port ${port(controller.httpsServer)}`]]);
+			t3.match(log.messages("info"), [`Listening for HTTPS on port ${port(controller.httpsServer)}`]);
 			await controller.stop();
 			t3.notOk(controller.httpsServer.listening);
 		});
@@ -509,11 +478,10 @@ t.test("Controller", async t1 => {
 			t3.equal(controller._state, "stopped");
 		});
 		t2.test("logs a missing main entry in the web manifest", async t3 => {
-			const { controller, logger, args } = setupStartable(t3);
-			t3.intercept(Controller, "loadJsonObject", { value: async () => ({}) });
-			const errors = t3.capture(logger, "error");
+			const { controller, log, args } = setupStartable(t3);
+			interceptCalls(t3, Controller, "loadJsonObject", async () => ({}));
 			await controller.start(args);
-			t3.same(errors.args(), [["Missing main entry in dist/web/manifest.json"]]);
+			t3.same(log.messages("error"), ["Missing main entry in dist/web/manifest.json"]);
 			t3.same(controller.app.locals.webBundle, { main: "no_web_build", imports: {} });
 		});
 		t2.test("uses the configured static_url", async t3 => {
@@ -529,12 +497,11 @@ t.test("Controller", async t1 => {
 			t3.ok(controller.systemMetricsInterval);
 		});
 		t2.test("warns when downloading mods required by plugins fails", async t3 => {
-			const { controller, logger, args } = setupStartable(t3);
-			t3.intercept(controller, "downloadRequiredMods", { value: async () => { throw new Error("offline"); } });
-			const warns = t3.capture(logger, "warn");
+			const { controller, log, args } = setupStartable(t3);
+			interceptCalls(t3, controller, "downloadRequiredMods").error = new Error("offline");
 			await controller.start(args);
 			await settle();
-			t3.same(warns.args(), [["Unable to download mods required by plugins: offline"]]);
+			t3.same(log.messages("warn"), ["Unable to download mods required by plugins: offline"]);
 		});
 		t2.test("reacts to config changes", async t3 => {
 			const { controller, config, args } = setupStartable(t3);
@@ -561,24 +528,18 @@ t.test("Controller", async t1 => {
 			]);
 		});
 		t2.test("rebuilds the cluster log index on an interval", async t3 => {
-			const { controller, logger, args } = setupStartable(t3);
-			const realSetInterval = setInterval;
-			const intervals = t3.capture(
-				globalThis, "setInterval", (fn: () => void, ms: number) => realSetInterval(fn, ms),
-			);
+			const { controller, log, args } = setupStartable(t3);
+			const clock = mockClock(t3);
 			await controller.start(args);
-			const [[rebuild]] = intervals.args().filter(([, ms]: any) => ms === 600e3);
-			const errors = t3.capture(logger, "error");
-			t3.intercept(controller.clusterLogIndex, "buildIndex", {
-				value: async () => { throw new Error("broken"); },
-			});
-			rebuild();
+			const [rebuild] = clock.intervals().filter(timer => timer.ms === 600e3);
+			interceptCalls(t3, controller.clusterLogIndex, "buildIndex").error = new Error("broken");
+			clock.run(rebuild);
 			await settle();
-			t3.match(errors.args(), [[/^Error building cluster log index:\nError: broken/]]);
+			t3.match(log.messages("error"), [/^Error building cluster log index:\nError: broken/]);
 			controller.clusterLogIndex = null;
-			rebuild();
+			clock.run(rebuild);
 			await settle();
-			t3.same(errors.args(), []);
+			t3.equal(log.messages("error").length, 1);
 		});
 		t2.test("reports the log size as a metric", async t3 => {
 			const { controller, dir, args } = setupStartable(t3);
@@ -592,11 +553,11 @@ t.test("Controller", async t1 => {
 			t3.equal(gauge.get(), 5);
 		});
 		t2.test("stops after starting when stopped while starting", async t3 => {
-			const controller = newController();
-			let finishStart!: () => void;
+			const controller = newController(t3);
+			const start = deferred();
 			t3.intercept(controller, "_startInternal", {
 				value: async () => {
-					await new Promise<void>(resolve => { finishStart = resolve; });
+					await start.promise;
 					controller._setState("running");
 				},
 			});
@@ -605,7 +566,7 @@ t.test("Controller", async t1 => {
 			await settle();
 			t3.equal(controller._state, "starting");
 			t3.equal(controller._shouldStop, true);
-			finishStart();
+			start.resolve();
 			await started;
 			await stopped;
 			t3.equal(controller._state, "stopped");
@@ -621,15 +582,16 @@ t.test("Controller", async t1 => {
 				controllerEntrypoint: "controller.js",
 				webStaticPath: pluginDir,
 			};
-			const { controller, logger, args } = setupStartable(t3, { "dev_plugin.load_plugin": false }, [pluginInfo]);
-			const warns = t3.capture(logger, "warn");
+			const { controller, log, args } = setupStartable(
+				t3, { "dev_plugin.load_plugin": false }, [pluginInfo], pluginDir,
+			);
 			await controller.start({ ...args, devPlugin: ["dev_plugin"] });
 			t3.ok(controller.devServer);
 			t3.equal(controller.app.locals.devServer, controller.devServer);
 			t3.same([...controller.app.locals.devPlugins.keys()], ["dev_plugin"]);
 			t3.equal(controller.app.locals.webBundle.main, "web/index.tsx");
 			t3.ok(Object.keys(controller.app.locals.webBundle.imports).includes("@clusterio/lib"));
-			t3.match(warns.args(), [["Vite development mode enabled"]]);
+			t3.match(log.messages("warn"), ["Vite development mode enabled"]);
 			const response = await fetch(`http://127.0.0.1:${port(controller.httpServer)}/`);
 			t3.equal(response.status, 200);
 			t3.match(await response.text(), /@vite\/client/);
@@ -658,7 +620,7 @@ t.test("Controller", async t1 => {
 			const order: string[] = [];
 			const first = controller.stop().then(() => order.push("first"));
 			const second = controller.stop().then(() => order.push("second"));
-			await new Promise(resolve => { setImmediate(resolve); });
+			await settle();
 			t3.same(order, []);
 			t3.equal(controller._state, "stopping");
 			finishStop();
@@ -666,14 +628,14 @@ t.test("Controller", async t1 => {
 			t3.equal(controller._state, "stopped");
 		});
 		t2.test("does nothing when stopped", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller._state = "stopped";
 			const stops = t3.capture(controller._events, "emit");
 			await controller.stop();
 			t3.same(stops(), []);
 		});
 		t2.test("stops from new", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			await controller.stop();
 			t3.equal(controller._state, "stopped");
 		});
@@ -681,23 +643,18 @@ t.test("Controller", async t1 => {
 
 	t1.test("_stopInternal()", async t2 => {
 		t2.test("clears intervals, saves and invokes the shutdown hook", async t3 => {
-			const dir = t3.testdir();
-			const controller = newController();
+			const { controller, dir } = setup(t3);
 			controller._state = "running";
 			controller.clusterLogIndex = new lib.LogIndex(dir, {} as any);
+			const clock = mockClock(t3);
 			controller.clusterLogBuildInterval = setInterval(() => {}, 1e6);
 			controller.systemMetricsInterval = setInterval(() => {}, 1e6);
 			controller.autosaveInterval = setInterval(() => {}, 1e6);
-			const intervals = [
-				controller.clusterLogBuildInterval, controller.systemMetricsInterval, controller.autosaveInterval,
-			];
-			const cleared = t3.capture(globalThis, "clearInterval", clearInterval);
 			const saves = t3.capture(controller, "saveData");
 			let shutdown = 0;
 			controller.hooks.shutdown.attach("test", async () => { shutdown += 1; });
 			await controller._stopInternal();
-			const clearedIntervals = cleared.args().map(([interval]: any) => interval);
-			t3.ok(intervals.every(interval => clearedIntervals.includes(interval)));
+			t3.same(clock.intervals(), [], "intervals cleared");
 			t3.equal(controller.systemMetricsInterval, undefined);
 			t3.equal(controller.autosaveInterval, undefined);
 			t3.equal(shutdown, 1);
@@ -706,21 +663,19 @@ t.test("Controller", async t1 => {
 		});
 		t2.test("sets the exit code when restarting", async t3 => {
 			keepExitCode(t3);
-			const logger = nullLogger();
-			const infos = t3.capture(logger, "info");
-			const controller = newController(undefined, [], logger);
+			const { controller, log } = setup(t3);
 			controller._state = "running";
 			controller.shouldRestart = true;
 			t3.capture(controller, "saveData");
 			await controller._stopInternal();
 			t3.equal(process.exitCode, 1);
-			t3.equal(infos.args()[0][0], "Restarting controller");
+			t3.equal(log.messages("info")[0], "Restarting controller");
 		});
 	});
 
 	t1.test("logSize()", async t2 => {
 		t2.test("adds up the cluster, controller and host logs", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller.logDirectory = t3.testdir({
 				cluster: { "cluster-2026-01-01.log": "12" },
 				controller: { "controller-2026-01-01.log": "345" },
@@ -732,27 +687,23 @@ t.test("Controller", async t1 => {
 	});
 
 	t1.test("parseTrustedProxies()", async t2 => {
-		function proxies(value: string | null) {
-			const logger = nullLogger();
-			const errors: string[] = [];
-			logger.error = ((message: string) => { errors.push(message); }) as any;
-			const config = new lib.ControllerConfig("controller", { "controller.trusted_proxies": value });
-			const controller = newController(config, [], logger);
-			return { list: controller.trustedProxies as net.BlockList, errors };
+		function proxies(t3: Test, value: string | null) {
+			const { controller, log } = setup(t3, { config: { "controller.trusted_proxies": value } });
+			return { list: controller.trustedProxies as net.BlockList, errors: log.messages("error") };
 		}
 		t2.test("is empty when not configured", async t3 => {
-			const { list } = proxies(null);
+			const { list } = proxies(t3, null);
 			t3.same(list.rules, []);
 		});
 		t2.test("parses addresses", async t3 => {
-			const { list } = proxies("10.0.0.1, 10.0.0.2, ::1");
+			const { list } = proxies(t3, "10.0.0.1, 10.0.0.2, ::1");
 			t3.ok(list.check("10.0.0.1"));
 			t3.ok(list.check("10.0.0.2"));
 			t3.notOk(list.check("10.0.0.3"));
 			t3.ok(list.check("::1", "ipv6"));
 		});
 		t2.test("parses CIDR blocks", async t3 => {
-			const { list } = proxies("10.0.0.1/24, 192.168.0.16/31, fd00::/8");
+			const { list } = proxies(t3, "10.0.0.1/24, 192.168.0.16/31, fd00::/8");
 			t3.ok(list.check("10.0.0.0"));
 			t3.ok(list.check("10.0.0.255"));
 			t3.notOk(list.check("10.0.1.0"));
@@ -762,7 +713,7 @@ t.test("Controller", async t1 => {
 			t3.ok(list.check("fd12::1", "ipv6"));
 		});
 		t2.test("logs and skips invalid entries", async t3 => {
-			const { list, errors } = proxies("10.0.0.1, invalid, 0.0.0.0/200, 10.0.0.2");
+			const { list, errors } = proxies(t3, "10.0.0.1, invalid, 0.0.0.0/200, 10.0.0.2");
 			t3.ok(list.check("10.0.0.1"));
 			t3.ok(list.check("10.0.0.2"));
 			t3.notOk(list.check("0.0.0.0"));
@@ -775,35 +726,28 @@ t.test("Controller", async t1 => {
 
 	t1.test("onSystemMetricsIntervalChanged()", async t2 => {
 		t2.test("updates systems right away and then on every interval", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			const updates = t3.capture(controller, "updateSystems");
-			const realSetInterval = setInterval;
-			const intervals = t3.capture(
-				globalThis, "setInterval", (fn: () => void, ms: number) => realSetInterval(fn, ms),
-			);
+			const clock = mockClock(t3);
 			controller.onSystemMetricsIntervalChanged();
-			t3.teardown(() => { clearInterval(controller.systemMetricsInterval); });
 			t3.equal(updates.args().length, 1);
-			const [[tick, ms]] = intervals.args();
-			t3.equal(ms, 10_000);
-			tick();
+			const [tick] = clock.intervals();
+			t3.equal(tick.ms, 10_000);
+			clock.run(tick);
 			t3.equal(updates.args().length, 1);
 		});
 		t2.test("replaces the previous interval", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			t3.capture(controller, "updateSystems");
+			const clock = mockClock(t3);
 			const previous = setInterval(() => {}, 1e6);
 			controller.systemMetricsInterval = previous;
-			const cleared = t3.capture(globalThis, "clearInterval", clearInterval);
 			controller.onSystemMetricsIntervalChanged();
-			t3.teardown(() => { clearInterval(controller.systemMetricsInterval); });
-			t3.same(cleared.args(), [[previous]]);
+			t3.same(clock.intervals(), [controller.systemMetricsInterval], "only the new interval is left");
 			t3.not(controller.systemMetricsInterval, previous);
 		});
 		t2.test("does nothing when the interval is 0", async t3 => {
-			const controller = newController(new lib.ControllerConfig("controller", {
-				"controller.system_metrics_interval": 0,
-			}));
+			const controller = newController(t3, { config: { "controller.system_metrics_interval": 0 } });
 			const updates = t3.capture(controller, "updateSystems");
 			controller.onSystemMetricsIntervalChanged();
 			t3.same(updates.args(), []);
@@ -813,40 +757,33 @@ t.test("Controller", async t1 => {
 
 	t1.test("updateSystems()", async t2 => {
 		t2.test("gathers the controller and connected hosts", async t3 => {
-			const controller = newController();
-			const hostInfo = await lib.gatherSystemInfo(1 as any, false, false, 0);
-			const connected = hostConnection(1, [], async () => hostInfo);
-			const disconnected = { ...hostConnection(2), connected: false };
-			controller.wsServer.hostConnections.set(1, connected);
-			controller.wsServer.hostConnections.set(2, disconnected);
+			const controller = newController(t3);
+			const connected = addHostConnection(t3, controller, 1).sendTo.reply(lib.SystemInfoRequest, hostInfo);
+			const disconnected = addHostConnection(t3, controller, 2, { connected: false }).sendTo;
 			t3.intercept(controller, "checkRestartRequired", { value: async () => true });
 			t3.intercept(controller, "listPlugins", { value: async () => [] });
 			await controller.updateSystems();
 			t3.same([...controller.systems.keys()].sort(), [1, "controller"].sort());
 			t3.equal(controller.systems.get("controller").restartRequired, true);
-			t3.equal(connected.sent.length, 1);
-			t3.ok(connected.sent[0] instanceof lib.SystemInfoRequest);
-			t3.same(disconnected.sent, []);
+			t3.equal(connected.calls.length, 1);
+			t3.ok(connected.messages()[0] instanceof lib.SystemInfoRequest);
+			t3.same(disconnected.calls, []);
 		});
 		t2.test("logs errors", async t3 => {
-			const logger = nullLogger();
-			const errors = t3.capture(logger, "error");
-			const controller = newController(undefined, [], logger);
-			t3.intercept(controller, "listPlugins", { value: async () => { throw new Error("unreadable"); } });
+			const { controller, log } = setup(t3);
+			const listPlugins = interceptCalls(t3, controller, "listPlugins").queueError(new Error("unreadable"));
 			await controller.updateSystems();
-			t3.match(errors.args(), [[/^Unexpected error updating system infos:\nError: unreadable/]]);
-			t3.intercept(controller, "listPlugins", { value: async () => { throw noStack(); } });
+			t3.match(log.messages("error"), [/^Unexpected error updating system infos:\nError: unreadable/]);
+			listPlugins.queueError(noStack());
 			await controller.updateSystems();
-			t3.same(errors.args(), [["Unexpected error updating system infos:\nno stack"]]);
+			t3.same(log.messages("error")[1], "Unexpected error updating system infos:\nno stack");
 			t3.equal(controller.systems.size, 0);
 		});
 		t2.test("handles a host that fails while the controller info is gathered", async t3 => {
-			const logger = nullLogger();
-			const errors = t3.capture(logger, "error");
-			const controller = newController(undefined, [], logger);
-			controller.wsServer.hostConnections.set(1, hostConnection(1, [], async () => {
+			const { controller, log } = setup(t3);
+			addHostConnection(t3, controller, 1).sendTo.reply(lib.SystemInfoRequest, () => {
 				throw new Error("host gone");
-			}));
+			});
 			t3.intercept(controller, "checkRestartRequired", {
 				value: () => new Promise(resolve => { setImmediate(resolve, false); }),
 			});
@@ -864,34 +801,34 @@ t.test("Controller", async t1 => {
 				},
 			});
 			await controller.updateSystems();
-			t3.match(errors.args(), [[/^Unexpected error updating system infos:\nError: host gone/]]);
+			t3.match(log.messages("error"), [/^Unexpected error updating system infos:\nError: host gone/]);
 			t3.same(unhandled, []);
 		});
 	});
 
 	t1.test("updateHostSystem()", async t2 => {
 		t2.test("stores the system info of the host", async t3 => {
-			const controller = newController();
-			const hostInfo = await lib.gatherSystemInfo(3 as any, false, false, 0);
-			await controller.updateHostSystem(hostConnection(3, [], async () => hostInfo));
-			t3.equal(controller.systems.get(3), hostInfo);
+			const controller = newController(t3);
+			const { connection, sendTo } = addHostConnection(t3, controller, 1);
+			sendTo.reply(lib.SystemInfoRequest, hostInfo);
+			await controller.updateHostSystem(connection);
+			// The datastore stamps updatedAtMs
+			t3.match(controller.systems.get(1), { ...hostInfo, updatedAtMs: Number });
 		});
 		t2.test("does nothing when system metrics are off", async t3 => {
-			const controller = newController(new lib.ControllerConfig("controller", {
-				"controller.system_metrics_interval": 0,
-			}));
-			const connection = hostConnection(3);
+			const controller = newController(t3, { config: { "controller.system_metrics_interval": 0 } });
+			const { connection, sendTo } = addHostConnection(t3, controller, 3);
 			await controller.updateHostSystem(connection);
-			t3.same(connection.sent, []);
+			t3.same(sendTo.calls, []);
 		});
 		t2.test("logs errors", async t3 => {
-			const logger = nullLogger();
-			const errors = t3.capture(logger, "error");
-			const controller = newController(undefined, [], logger);
-			await controller.updateHostSystem(hostConnection(3, [], async () => { throw new Error("gone"); }));
-			t3.match(errors.args(), [[/^Unexpected error updating system info of host 3:\nError: gone/]]);
-			await controller.updateHostSystem(hostConnection(3, [], async () => { throw noStack(); }));
-			t3.same(errors.args(), [["Unexpected error updating system info of host 3:\nno stack"]]);
+			const { controller, log } = setup(t3);
+			const { connection, sendTo } = addHostConnection(t3, controller, 3);
+			sendTo.queueError(new Error("gone"), noStack());
+			await controller.updateHostSystem(connection);
+			t3.match(log.messages("error"), [/^Unexpected error updating system info of host 3:\nError: gone/]);
+			await controller.updateHostSystem(connection);
+			t3.same(log.messages("error")[1], "Unexpected error updating system info of host 3:\nno stack");
 		});
 	});
 
@@ -904,8 +841,9 @@ t.test("Controller", async t1 => {
 				requirePath: "restart_test",
 				packagePath: controllerPackageJson,
 			};
-			const config = new lib.ControllerConfig("controller", { "restart_test.load_plugin": false } as any);
-			const controller = newController(config, [pluginInfo]);
+			const controller = newController(t3, {
+				config: { "restart_test.load_plugin": false }, plugins: [pluginInfo as lib.PluginNodeEnvInfo],
+			});
 			const plugins = await controller.listPlugins();
 			t3.match(plugins.find((plugin: any) => plugin.name === "restart_test"), {
 				state: "disabled", installedVersion: controllerVersion,
@@ -914,79 +852,74 @@ t.test("Controller", async t1 => {
 	});
 
 	t1.test("checkRestartRequired()", async t2 => {
-		function restartController(pluginInfo: Record<string, unknown> = {}, loaded = true) {
-			const logger = nullLogger();
-			const config = new lib.ControllerConfig("controller", {
-				"controller.version": controllerVersion,
-				"restart_test.load_plugin": loaded,
-			} as any);
-			config.restartRequired = false;
+		function restartController(t3: Test, pluginInfo: Record<string, unknown> = {}, loaded = true) {
 			const info = {
 				name: "restart_test", packagePath: controllerPackageJson, version: controllerVersion, ...pluginInfo,
 			};
-			return { controller: newController(config, [info], logger), config, logger };
+			const { controller, config, log } = setup(t3, {
+				plugins: [info as lib.PluginNodeEnvInfo],
+				config: { "controller.version": controllerVersion, "restart_test.load_plugin": loaded },
+			});
+			config.restartRequired = false;
+			return { controller, config, warns: () => log.messages("warn") };
 		}
 		t2.test("returns false when nothing changed", async t3 => {
-			const { controller, config } = restartController({ webEntrypoint: "w", controllerEntrypoint: "c" });
+			const { controller, config } = restartController(t3, { webEntrypoint: "w", controllerEntrypoint: "c" });
 			t3.equal(await controller.checkRestartRequired(), false);
 			t3.equal(config.restartRequired, false);
 		});
 		t2.test("returns false when an unloaded plugin version changes", async t3 => {
-			const { controller } = restartController({ version: "0.0.0", controllerEntrypoint: "c" }, false);
+			const { controller } = restartController(t3, { version: "0.0.0", controllerEntrypoint: "c" }, false);
 			t3.equal(await controller.checkRestartRequired(), false);
 		});
 		t2.test("ignores plugins without a controller or web entrypoint", async t3 => {
-			const { controller } = restartController({ version: "0.0.0" });
+			const { controller } = restartController(t3, { version: "0.0.0" });
 			t3.equal(await controller.checkRestartRequired(), false);
 		});
 		t2.test("returns true when the config flag is set", async t3 => {
-			const { controller, config } = restartController();
+			const { controller, config } = restartController(t3);
 			config.restartRequired = true;
 			t3.equal(await controller.checkRestartRequired(), true);
 		});
 		t2.test("returns true when the clusterio version changes", async t3 => {
-			const { controller, config } = restartController();
+			const { controller, config } = restartController(t3);
 			config.set("controller.version", "0.0.0");
 			config.restartRequired = false;
 			t3.equal(await controller.checkRestartRequired(), true);
 			t3.equal(config.restartRequired, true);
 		});
 		t2.test("returns true when a controller plugin version changes", async t3 => {
-			const { controller, config } = restartController({ version: "0.0.0", controllerEntrypoint: "c" });
+			const { controller, config } = restartController(t3, { version: "0.0.0", controllerEntrypoint: "c" });
 			t3.equal(await controller.checkRestartRequired(), true);
 			t3.equal(config.restartRequired, true);
 		});
 		t2.test("returns true when a web plugin version changes", async t3 => {
-			const { controller } = restartController({ version: "0.0.0", webEntrypoint: "w" });
+			const { controller } = restartController(t3, { version: "0.0.0", webEntrypoint: "w" });
 			t3.equal(await controller.checkRestartRequired(), true);
 		});
 		t2.test("warns with the package name when a package.json cannot be read", async t3 => {
-			const { controller, logger } = restartController({
+			const { controller, warns } = restartController(t3, {
 				controllerEntrypoint: "c", packagePath: "missing/package.json", npmPackage: "@scope/restart_test",
 			});
-			const warns = t3.capture(logger, "warn");
 			t3.equal(await controller.checkRestartRequired(), false);
-			t3.match(warns.args(), [[/^Failed to read package.json for @scope\/restart_test:\nError: ENOENT/]]);
+			t3.match(warns(), [/^Failed to read package.json for @scope\/restart_test:\nError: ENOENT/]);
 		});
 		t2.test("falls back to the plugin name in the warning", async t3 => {
-			const { controller, logger } = restartController({
+			const { controller, warns } = restartController(t3, {
 				controllerEntrypoint: "c", packagePath: "missing/package.json",
 			});
-			const warns = t3.capture(logger, "warn");
 			await controller.checkRestartRequired();
-			t3.match(warns.args(), [[/^Failed to read package.json for restart_test:/]]);
-			t3.intercept(fs, "readFile", { value: async () => { throw noStack(); } });
+			t3.match(warns(), [/^Failed to read package.json for restart_test:/]);
+			interceptCalls(t3, fs, "readFile").error = noStack();
 			await controller.checkRestartRequired();
-			t3.same(warns.args(), [["Failed to read package.json for @clusterio/controller:\nno stack"]]);
+			t3.same(warns()[1], "Failed to read package.json for @clusterio/controller:\nno stack");
 		});
 	});
 
 	t1.test("checkRestartDowngrade()", async t2 => {
 		function downgradeController(t3: Test, runningVersion: string) {
-			const logger = nullLogger();
-			const warns = t3.capture(logger, "warn");
-			const config = new lib.ControllerConfig("controller", { "controller.version": runningVersion });
-			return { controller: newController(config, [], logger), warns };
+			const { controller, log } = setup(t3, { config: { "controller.version": runningVersion } });
+			return { controller, warns: () => log.messages("warn") };
 		}
 		t2.test("returns null when the installed version matches", async t3 => {
 			const { controller } = downgradeController(t3, controllerVersion);
@@ -1005,56 +938,46 @@ t.test("Controller", async t1 => {
 		t2.test("warns and returns null for a version that is not semver", async t3 => {
 			const { controller, warns } = downgradeController(t3, "dev");
 			t3.equal(await controller.checkRestartDowngrade(), null);
-			t3.same(warns.args(), [[
+			t3.same(warns(), [
 				`Unable to compare running controller version dev with installed version ${controllerVersion}.`,
-			]]);
+			]);
 		});
 		t2.test("warns and returns null when package.json cannot be read", async t3 => {
 			const { controller, warns } = downgradeController(t3, "999.0.0");
-			t3.intercept(fs, "readFile", { value: async () => { throw new Error("unreadable"); } });
+			interceptCalls(t3, fs, "readFile").queueError(new Error("unreadable"), noStack());
 			t3.equal(await controller.checkRestartDowngrade(), null);
-			t3.match(warns.args(), [[/^Failed to check controller version before restart:\nError: unreadable/]]);
-			t3.intercept(fs, "readFile", { value: async () => { throw noStack(); } });
+			t3.match(warns(), [/^Failed to check controller version before restart:\nError: unreadable/]);
 			await controller.checkRestartDowngrade();
-			t3.same(warns.args(), [["Failed to check controller version before restart:\nno stack"]]);
+			t3.same(warns()[1], "Failed to check controller version before restart:\nno stack");
 		});
 	});
 
 	t1.test("onAutosaveIntervalChanged()", async t2 => {
 		t2.test("saves data on the configured interval", async t3 => {
-			const controller = newController(new lib.ControllerConfig("controller", {
-				"controller.autosave_interval": 5,
-			}));
+			const controller = newController(t3, { config: { "controller.autosave_interval": 5 } });
 			const saves = t3.capture(controller, "saveData");
-			const realSetInterval = setInterval;
-			const intervals = t3.capture(
-				globalThis, "setInterval", (fn: () => void, ms: number) => realSetInterval(fn, ms),
-			);
+			const clock = mockClock(t3);
 			controller.onAutosaveIntervalChanged();
-			t3.teardown(() => { clearInterval(controller.autosaveInterval); });
-			const [[tick, ms]] = intervals.args();
-			t3.equal(ms, 5000);
-			tick();
+			const [tick] = clock.intervals();
+			t3.equal(tick.ms, 5000);
+			clock.run(tick);
 			t3.equal(saves.args().length, 1);
 		});
 		t2.test("replaces the previous interval", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
+			const clock = mockClock(t3);
 			const previous = setInterval(() => {}, 1e6);
 			controller.autosaveInterval = previous;
-			const cleared = t3.capture(globalThis, "clearInterval", clearInterval);
 			controller.onAutosaveIntervalChanged();
-			t3.teardown(() => { clearInterval(controller.autosaveInterval); });
-			t3.same(cleared.args(), [[previous]]);
+			t3.same(clock.intervals(), [controller.autosaveInterval], "only the new interval is left");
 			t3.ok(controller.autosaveInterval);
 			t3.not(controller.autosaveInterval, previous);
 		});
 		t2.test("does not autosave in recovery mode", async t3 => {
-			const logger = nullLogger();
-			const warns = t3.capture(logger, "warn");
-			const controller = newController(undefined, [], logger, true);
+			const { controller, log } = setup(t3, { recoveryMode: true });
 			controller.onAutosaveIntervalChanged();
 			t3.equal(controller.autosaveInterval, undefined);
-			t3.same(warns.args(), [["Recovery | autosaving disabled"]]);
+			t3.same(log.messages("warn"), ["Recovery | autosaving disabled"]);
 		});
 	});
 
@@ -1077,18 +1000,16 @@ t.test("Controller", async t1 => {
 			let saveHooks = 0;
 			controller.hooks.save.attach("test", async () => { saveHooks += 1; });
 			await controller.saveData();
-			t3.equal(JSON.parse(await fs.readFile(path.join(dir, "config.json"), "utf8"))["controller.name"], "Saved");
-			t3.match(JSON.parse(await fs.readFile(path.join(dir, "notes.json"), "utf8")), [{ content: "hello" }]);
+			t3.equal((await readJson(path.join(dir, "config.json")))["controller.name"], "Saved");
+			t3.match(await readJson(path.join(dir, "notes.json")), [{ content: "hello" }]);
 			t3.equal(saveHooks, 1);
 		});
 		t2.test("logs errors", async t3 => {
-			const logger = nullLogger();
-			const errors = t3.capture(logger, "error");
-			const config = new lib.ControllerConfig("controller");
+			const { controller, config, log } = setup(t3);
 			config.set("controller.name", "Unsaved");
-			await newController(config, [], logger).saveData();
-			t3.match(errors.args(), [
-				[/^Unexpected error during saveData:\nError: Cannot save config which has no filepath/],
+			await controller.saveData();
+			t3.match(log.messages("error"), [
+				/^Unexpected error during saveData:\nError: Cannot save config which has no filepath/,
 			]);
 		});
 	});
@@ -1103,7 +1024,7 @@ t.test("Controller", async t1 => {
 			]);
 		});
 		t2.test("fills in missing start times with now", async t3 => {
-			t3.capture(Date, "now", () => 1234);
+			mockClock(t3, 1234);
 			const result = Controller.migrateSystems([{}, { systemStartedAtMs: 0, processStartedAtMs: 500 }]);
 			t3.same(result.map(json => [json.systemStartedAtMs, json.processStartedAtMs]), [[1234, 1234], [0, 500]]);
 		});
@@ -1204,13 +1125,14 @@ t.test("Controller", async t1 => {
 			modPacks.setMany(packs);
 			const updates: number[] = [];
 			modPacks.on("update", (updated: lib.ModPack[]) => updates.push(...updated.map(pack => pack.id)));
-			const logger = nullLogger();
-			const warns = t3.capture(logger, "warn");
-			await Controller.validateExports(logger, modPacks, dir);
+			const log = recordingLogger();
+			await Controller.validateExports(log.logger, modPacks, dir);
 			t3.ok(modPacks.get(1)!.exportManifest);
 			t3.same([2, 3, 4, 5].filter(id => modPacks.get(id)!.exportManifest), []);
 			t3.same(updates, [2, 3, 4]);
-			t3.same(warns.args()[0], ["Removing export data of mod pack pack 2 (id 2): missing metadata.def.json"]);
+			t3.same(
+				log.messages("warn")[0], "Removing export data of mod pack pack 2 (id 2): missing metadata.def.json",
+			);
 		});
 		t2.test("saves nothing when every export is valid", async t3 => {
 			const modPacks = new lib.SubscribableDatastore<lib.ModPack>();
@@ -1310,7 +1232,7 @@ t.test("Controller", async t1 => {
 
 	t1.test("queryControllerLog()", async t2 => {
 		t2.test("reads the controller log", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller.logDirectory = t3.testdir({
 				controller: { "controller-2026-01-01.log": `${JSON.stringify({ level: "info", message: "hi" })}\n` },
 			});
@@ -1320,7 +1242,7 @@ t.test("Controller", async t1 => {
 
 	t1.test("queryClusterLog()", async t2 => {
 		t2.test("reads the cluster log", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller.logDirectory = t3.testdir({
 				cluster: { "cluster-2026-01-01.log": `${JSON.stringify({ level: "info", message: "hi" })}\n` },
 			});
@@ -1332,16 +1254,13 @@ t.test("Controller", async t1 => {
 		t2.test("serves plugin routes and static files", async t3 => {
 			const staticDir = t3.testdir({ "plugin-file.js": "plugin" });
 			// The constructor makes an express app with the controller in its locals
-			const app = newController().app;
+			const app = newController(t3, { dir: staticDir }).app;
 			app.locals.webBundle = { main: "static/main.js", imports: {} };
 			Controller.addAppRoutes(nullLogger(), app, [
 				{ name: "p", routes: ["/plugin-page"], webStaticPath: staticDir },
 				{ name: "q", webStaticPath: staticDir },
 			] as any);
-			const server = http.createServer(app).listen(0, "127.0.0.1");
-			await events.once(server, "listening");
-			t3.teardown(() => { server.close(); });
-			const url = `http://127.0.0.1:${port(server)}`;
+			const url = `http://127.0.0.1:${await listen(t3, http.createServer(app))}`;
 			t3.equal(await (await fetch(`${url}/static/plugin-file.js`)).text(), "plugin");
 			const page = await fetch(`${url}/plugin-page`);
 			t3.equal(page.status, 200);
@@ -1358,10 +1277,10 @@ t.test("Controller", async t1 => {
 			property: string,
 		) {
 			t2.test(name, async t3 => {
-				const controller = newController();
+				const { now } = mockClock(t3);
+				const controller = newController(t3);
 				await add(controller);
 				const handler = controller[name].bind(controller);
-				const now = Date.now();
 				t3.equal(await handler(subscription("unsubscribe")), null);
 				t3.equal(await handler(subscription("subscribe", now + 60_000)), null);
 				const event = await handler(subscription("subscribe", now - 60_000));
@@ -1394,7 +1313,7 @@ t.test("Controller", async t1 => {
 			controller.modPacks.set(lib.ModPack.fromJSON({ id: 1, name: "pack", updated_at_ms: 1000 } as any));
 		}, "updates");
 		testHandler("handleModSubscription", lib.ModUpdatesEvent, controller => {
-			const mod = modInfo("a", "1.0.0");
+			const mod = localMod("a", "1.0.0");
 			mod.updatedAtMs = Date.now();
 			controller.modStore = modStore([mod]);
 		}, "updates");
@@ -1411,10 +1330,11 @@ t.test("Controller", async t1 => {
 		}, "updates");
 
 		t2.test("handleNoteSubscription sends deleted notes only to resubscribing clients", async t3 => {
-			const controller = newController();
+			const clock = mockClock(t3, 100_000);
+			const controller = newController(t3);
 			controller.notes.set(new lib.Note("host", "1", "", "", 1000, true));
 			t3.equal(await controller.handleNoteSubscription(subscription("subscribe", 0)), null);
-			const event = await controller.handleNoteSubscription(subscription("subscribe", Date.now() - 60_000));
+			const event = await controller.handleNoteSubscription(subscription("subscribe", clock.now - 60_000));
 			t3.equal(event.updates[0].isDeleted, true);
 		});
 	});
@@ -1422,7 +1342,7 @@ t.test("Controller", async t1 => {
 	t1.test("datastore updates", async t2 => {
 		function testBroadcast(name: string, EventClass: any, make: () => any, hook?: string) {
 			t2.test(`${name} broadcasts ${EventClass.name}`, async t3 => {
-				const controller = newController();
+				const controller = newController(t3);
 				const broadcasts = t3.capture(controller.subscriptions, "broadcast");
 				const hooked: unknown[] = [];
 				if (hook) {
@@ -1442,7 +1362,7 @@ t.test("Controller", async t1 => {
 		testBroadcast("hostPairingRequestsUpdated", lib.HostPairingUpdatesEvent, () => ({}));
 		testBroadcast("savesUpdated", lib.InstanceSaveDetailsUpdatesEvent, () => ({}));
 		testBroadcast("modPacksUpdated", lib.ModPackUpdatesEvent, () => new lib.ModPack(), "modPacksUpdated");
-		testBroadcast("modsUpdated", lib.ModUpdatesEvent, () => modInfo("a", "1.0.0"), "modsUpdated");
+		testBroadcast("modsUpdated", lib.ModUpdatesEvent, () => localMod("a", "1.0.0"), "modsUpdated");
 		testBroadcast("usersUpdated", lib.UserUpdatesEvent, () => ({}));
 		testBroadcast("notesUpdated", lib.NoteUpdatesEvent, () => ({}));
 		testBroadcast(
@@ -1450,7 +1370,7 @@ t.test("Controller", async t1 => {
 		);
 
 		t2.test("instanceUpdated broadcasts details and drops subscriptions of stopped instances", async t3 => {
-			const controller = withInstances();
+			const controller = withInstances(t3);
 			const broadcasts = t3.capture(controller.subscriptions, "broadcast");
 			const unsubscribed = t3.capture(controller.subscriptions, "unsubscribeAddress");
 			const stopped = controller.instances.getMutable(1);
@@ -1465,7 +1385,7 @@ t.test("Controller", async t1 => {
 
 	t1.test("clearSavesOfInstance()", async t2 => {
 		t2.test("removes the saves of the instance only", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller.saves.set(new lib.SaveDetails(1, "file", "a.zip", 0, 0, false, false, 0, false));
 			controller.saves.set(new lib.SaveDetails(2, "file", "b.zip", 0, 0, false, false, 0, false));
 			controller.clearSavesOfInstance(1);
@@ -1475,54 +1395,50 @@ t.test("Controller", async t1 => {
 
 	t1.test("instanceConfigUpdated()", async t2 => {
 		t2.test("sends the config to the assigned host", async t3 => {
-			const controller = withInstances();
-			const host = hostConnection(5);
-			controller.wsServer.hostConnections.set(5, host);
+			const controller = withInstances(t3);
+			const { sendTo: host } = addHostConnection(t3, controller, 5);
+			host.reply(lib.InstanceAssignInternalRequest, undefined);
 			await controller.instanceConfigUpdated(controller.instances.get(1));
-			t3.equal(host.sent.length, 1);
-			t3.ok(host.sent[0] instanceof lib.InstanceAssignInternalRequest);
-			t3.equal(host.sent[0].instanceId, 1);
+			t3.equal(host.calls.length, 1);
+			t3.ok(host.messages()[0] instanceof lib.InstanceAssignInternalRequest);
+			t3.equal(host.messages()[0].instanceId, 1);
 		});
 		t2.test("does nothing when the host is not connected", async t3 => {
-			const controller = withInstances();
+			const controller = withInstances(t3);
 			await controller.instanceConfigUpdated(controller.instances.get(1));
 			t3.pass("did not throw");
 		});
 		t2.test("does nothing for an unassigned instance", async t3 => {
-			const controller = withInstances();
-			const host = hostConnection(5);
-			controller.wsServer.hostConnections.set(5, host);
+			const controller = withInstances(t3);
+			const host = addHostConnection(t3, controller, 5).sendTo;
 			await controller.instanceConfigUpdated(controller.instances.get(2));
-			t3.same(host.sent, []);
+			t3.same(host.calls, []);
 		});
 	});
 
 	t1.test("downloadModsFromPortal()", async t2 => {
 		function portalController(t3: Test, credentials = true) {
-			const config = new lib.ControllerConfig("controller", credentials ? {
+			const { controller, log } = setup(t3, { config: credentials ? {
 				"controller.factorio_username": "user", "controller.factorio_token": "token",
-			} : {});
-			const logger = nullLogger();
-			const errors = t3.capture(logger, "error");
-			const controller = newController(config, [], logger);
-			controller.modStore = modStore([modInfo("installed", "1.0.0")]);
-			return { controller, errors };
+			} : {} });
+			controller.modStore = modStore([localMod("installed", "1.0.0")]);
+			return { controller, log };
 		}
 		const wanted = (name: string) => ({ name, version: new lib.ModVersionEquality("=", "1.0.0") });
 
 		t2.test("downloads mods missing from the mod store", async t3 => {
 			const { controller } = portalController(t3);
-			const downloads = t3.capture(controller.modStore, "downloadMods", async () => {});
+			const downloads = interceptCalls(t3, controller.modStore, "downloadMods");
 			await controller.downloadModsFromPortal([wanted("installed"), wanted("missing")], "2.0");
-			t3.same(downloads.args().map(([mods, ...rest]: any) => [mods.map((mod: any) => mod.name), ...rest]), [
+			t3.same(downloads.calls.map(([mods, ...rest]: any) => [mods.map((mod: any) => mod.name), ...rest]), [
 				[["missing"], "user", "token", "2.0"],
 			]);
 		});
 		t2.test("does nothing when every mod is installed", async t3 => {
 			const { controller } = portalController(t3, false);
-			const downloads = t3.capture(controller.modStore, "downloadMods");
+			const downloads = interceptCalls(t3, controller.modStore, "downloadMods");
 			await controller.downloadModsFromPortal([wanted("installed")], "2.0");
-			t3.same(downloads.args(), []);
+			t3.same(downloads.calls, []);
 		});
 		t2.test("throws without Factorio credentials", async t3 => {
 			const { controller } = portalController(t3, false);
@@ -1544,19 +1460,19 @@ t.test("Controller", async t1 => {
 		];
 		for (const [name, message, expected] of failures) {
 			t2.test(`turns ${name} into a ${expected.name}`, async t3 => {
-				const { controller, errors } = portalController(t3);
-				t3.intercept(controller.modStore, "downloadMods", { value: async () => { throw new Error(message); } });
+				const { controller, log } = portalController(t3);
+				interceptCalls(t3, controller.modStore, "downloadMods").error = new Error(message);
 				const error = await controller.downloadModsFromPortal([wanted("missing")], "2.0")
 					.catch((e: any) => e);
 				t3.equal(error.constructor, expected.constructor);
 				t3.equal(error.message, expected.message);
-				t3.same(errors.args(), [[`Error downloading mods from portal: ${message}`]]);
+				t3.same(log.messages("error"), [`Error downloading mods from portal: ${message}`]);
 			});
 		}
 		for (const message of ["status 401", "Not Found"]) {
 			t2.test(`recognises "${message}"`, async t3 => {
 				const { controller } = portalController(t3);
-				t3.intercept(controller.modStore, "downloadMods", { value: async () => { throw new Error(message); } });
+				interceptCalls(t3, controller.modStore, "downloadMods").error = new Error(message);
 				const error = await controller.downloadModsFromPortal([wanted("missing")], "2.0")
 					.catch((e: any) => e);
 				t3.not(error.constructor, lib.InternalServerError);
@@ -1566,8 +1482,7 @@ t.test("Controller", async t1 => {
 
 	t1.test("resolveModDependencies()", async t2 => {
 		function resolver(t3: Test, local: lib.ModInfo[] = [], portal: Record<string, any> = {}) {
-			const logger = nullLogger();
-			const controller = newController(undefined, [], logger);
+			const { controller, log } = setup(t3);
 			controller.modStore = modStore(local);
 			const fetches = mockPortal(t3, portal);
 			const resolve = async (specs: string[], checkForUpdates = false) => resolved(
@@ -1575,15 +1490,15 @@ t.test("Controller", async t1 => {
 					specs.map(spec => new lib.ModDependency(spec)), "2.0", checkForUpdates,
 				),
 			);
-			return { controller, logger, fetches, resolve };
+			return { controller, log, fetches, resolve };
 		}
 
 		t2.test("uses a local mod without asking the portal", async t3 => {
 			const { resolve, fetches } = resolver(t3, [
-				modInfo("a", "1.0.0"), modInfo("a", "1.2.0"), modInfo("a", "1.1.0"), modInfo("a", "3.0.0", "1.1"),
+				localMod("a", "1.0.0"), localMod("a", "1.2.0"), localMod("a", "1.1.0"), localMod("a", "3.0.0", "1.1"),
 			]);
 			t3.same(await resolve(["a"]), { dependencies: ["a 1.2.0"], errors: {} });
-			t3.same(fetches.args(), []);
+			t3.same(fetches.calls, []);
 		});
 		t2.test("picks the newest portal release for the Factorio version and range", async t3 => {
 			const { resolve } = resolver(t3, [], {
@@ -1601,7 +1516,7 @@ t.test("Controller", async t1 => {
 			t3.match(response.dependencies[0], { name: "a", author: "owner", title: "Title a", sha1: "sha-1.0.0" });
 		});
 		t2.test("prefers a newer portal release when checking for updates", async t3 => {
-			const { resolve } = resolver(t3, [modInfo("a", "1.0.0"), modInfo("b", "2.0.0")], {
+			const { resolve } = resolver(t3, [localMod("a", "1.0.0"), localMod("b", "2.0.0")], {
 				a: portalMod("a", [["1.1.0", "2.0"]]),
 				b: portalMod("b", [["1.0.0", "2.0"]]),
 				c: portalMod("c", [["1.1.0", "1.1"]]),
@@ -1620,36 +1535,35 @@ t.test("Controller", async t1 => {
 			});
 		});
 		t2.test("throws when the portal fails", async t3 => {
-			const { resolve, logger } = resolver(t3, [], { a: new Error("socket hang up") });
-			const errors = t3.capture(logger, "error");
+			const { resolve, log } = resolver(t3, [], { a: new Error("socket hang up") });
 			const error: any = await resolve(["a"]).catch((e: Error) => e);
 			t3.equal(error.constructor, lib.InternalServerError);
 			t3.equal(error.message, "Dependency resolution failed: socket hang up");
-			t3.same(errors.args(), [["Error fetching mod from portal: socket hang up"]]);
+			t3.same(log.messages("error"), ["Error fetching mod from portal: socket hang up"]);
 		});
 		t2.test("asks the portal once per mod", async t3 => {
 			const { resolve, fetches } = resolver(t3, [], {
 				a: portalMod("a", [["1.0.0", "2.0"], ["1.1.0", "2.0"]]),
 			});
 			t3.same(await resolve(["a", "a <= 1.0.0"]), { dependencies: ["a 1.0.0"], errors: {} });
-			t3.equal(fetches.args().length, 1);
+			t3.equal(fetches.calls.length, 1);
 		});
 		t2.test("reports releases with invalid dependencies", async t3 => {
 			const { resolve } = resolver(t3, [], { a: portalMod("a", [["1.0.0", "2.0", [""]]]) });
 			t3.same(await resolve(["a"]), { dependencies: [], errors: { a: "invalidDependency" } });
 		});
 		t2.test("reports required mods that are also incompatible", async t3 => {
-			const { resolve } = resolver(t3, [modInfo("a", "1.0.0", "2.0", ["! b"]), modInfo("b", "1.0.0")]);
+			const { resolve } = resolver(t3, [localMod("a", "1.0.0", "2.0", ["! b"]), localMod("b", "1.0.0")]);
 			t3.same(await resolve(["a", "b"]), {
 				dependencies: ["a 1.0.0", "b 1.0.0"], errors: { b: "incompatible" },
 			});
 		});
 		t2.test("drops incompatible mods nothing requires", async t3 => {
-			const { resolve } = resolver(t3, [modInfo("a", "1.0.0", "2.0", ["! b"])]);
+			const { resolve } = resolver(t3, [localMod("a", "1.0.0", "2.0", ["! b"])]);
 			t3.same(await resolve(["a"]), { dependencies: ["a 1.0.0"], errors: {} });
 		});
 		t2.test("reports required mods with conflicting versions", async t3 => {
-			const { resolve } = resolver(t3, [modInfo("a", "1.0.0"), modInfo("a", "2.0.0")]);
+			const { resolve } = resolver(t3, [localMod("a", "1.0.0"), localMod("a", "2.0.0")]);
 			t3.same(await resolve(["a >= 2.0.0", "a < 1.5.0"]), { dependencies: [], errors: { a: "unsatisfiable" } });
 		});
 		t2.test("drops optional mods with conflicting versions", async t3 => {
@@ -1659,14 +1573,14 @@ t.test("Controller", async t1 => {
 		t2.test("does not search for optional mods", async t3 => {
 			const { resolve, fetches } = resolver(t3);
 			t3.same(await resolve(["? a", "(?) b"]), { dependencies: [], errors: {} });
-			t3.same(fetches.args(), []);
+			t3.same(fetches.calls, []);
 		});
 		t2.test("searches for recommended mods without requiring them", async t3 => {
-			const { resolve } = resolver(t3, [modInfo("a", "1.0.0")]);
+			const { resolve } = resolver(t3, [localMod("a", "1.0.0")]);
 			t3.same(await resolve(["+ a", "+ missing"]), { dependencies: ["a 1.0.0"], errors: {} });
 		});
 		t2.test("promotes optional and recommended mods that are required", async t3 => {
-			const { resolve } = resolver(t3, [modInfo("a", "1.0.0")]);
+			const { resolve } = resolver(t3, [localMod("a", "1.0.0")]);
 			t3.same(await resolve(["? a", "+ a", "? missing", "+ missing", "missing"]), {
 				dependencies: ["a 1.0.0"], errors: { missing: "notFound" },
 			});
@@ -1678,11 +1592,11 @@ t.test("Controller", async t1 => {
 			});
 		});
 		t2.test("replaces a candidate a later requirement rules out", async t3 => {
-			const { resolve } = resolver(t3, [modInfo("a", "1.0.0"), modInfo("a", "2.0.0")]);
+			const { resolve } = resolver(t3, [localMod("a", "1.0.0"), localMod("a", "2.0.0")]);
 			t3.same(await resolve(["a", "a < 2.0.0"]), { dependencies: ["a 1.0.0"], errors: {} });
 		});
 		t2.test("drops a candidate when no version fits a later requirement", async t3 => {
-			const { resolve } = resolver(t3, [modInfo("a", "1.0.0")]);
+			const { resolve } = resolver(t3, [localMod("a", "1.0.0")]);
 			t3.same(await resolve(["a", "a > 1.0.0"]), { dependencies: [], errors: { a: "notFound" } });
 		});
 		t2.test("does not search for built in mods and reports required ones as not found", async t3 => {
@@ -1690,80 +1604,79 @@ t.test("Controller", async t1 => {
 			t3.same(await resolve(["base", "space-age", "? quality"]), {
 				dependencies: [], errors: { "base": "notFound", "space-age": "notFound" },
 			});
-			t3.same(fetches.args(), []);
+			t3.same(fetches.calls, []);
 		});
 	});
 
 	t1.test("downloadRequiredMods()", async t2 => {
 		function requiredController(t3: Test, resolvedMods: lib.ModInfo[], errors = new Map()) {
-			const config = new lib.ControllerConfig("controller", { "controller.version": controllerVersion });
-			const logger = nullLogger();
-			const controller = newController(config, [
-				{ name: "foo", title: "Foo", requiredMods: ["foo_mod >= 1.0.0"] },
-				{ name: "bar", title: "Bar" },
-			], logger);
+			const { controller, config, log } = setup(t3, {
+				config: { "controller.version": controllerVersion },
+				plugins: [
+					{ name: "foo", title: "Foo", requiredMods: ["foo_mod >= 1.0.0"] },
+					{ name: "bar", title: "Bar" },
+				] as lib.PluginNodeEnvInfo[],
+			});
 			const modPack = lib.ModPack.fromJSON({ id: 7, name: "default", factorio_version: "2.0.10" } as any);
 			controller.modPacks.set(modPack);
 			config.set("controller.default_mod_pack_id", 7);
-			const resolves = t3.capture(controller, "resolveModDependencies", async () => (
+			const resolves = interceptCalls(t3, controller, "resolveModDependencies", async () => (
 				new lib.ModDependencyResolveRequest.Response(resolvedMods, errors)
 			));
-			const downloads = t3.capture(controller, "downloadModsFromPortal", async () => {});
-			return { controller, config, logger, resolves, downloads };
+			const downloads = interceptCalls(t3, controller, "downloadModsFromPortal");
+			return { controller, config, log, resolves, downloads };
 		}
-		const resolvedMods = [modInfo("foo_mod", "1.2.0"), modInfo("dep_mod", "0.1.0")];
+		const resolvedMods = [localMod("foo_mod", "1.2.0"), localMod("dep_mod", "0.1.0")];
 
 		t2.test("downloads required mods and their dependencies for the default mod pack", async t3 => {
-			const { controller, logger, resolves, downloads } = requiredController(t3, resolvedMods);
-			const infos = t3.capture(logger, "info");
+			const { controller, log, resolves, downloads } = requiredController(t3, resolvedMods);
 			await controller.downloadRequiredMods();
-			t3.same(resolves.args().map(([mods, version]: any) => [mods.map((mod: any) => mod.spec), version]), [
+			t3.same(resolves.calls.map(([mods, version]: any) => [mods.map((mod: any) => mod.spec), version]), [
 				[["foo_mod >= 1.0.0"], "2.0"],
 			]);
-			const downloaded = downloads.args().map(([mods, version]: any) => [
+			const downloaded = downloads.calls.map(([mods, version]: any) => [
 				mods.map((mod: any) => `${mod.name} ${mod.version}`), version,
 			]);
 			t3.same(downloaded, [
 				[["foo_mod = 1.2.0", "dep_mod = 0.1.0"], "2.0"],
 			]);
-			t3.same(infos.args(), [["Downloading mods required by plugins: foo_mod 1.2.0, dep_mod 0.1.0"]]);
+			t3.same(log.messages("info"), ["Downloading mods required by plugins: foo_mod 1.2.0, dep_mod 0.1.0"]);
 		});
 		t2.test("skips mods already in the mod store", async t3 => {
 			const { controller, downloads } = requiredController(t3, resolvedMods);
 			controller.modStore = modStore(resolvedMods);
 			await controller.downloadRequiredMods();
-			t3.same(downloads.args(), []);
+			t3.same(downloads.calls, []);
 		});
 		t2.test("warns about mods it cannot resolve, except built in ones", async t3 => {
 			const errors = new Map([["foo_mod", "notFound"], ["base", "incompatible"]]);
-			const { controller, logger } = requiredController(t3, [], errors);
-			const warns = t3.capture(logger, "warn");
+			const { controller, log } = requiredController(t3, [], errors);
 			await controller.downloadRequiredMods();
-			t3.same(warns.args(), [["Unable to resolve mod foo_mod required by plugins: notFound"]]);
+			t3.same(log.messages("warn"), ["Unable to resolve mod foo_mod required by plugins: notFound"]);
 		});
 		t2.test("does nothing when no plugin requires mods", async t3 => {
 			const { controller, resolves } = requiredController(t3, resolvedMods);
 			controller.pluginInfos = [{ name: "bar", title: "Bar" }];
 			await controller.downloadRequiredMods();
-			t3.same(resolves.args(), []);
+			t3.same(resolves.calls, []);
 		});
 		t2.test("does nothing without a default mod pack", async t3 => {
 			const { controller, config, resolves } = requiredController(t3, resolvedMods);
 			config.set("controller.default_mod_pack_id", null);
 			await controller.downloadRequiredMods();
-			t3.same(resolves.args(), []);
+			t3.same(resolves.calls, []);
 		});
 		t2.test("does nothing when the default mod pack does not exist", async t3 => {
 			const { controller, config, resolves } = requiredController(t3, resolvedMods);
 			config.set("controller.default_mod_pack_id", 99);
 			await controller.downloadRequiredMods();
-			t3.same(resolves.args(), []);
+			t3.same(resolves.calls, []);
 		});
 	});
 
 	t1.test("permission updates", async t2 => {
 		function setupPermission(t3: Test) {
-			const controller = newController();
+			const controller = newController(t3);
 			const role = new lib.Role(1, "Test", "", new Set(["core.log.follow"]));
 			const otherRole = new lib.Role(2, "Other", "", new Set());
 			const user = { id: "test", roles: new Set([role]) };
@@ -1800,18 +1713,18 @@ t.test("Controller", async t1 => {
 
 	t1.test("setNote()", async t2 => {
 		t2.test("creates a note", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller.setNote("host", "1", "hello", "alice");
 			t3.match(controller.notes.get("host/1"), { content: "hello", updatedBy: "alice", isDeleted: false });
 		});
 		t2.test("updates and restores an existing note", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller.notes.set(new lib.Note("host", "1", "", "bob", 0, true));
 			controller.setNote("host", "1", "again", "alice");
 			t3.match(controller.notes.get("host/1"), { content: "again", updatedBy: "alice", isDeleted: false });
 		});
 		t2.test("deletes the note when the content is empty", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller.setNote("host", "1", "hello");
 			controller.setNote("host", "1", "", "alice");
 			t3.match(controller.notes.get("host/1"), { content: "", updatedBy: "alice", isDeleted: true });
@@ -1820,13 +1733,13 @@ t.test("Controller", async t1 => {
 
 	t1.test("deleteNote()", async t2 => {
 		t2.test("marks the note deleted", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller.setNote("instance", "5", "hello");
 			controller.deleteNote("instance", 5, "alice");
 			t3.match(controller.notes.get("instance/5"), { content: "", updatedBy: "alice", isDeleted: true });
 		});
 		t2.test("does nothing for a missing or deleted note", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			controller.notes.set(new lib.Note("host", "1", "", "bob", 0, true));
 			const sets = t3.capture(controller.notes, "set");
 			controller.deleteNote("host", "1");
@@ -1851,15 +1764,16 @@ t.test("Controller", async t1 => {
 				"dist": { web: { "manifest.json": "{ \"main\": \"main.js\" }" } },
 				"controller.js": entrypoints[name],
 			}])));
-			const config = new lib.ControllerConfig("controller", { "wait_off.load_plugin": false } as any);
 			const infos = names.map(name => ({
 				name,
 				requirePath: path.join(dir, name),
 				packagePath: path.join(dir, name, "package.json"),
 				controllerEntrypoint: "controller.js",
 			}));
-			const logger = nullLogger();
-			return { controller: newController(config, infos, logger, recoveryMode), logger, infos };
+			const { controller, log } = setup(t3, {
+				dir, config: { "wait_off.load_plugin": false }, plugins: infos as any, recoveryMode,
+			});
+			return { controller, log, infos };
 		}
 
 		t2.test("loads enabled plugins and lets them wait for each other", async t3 => {
@@ -1871,48 +1785,48 @@ t.test("Controller", async t1 => {
 			t3.same(infos.map(info => (info as any).manifest), names.map(() => ({ main: "main.js" })));
 		});
 		t2.test("loads nothing in recovery mode", async t3 => {
-			const { controller, logger } = pluginController(t3, true);
-			const warns = t3.capture(logger, "warn");
+			const { controller, log } = pluginController(t3, true);
 			await controller.loadPlugins();
 			t3.equal(controller.loadedPlugins.size, 0);
-			t3.same(warns.args(), [
-				["Recovery | force disabled plugin wait_early"], ["Recovery | force disabled plugin wait_late"],
+			t3.same(log.messages("warn"), [
+				"Recovery | force disabled plugin wait_early", "Recovery | force disabled plugin wait_late",
 			]);
 		});
 		t2.test("warns about a missing manifest only for plugins that need a web build", async t3 => {
 			const dir = t3.testdir();
-			const logger = nullLogger();
-			const warns = t3.capture(logger, "warn");
-			const config = new lib.ControllerConfig("controller", {
-				"wait_off.load_plugin": false, "restart_test.load_plugin": false,
-			} as any);
-			const controller = newController(config, [
-				{ name: "wait_off", requirePath: dir, controllerEntrypoint: "controller.js" },
-				{ name: "restart_test", requirePath: dir },
-			], logger);
+			const { controller, log } = setup(t3, {
+				dir,
+				config: { "wait_off.load_plugin": false, "restart_test.load_plugin": false },
+				plugins: [
+					{ name: "wait_off", requirePath: dir, controllerEntrypoint: "controller.js" },
+					{ name: "restart_test", requirePath: dir },
+				] as any,
+			});
 			await controller.loadPlugins();
-			t3.match(warns.args(), [[/^Unable to load dist\/web\/manifest.json for plugin wait_off\nError: ENOENT/]]);
-			t3.intercept(Controller, "loadJsonObject", { value: async () => { throw noStack(); } });
+			t3.match(log.messages("warn"), [
+				/^Unable to load dist\/web\/manifest.json for plugin wait_off\nError: ENOENT/,
+			]);
+			interceptCalls(t3, Controller, "loadJsonObject").error = noStack();
 			await controller.loadPlugins();
-			t3.same(warns.args(), [["Unable to load dist/web/manifest.json for plugin wait_off\nno stack"]]);
+			t3.same(log.messages("warn")[1], "Unable to load dist/web/manifest.json for plugin wait_off\nno stack");
 		});
 		t2.test("reads the manifest from a path that is not a file URL", async t3 => {
-			const config = new lib.ControllerConfig("controller", { "restart_test.load_plugin": false } as any);
-			const controller = newController(config, [{ name: "restart_test", requirePath: "data:text/plain,x" }]);
-			const reads = t3.capture(Controller, "loadJsonObject", async () => ({ main: "x" }));
+			const controller = newController(t3, {
+				config: { "restart_test.load_plugin": false },
+				plugins: [{ name: "restart_test", requirePath: "data:text/plain,x" }] as any,
+			});
+			const reads = interceptCalls(t3, Controller, "loadJsonObject", async () => ({ main: "x" }));
 			await controller.loadPlugins();
-			t3.match(reads.args(), [[/^data:text\/plain,x\/dist\/web\/manifest\.json$/, true]]);
+			t3.match(reads.calls, [[/^data:text\/plain,x\/dist\/web\/manifest\.json$/, true]]);
 		});
 	});
 
 	t1.test("listen()", async t2 => {
 		t2.test("rejects with a StartupError when the port is taken", async t3 => {
-			const taken = http.createServer().listen(0, "127.0.0.1");
-			await events.once(taken, "listening");
-			t3.teardown(() => { taken.close(); });
-			const controller = newController();
+			const taken = await listen(t3, http.createServer());
+			const controller = newController(t3);
 			const server = http.createServer();
-			const error = await controller.listen(server, port(taken), "127.0.0.1").catch((e: Error) => e);
+			const error = await controller.listen(server, taken, "127.0.0.1").catch((e: Error) => e);
 			t3.ok(error instanceof lib.StartupError);
 			t3.match(error.message, /^Server listening failed: listen EADDRINUSE/);
 		});
@@ -1926,7 +1840,7 @@ t.test("Controller", async t1 => {
 		];
 		for (const [name, fields, expected] of cases) {
 			t2.test(`uses ${name}`, async t3 => {
-				const controller = newController(new lib.ControllerConfig("controller", fields as any));
+				const controller = newController(t3, { config: fields });
 				t3.equal(controller.getControllerUrl(), expected);
 			});
 		}
@@ -1954,9 +1868,7 @@ t.test("Controller", async t1 => {
 
 	t1.test("serveWeb()", async t2 => {
 		async function webServer(t3: Test, fields: Record<string, unknown> = {}, locals: Record<string, unknown> = {}) {
-			const app = newController(new lib.ControllerConfig("controller", {
-				"controller.name": "Test Cluster", ...fields,
-			} as any)).app;
+			const app = newController(t3, { config: { "controller.name": "Test Cluster", ...fields } }).app;
 			app.locals.webBundle = { main: "static/main.abc.js", imports: { react: "static/shared-react.abc.js" } };
 			Object.assign(app.locals, locals);
 			for (const route of ["/", "/instances/:id/view"]) {
@@ -1964,10 +1876,8 @@ t.test("Controller", async t1 => {
 			}
 			const errors: Error[] = [];
 			app.use((err: Error, _req: any, res: any, _next: any) => { errors.push(err); res.status(500).end(); });
-			const server = http.createServer(app).listen(0, "127.0.0.1");
-			await events.once(server, "listening");
-			t3.teardown(() => { server.close(); });
-			const get = async (urlPath: string) => (await fetch(`http://127.0.0.1:${port(server)}${urlPath}`)).text();
+			const url = `http://127.0.0.1:${await listen(t3, http.createServer(app))}`;
+			const get = async (urlPath: string) => (await fetch(`${url}${urlPath}`)).text();
 			return { get, errors };
 		}
 
@@ -2059,7 +1969,7 @@ t.test("Controller", async t1 => {
 		};
 		for (const [method, Class, Unregistered, word] of registrations) {
 			t2.test(`${method}()`, async t3 => {
-				const controller = newController();
+				const controller = newController(t3);
 				const handler = () => {};
 				controller[method](Class, handler);
 				t3.equal(controller[maps[method]].get(Class), handler);
@@ -2075,7 +1985,7 @@ t.test("Controller", async t1 => {
 			});
 		}
 		t2.test("handle() registers by message type", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			const handler = () => {};
 			controller.handle(lib.SystemInfoRequest, handler);
 			controller.handle(lib.SystemInfoUpdateEvent, handler);
@@ -2088,18 +1998,17 @@ t.test("Controller", async t1 => {
 
 	t1.test("sendTo()", async t2 => {
 		t2.test("sends requests and events by shorthand", async t3 => {
-			const controller = newController();
-			const host = hostConnection(1);
-			controller.wsServer.hostConnections.set(1, host);
+			const controller = newController(t3);
+			const host = addHostConnection(t3, controller, 1).sendTo.reply(lib.SystemInfoRequest, hostInfo);
 			const request = new lib.SystemInfoRequest();
-			t3.equal(await controller.sendTo({ hostId: 1 }, request), "response");
+			t3.same(await controller.sendTo({ hostId: 1 }, request), hostInfo);
 			const event = new lib.SystemInfoUpdateEvent([]);
 			t3.equal(controller.sendTo({ hostId: 1 }, event), undefined);
-			t3.same(host.sent.map(([message, dst]: any) => [message, dst.id]), [[request, 1], [event, 1]]);
+			t3.same(host.calls.map(([dst, message]: any) => [message, dst.id]), [[request, 1], [event, 1]]);
 		});
 		t2.test("throws for unknown message types", async t3 => {
 			class Odd { static type = "odd"; }
-			t3.throws(() => newController().sendTo({ hostId: 1 }, new Odd()), { message: "Unknown type odd." });
+			t3.throws(() => newController(t3).sendTo({ hostId: 1 }, new Odd()), { message: "Unknown type odd." });
 		});
 	});
 
@@ -2107,16 +2016,15 @@ t.test("Controller", async t1 => {
 		const request = new lib.SystemInfoRequest();
 		const addr = lib.Address.fromShorthand;
 		t2.test("sends to control connections, instances and hosts", async t3 => {
-			const controller = withInstances();
+			const controller = withInstances(t3);
 			const control = controlConnection({});
-			const host = hostConnection(5);
 			controller.wsServer.controlConnections.set(3, control);
-			controller.wsServer.hostConnections.set(5, host);
+			const host = addHostConnection(t3, controller, 5).sendTo.reply(lib.SystemInfoRequest, hostInfo);
 			await controller.sendRequest(request, addr({ controlId: 3 }));
 			await controller.sendRequest(request, addr({ instanceId: 1 }));
 			await controller.sendRequest(request, addr({ hostId: 5 }));
 			t3.same(control.sent.map(([, dst]: any) => dst.id), [3]);
-			t3.same(host.sent.map(([, dst]: any) => dst.id), [1, 5]);
+			t3.same(host.calls.map(([dst]: any) => dst.id), [1, 5]);
 		});
 		const failures: [string, () => lib.Address, Error][] = [
 			["loopback", () => addr("controller"),
@@ -2136,7 +2044,7 @@ t.test("Controller", async t1 => {
 		];
 		for (const [name, dst, expected] of failures) {
 			t2.test(`throws for ${name}`, async t3 => {
-				const controller = withInstances();
+				const controller = withInstances(t3);
 				let error: any;
 				try {
 					controller.sendRequest(request, dst());
@@ -2153,19 +2061,18 @@ t.test("Controller", async t1 => {
 		const event = new lib.SystemInfoUpdateEvent([]);
 		const addr = lib.Address.fromShorthand;
 		t2.test("sends to control connections, instances and hosts", async t3 => {
-			const controller = withInstances();
+			const controller = withInstances(t3);
 			const control = controlConnection({});
-			const host = hostConnection(5);
 			controller.wsServer.controlConnections.set(3, control);
-			controller.wsServer.hostConnections.set(5, host);
+			const host = addHostConnection(t3, controller, 5).sendTo;
 			controller.sendEvent(event, addr({ controlId: 3 }));
 			controller.sendEvent(event, addr({ instanceId: 1 }));
 			controller.sendEvent(event, addr({ hostId: 5 }));
 			t3.same(control.sent.map(([, dst]: any) => dst.id), [3]);
-			t3.same(host.sent.map(([, dst]: any) => dst.id), [1, 5]);
+			t3.same(host.calls.map(([dst]: any) => dst.id), [1, 5]);
 		});
 		t2.test("broadcasts to every control connection", async t3 => {
-			const controller = newController();
+			const controller = newController(t3);
 			const controls = [controlConnection({}), controlConnection({})];
 			controls.forEach((control, index) => controller.wsServer.controlConnections.set(index, control));
 			controller.sendEvent(event, new lib.Address(lib.Address.broadcast, lib.Address.control));
@@ -2173,15 +2080,13 @@ t.test("Controller", async t1 => {
 		});
 		t2.test("broadcasts to hosts that have the plugin of the event", async t3 => {
 			class PluginEvent { static type = "event"; static plugin = "p"; }
-			const controller = newController();
-			const withPlugin = hostConnection(1, ["p"]);
-			const without = hostConnection(2);
-			controller.wsServer.hostConnections.set(1, withPlugin);
-			controller.wsServer.hostConnections.set(2, without);
+			const controller = newController(t3);
+			const withPlugin = addHostConnection(t3, controller, 1, { plugins: ["p"] }).sendTo;
+			const without = addHostConnection(t3, controller, 2).sendTo;
 			controller.sendEvent(new PluginEvent(), new lib.Address(lib.Address.broadcast, lib.Address.instance));
 			controller.sendEvent(event, new lib.Address(lib.Address.broadcast, lib.Address.host));
-			t3.equal(withPlugin.sent.length, 2);
-			t3.equal(without.sent.length, 1);
+			t3.equal(withPlugin.calls.length, 2);
+			t3.equal(without.calls.length, 1);
 		});
 		const failures: [string, () => lib.Address, string][] = [
 			["loopback", () => addr("controller"), `Message would return back to sender ${addr("controller")}.`],
@@ -2198,7 +2103,7 @@ t.test("Controller", async t1 => {
 		];
 		for (const [name, dst, message] of failures) {
 			t2.test(`throws for ${name}`, async t3 => {
-				const controller = withInstances();
+				const controller = withInstances(t3);
 				let error: any;
 				try {
 					controller.sendEvent(event, dst());
@@ -2212,49 +2117,54 @@ t.test("Controller", async t1 => {
 	});
 
 	t1.test("sendToHostByInstanceId()", async t2 => {
-		class InstanceRequest { static type = "request"; instanceId = 1; }
+		class InstanceRequest {
+			static type = "request";
+			static Response = { jsonSchema: { type: "string" }, fromJSON: (json: string) => json };
+			instanceId = 1;
+		}
 		class InstanceEvent { static type = "event"; instanceId = 1; }
 		t2.test("sends requests and events to the host of the instance", async t3 => {
-			const controller = withInstances();
-			const host = hostConnection(5, [], async () => "response");
-			controller.wsServer.hostConnections.set(5, host);
+			const controller = withInstances(t3);
+			const host = addHostConnection(t3, controller, 5).sendTo.reply(InstanceRequest, "response");
 			const request = new InstanceRequest();
 			const event = new InstanceEvent();
 			t3.equal(await controller.sendToHostByInstanceId(request), "response");
 			t3.equal(await controller.sendToHostByInstanceId(event), undefined);
-			t3.same(host.sent, [request, event]);
+			t3.same(host.messages(), [request, event]);
 		});
 		t2.test("rejects unknown message types", async t3 => {
 			class Odd { static type = "odd"; }
-			await t3.rejects(withInstances().sendToHostByInstanceId(new Odd()), { message: "Unknown type odd." });
+			await t3.rejects(withInstances(t3).sendToHostByInstanceId(new Odd()), { message: "Unknown type odd." });
 		});
 	});
 
 	t1.test("sendRequestToHostByInstanceId()", async t2 => {
 		t2.test("rejects for an unassigned instance", async t3 => {
-			const error = await withInstances().sendRequestToHostByInstanceId({ instanceId: 2 }).catch((e: Error) => e);
+			const error = await withInstances(t3).sendRequestToHostByInstanceId({ instanceId: 2 })
+				.catch((e: Error) => e);
 			t3.equal(error.constructor, lib.ConflictError);
 			t3.equal(error.message, "Instance is not assigned to a host");
 		});
 		t2.test("rejects for a disconnected host", async t3 => {
-			const error = await withInstances().sendRequestToHostByInstanceId({ instanceId: 1 }).catch((e: Error) => e);
+			const error = await withInstances(t3).sendRequestToHostByInstanceId({ instanceId: 1 })
+				.catch((e: Error) => e);
 			t3.equal(error.constructor, lib.UnavailableError);
 			t3.equal(error.message, "Host containing instance is not connected");
 		});
 		t2.test("rejects for a missing instance", async t3 => {
-			const error = await withInstances().sendRequestToHostByInstanceId({ instanceId: 9 }).catch((e: Error) => e);
+			const error = await withInstances(t3).sendRequestToHostByInstanceId({ instanceId: 9 })
+				.catch((e: Error) => e);
 			t3.equal(error.constructor, lib.NotFoundError);
 		});
 	});
 
 	t1.test("sendEventToHostByInstanceId()", async t2 => {
 		t2.test("drops events for unassigned instances and disconnected hosts", async t3 => {
-			const controller = withInstances();
-			const other = hostConnection(6);
-			controller.wsServer.hostConnections.set(6, other);
+			const controller = withInstances(t3);
+			const other = addHostConnection(t3, controller, 6).sendTo;
 			t3.equal(controller.sendEventToHostByInstanceId({ instanceId: 2 }), undefined);
 			t3.equal(controller.sendEventToHostByInstanceId({ instanceId: 1 }), undefined);
-			t3.same(other.sent, []);
+			t3.same(other.calls, []);
 		});
 	});
 });

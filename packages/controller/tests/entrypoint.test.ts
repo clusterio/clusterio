@@ -8,9 +8,10 @@ import { fileURLToPath } from "node:url";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import * as ControllerModule from "../dist/node/src/Controller.js";
-import HostRecord from "../dist/node/src/HostRecord.js";
-import InstanceRecord from "../dist/node/src/InstanceRecord.js";
-import { recordingLogger } from "@clusterio/lib/testing";
+import { addHost, addInstance } from "@clusterio/controller/testing";
+import {
+	errorWithCode, exists, interceptCalls, keepExitCode, readJson, recordingLogger,
+} from "@clusterio/lib/testing";
 
 const controllerPath = "../dist/node/controller.js";
 const indexPath = "../dist/node/index.js";
@@ -21,7 +22,7 @@ const entrypointFiles = [controllerPath, indexPath].map(p => fileURLToPath(impor
 const distDir = path.dirname(fileURLToPath(import.meta.resolve(controllerPath)));
 const staticDir = path.join(distDir, "..", "web", "static");
 const packageJsonPath = fileURLToPath(import.meta.resolve("@clusterio/controller/package.json"));
-const controllerVersion: string = JSON.parse(await fs.readFile(packageJsonPath, "utf8")).version;
+const controllerVersion: string = (await readJson(packageJsonPath)).version;
 const execFile = util.promisify(child_process.execFile);
 const events = ["SIGINT", "SIGTERM", "SIGHUP", "exit", "uncaughtException"] as const;
 
@@ -33,8 +34,6 @@ class ExitCalled extends Error {
 	}
 }
 
-type Calls = Record<string, unknown[][]>;
-
 /**
  * Load a fresh copy of controller.js with the process boundaries and plugin loading replaced, and restore the
  * process state the CLI changes once the test ends. Controllers it creates are real but don't start or stop.
@@ -42,17 +41,8 @@ type Calls = Record<string, unknown[][]>;
 async function setup(t1: Test, options: {
 	/** Plugin infos returned by loadPluginInfos, given the test directory */
 	pluginInfos?: (dir: string) => unknown[],
-	libOverrides?: Record<string, unknown>,
 } = {}) {
 	const dir = t1.testdir({ logs: {}, database: {} });
-	const calls: Calls = {};
-	function record(name: string, impl: (...args: any[]) => unknown = () => {}) {
-		return (...args: unknown[]) => {
-			(calls[name] ??= []).push(args);
-			return impl(...args);
-		};
-	}
-
 	const gauges = new Map<string, lib.Gauge>();
 	class Gauge extends lib.Gauge {
 		constructor(name: string, help: string, gaugeOptions: ConstructorParameters<typeof lib.Gauge>[2]) {
@@ -65,52 +55,48 @@ async function setup(t1: Test, options: {
 	const controllers: ControllerModule.default[] = [];
 	const pluginList = new Map([["some_plugin", "/plugins/some_plugin"]]);
 	const pluginInfos = options.pluginInfos?.(dir) ?? [];
-	const libMock = {
-		...lib,
-		Gauge,
-		createLogger: () => logger,
-		handleUnhandledErrors: record("handleUnhandledErrors"),
-		startLogRetention: record("startLogRetention"),
-		loadPluginList: record("loadPluginList", async () => pluginList),
-		loadPluginInfos: record("loadPluginInfos", async () => pluginInfos),
-		registerPluginMessages: record("registerPluginMessages"),
-		registerPluginPermissions: record("registerPluginPermissions"),
-		addPluginConfigFields: record("addPluginConfigFields"),
-		loadPluginMigrations: record("loadPluginMigrations", async () => {}),
-		handlePluginCommand: record("handlePluginCommand", async () => {}),
-		handleConfigCommand: record("handleConfigCommand", async () => {}),
-		...options.libOverrides,
-	};
+	const libMock = { ...lib, Gauge, createLogger: () => logger };
 	const Controller = ControllerModule.default;
 	const fromConfig = Controller.fromConfig;
-	t1.intercept(Controller, "fromConfig", {
-		value: record("fromConfig", async (...args: Parameters<typeof fromConfig>) => {
+	const calls = {
+		handleUnhandledErrors: interceptCalls(t1, libMock, "handleUnhandledErrors"),
+		startLogRetention: interceptCalls(t1, libMock, "startLogRetention"),
+		loadPluginList: interceptCalls(t1, libMock, "loadPluginList", async () => pluginList),
+		loadPluginInfos: interceptCalls(t1, libMock, "loadPluginInfos", async () => pluginInfos as any),
+		registerPluginMessages: interceptCalls(t1, libMock, "registerPluginMessages"),
+		registerPluginPermissions: interceptCalls(t1, libMock, "registerPluginPermissions"),
+		addPluginConfigFields: interceptCalls(t1, libMock, "addPluginConfigFields"),
+		loadPluginMigrations: interceptCalls(t1, libMock, "loadPluginMigrations"),
+		handlePluginCommand: interceptCalls(t1, libMock, "handlePluginCommand"),
+		handleConfigCommand: interceptCalls(t1, libMock, "handleConfigCommand"),
+		fromConfig: interceptCalls(t1, Controller, "fromConfig", async (...args) => {
 			const controller = await fromConfig.apply(Controller, args);
-			t1.intercept(controller, "start", { value: record("start", async () => {}) });
-			t1.intercept(controller, "stop", { value: record("stop", async () => {}) });
 			controllers.push(controller);
 			return controller;
 		}),
-	});
+		// Controllers it creates don't start or stop
+		start: interceptCalls(t1, Controller.prototype, "start"),
+		stop: interceptCalls(t1, Controller.prototype, "stop"),
+		exit: interceptCalls(t1, process, "exit", code => { throw new ExitCalled(code); }),
+	};
 
+	// Intercepted methods are not enumerable, mockImport only sees enumerable ones
+	const libExports = Object.fromEntries(
+		Object.getOwnPropertyNames(libMock).map(name => [name, (libMock as any)[name]]),
+	);
 	const cli: typeof import("../dist/node/controller.js") = await t1.mockImport(controllerPath, {
-		"@clusterio/lib": libMock,
+		"@clusterio/lib": libExports,
 		[controllerModuleUrl]: ControllerModule,
 	});
 
 	// Process state changed by the CLI
 	t1.intercept(process, "title", { value: process.title, writable: true });
-	t1.intercept(process, "exit", { value: (code: unknown) => {
-		(calls.exit ??= []).push([code]);
-		throw new ExitCalled(code);
-	} });
-	const exitCode = process.exitCode;
+	keepExitCode(t1);
 	process.exitCode = undefined;
 	// LockFile and the CLI listen to these, remove what they added
 	const listeners = new Map(events.map(event => [event, process.listeners(event as NodeJS.Signals)]));
 	const acquire = t1.capture(lib.LockFile.prototype, "acquire", lib.LockFile.prototype.acquire);
 	t1.teardown(async () => {
-		process.exitCode = exitCode;
 		for (const call of acquire.calls) {
 			const lock = call.receiver as any;
 			if (lock.state === "acquired") {
@@ -129,7 +115,7 @@ async function setup(t1: Test, options: {
 	const configPath = path.join(dir, "config-controller.json");
 	const authSecret = crypto.randomBytes(32).toString("base64");
 	return {
-		dir, cli, calls, gauges, logger, transports, controllers,
+		...calls, dir, cli, gauges, logger, transports, controllers,
 		pluginList, pluginInfos, configPath, authSecret,
 		/** Write the controller config file with the test's database directory and auth secret */
 		async writeConfig(fields: Record<string, unknown> = {}) {
@@ -140,14 +126,12 @@ async function setup(t1: Test, options: {
 			} as any);
 			await fs.writeFile(configPath, JSON.stringify(config, null, "\t"));
 		},
-		async readConfig() {
-			return JSON.parse(await fs.readFile(configPath, "utf8"));
-		},
+		readConfig: () => readJson(configPath),
 		/** Create a user with bootstrap create-admin, then forget the calls and messages it made */
 		async createAdmin() {
 			await this.run("bootstrap", "create-admin", "admin");
-			for (const name of Object.keys(calls)) {
-				delete calls[name];
+			for (const intercepted of Object.values(calls)) {
+				intercepted.calls.length = 0;
 			}
 			records.length = 0;
 		},
@@ -187,7 +171,7 @@ t.test("bootstrap()", async t1 => {
 			t3.type(ctx.transports[0], lib.DailyFileTransport);
 			t3.match(ctx.transports[0], { dirname: path.join(ctx.dir, "logs", "controller"), prefix: "controller" });
 			t3.equal((ctx.transports[1] as object).constructor.name, "Stream");
-			t3.strictSame(ctx.calls.handleUnhandledErrors, [[ctx.logger]]);
+			t3.strictSame(ctx.handleUnhandledErrors.calls, [[ctx.logger]]);
 			t3.equal(process.title, "clusteriocontroller");
 		});
 		t2.test("prints to the console at --log-level", async t3 => {
@@ -203,13 +187,13 @@ t.test("bootstrap()", async t1 => {
 			await ctx.writeConfig();
 			await ctx.run("config", "list");
 			const pluginListPath = path.join(ctx.dir, "plugin-list.json");
-			t3.match(ctx.calls.loadPluginList, [[{ logger: ctx.logger, pluginListPath, skippedNpmPlugins: Map }]]);
-			const skipped = (ctx.calls.loadPluginList[0][0] as any).skippedNpmPlugins;
-			t3.strictSame(ctx.calls.loadPluginInfos, [[ctx.logger, ctx.pluginList, skipped]]);
-			t3.strictSame(ctx.calls.registerPluginMessages, [[ctx.pluginInfos]]);
-			t3.strictSame(ctx.calls.registerPluginPermissions, [[ctx.pluginInfos]]);
-			t3.strictSame(ctx.calls.addPluginConfigFields, [[ctx.pluginInfos]]);
-			t3.strictSame(ctx.calls.loadPluginMigrations, [[ctx.logger, ctx.pluginInfos]]);
+			t3.match(ctx.loadPluginList.calls, [[{ logger: ctx.logger, pluginListPath, skippedNpmPlugins: Map }]]);
+			const skipped = (ctx.loadPluginList.calls[0][0] as any).skippedNpmPlugins;
+			t3.strictSame(ctx.loadPluginInfos.calls, [[ctx.logger, ctx.pluginList, skipped]]);
+			t3.strictSame(ctx.registerPluginMessages.calls, [[ctx.pluginInfos]]);
+			t3.strictSame(ctx.registerPluginPermissions.calls, [[ctx.pluginInfos]]);
+			t3.strictSame(ctx.addPluginConfigFields.calls, [[ctx.pluginInfos]]);
+			t3.strictSame(ctx.loadPluginMigrations.calls, [[ctx.logger, ctx.pluginInfos]]);
 			t3.ok(ctx.logged("info").includes(`Loading available plugins from ${pluginListPath}`));
 		});
 		t2.test("keeps the auth secret of the config", async t3 => {
@@ -233,14 +217,14 @@ t.test("bootstrap()", async t1 => {
 		t2.test("manages the plugin list without loading plugins or the config", async t3 => {
 			const ctx = await setup(t3);
 			await ctx.run("plugin", "list");
-			t3.equal(ctx.calls.handlePluginCommand.length, 1);
-			const [logger, args, pluginList, pluginListPath] = ctx.calls.handlePluginCommand[0];
+			t3.equal(ctx.handlePluginCommand.calls.length, 1);
+			const [logger, args, pluginList, pluginListPath] = ctx.handlePluginCommand.calls[0];
 			t3.equal(logger, ctx.logger);
 			t3.match(args, { _: ["plugin", "list"] });
 			t3.equal(pluginList, ctx.pluginList);
 			t3.equal(pluginListPath, path.join(ctx.dir, "plugin-list.json"));
-			t3.equal(ctx.calls.loadPluginInfos, undefined);
-			await t3.rejects(fs.access(ctx.configPath), { code: "ENOENT" });
+			t3.same(ctx.loadPluginInfos.calls, []);
+			t3.notOk(await exists(ctx.configPath));
 		});
 	});
 
@@ -249,14 +233,14 @@ t.test("bootstrap()", async t1 => {
 			const ctx = await setup(t3);
 			await ctx.writeConfig({ "controller.name": "My Cluster" });
 			await ctx.run("config", "show", "controller.name");
-			t3.equal(ctx.calls.handleConfigCommand.length, 1);
-			const [logger, args, config, lock] = ctx.calls.handleConfigCommand[0] as any[];
+			t3.equal(ctx.handleConfigCommand.calls.length, 1);
+			const [logger, args, config, lock] = ctx.handleConfigCommand.calls[0] as any[];
 			t3.equal(logger, ctx.logger);
 			t3.match(args, { _: ["config", "show"], field: "controller.name" });
 			t3.equal(config.get("controller.name"), "My Cluster");
 			t3.equal(config.get("controller.version"), controllerVersion);
 			t3.type(lock, lib.LockFile);
-			t3.equal(ctx.calls.fromConfig, undefined);
+			t3.same(ctx.fromConfig.calls, []);
 		});
 	});
 
@@ -265,9 +249,9 @@ t.test("bootstrap()", async t1 => {
 			const ctx = await setup(t3);
 			await ctx.writeConfig();
 			await ctx.run("bootstrap", "create-admin", "Alice");
-			const users = JSON.parse(await fs.readFile(path.join(ctx.dir, "database", "users.json"), "utf8"));
+			const users = await readJson(path.join(ctx.dir, "database", "users.json"));
 			t3.match(users, [{ name: "Alice", roles: [lib.Role.DefaultAdminRoleId], is_admin: true }]);
-			await t3.rejects(fs.access(`${ctx.configPath}.lock`), { code: "ENOENT" });
+			t3.notOk(await exists(`${ctx.configPath}.lock`));
 			t3.equal(process.exitCode, undefined);
 		});
 		t2.test("makes an existing user admin", async t3 => {
@@ -275,7 +259,7 @@ t.test("bootstrap()", async t1 => {
 			await ctx.writeConfig();
 			await fs.writeFile(path.join(ctx.dir, "database", "users.json"), JSON.stringify([{ name: "Alice" }]));
 			await ctx.run("bootstrap", "create-admin", "Alice");
-			const users = JSON.parse(await fs.readFile(path.join(ctx.dir, "database", "users.json"), "utf8"));
+			const users = await readJson(path.join(ctx.dir, "database", "users.json"));
 			t3.equal(users.length, 1);
 			t3.match(users[0], { name: "Alice", is_admin: true });
 		});
@@ -285,7 +269,7 @@ t.test("bootstrap()", async t1 => {
 			await ctx.run("bootstrap", "create-admin", "");
 			t3.strictSame(ctx.logged("error"), ["name cannot be blank"]);
 			t3.equal(process.exitCode, 1);
-			await t3.rejects(fs.access(path.join(ctx.dir, "database", "users.json")), { code: "ENOENT" });
+			t3.notOk(await exists(path.join(ctx.dir, "database", "users.json")));
 		});
 	});
 
@@ -317,7 +301,7 @@ t.test("bootstrap()", async t1 => {
 			await fs.writeFile(path.join(ctx.dir, "database", "users.json"), JSON.stringify([{ name: "Alice" }]));
 			const output = path.join(ctx.dir, "ctl.json");
 			await ctx.run("bootstrap", "create-ctl-config", "Alice", "--output", output);
-			const ctlConfig = JSON.parse(await fs.readFile(output, "utf8"));
+			const ctlConfig = await readJson(output);
 			t3.equal(ctlConfig["ctl.controller_url"], "https://example.invalid/");
 			t3.match(tokenPayload(ctlConfig["ctl.controller_token"]), { aud: "user", user: "alice" });
 			if (process.platform !== "win32") {
@@ -395,21 +379,21 @@ t.test("bootstrap()", async t1 => {
 			await ctx.run("run");
 			t3.ok(ctx.logged("info").includes(`Starting Clusterio controller ${controllerVersion}`));
 			t3.equal(ctx.logged("warn").length, 0);
-			t3.equal(ctx.calls.fromConfig.length, 1);
-			const [logger, config, pluginInfos, clusterLogger, canRestart, recovery] = ctx.calls.fromConfig[0] as any[];
+			t3.equal(ctx.fromConfig.calls.length, 1);
+			const [logger, config, pluginInfos, clusterLogger, canRestart, recovery] = ctx.fromConfig.calls[0] as any[];
 			t3.equal(logger, ctx.logger);
 			t3.equal(config.get("controller.log_retention_days"), 12);
 			t3.equal(pluginInfos, ctx.pluginInfos);
 			t3.type(clusterLogger.log, "function");
 			t3.equal(canRestart, false);
 			t3.equal(recovery, false);
-			t3.equal(ctx.calls.loadPluginMigrations.length, 1);
-			await t3.resolves(fs.access(`${ctx.configPath}.lock`));
-			t3.equal(ctx.calls.start.length, 1);
-			t3.match(ctx.calls.start[0][0], { _: ["run"], canRestart: false, recovery: false });
+			t3.equal(ctx.loadPluginMigrations.calls.length, 1);
+			t3.ok(await exists(`${ctx.configPath}.lock`));
+			t3.equal(ctx.start.calls.length, 1);
+			t3.match(ctx.start.calls[0][0], { _: ["run"], canRestart: false, recovery: false });
 
-			t3.equal(ctx.calls.startLogRetention.length, 1);
-			const [retentionLogger, dirs, retentionDays] = ctx.calls.startLogRetention[0] as any[];
+			t3.equal(ctx.startLogRetention.calls.length, 1);
+			const [retentionLogger, dirs, retentionDays] = ctx.startLogRetention.calls[0] as any[];
 			t3.equal(retentionLogger, ctx.logger);
 			t3.strictSame(dirs, [path.join(ctx.dir, "logs", "cluster"), path.join(ctx.dir, "logs", "controller")]);
 			t3.equal(retentionDays(), 12);
@@ -421,24 +405,24 @@ t.test("bootstrap()", async t1 => {
 			await ctx.createAdmin();
 			await ctx.run("run", "--can-restart", "--recovery");
 			t3.strictSame(ctx.logged("warn"), ["Controller recovery mode enabled. Some features will be disabled."]);
-			t3.strictSame(ctx.calls.fromConfig[0].slice(4), [true, true]);
-			t3.equal(ctx.calls.loadPluginMigrations, undefined);
+			t3.strictSame(ctx.fromConfig.calls[0].slice(4), [true, true]);
+			t3.same(ctx.loadPluginMigrations.calls, []);
 		});
 		t2.test("exits when no users are loaded", async t3 => {
 			const ctx = await setup(t3);
 			await ctx.writeConfig();
 			await ctx.run("run");
-			t3.strictSame(ctx.calls.exit, [[1]]);
+			t3.strictSame(ctx.exit.calls, [[1]]);
 			t3.equal(ctx.logged("fatal")[0], "Cannot start controller, no users loaded.\n" +
 				"Try `npx clusteriocontroller bootstrap create-admin <username>`");
-			t3.equal(ctx.calls.start, undefined);
+			t3.same(ctx.start.calls, []);
 		});
 		t2.test("starts without users with --no-check-user-count", async t3 => {
 			const ctx = await setup(t3);
 			await ctx.writeConfig();
 			await ctx.run("run", "--no-check-user-count");
-			t3.equal(ctx.calls.exit, undefined);
-			t3.equal(ctx.calls.start.length, 1);
+			t3.same(ctx.exit.calls, []);
+			t3.equal(ctx.start.calls.length, 1);
 		});
 		for (const [signal, name] of [["SIGINT", "interrupt"], ["SIGTERM", "termination"]] as const) {
 			t2.test(`stops the controller on ${signal}`, async t3 => {
@@ -448,7 +432,7 @@ t.test("bootstrap()", async t1 => {
 				await ctx.run("run");
 				const handler = process.listeners(signal).at(-1) as () => void;
 				handler();
-				t3.equal(ctx.calls.stop.length, 1);
+				t3.equal(ctx.stop.calls.length, 1);
 				t3.ok(ctx.logged("info").includes(`Caught ${name}, shutting down`));
 			});
 		}
@@ -459,7 +443,7 @@ t.test("bootstrap()", async t1 => {
 			await ctx.run("run");
 			const handler = process.listeners("SIGHUP").at(-1) as () => void;
 			handler();
-			t3.equal(ctx.calls.stop.length, 1);
+			t3.equal(ctx.stop.calls.length, 1);
 			t3.ok(ctx.logged("info").includes("Terminal closed, shutting down"));
 		});
 	});
@@ -473,8 +457,8 @@ t.test("bootstrap()", async t1 => {
 			t3.equal(process.exitCode, 1);
 		});
 		t2.test("reports an InstallationError", async t3 => {
-			const error = Object.assign(new Error("not installed"), { code: "InstallationError" });
-			const ctx = await setup(t3, { libOverrides: { loadPluginInfos: async () => { throw error; } } });
+			const ctx = await setup(t3);
+			ctx.loadPluginInfos.error = errorWithCode("not installed", "InstallationError");
 			await ctx.run("run");
 			t3.match(ctx.logged("fatal"), [/Unable to start controller[^]*Error: not installed/]);
 			t3.equal(process.exitCode, 1);
@@ -482,7 +466,8 @@ t.test("bootstrap()", async t1 => {
 		t2.test("reports a PluginError with the plugin name and original stack", async t3 => {
 			const original = new Error("plugin broke");
 			const error = new lib.PluginError("some_plugin", original);
-			const ctx = await setup(t3, { libOverrides: { loadPluginInfos: async () => { throw error; } } });
+			const ctx = await setup(t3);
+			ctx.loadPluginInfos.error = error;
 			await ctx.run("run");
 			t3.equal(ctx.logged("fatal").length, 1);
 			t3.match(ctx.logged("fatal")[0], "some_plugin plugin threw an unexpected error");
@@ -491,7 +476,8 @@ t.test("bootstrap()", async t1 => {
 		});
 		t2.test("reports an unexpected error", async t3 => {
 			const error = new Error("something else");
-			const ctx = await setup(t3, { libOverrides: { loadPluginInfos: async () => { throw error; } } });
+			const ctx = await setup(t3);
+			ctx.loadPluginInfos.error = error;
 			await ctx.run("run");
 			t3.equal(ctx.logged("fatal").length, 1);
 			t3.match(ctx.logged("fatal")[0], "Unexpected error occurred while starting controller");
@@ -526,10 +512,8 @@ t.test("metrics", async t1 => {
 		await ctx.createAdmin();
 		await ctx.run("run");
 		const controller = ctx.controllers[0];
-		controller.hosts.records.set(new HostRecord(7, "host seven", "2.0.0", new Map()));
-		controller.instances.records.set(new InstanceRecord(new lib.InstanceConfig("controller", {
-			"instance.id": 9, "instance.name": "nine", "instance.assigned_host": 7,
-		}), "stopped"));
+		addHost(controller, 7, { name: "host seven" });
+		addInstance(controller, 9, { hostId: 7, config: { "instance.name": "nine" } });
 		// Only the pending request counts are read from connections
 		controller.wsServer.hostConnections.set(1, { pendingRequestCount: 2 } as any);
 		controller.wsServer.hostConnections.set(2, { pendingRequestCount: 3 } as any);
