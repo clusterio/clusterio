@@ -10,7 +10,7 @@ import {
 	_loadLayeredIcon, _loadSimpleIcon,
 } from "../dist/node/src/export.js";
 import { definesPrototypesFallback } from "../dist/node/src/export_fallback.js";
-import { nullLogger } from "@clusterio/lib/testing";
+import { captureConsole, collect, interceptCalls, recordingLogger, zipBuffer } from "@clusterio/lib/testing";
 
 const deflate = util.promisify(zlib.deflate);
 const inflate = util.promisify(zlib.inflate);
@@ -114,17 +114,6 @@ function pixelOf(image: Image, x: number, y: number) {
 	return [...image.bitmap.data.subarray(index, index + 4)];
 }
 
-async function zipBuffer(files: [string, string | Buffer][]) {
-	const writer = new lib.ZipWriter();
-	const chunks: Buffer[] = [];
-	writer.outputStream.on("data", data => chunks.push(data));
-	for (const [name, content] of files) {
-		await writer.addBuffer(Buffer.from(content), name);
-	}
-	await writer.end();
-	return Buffer.concat(chunks);
-}
-
 async function writeFiles(dir: string, files: Record<string, string | Buffer>) {
 	for (const [name, content] of Object.entries(files)) {
 		await fs.mkdir(path.dirname(path.join(dir, name)), { recursive: true });
@@ -141,14 +130,6 @@ async function writeInstall(dir: string, version: string, full: boolean) {
 		...(full ? { "data/base/graphics/icons/red.png": await solid(64, red) } : {}),
 	});
 	return path.join(dir, "data");
-}
-
-interface Fixture {
-	server: FactorioServer;
-	modsDir: string;
-	warn: () => { args: any[] }[];
-	info: () => { args: any[] }[];
-	error: () => { args: any[] }[];
 }
 
 /** A 2.0.0 server with a full install and a mymod_1.0.0.zip mod */
@@ -170,15 +151,11 @@ async function setupServer(t1: Test, options: { full?: boolean, extraInstalls?: 
 		["mymod_1.0.0/locale/en/readme.txt", "[test]\nignored=1\n"],
 		["mymod_1.0.0/locale/de/mymod.cfg", "[test]\nmod-a=zwei\n"],
 	]));
-	const logger = nullLogger();
+	const { logger, messages } = recordingLogger();
 	const server = new FactorioServer(factorioDir, writeDir, dataDir, "2.0.0", { logger, rconPassword: "test" });
 	return {
-		server,
-		modsDir,
-		warn: t1.capture(logger, "warn"),
-		info: t1.capture(logger, "info"),
-		error: t1.capture(logger, "error"),
-	} as Fixture;
+		server, modsDir, warn: () => messages("warn"), info: () => messages("info"), error: () => messages("error"),
+	};
 }
 
 function output(message: string, format = "seconds") {
@@ -195,9 +172,9 @@ interface RunOptions {
 
 /** Mock the Factorio run by emitting what the export mod sends */
 function mockFactorioRun(t1: Test, server: FactorioServer, options: RunOptions) {
-	t1.capture(console, "log");
-	const kill = t1.capture(server, "kill", async () => {});
-	const start = t1.capture(server, "startScenario", async () => {
+	captureConsole(t1, ["log"]);
+	const kill = interceptCalls(t1, server, "kill");
+	const start = interceptCalls(t1, server, "startScenario", async () => {
 		await options.during?.();
 		for (const name of options.modOrder ?? ["core", "base"]) {
 			server.emit("output", output(`Checksum of ${name}: 1234`), "");
@@ -215,10 +192,7 @@ function mockFactorioRun(t1: Test, server: FactorioServer, options: RunOptions) 
 
 /** Read the files of the export zip */
 async function readExport(zip: Awaited<ReturnType<typeof exportData>>) {
-	const chunks: Buffer[] = [];
-	for await (const data of zip.outputStream) {
-		chunks.push(data as Buffer);
-	}
+	const chunks = await collect(zip.outputStream as AsyncIterable<Buffer>);
 	const archive = await lib.ZipArchive.fromBuffer(Buffer.concat(chunks));
 	try {
 		const files: Record<string, Buffer> = {};
@@ -308,11 +282,11 @@ t.test("exportData()", async t1 => {
 		t2.same(sheet.pixel(95, 31), blue);
 		t2.same(sheet.pixel(96, 0), clear);
 
-		t2.same(error().map(c => c.args[0]), ["Unable to find unknown in settings prototypes"]);
-		t2.match(warn().map(c => c.args[0]), [
+		t2.same(error(), ["Unable to find unknown in settings prototypes"]);
+		t2.match(warn(), [
 			/^1 icon files of the base game were not found in .*2\.0\.0\/data, icons using them were not exported\.$/,
 		]);
-		t2.same(info().map(c => c.args[0]), [
+		t2.same(info(), [
 			"Exported 3 item icons", "Exported 1 fluid icons", "Exported 0 recipe icons",
 			"Export complete: 3 icons on 1 row(s)",
 		]);
@@ -333,8 +307,8 @@ t.test("exportData()", async t1 => {
 			},
 		});
 		await readExport(await exportData(server));
-		t2.same(start().map(c => c.args), [["base/freeplay"]]);
-		t2.equal(kill().length, 1);
+		t2.same(start.calls, [["base/freeplay"]]);
+		t2.equal(kill.calls.length, 1);
 		t2.equal(info.factorio_version, "2.0");
 		t2.same(info.dependencies.sort(), ["? dirmod", "? mymod"]);
 		t2.same((await fs.readdir(modsDir)).sort(), ["dirmod_0.1.0", "mod-list.json", "mymod_1.0.0.zip"]);
@@ -388,7 +362,7 @@ t.test("exportData()", async t1 => {
 		const sheet = await decodePng(files["export/spritesheet.png"]);
 		t2.same([sheet.width, sheet.height], [1024, 1]);
 		t2.same(json(files["export/metadata.json"]), { item: [{ name: "iron", type: "item" }] });
-		t2.same(info().map(c => c.args[0]), ["Exported 0 item icons", "Export complete: 0 icons on 0 row(s)"]);
+		t2.same(info(), ["Exported 0 item icons", "Export complete: 0 icons on 0 row(s)"]);
 	});
 	t1.test("grows the spritesheet by a row past 32 icons", async t2 => {
 		const { server, info } = await setupServer(t2);
@@ -405,7 +379,7 @@ t.test("exportData()", async t1 => {
 		t2.same(sheet.pixel(0, 32), blue);
 		t2.same(sheet.pixel(32, 32), clear);
 		t2.same(json(files["export/metadata.json"]).item[32].icon, { x: 0, y: 32, size: 32, path: blueIcon });
-		t2.equal(info().at(-1)!.args[0], "Export complete: 33 icons on 2 row(s)");
+		t2.equal(info().at(-1), "Export complete: 33 icons on 2 row(s)");
 	});
 	t1.test("reads base game icons from a full install on a headless server", async t2 => {
 		const { server, warn } = await setupServer(t2, { full: false, extraInstalls: [["2.0.7", true]] });
@@ -419,7 +393,7 @@ t.test("exportData()", async t1 => {
 		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron", icon: redIcon }] });
 		const files = await readExport(await exportData(server));
 		t2.same(json(files["export/metadata.json"]).item, [{ name: "iron", type: "item" }]);
-		const messages = warn().map(c => c.args[0]);
+		const messages = warn();
 		t2.equal(messages.length, 1);
 		t2.match(messages[0], "1 icon files of the base game were not found in ");
 		t2.match(messages[0], "The headless build of Factorio has no graphics and no full install was found " +
@@ -439,8 +413,8 @@ t.test("exportData()", async t1 => {
 	});
 	t1.test("removes the export mod when Factorio fails", async t2 => {
 		const { server, modsDir } = await setupServer(t2);
-		t2.capture(console, "log");
-		t2.intercept(server, "startScenario", { value: async () => { throw new Error("spawn failed"); } });
+		captureConsole(t2, ["log"]);
+		interceptCalls(t2, server, "startScenario").error = new Error("spawn failed");
 		await t2.rejects(exportData(server), new Error("spawn failed"));
 		t2.same(await fs.readdir(modsDir), ["mymod_1.0.0.zip"]);
 	});
@@ -471,7 +445,7 @@ t.test("exportLocale()", async t1 => {
 			server, new Map([["gone", "1.0.0"], ...modVersions]), new Map(), ["base", "gone", "mymod"], "en",
 		);
 		t2.same(locale.get("test.mod-a"), "2");
-		t2.same(warn().map(c => c.args[0]), ["Skipping locale of gone, its mod zip was not found"]);
+		t2.same(warn(), ["Skipping locale of gone, its mod zip was not found"]);
 	});
 	t1.test("reads the given language", async t2 => {
 		const { server, modsDir } = await setupServer(t2);
@@ -510,7 +484,7 @@ t.test("exportIcons()", async t1 => {
 			["first", true], ["no-layers", false], ["unknown-mod", false], ["directory", false],
 			["bad-path", false], ["last", true],
 		]);
-		t2.match(warn().map(c => c.args[0]), [
+		t2.match(warn(), [
 			/^Skipping icon of item no-layers: /,
 			"Skipping icon of item unknown-mod: Got path for unknown mod unknown",
 			/^Skipping icon of item directory: EISDIR/,
@@ -740,7 +714,7 @@ t.test("checkMissingBuiltinIcons()", async t1 => {
 			["__some_mod__/graphics/icons/d.png", null],
 			["bad-path.png", null],
 		]));
-		t2.same(warn().map(c => c.args[0]), [
+		t2.same(warn(), [
 			`3 icon files of the base game were not found in ${server.dataPath()} or /full/data, ` +
 			"icons using them were not exported.",
 		]);

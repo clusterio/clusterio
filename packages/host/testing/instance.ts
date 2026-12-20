@@ -21,19 +21,43 @@ export interface CapturedLog {
 	restore: () => void,
 }
 
+/**
+ * Stand-in for the host of an instance, with the fields Instance reads: a
+ * logger, a host config, empty user lists, no server plugins and a
+ * connector that is connected.
+ *
+ * @param fields - Fields to add or override, such as methods the code under test calls.
+ */
+export function mockHost(fields: Record<string, unknown> = {}) {
+	const connector = { connected: true, hasSession: true };
+	return {
+		logger: nullLogger(),
+		_crashRetryAttempts: new Map(),
+		_shuttingDown: false,
+		connector,
+		get connected() { return connector.connected; },
+		config: new lib.HostConfig("host"),
+		adminlist: new Set<string>(),
+		banlist: new Map<string, string>(),
+		whitelist: new Set<string>(),
+		serverPlugins: new Map(),
+		recoveryMode: false,
+		...fields,
+	} as unknown as Host;
+}
+
 export type SetupInstanceOptions = {
 	/** Called with the instance config before the instance is created */
 	configure?: (config: lib.InstanceConfig) => void,
 	/** Config to use instead of a new one named test */
 	config?: lib.InstanceConfig,
-	/**
-	 * Host to create the instance on, defaults to a stub whose connector
-	 * is connected. Set hostConnector.connected to false to disconnect it.
-	 */
+	/** Host to create the instance on, defaults to mockHost(hostFields) */
 	host?: Host,
+	/** Fields to add to or override in the default host, see mockHost */
+	hostFields?: Record<string, unknown>,
 	/** Connector to the host, defaults to one paired with a recorder */
 	connector?: lib.VirtualConnector,
-	/** Instance directory, defaults to a test dir */
+	/** Instance directory, defaults to a test dir with an empty saves directory */
 	dir?: string,
 	/** Instance class to construct, such as a copy loaded with t.mockImport */
 	Instance?: typeof Instance,
@@ -50,7 +74,7 @@ export type SetupInstanceOptions = {
  * @returns the instance, its server, the messages it sent and its logs.
  */
 export function setupInstance(t: Test, options: SetupInstanceOptions = {}) {
-	const dir = options.dir ?? t.testdir();
+	const dir = options.dir ?? t.testdir({ saves: {} });
 	let config = options.config;
 	if (!config) {
 		config = new lib.InstanceConfig("host");
@@ -70,17 +94,9 @@ export function setupInstance(t: Test, options: SetupInstanceOptions = {}) {
 	const sent: lib.Message[] = [];
 	connector.other.on("message", message => { sent.push(message); });
 
-	/** Connection state of the default host, set connected to false to disconnect it */
-	const hostConnector: { connected: boolean, hasSession: boolean } = options.host
-		? options.host.connector as any
-		: { connected: true, hasSession: true };
-	const host = options.host ?? {
-		logger: nullLogger(),
-		_crashRetryAttempts: new Map(),
-		_shuttingDown: false,
-		connector: hostConnector,
-		get connected() { return hostConnector.connected; },
-	} as unknown as Host;
+	const host = options.host ?? mockHost(options.hostFields);
+	/** Connection state of the host, set connected to false to disconnect the default one */
+	const hostConnector = host.connector as unknown as { connected: boolean, hasSession: boolean };
 	const instance = new (options.Instance ?? Instance)(host, connector, dir, config, server);
 	// Not awaited by notifyExit, so writing it would race the test dir removal
 	t.intercept(instance, "_saveStats", { value: async () => {} });
@@ -91,14 +107,19 @@ export function setupInstance(t: Test, options: SetupInstanceOptions = {}) {
 		verbose: t.capture(instance.logger, "verbose"),
 	};
 
-	/** Statuses the instance has reported to the controller */
-	function statuses() {
+	/** Events of a class the instance has sent, in order */
+	function events<T>(Class: { new(...args: any[]): T, name: string }): T[] {
 		return sent
-			.filter((m: any) => m.type === "event" && m.name === lib.InstanceStatusChangedEvent.name)
-			.map((m: any) => m.data.status);
+			.filter((m: any) => m.type === "event" && m.name === Class.name)
+			.map((m: any) => m.data);
 	}
 
-	return { instance, server, host, hostConnector, dir, sent, statuses, logs };
+	/** Statuses the instance has reported to the controller */
+	function statuses() {
+		return events(lib.InstanceStatusChangedEvent).map(event => event.status);
+	}
+
+	return { instance, server, host, hostConnector, dir, sent, events, statuses, logs };
 }
 
 export type SetupInstancePluginOptions = SetupInstanceOptions & {

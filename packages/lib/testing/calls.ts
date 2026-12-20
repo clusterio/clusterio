@@ -192,3 +192,15 @@ export function interceptRcon(t: Test, target: RconTarget) {
 	});
 	return rcon;
 }
+
+/**
+ * Copy of an object with every own property enumerable. t.intercept and
+ * interceptCalls make the method they replace non-enumerable, and
+ * t.mockImport only sees enumerable properties of the mocks it gets.
+ *
+ * @param object - Object with intercepted methods, such as a copy of a module.
+ * @returns plain object with the same properties.
+ */
+export function plainCopy<T extends object>(object: T): T {
+	return Object.fromEntries(Object.getOwnPropertyNames(object).map(name => [name, (object as any)[name]])) as T;
+}

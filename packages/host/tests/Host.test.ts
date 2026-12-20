@@ -2,8 +2,6 @@ import t, { type Test } from "tap";
 import dgram from "node:dgram";
 import events from "node:events";
 import fs from "node:fs/promises";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,9 +11,11 @@ import Host, { _discoverInstances } from "../dist/node/src/Host.js";
 import Instance from "../dist/node/src/Instance.js";
 import type InstanceConnection from "../dist/node/src/InstanceConnection.js";
 import { setupHost, type setupInstance } from "@clusterio/host/testing";
-import { addr, nullLogger } from "@clusterio/lib/testing";
+import {
+	addr, deferred, errorWithCode, inTestdir, interceptRcon, keepExitCode, mockFetch, nullLogger, pluginInfo,
+	readJson, recordingLogger, serveHttp, settle, zipBuffer,
+} from "@clusterio/lib/testing";
 
-const tick = () => new Promise(resolve => setImmediate(resolve));
 const unassign = (id: number) => new lib.InstanceUnassignInternalRequest(id);
 const hostPackagePath = fileURLToPath(import.meta.resolve("@clusterio/host/package.json"));
 const hostVersion: string = JSON.parse(await fs.readFile(hostPackagePath, "utf8")).version;
@@ -27,38 +27,18 @@ const pluginDir = t.testdir({
 	"package.json": JSON.stringify({ version: "1.0.0" }),
 	"plugin.js": "export default function({ host, plugin }) { host.loadedBy = [...host.loadedBy ?? [], plugin.name]; }",
 });
-function pluginInfo(name: string, extra: Record<string, unknown> = {}) {
-	return {
-		name, title: name, version: "1.0.0", requirePath: pluginDir,
-		packagePath: path.join(pluginDir, "package.json"), ...extra,
-	} as unknown as lib.PluginNodeEnvInfo;
-}
-const hostPlugin = pluginInfo("taph_host", {
+const localPlugin = (name: string, extra: Record<string, unknown> = {}) => pluginInfo(name, {
+	version: "1.0.0", requirePath: pluginDir, packagePath: path.join(pluginDir, "package.json"), ...extra,
+});
+const hostPlugin = localPlugin("taph_host", {
 	hostEntrypoint: "plugin.js",
 	hostConfigFields: { "taph_host.object": { type: "object", initialValue: {} } },
 });
-const instancePlugin = pluginInfo("taph_instance", { instanceEntrypoint: "plugin.js" });
-const disabledPlugin = pluginInfo("taph_disabled", { hostEntrypoint: "plugin.js" });
-const controllerPlugin = pluginInfo("taph_controller", { controllerEntrypoint: "plugin.js" });
+const instancePlugin = localPlugin("taph_instance", { instanceEntrypoint: "plugin.js" });
+const disabledPlugin = localPlugin("taph_disabled", { hostEntrypoint: "plugin.js" });
+const controllerPlugin = localPlugin("taph_controller", { controllerEntrypoint: "plugin.js" });
 lib.addPluginConfigFields([hostPlugin, instancePlugin, disabledPlugin, controllerPlugin]);
 const pluginField = (name: string) => name as keyof lib.HostConfigFields;
-
-/**
- * Record what the host sends to the controller
- *
- * @param reply - Value returned for each message sent.
- * @returns the messages sent.
- */
-function interceptSend(tt: Test, host: Host, reply: (message: any) => unknown = () => undefined) {
-	const sent: any[] = [];
-	tt.intercept(host, "send", {
-		value: (message: any) => {
-			sent.push(message);
-			return reply(message);
-		},
-	});
-	return sent;
-}
 
 /** Save list updates sent as [instanceId, sorted save names] */
 function saveLists(sent: any[]) {
@@ -77,69 +57,25 @@ async function writeSaves(dir: string, id: number, saves: Record<string, string>
 	return savesDir;
 }
 
-/** Serve requests on a local port, returns the URL to it */
-async function httpServer(tt: Test, handler: http.RequestListener) {
-	const server = http.createServer(handler);
-	server.listen(0, "127.0.0.1");
-	await events.once(server, "listening");
-	tt.teardown(() => {
-		server.closeAllConnections();
-		server.close();
-	});
-	return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-}
-
-/**
- * Run the test in a new working directory under dir, npm operations put their lock file there
- *
- * @param dir - Test dir to create the working directory in.
- * @param files - Files to write to the working directory.
- */
-async function inTestDir(tt: Test, dir: string, files: Record<string, string> = {}) {
-	const cwdDir = path.join(dir, "cwd");
-	await fs.mkdir(cwdDir);
-	for (const [name, content] of Object.entries(files)) {
-		await fs.writeFile(path.join(cwdDir, name), content);
-	}
-	const cwd = process.cwd();
-	process.chdir(cwdDir);
-	tt.teardown(() => process.chdir(cwd));
-}
-
-function errorWithCode(code: string) {
-	return Object.assign(new Error(`${code}: failed`), { code });
-}
-
-async function zipBuffer(files: [string, string][]) {
-	const writer = new lib.ZipWriter();
-	const chunks: Buffer[] = [];
-	writer.outputStream.on("data", chunk => chunks.push(chunk));
-	for (const [name, content] of files) {
-		await writer.addBuffer(Buffer.from(content), name);
-	}
-	await writer.end();
-	return Buffer.concat(chunks);
-}
-
 async function modZip(name: string, version: string) {
 	const info = { name, version, title: name, author: "Author", factorio_version: "2.0" };
 	return zipBuffer([[`${name}_${version}/info.json`, JSON.stringify(info)]]);
 }
 
 /** Give the host a mod store and a controller serving the given mod zip for any stream */
-async function setupMod(tt: Test, { host, dir }: ReturnType<typeof setupHost>, served: () => Promise<Buffer>) {
+async function setupMod(tt: Test, { host, dir, send }: ReturnType<typeof setupHost>, served: () => Promise<Buffer>) {
 	const modsDir = path.join(dir, "mods");
 	await fs.mkdir(modsDir);
 	host.modStore = new lib.ModStore(nullLogger(), modsDir, new Map());
 	const downloads: string[] = [];
-	const url = await httpServer(tt, (req, res) => {
+	const url = await serveHttp(tt, (req, res) => {
 		downloads.push(req.url!);
 		served().then(body => res.end(body), () => { res.statusCode = 500; res.end(); });
 	});
 	host.config.set("host.controller_url", url);
 	// Stream IDs are the mod name
-	const sent = interceptSend(tt, host, message => Promise.resolve(`stream-${message.name}`));
-	return { modsDir, downloads, sent };
+	send.respond = (message: any) => Promise.resolve(`stream-${message.name}`);
+	return { modsDir, downloads };
 }
 
 function modRecord(name: string, version: string, sha1?: string) {
@@ -158,7 +94,7 @@ function interceptStart(tt: Test, { instance, server }: ReturnType<typeof setupI
 	tt.intercept(instance, "sendSaveListUpdate", { value: async () => {} });
 	tt.intercept(server, "start", { value: async () => { server._state = "running"; } });
 	tt.intercept(server, "disableAchievements", { value: async () => false });
-	tt.intercept(server, "sendRcon", { value: async () => "" });
+	interceptRcon(tt, server);
 	return tt.intercept(server, "stop", {
 		value: async () => {
 			server._state = "stopped";
@@ -170,16 +106,14 @@ function interceptStart(tt: Test, { instance, server }: ReturnType<typeof setupI
 /** Start an instance and hold it in prepare until the returned function is called */
 async function setupHeldStart(tt: Test, made: ReturnType<typeof setupInstance>) {
 	const stop = interceptStart(tt, made);
-	let finishPrepare!: () => void;
-	tt.intercept(made.instance, "prepare", {
-		value: () => new Promise<void>(resolve => { finishPrepare = resolve; }),
-	});
+	const prepared = deferred();
+	tt.intercept(made.instance, "prepare", { value: () => prepared.promise });
 	const started = made.instance._startSave();
-	await tick();
+	await settle();
 	return {
 		stop,
 		async finish() {
-			finishPrepare();
+			prepared.resolve();
 			await started;
 		},
 	};
@@ -197,7 +131,7 @@ t.test("Host", async t1 => {
 			assign(7);
 			const release = holdStarts();
 			const connecting = host._connectInstance(7);
-			await tick();
+			await settle();
 			t3.equal(host.instanceStatus(7), "starting");
 			release();
 			await connecting;
@@ -256,7 +190,7 @@ t.test("Host", async t1 => {
 			assign(7);
 			const release = holdStarts();
 			const connecting = host._connectInstance(7);
-			await tick();
+			await settle();
 			const unassigned = host.handleInstanceUnassignInternalRequest(unassign(7));
 			release();
 			await connecting;
@@ -297,7 +231,7 @@ t.test("Host", async t1 => {
 				made.server._state = "running";
 				made.instance.notifyStatus(status);
 				const unassigned = host.handleInstanceUnassignInternalRequest(unassign(7));
-				await tick();
+				await settle();
 				t3.equal(host.assignedInstances.has(7), true, "waits for the status to settle");
 				made.instance.notifyStatus("running");
 				await unassigned;
@@ -333,14 +267,13 @@ t.test("Host", async t1 => {
 
 	t1.test("constructor()", async t2 => {
 		t2.test("sends a host update when the name or public address changes", async t3 => {
-			const { host } = setupHost(t3);
-			const sent = interceptSend(t3, host);
+			const { host, sent } = setupHost(t3);
 			const changes: unknown[][] = [];
 			host.hooks.hostConfigFieldChanged.attach("test", async (...args) => { changes.push(args); });
 			host.config.set("host.name", "renamed");
 			host.config.set("host.public_address", "example.com");
 			host.config.set("host.max_reconnect_delay", 5);
-			t3.same(sent.map(message => message.update), [
+			t3.same(sent().map(message => message.update), [
 				new lib.HostInfoUpdate("renamed", "localhost"),
 				new lib.HostInfoUpdate("renamed", "example.com"),
 			]);
@@ -357,41 +290,37 @@ t.test("Host", async t1 => {
 
 		t2.test("on connect", async t3 => {
 			t3.test("sends a host update and updates instances", async t4 => {
-				const { host } = setupHost(t4);
-				const sent = interceptSend(t4, host);
+				const { host, sent } = setupHost(t4);
 				const updates = t4.capture(host, "updateInstances", async () => {});
 				host.connector.emit("connect", {});
-				t4.same(sent.map(message => message.constructor), [lib.HostInfoUpdateEvent]);
+				t4.same(sent().map(message => message.constructor), [lib.HostInfoUpdateEvent]);
 				t4.equal(updates().length, 1);
 			});
 			t3.test("does nothing while shutting down", async t4 => {
-				const { host } = setupHost(t4);
-				const sent = interceptSend(t4, host);
+				const { host, sent } = setupHost(t4);
 				const updates = t4.capture(host, "updateInstances", async () => {});
 				host._shuttingDown = true;
 				host.connector.emit("connect", {});
-				t4.same(sent, []);
+				t4.same(sent(), []);
 				t4.equal(updates().length, 0);
 			});
 			t3.test("ignores a session lost while updating instances", async t4 => {
-				const { host } = setupHost(t4);
+				const { host, log } = setupHost(t4);
 				t4.intercept(host, "updateInstances", { value: async () => { throw new lib.SessionLost("lost"); } });
 				const shutdowns = t4.capture(host, "shutdown", async () => {});
-				const fatals = t4.capture(host.logger, "fatal");
 				host.connector.emit("connect", {});
-				await tick();
+				await settle();
 				t4.equal(shutdowns().length, 0);
-				t4.same(fatals(), []);
+				t4.same(log.messages("fatal"), []);
 			});
 			t3.test("shuts down on other errors updating instances", async t4 => {
-				const { host } = setupHost(t4);
+				const { host, log } = setupHost(t4);
 				t4.intercept(host, "updateInstances", { value: async () => { throw new Error("broken"); } });
 				const shutdowns = t4.capture(host, "shutdown", async () => {});
-				const fatals = t4.capture(host.logger, "fatal");
 				host.connector.emit("connect", {});
-				await tick();
+				await settle();
 				t4.equal(shutdowns().length, 1);
-				t4.match(fatals.args(), [[/^Unexpected error updating instances:\nError: broken/]]);
+				t4.match(log.messages("fatal"), [/^Unexpected error updating instances:\nError: broken/]);
 			});
 		});
 
@@ -416,32 +345,29 @@ t.test("Host", async t1 => {
 				t4.equal(shutdowns().length, 0);
 			});
 			t3.test("shuts down if reconnecting fails", async t4 => {
-				const { host } = setupHost(t4);
+				const { host, log } = setupHost(t4);
 				const shutdowns = t4.capture(host, "shutdown", async () => {});
 				t4.intercept(host.connector, "connect", { value: async () => { throw new Error("refused"); } });
-				const fatals = t4.capture(host.logger, "fatal");
 				host._disconnecting = true;
 				host.connector.emit("close");
-				await tick();
-				t4.match(fatals.args(), [[/^Unexpected error reconnecting to controller:\nError: refused/]]);
+				await settle();
+				t4.match(log.messages("fatal"), [/^Unexpected error reconnecting to controller:\nError: refused/]);
 				t4.equal(shutdowns().length, 1);
 			});
 			t3.test("shuts down when the connection closes unexpectedly", async t4 => {
-				const { host } = setupHost(t4);
+				const { host, log } = setupHost(t4);
 				const shutdowns = t4.capture(host, "shutdown", async () => {});
-				const fatals = t4.capture(host.logger, "fatal");
 				host.connector.emit("close");
-				t4.same(fatals.args(), [["Controller connection was unexpectedly closed"]]);
+				t4.same(log.messages("fatal"), ["Controller connection was unexpectedly closed"]);
 				t4.equal(shutdowns().length, 1);
 			});
 		});
 
 		t2.test("shuts down on a connector error", async t3 => {
-			const { host } = setupHost(t3);
+			const { host, log } = setupHost(t3);
 			const shutdowns = t3.capture(host, "shutdown", async () => {});
-			const fatals = t3.capture(host.logger, "fatal");
 			host.connector.emit("error", new Error("bad token"));
-			t3.same(fatals.args(), [["bad token"]]);
+			t3.same(log.messages("fatal"), ["bad token"]);
 			t3.equal(shutdowns().length, 1);
 		});
 		t2.test("passes connection events on to instances and plugins", async t3 => {
@@ -472,13 +398,12 @@ t.test("Host", async t1 => {
 			t3.same((host as any).loadedBy, ["taph_host"], "only host entrypoints run on the host");
 		});
 		t2.test("loads nothing in recovery mode", async t3 => {
-			const { host } = setupHost(t3);
+			const { host, log } = setupHost(t3);
 			host.pluginInfos = [hostPlugin];
 			host.recoveryMode = true;
-			const warnings = t3.capture(host.logger, "warn");
 			await host.loadPlugins();
 			t3.same([...host.loadedPlugins], []);
-			t3.same(warnings.args(), [["Recovery | force disabled plugin taph_host"]]);
+			t3.same(log.messages("warn"), ["Recovery | force disabled plugin taph_host"]);
 		});
 	});
 
@@ -535,11 +460,10 @@ t.test("Host", async t1 => {
 		/** Host which can restart, with process.exitCode restored after the test */
 		async function restartable(tt: Test) {
 			const made = setupHost(tt);
-			await inTestDir(tt, made.dir);
+			inTestdir(tt);
 			made.host.canRestart = true;
 			made.host.config.set("host.version", hostVersion);
-			const exitCode = process.exitCode;
-			tt.teardown(() => { process.exitCode = exitCode; });
+			keepExitCode(tt);
 			const shutdowns = tt.capture(made.host, "shutdown", async () => {});
 			return { ...made, shutdowns };
 		}
@@ -734,9 +658,9 @@ t.test("Host", async t1 => {
 		t2.test("downloads the mod from the controller stream", async t3 => {
 			const made = setupHost(t3);
 			const { host } = made;
-			const { modsDir, downloads, sent } = await setupMod(t3, made, () => modZip("a", "1.0.0"));
+			const { modsDir, downloads } = await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			const modInfo = await host.downloadMod(modRecord("a", "1.0.0"));
-			t3.same(sent, [new lib.ModDownloadRequest("a", "1.0.0" as lib.SourceVersion, undefined)]);
+			t3.same(made.sent(), [new lib.ModDownloadRequest("a", "1.0.0" as lib.SourceVersion, undefined)]);
 			t3.same(downloads, ["/api/stream/stream-a"]);
 			t3.equal(modInfo.filename, "a_1.0.0.zip");
 			t3.equal(host.modStore.getMod("a", "1.0.0" as lib.SourceVersion), modInfo);
@@ -792,14 +716,13 @@ t.test("Host", async t1 => {
 		});
 		t2.test("replaces a broken zip in the mods folder", async t3 => {
 			const made = setupHost(t3);
-			const { host } = made;
+			const { host, log } = made;
 			const { modsDir, downloads } = await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			await fs.writeFile(path.join(modsDir, "a_1.0.0.zip"), "not a zip");
-			const errors = t3.capture(host.logger, "error");
 			const modInfo = await host.fetchMod(modRecord("a", "1.0.0"));
 			t3.equal(modInfo.filename, "a_1.0.0.zip");
 			t3.equal(downloads.length, 1);
-			t3.match(errors.args(), [[/^Error loading mod a 1\.0\.0: /]]);
+			t3.match(log.messages("error"), [/^Error loading mod a 1\.0\.0: /]);
 		});
 	});
 
@@ -820,8 +743,7 @@ t.test("Host", async t1 => {
 			return new lib.InstanceAssignInternalRequest(id, config.toRemote("host"));
 		}
 		t2.test("creates a new instance folder", async t3 => {
-			const { host, dir } = setupHost(t3);
-			const sent = interceptSend(t3, host);
+			const { host, dir, sent } = setupHost(t3);
 			await host.handleInstanceAssignInternalRequest(
 				assignRequest(1, "new", { "factorio.version": "2.0.0", "factorio.game_port": 34197 })
 			);
@@ -830,16 +752,15 @@ t.test("Host", async t1 => {
 			t3.equal(host.assignedInstances.get(1), host.discoveredInstances.get(1));
 			await fs.access(path.join(instancePath, "saves"));
 			await fs.access(path.join(instancePath, "script-output"));
-			const saved = JSON.parse(await fs.readFile(path.join(instancePath, "instance.json"), "utf8"));
+			const saved = await readJson(path.join(instancePath, "instance.json"));
 			t3.match(saved, { ...Host.instanceConfigWarning, "instance.id": 1, "instance.name": "new" });
-			t3.same(sent, [
+			t3.same(sent(), [
 				new lib.InstanceStatusChangedEvent(1, "stopped", 34197, "2.0.0"),
 				new lib.InstanceSaveDetailsUpdatesEvent([], 1),
 			]);
 		});
 		t2.test("assigns a discovered instance and recreates missing folders", async t3 => {
 			const { host, dir } = setupHost(t3);
-			interceptSend(t3, host);
 			const instancePath = path.join(dir, "existing");
 			await fs.mkdir(instancePath);
 			const config = new lib.InstanceConfig("host", {
@@ -854,18 +775,17 @@ t.test("Host", async t1 => {
 			await fs.access(path.join(instancePath, "instance.json"));
 		});
 		t2.test("updates the config of an assigned instance and resends its status", async t3 => {
-			const { host, dir, assign, connect } = setupHost(t3);
+			const { host, dir, assign, connect, sent } = setupHost(t3);
 			const instancePath = path.join(dir, "7");
 			assign(7, config => { config.filepath = path.join(instancePath, "instance.json"); });
 			await writeSaves(dir, 7, { "a.zip": "a" });
 			const made = await connect(7);
 			made.server.gamePort = 30000;
 			made.instance.notifyStatus("running");
-			const sent = interceptSend(t3, host);
 			await host.handleInstanceAssignInternalRequest(assignRequest(7, "renamed"));
 			t3.equal(host.assignedInstances.get(7)!.config.get("instance.name"), "renamed");
-			t3.same(sent[0], new lib.InstanceStatusChangedEvent(7, "running", 30000, "2.0.0"));
-			t3.same(saveLists(sent), [[7, ["a.zip"]]], "save list comes from the running instance");
+			t3.same(sent()[0], new lib.InstanceStatusChangedEvent(7, "running", 30000, "2.0.0"));
+			t3.same(saveLists(sent()), [[7, ["a.zip"]]], "save list comes from the running instance");
 			await fs.access(path.join(instancePath, "instance.json"));
 		});
 	});
@@ -1014,7 +934,9 @@ t.test("Host", async t1 => {
 					types.push(options.type);
 					const socket = createSocket({ type: "udp4" });
 					t3.intercept(socket, "bind", {
-						value: () => { process.nextTick(() => socket.emit("error", errorWithCode("EAFNOSUPPORT"))); },
+						value: () => {
+							process.nextTick(() => socket.emit("error", errorWithCode("no IPv6", "EAFNOSUPPORT")));
+						},
 					});
 					return socket;
 				},
@@ -1179,19 +1101,18 @@ t.test("Host", async t1 => {
 			const made = setupHost(tt);
 			made.assign(7);
 			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
-			const sent = interceptSend(tt, made.host);
-			return { ...made, savesDir, sent };
+			return { ...made, savesDir };
 		}
 		const rename = (oldName: string, newName: string) => new lib.InstanceRenameSaveRequest(7, oldName, newName);
 		t2.test("renames the save and sends the save list", async t3 => {
 			const { host, savesDir, sent } = await setup(t3);
 			await host.handleInstanceRenameSaveRequest(rename("a.zip", "c.zip"));
 			t3.equal(await fs.readFile(path.join(savesDir, "c.zip"), "utf8"), "a");
-			t3.same(saveLists(sent), [[7, ["b.zip", "c.zip"]]]);
+			t3.same(saveLists(sent()), [[7, ["b.zip", "c.zip"]]]);
 		});
 		t2.test("copies and deletes when the save can't be linked", async t3 => {
 			const { host, savesDir } = await setup(t3);
-			t3.intercept(fs, "link", { value: async () => { throw errorWithCode("EXDEV"); } });
+			t3.intercept(fs, "link", { value: async () => { throw errorWithCode("failed", "EXDEV"); } });
 			await host.handleInstanceRenameSaveRequest(rename("a.zip", "c.zip"));
 			t3.same((await fs.readdir(savesDir)).sort(), ["b.zip", "c.zip"]);
 		});
@@ -1224,8 +1145,8 @@ t.test("Host", async t1 => {
 		});
 		t2.test("rethrows other errors", async t3 => {
 			const { host } = await setup(t3);
-			t3.intercept(fs, "link", { value: async () => { throw errorWithCode("EXDEV"); } });
-			t3.intercept(fs, "copyFile", { value: async () => { throw errorWithCode("EIO"); } });
+			t3.intercept(fs, "link", { value: async () => { throw errorWithCode("failed", "EXDEV"); } });
+			t3.intercept(fs, "copyFile", { value: async () => { throw errorWithCode("failed", "EIO"); } });
 			await t3.rejects(host.handleInstanceRenameSaveRequest(rename("a.zip", "c.zip")), { code: "EIO" });
 		});
 		t2.test("removes the new save when the old one can't be deleted", async t3 => {
@@ -1234,7 +1155,7 @@ t.test("Host", async t1 => {
 			t3.intercept(fs, "unlink", {
 				value: async (file: string) => {
 					if (file.endsWith("a.zip")) {
-						throw errorWithCode("EACCES");
+						throw errorWithCode("failed", "EACCES");
 					}
 					return await unlink(file);
 				},
@@ -1249,8 +1170,7 @@ t.test("Host", async t1 => {
 			const made = setupHost(tt);
 			made.assign(7);
 			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
-			const sent = interceptSend(tt, made.host);
-			return { ...made, savesDir, sent };
+			return { ...made, savesDir };
 		}
 		const copy = (source: string, destination: string) => new lib.InstanceCopySaveRequest(7, source, destination);
 		t2.test("copies the save and sends the save list", async t3 => {
@@ -1258,7 +1178,7 @@ t.test("Host", async t1 => {
 			await host.handleInstanceCopySaveRequest(copy("a.zip", "c.zip"));
 			t3.equal(await fs.readFile(path.join(savesDir, "c.zip"), "utf8"), "a");
 			t3.equal(await fs.readFile(path.join(savesDir, "a.zip"), "utf8"), "a");
-			t3.same(saveLists(sent), [[7, ["a.zip", "b.zip", "c.zip"]]]);
+			t3.same(saveLists(sent()), [[7, ["a.zip", "b.zip", "c.zip"]]]);
 		});
 		t2.test("rejects invalid save names", async t3 => {
 			const { host } = await setup(t3);
@@ -1276,7 +1196,7 @@ t.test("Host", async t1 => {
 		});
 		t2.test("rethrows other errors", async t3 => {
 			const { host } = await setup(t3);
-			t3.intercept(fs, "copyFile", { value: async () => { throw errorWithCode("EIO"); } });
+			t3.intercept(fs, "copyFile", { value: async () => { throw errorWithCode("failed", "EIO"); } });
 			await t3.rejects(host.handleInstanceCopySaveRequest(copy("a.zip", "c.zip")), { code: "EIO" });
 		});
 		t2.test("rejects an existing destination as a conflict", async t3 => {
@@ -1296,8 +1216,7 @@ t.test("Host", async t1 => {
 			made.assign(8);
 			const sourceDir = await writeSaves(made.dir, 7, { "a.zip": "a" });
 			const targetDir = await writeSaves(made.dir, 8, { "b.zip": "b" });
-			const sent = interceptSend(tt, made.host);
-			return { ...made, sourceDir, targetDir, sent };
+			return { ...made, sourceDir, targetDir };
 		}
 		const transfer = (source: string, target: string, copy: boolean) => (
 			new lib.InstanceTransferSaveRequest(7, source, 8, target, copy)
@@ -1306,7 +1225,7 @@ t.test("Host", async t1 => {
 			const { host, targetDir, sent } = await setup(t3);
 			t3.equal(await host.handleInstanceTransferSaveRequest(transfer("a.zip", "moved", false)), "moved.zip");
 			t3.equal(await fs.readFile(path.join(targetDir, "moved.zip"), "utf8"), "a");
-			t3.same(saveLists(sent), [[7, []], [8, ["b.zip", "moved.zip"]]]);
+			t3.same(saveLists(sent()), [[7, []], [8, ["b.zip", "moved.zip"]]]);
 		});
 		t2.test("copies the save", async t3 => {
 			const { host, sourceDir, targetDir } = await setup(t3);
@@ -1346,11 +1265,10 @@ t.test("Host", async t1 => {
 
 	t1.test("sendSaveListUpdate()", async t2 => {
 		t2.test("lists saves from disk for a stopped instance", async t3 => {
-			const { host, dir } = setupHost(t3);
+			const { host, dir, sent } = setupHost(t3);
 			const savesDir = await writeSaves(dir, 7, { "a.zip": "a" });
-			const sent = interceptSend(t3, host);
 			await host.sendSaveListUpdate(7, savesDir);
-			t3.same(saveLists(sent), [[7, ["a.zip"]]]);
+			t3.same(saveLists(sent()), [[7, ["a.zip"]]]);
 		});
 	});
 
@@ -1359,13 +1277,12 @@ t.test("Host", async t1 => {
 			const made = setupHost(tt);
 			made.assign(7);
 			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
-			const sent = interceptSend(tt, made.host);
-			return { ...made, savesDir, sent };
+			return { ...made, savesDir };
 		}
 		t2.test("deletes the save and sends the save list", async t3 => {
 			const { host, sent } = await setup(t3);
 			await host.handleInstanceDeleteSaveRequest(new lib.InstanceDeleteSaveRequest(7, "a.zip"));
-			t3.same(saveLists(sent), [[7, ["b.zip"]]]);
+			t3.same(saveLists(sent()), [[7, ["b.zip"]]]);
 		});
 		t2.test("rejects invalid save names", async t3 => {
 			const { host } = await setup(t3);
@@ -1396,14 +1313,13 @@ t.test("Host", async t1 => {
 			const made = setupHost(tt);
 			made.assign(7);
 			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "old" });
-			const sent = interceptSend(tt, made.host);
 			const requested: string[] = [];
-			const url = await httpServer(tt, (req, res) => {
+			const url = await serveHttp(tt, (req, res) => {
 				requested.push(req.url!);
 				res.end("pulled");
 			});
 			made.host.config.set("host.controller_url", url);
-			return { ...made, savesDir, sent, requested };
+			return { ...made, savesDir, requested };
 		}
 		t2.test("downloads the save from the controller stream", async t3 => {
 			const { host, savesDir, sent, requested } = await setup(t3);
@@ -1411,7 +1327,7 @@ t.test("Host", async t1 => {
 			t3.equal(pulled, "b.zip");
 			t3.same(requested, ["/api/stream/s1"]);
 			t3.equal(await fs.readFile(path.join(savesDir, "b.zip"), "utf8"), "pulled");
-			t3.same(saveLists(sent), [[7, ["a.zip", "b.zip"]]]);
+			t3.same(saveLists(sent()), [[7, ["a.zip", "b.zip"]]]);
 		});
 		t2.test("renames the save when the name is taken", async t3 => {
 			const { host, savesDir } = await setup(t3);
@@ -1435,19 +1351,18 @@ t.test("Host", async t1 => {
 			const { host, assign, dir } = setupHost(t3);
 			assign(7);
 			await writeSaves(dir, 7, { "a.zip": "save data" });
-			let received!: (upload: [string, string, string]) => void;
-			const upload = new Promise<[string, string, string]>(resolve => { received = resolve; });
-			const url = await httpServer(t3, (req, res) => {
+			const upload = deferred<[string, string, string]>();
+			const url = await serveHttp(t3, (req, res) => {
 				const chunks: Buffer[] = [];
 				req.on("data", chunk => chunks.push(chunk));
 				req.on("end", () => {
 					res.end();
-					received([req.method!, req.url!, Buffer.concat(chunks).toString()]);
+					upload.resolve([req.method!, req.url!, Buffer.concat(chunks).toString()]);
 				});
 			});
 			host.config.set("host.controller_url", url);
 			await host.handleInstancePushSaveRequest(new lib.InstancePushSaveRequest(7, "s1", "a.zip"));
-			t3.same(await upload, ["PUT", "/api/stream/s1", "save data"]);
+			t3.same(await upload.promise, ["PUT", "/api/stream/s1", "save data"]);
 		});
 		t2.test("rejects a missing save", async t3 => {
 			const { host, assign, dir } = setupHost(t3);
@@ -1461,7 +1376,7 @@ t.test("Host", async t1 => {
 		t2.test("rethrows other errors opening the save", async t3 => {
 			const { host, assign } = setupHost(t3);
 			assign(7);
-			t3.intercept(fs, "open", { value: async () => { throw errorWithCode("EACCES"); } });
+			t3.intercept(fs, "open", { value: async () => { throw errorWithCode("failed", "EACCES"); } });
 			await t3.rejects(
 				host.handleInstancePushSaveRequest(new lib.InstancePushSaveRequest(7, "s1", "a.zip")),
 				{ code: "EACCES" },
@@ -1480,30 +1395,19 @@ t.test("Host", async t1 => {
 			assign(7);
 			await writeSaves(dir, 7, { "autosave.zip": "save" });
 
-			let body: Readable | undefined;
-			let rejectFetch!: (err: Error) => void;
-			t3.intercept(globalThis, "fetch", {
-				value: (_url: unknown, options: { body: Readable }) => {
-					body = options.body;
-					return new Promise<Response>((_resolve, reject) => {
-						rejectFetch = reject;
-					});
-				},
-			});
+			const response = deferred<Response>();
+			const fetch = mockFetch(t3, () => response.promise);
+			const pushed = () => fetch.calls[0]?.[1]?.body as Readable | undefined;
 			const errors = t3.capture(host.logger, "error");
-			t3.teardown(() => {
-				if (body && !body.destroyed) {
-					body.destroy();
-				}
-			});
+			t3.teardown(() => { pushed()?.destroy(); });
 
 			await host.handleInstancePushSaveRequest(new lib.InstancePushSaveRequest(7, "stream-id", "autosave.zip"));
-			t3.ok(body, "fetch received the save stream");
-			t3.equal(body!.destroyed, false, "stream stays open until the push fails");
+			t3.ok(pushed(), "fetch received the save stream");
+			t3.equal(pushed()!.destroyed, false, "stream stays open until the push fails");
 
-			rejectFetch(new TypeError("fetch failed"));
-			await tick();
-			t3.equal(body!.destroyed, true);
+			response.reject(new TypeError("fetch failed"));
+			await settle();
+			t3.equal(pushed()!.destroyed, true);
 			t3.match(errors.args(), [[
 				/^Error pushing save to controller:\nTypeError: fetch failed/,
 				{ instance_id: 7, instance_name: "test 7" },
@@ -1542,11 +1446,10 @@ t.test("Host", async t1 => {
 
 	t1.test("handleHostUpdateRequest()", async t2 => {
 		t2.test("updates the host package", async t3 => {
-			const { host, dir } = setupHost(t3);
-			await inTestDir(t3, dir);
-			const audits = t3.capture(host.logger, "audit");
+			const { host, log } = setupHost(t3);
+			inTestdir(t3);
 			await host.handleHostUpdateRequest(new lib.HostUpdateRequest());
-			t3.same(audits.args(), [["RCE | npm update --save @clusterio/host"]]);
+			t3.same(log.messages("audit"), ["RCE | npm update --save @clusterio/host"]);
 		});
 		t2.test("rejects when remote updates are disabled", async t3 => {
 			const { host } = setupHost(t3);
@@ -1560,12 +1463,11 @@ t.test("Host", async t1 => {
 
 	t1.test("handlePluginUpdateRequest()", async t2 => {
 		t2.test("updates the plugin package", async t3 => {
-			const { host, dir } = setupHost(t3);
-			await inTestDir(t3, dir);
+			const { host, log } = setupHost(t3);
+			inTestdir(t3);
 			host.pluginInfos = [{ ...hostPlugin, npmPackage: "taph-plugin" } as lib.PluginNodeEnvInfo];
-			const audits = t3.capture(host.logger, "audit");
 			await host.handlePluginUpdateRequest(new lib.PluginUpdateRequest("taph-plugin"));
-			t3.same(audits.args(), [["RCE | npm update --save taph-plugin"]]);
+			t3.same(log.messages("audit"), ["RCE | npm update --save taph-plugin"]);
 		});
 		t2.test("rejects when plugin updates are disabled", async t3 => {
 			const { host } = setupHost(t3);
@@ -1580,23 +1482,17 @@ t.test("Host", async t1 => {
 	t1.test("handlePluginInstallRequest()", async t2 => {
 		async function setup(tt: Test) {
 			const made = setupHost(tt);
-			await inTestDir(tt, made.dir, { "package.json": "{}" });
+			inTestdir(tt, { "package.json": "{}" });
 			made.host.config.set("host.allow_plugin_install", true);
 			made.host.config.restartRequired = false;
 			made.host.pluginInfos = [{ ...hostPlugin, npmPackage: "taph-plugin" } as lib.PluginNodeEnvInfo];
-			const registry: string[] = [];
-			tt.intercept(globalThis, "fetch", {
-				value: async (url: string) => {
-					registry.push(url);
-					return { ok: true };
-				},
-			});
+			const registry = mockFetch(tt, async () => ({ ok: true }) as Response).urls;
 			return { ...made, registry };
 		}
 		t2.test("marks a restart as required for a new plugin", async t3 => {
 			const { host, registry } = await setup(t3);
 			await host.handlePluginInstallRequest(new lib.PluginInstallRequest("new-plugin"));
-			t3.same(registry, ["https://registry.npmjs.com/new-plugin"]);
+			t3.same(registry(), ["https://registry.npmjs.com/new-plugin"]);
 			t3.equal(host.config.restartRequired, true);
 		});
 		t2.test("leaves the flag alone for a plugin already installed", async t3 => {
@@ -1611,18 +1507,17 @@ t.test("Host", async t1 => {
 				host.handlePluginInstallRequest(new lib.PluginInstallRequest("new-plugin")),
 				new lib.ForbiddenError("Plugin installs are disabled on this machine"),
 			);
-			t3.same(registry, []);
+			t3.same(registry(), []);
 		});
 	});
 
 	t1.test("handleUpdateAllRequest()", async t2 => {
 		t2.test("updates the host and plugin packages", async t3 => {
-			const { host, dir } = setupHost(t3);
-			await inTestDir(t3, dir);
+			const { host, log } = setupHost(t3);
+			inTestdir(t3);
 			host.pluginInfos = [{ ...hostPlugin, npmPackage: "taph-plugin" } as lib.PluginNodeEnvInfo];
-			const audits = t3.capture(host.logger, "audit");
 			await host.handleUpdateAllRequest(new lib.UpdateAllRequest());
-			t3.same(audits.args(), [["RCE | npm update --save @clusterio/host taph-plugin"]]);
+			t3.same(log.messages("audit"), ["RCE | npm update --save @clusterio/host taph-plugin"]);
 		});
 		t2.test("rejects when remote updates are disabled", async t3 => {
 			const { host } = setupHost(t3);
@@ -1663,7 +1558,7 @@ t.test("Host", async t1 => {
 			await fs.writeFile(path.join(dir, folder, "instance.json"), JSON.stringify(config));
 		}
 		t2.test("sends the discovered instances to the controller", async t3 => {
-			const { host, dir, assign, connect } = setupHost(t3);
+			const { host, dir, assign, connect, sent } = setupHost(t3);
 			await writeInstance(dir, "7", { "instance.id": 7, "instance.name": "test 7" });
 			await writeInstance(dir, "8", { "instance.id": 8, "factorio.game_port": 30001 });
 			assign(7);
@@ -1671,11 +1566,10 @@ t.test("Host", async t1 => {
 			made.server.gamePort = 30000;
 			made.instance.notifyStatus("running");
 			made.instance.playersOnline.add("Alice");
-			const sent = interceptSend(t3, host);
 			await host.updateInstances();
 			t3.same([...host.discoveredInstances.keys()].sort(), [7, 8]);
-			t3.equal(sent.length, 1);
-			const updates = (sent[0] as lib.InstancesUpdateRequest).instances;
+			t3.equal(sent().length, 1);
+			const updates = (sent()[0] as lib.InstancesUpdateRequest).instances;
 			t3.same(
 				updates.map(update => [
 					update.config["instance.id"], update.status, update.gamePort, update.factorioVersion,
@@ -1685,11 +1579,11 @@ t.test("Host", async t1 => {
 			);
 		});
 		t2.test("invokes ready and auto starts instances on the first update only", async t3 => {
-			const { host, assign, instances } = setupHost(t3);
+			const { host, assign, instances, send } = setupHost(t3);
 			assign(7, config => config.set("instance.auto_start", true));
 			assign(8);
 			const calls: string[] = [];
-			interceptSend(t3, host, message => { calls.push(message.constructor.name); });
+			send.respond = message => { calls.push(message.constructor.name); };
 			host.hooks.ready.attach("test", async () => { calls.push("ready"); });
 			const starts = t3.capture(Instance.prototype, "handleInstanceStartRequest", async () => {});
 			await host.updateInstances();
@@ -1705,7 +1599,6 @@ t.test("Host", async t1 => {
 			const { host, assign, instances } = setupHost(t3);
 			assign(7, config => config.set("instance.auto_start", true));
 			assign(8, config => config.set("instance.auto_start", true));
-			interceptSend(t3, host);
 			t3.intercept(Instance.prototype, "handleInstanceStartRequest", {
 				value: async function(this: Instance) {
 					if (this.id === 7) {
@@ -1722,22 +1615,19 @@ t.test("Host", async t1 => {
 			t3.same([...instances.keys()], [7, 8]);
 		});
 		t2.test("skips auto start in recovery mode", async t3 => {
-			const { host, assign, instances } = setupHost(t3);
+			const { host, assign, instances, log } = setupHost(t3);
 			assign(7, config => config.set("instance.auto_start", true));
 			host.recoveryMode = true;
-			interceptSend(t3, host);
-			const warnings = t3.capture(host.logger, "warn");
 			await host.updateInstances();
-			t3.same(warnings.args(), [["Recovery | skipping auto startup for test 7"]]);
+			t3.same(log.messages("warn"), ["Recovery | skipping auto startup for test 7"]);
 			t3.equal(instances.size, 0);
 		});
 		t2.test("invokes ready on the next update if sending the first failed", async t3 => {
-			const { host } = setupHost(t3);
+			const { host, send } = setupHost(t3);
 			const ready = t3.capture(host.hooks.ready, "invoke", async () => {});
-			t3.intercept(host, "send", { value: async () => { throw new lib.SessionLost("lost"); } });
+			send.queueError(new lib.SessionLost("lost"));
 			await t3.rejects(host.updateInstances(), new lib.SessionLost("lost"));
 			t3.equal(ready().length, 0);
-			interceptSend(t3, host);
 			await host.updateInstances();
 			t3.equal(ready().length, 1);
 		});
@@ -1789,9 +1679,9 @@ t.test("Host", async t1 => {
 			await running.instance._startSave();
 			const release = holdStarts();
 			const connecting = host._connectInstance(8);
-			await tick();
+			await settle();
 			const shutdown = host.shutdown();
-			await tick();
+			await settle();
 			t3.equal(stopRunning().length, 1);
 			release();
 			await connecting;
@@ -1837,31 +1727,30 @@ t.test("Host", async t1 => {
 			await host.shutdown();
 			t3.equal(hooks().length, 1);
 			t3.equal(disconnects().length, 1);
-			t3.equal(JSON.parse(await fs.readFile(host.config.filepath, "utf8"))["host.name"], "saved");
-			t3.equal(JSON.parse(await fs.readFile(instancePath, "utf8"))["factorio.host_assigned_game_port"], 30000);
+			t3.equal((await readJson(host.config.filepath!))["host.name"], "saved");
+			t3.equal((await readJson(instancePath))["factorio.host_assigned_game_port"], 30000);
 		});
 		t2.test("logs unexpected errors disconnecting", async t3 => {
-			const { host } = setupHost(t3);
+			const { host, log } = setupHost(t3);
 			t3.intercept(host.connector, "disconnect", { value: async () => { throw new Error("socket broke"); } });
-			const errors = t3.capture(host.logger, "error");
 			await host.shutdown();
-			t3.match(errors.args(), [[/^Unexpected error preparing disconnect:\nError: socket broke/]]);
+			t3.match(log.messages("error"), [/^Unexpected error preparing disconnect:\nError: socket broke/]);
 		});
 		t2.test("ignores a lost session when disconnecting", async t3 => {
-			const { host } = setupHost(t3);
+			const { host, log } = setupHost(t3);
 			t3.intercept(host.connector, "disconnect", { value: async () => { throw new lib.SessionLost("lost"); } });
-			const errors = t3.capture(host.logger, "error");
 			await host.shutdown();
-			t3.same(errors.args(), []);
+			t3.same(log.messages("error"), []);
 		});
 		t2.test("exits the process if clearing pidusage fails", async t3 => {
-			const { host } = setupHost(t3);
+			const { host, log } = setupHost(t3);
 			t3.intercept(pidusage, "clear", { value: () => { throw new Error("clear failed"); } });
 			const exits = t3.capture(process, "exit");
-			const errors = t3.capture(host.logger, "error");
 			await host.shutdown();
 			t3.same(exits.args(), [[1]]);
-			t3.match(errors.args(), [[/Unexpected error occured while shutting down host[^]*Error: clear failed/]]);
+			t3.match(log.messages("error"), [
+				/Unexpected error occured while shutting down host[^]*Error: clear failed/,
+			]);
 		});
 		t2.test("returns at once when already shutting down", async t3 => {
 			const { host, assign, connect } = setupHost(t3);
@@ -1889,9 +1778,7 @@ t.test("_discoverInstances()", async t1 => {
 			"empty": {},
 			"file.txt": "",
 		});
-		const logger = nullLogger();
-		const errors = t2.capture(logger, "error");
-		const warnings = t2.capture(logger, "warn");
+		const { logger, messages } = recordingLogger();
 		const instances = await _discoverInstances(logger, dir);
 		t2.same([...instances.keys()], [1, 2]);
 		const found = instances.get(1)!;
@@ -1899,8 +1786,8 @@ t.test("_discoverInstances()", async t1 => {
 		t2.equal(found.config.get("instance.name"), "a");
 		t2.equal(found.config.filepath, path.join(dir, "a", "instance.json"));
 		t2.equal(found.config.toJSON()._warning, Host.instanceConfigWarning._warning);
-		t2.match(errors.args(), [[new RegExp(`^Error occurred while parsing ${lib.escapeRegExp(dir)}`)]]);
-		t2.same(warnings.args(), [["Ignoring instance with duplicate id in folder b"]]);
+		t2.match(messages("error"), [new RegExp(`^Error occurred while parsing ${lib.escapeRegExp(dir)}`)]);
+		t2.same(messages("warn"), ["Ignoring instance with duplicate id in folder b"]);
 	});
 });
 
@@ -1916,7 +1803,7 @@ t.test("HostRouter", async t1 => {
 		const hostErrors = tt.capture(made.host.connector, "sendResponseError");
 		const instanceForwards = tt.capture(connection.connector, "forward");
 		const instanceErrors = tt.capture(connection.connector, "sendResponseError");
-		const warnings = tt.capture(made.host.logger, "warn");
+		const warnings = () => made.log.messages("warn");
 		return {
 			...made, connection, hostForwards, hostErrors, instanceForwards, instanceErrors, warnings,
 			router: made.host.router,
@@ -1994,15 +1881,13 @@ t.test("HostRouter", async t1 => {
 			const toStopped = event(addr({ instanceId: 8 }), addr("controller"));
 			router.forwardMessage(connection, toSelf, undefined, false);
 			router.forwardMessage(host, toStopped, undefined, false);
-			const args = warnings.args();
-			t3.equal(args.length, 2);
-			t3.ok(args[0][0].startsWith(
+			const logged = warnings();
+			t3.equal(logged.length, 2);
+			t3.ok(logged[0].startsWith(
 				`No destination for MessageEvent routed from ${toSelf.src} to ${toSelf.dst}: ` +
 				`Message would return back to sender ${connection.connector.dst}.`
 			));
-			t3.same(args[1], [
-				`No destination for MessageEvent routed from ${toStopped.src} to ${toStopped.dst}.`,
-			]);
+			t3.equal(logged[1], `No destination for MessageEvent routed from ${toStopped.src} to ${toStopped.dst}.`);
 		});
 		t2.test("drops requests for this host without a reply", async t3 => {
 			const { host, router, hostErrors, hostForwards, warnings } = await setup(t3);
@@ -2010,7 +1895,7 @@ t.test("HostRouter", async t1 => {
 			t3.equal(router.forwardMessage(host, message, undefined, false), true);
 			t3.same(hostErrors.args(), []);
 			t3.same(hostForwards.args(), []);
-			t3.same(warnings.args(), []);
+			t3.same(warnings(), []);
 		});
 		t2.test("wakes a stopped instance for requests that start it", async t3 => {
 			const { host, router } = await setup(t3);
@@ -2026,10 +1911,10 @@ t.test("HostRouter", async t1 => {
 			const { host, router, warnings } = await setup(t3);
 			const message = request(broadcast(lib.Address.instance));
 			router.broadcastMessage(host, message, pluginEntry());
-			t3.same(warnings.args(), [[
+			t3.same(warnings(), [
 				`No destination for MessageRequest routed from ${message.src} to ${message.dst}: ` +
 				"Unexpected broadcast of request.",
-			]]);
+			]);
 		});
 		t2.test("sends instance broadcasts to the other instances and the controller", async t3 => {
 			const { host, connect, connection, router, hostForwards, instanceForwards } = await setup(t3);
@@ -2077,17 +1962,17 @@ t.test("HostRouter", async t1 => {
 			router.broadcastMessage(connection, message, pluginEntry());
 			t3.same(hostForwards.args(), [[message]]);
 			router.broadcastMessage(host, message, pluginEntry());
-			t3.same(warnings.args(), [["Received control broadcast of TestEvent from controller."]]);
+			t3.same(warnings(), ["Received control broadcast of TestEvent from controller."]);
 		});
 		t2.test("warns about unknown broadcast targets", async t3 => {
 			const { connection, router, hostForwards, warnings } = await setup(t3);
 			const message = event(broadcast(lib.Address.controller));
 			router.broadcastMessage(connection, message, pluginEntry());
 			t3.same(hostForwards.args(), []);
-			t3.same(warnings.args(), [[
+			t3.same(warnings(), [
 				`No destination for MessageEvent routed from ${message.src} to ${message.dst}: ` +
 				"Unexpected broadcast target 0.",
-			]]);
+			]);
 		});
 	});
 
@@ -2110,7 +1995,7 @@ t.test("HostRouter", async t1 => {
 			const message = start();
 			router.wakeInstance(host, message);
 			await connecting;
-			await tick();
+			await settle();
 			t3.same(forwards(), [[message]]);
 			t3.same(hostErrors.args(), []);
 		});
@@ -2138,21 +2023,20 @@ t.test("HostRouter", async t1 => {
 			const errors = t3.capture(host.logger, "error");
 			const message = start();
 			router.wakeInstance(host, message);
-			await tick();
+			await settle();
 			t3.same(hostErrors.args(), [[lib.Link.errorToResponse(err), message.src]]);
 			t3.same(errors.args(), [[
 				`Error starting instance:\n${err.stack}`, { instance_id: 8, instance_name: "test 8" },
 			]]);
 		});
 		t2.test("logs the message of an error without a stack", async t3 => {
-			const { host, router } = await setup(t3);
+			const { host, router, log } = await setup(t3);
 			const err = new lib.ConflictError("No ports");
 			err.stack = undefined;
 			t3.intercept(host, "_connectInstance", { value: async () => { throw err; } });
-			const errors = t3.capture(host.logger, "error");
 			router.wakeInstance(host, start());
-			await tick();
-			t3.same(errors.args().map(([text]) => text), ["Error starting instance:\nNo ports"]);
+			await settle();
+			t3.same(log.messages("error"), ["Error starting instance:\nNo ports"]);
 		});
 	});
 
@@ -2164,9 +2048,9 @@ t.test("HostRouter", async t1 => {
 			const message = request(addr({ instanceId: 7 }), "TestRequest", addr("controller"));
 			router.sendMessage(connection, message, host);
 			t3.same(hostErrors.args(), [[lib.Link.errorToResponse(err), message.src]]);
-			t3.same(warnings.args(), [
-				["Failed to deliver TestRequest (request): bad message"],
-				[JSON.stringify({ field: "wrong" }, null, "\t")],
+			t3.same(warnings(), [
+				"Failed to deliver TestRequest (request): bad message",
+				JSON.stringify({ field: "wrong" }, null, "\t"),
 			]);
 			t3.equal(connection._forwardedRequests.size, 0);
 		});
@@ -2175,7 +2059,7 @@ t.test("HostRouter", async t1 => {
 			t3.intercept(connection.connector, "forward", { value: () => { throw new Error("closed"); } });
 			router.sendMessage(connection, event(addr({ instanceId: 7 }), addr("controller")), host);
 			t3.same(hostErrors.args(), []);
-			t3.same(warnings.args(), [["Failed to deliver TestEvent (event): closed"]]);
+			t3.same(warnings(), ["Failed to deliver TestEvent (event): closed"]);
 		});
 		t2.test("warns about a response it fails to deliver", async t3 => {
 			const { host, connection, router, hostErrors, warnings } = await setup(t3);
@@ -2183,7 +2067,7 @@ t.test("HostRouter", async t1 => {
 			const message = new lib.MessageResponse(1, addr("controller"), addr({ instanceId: 7 }));
 			router.sendMessage(connection, message, host);
 			t3.same(hostErrors.args(), []);
-			t3.same(warnings.args(), [["Failed to deliver message (response): closed"]]);
+			t3.same(warnings(), ["Failed to deliver message (response): closed"]);
 		});
 	});
 });

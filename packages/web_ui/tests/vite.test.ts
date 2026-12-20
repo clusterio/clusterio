@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import t from "tap";
+import t, { type Test } from "tap";
 import { clusterioPlugin, sharedModules } from "@clusterio/web_ui/vite.mjs";
 
 // Vite is a dependency of web_ui, not of the root package.
@@ -8,7 +8,7 @@ const vitePath = createRequire(import.meta.resolve("@clusterio/web_ui/vite.mjs")
 const vite: { build: (config: object) => Promise<any> } = await import(pathToFileURL(vitePath).href);
 
 /** Build a plugin with the given web module files, returns its chunks and the warnings logged */
-async function buildPlugin(t2: any, web: Record<string, string>, filter = (_plugin: any) => true) {
+async function buildPlugin(t2: Test, web: Record<string, string>, filter = (_plugin: any) => true) {
 	const root = t2.testdir({
 		"package.json": JSON.stringify({ name: "@example/plugin-cjs_require", type: "module" }),
 		"index.js": "export const plugin = { name: \"cjs_require\" };\n",

@@ -1,4 +1,4 @@
-import t, { type Test } from "tap";
+import t from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
@@ -6,47 +6,15 @@ import {
 	SaveModule, PatchInfo, loadModules, patch, unpatch, _generateLoader as generateLoader,
 	_reorderDependencies as reorderDependencies,
 } from "../dist/node/src/patch.js";
-import { nullLogger } from "@clusterio/lib/testing";
+import { nullLogger, pluginInfo, readZip, recordingLogger, writeZip } from "@clusterio/lib/testing";
+import { freeplayControl, freeplaySave, modulePlugin, spamModule } from "@clusterio/host/testing";
 
 const testModuleDir = path.join(import.meta.dirname, "..", "..", "..", "test", "file", "modules", "test");
-// Hashes to the known freeplay scenario of Factorio 2.0.29
-const freeplayControl = "require('__base__/script/freeplay/control.lua')\n";
 const missingControl = new Error("Unable to patch save, missing control.lua file.");
 const loaderHeader = "-- Auto generated scenario module loader created by Clusterio\n";
 
-async function writeZip(zipPath: string, files: [string, string | Buffer][]) {
-	const writer = new lib.ZipWriter();
-	const writing = fs.writeFile(zipPath, writer.outputStream);
-	for (const [name, content] of files) {
-		await writer.addBuffer(Buffer.from(content), name);
-	}
-	await writer.end();
-	await writing;
-}
-
-/** Entries of the zip in order with their content */
-async function readZip(zipPath: string) {
-	const zip = await lib.ZipArchive.fromFile(zipPath);
-	try {
-		const files = new Map<string, string>();
-		for (const entry of zip.entries.values()) {
-			files.set(entry.fileName, (await zip.readEntry(entry)).toString("utf8"));
-		}
-		return files;
-	} finally {
-		zip.close();
-	}
-}
-
 function module(name: string, version = "1.0.0", dependencies: Record<string, string> = {}) {
 	return new SaveModule(new lib.ModuleInfo(name, version, [], [], new Map(Object.entries(dependencies))));
-}
-
-function spamModule() {
-	return new SaveModule(
-		new lib.ModuleInfo("spam", "1.0.0", ["spam.lua"]),
-		new Map([["modules/spam/spam.lua", Buffer.from("return {}\n")]]),
-	);
 }
 
 async function makeModule() {
@@ -56,15 +24,9 @@ async function makeModule() {
 }
 
 /** Plugin info for a plugin package in dir */
-function pluginInfo(dir: string, name = "plug") {
-	return { name, version: "1.2.3", packagePath: path.join(dir, "package.json") } as lib.PluginNodeEnvInfo;
-}
-
-async function freeplaySave(t1: Test, extra: [string, string][] = []) {
-	const savePath = path.join(t1.testdir(), "save.zip");
-	await writeZip(savePath, [["world/control.lua", freeplayControl], ["world/level.dat0", "level"], ...extra]);
-	return savePath;
-}
+const plugin = (dir: string, name = "plug") => pluginInfo(
+	name, { version: "1.2.3", packagePath: path.join(dir, "package.json") },
+);
 
 t.test("SaveModule", async t1 => {
 	t1.test("static moduleFilePath()", async t2 => {
@@ -132,69 +94,63 @@ t.test("SaveModule", async t1 => {
 			await writeZip(savePath, [["world/modules/spam/spam.lua", "return {}\n"]]);
 			const zip = await lib.ZipArchive.fromFile(savePath);
 			t3.teardown(() => zip.close());
-			const logger = nullLogger();
-			const warn = t3.capture(logger, "warn");
-			const result = await SaveModule.fromSave(logger, spamModule().toJSON(), zip, "world");
+			const log = recordingLogger();
+			const result = await SaveModule.fromSave(log.logger, spamModule().toJSON(), zip, "world");
 			t3.strictSame(result.info, spamModule().info);
 			t3.equal(result.files.get("modules/spam/spam.lua")?.toString(), "return {}\n");
-			t3.equal(warn.calls.length, 0);
+			t3.strictSame(log.messages("warn"), []);
 		});
 		t2.test("warns about and skips files missing from the zip", async t3 => {
 			const savePath = path.join(t3.testdir(), "s.zip");
 			await writeZip(savePath, [["world/control.lua", ""]]);
 			const zip = await lib.ZipArchive.fromFile(savePath);
 			t3.teardown(() => zip.close());
-			const logger = nullLogger();
-			const warn = t3.capture(logger, "warn");
-			const result = await SaveModule.fromSave(logger, spamModule().toJSON(), zip, "world");
+			const log = recordingLogger();
+			const result = await SaveModule.fromSave(log.logger, spamModule().toJSON(), zip, "world");
 			t3.equal(result.files.size, 0);
-			t3.strictSame(warn.args(), [["Missing file modules/spam/spam.lua in save"]]);
+			t3.strictSame(log.messages("warn"), ["Missing file modules/spam/spam.lua in save"]);
 		});
 	});
 
 	t1.test("static fromPluginInfo()", async t2 => {
 		t2.test("returns null for plugins without a module folder", async t3 => {
 			const dir = t3.testdir({ "package.json": "{}" });
-			t3.equal(await SaveModule.fromPluginInfo(pluginInfo(dir)), null);
+			t3.equal(await SaveModule.fromPluginInfo(plugin(dir)), null);
 		});
 		t2.test("defaults the name, version and dependencies from the plugin", async t3 => {
-			const dir = t3.testdir({
-				"package.json": "{}",
-				"module": { "module.json": JSON.stringify({ load: ["a.lua"] }), "a.lua": "-- a\n" },
-			});
-			const result = (await SaveModule.fromPluginInfo(pluginInfo(dir)))!;
+			const moduleJson = JSON.stringify({ load: ["a.lua"] });
+			const dir = t3.testdir(modulePlugin({ "module.json": moduleJson, "a.lua": "-- a\n" }));
+			const result = (await SaveModule.fromPluginInfo(plugin(dir)))!;
 			t3.strictSame(
 				result.info, new lib.ModuleInfo("plug", "1.2.3", ["a.lua"], undefined, new Map([["clusterio", "*"]])),
 			);
 			t3.strictSame([...result.files.keys()].sort(), ["modules/plug/a.lua", "modules/plug/module.json"]);
 		});
 		t2.test("lets module.json override the defaults", async t3 => {
-			const dir = t3.testdir({
-				"package.json": "{}",
-				"module": { "module.json": JSON.stringify({ name: "other", version: "2.0.0", dependencies: {} }) },
-			});
-			const result = (await SaveModule.fromPluginInfo(pluginInfo(dir)))!;
+			const dir = t3.testdir(
+				modulePlugin({ "module.json": JSON.stringify({ name: "other", version: "2.0.0", dependencies: {} }) }),
+			);
+			const result = (await SaveModule.fromPluginInfo(plugin(dir)))!;
 			t3.strictSame(result.info, new lib.ModuleInfo("other", "2.0.0", undefined, undefined, new Map()));
 		});
 		t2.test("throws if module.json can't be read", async t3 => {
 			const dir = t3.testdir({ "package.json": "{}", "module": {} });
 			await t3.rejects(
-				SaveModule.fromPluginInfo(pluginInfo(dir)),
+				SaveModule.fromPluginInfo(plugin(dir)),
 				{ message: /^Loading module\/module.json in plugin plug failed: ENOENT/ },
 			);
 		});
 		t2.test("throws if module.json is not valid JSON", async t3 => {
-			const dir = t3.testdir({ "package.json": "{}", "module": { "module.json": "{" } });
+			const dir = t3.testdir(modulePlugin({ "module.json": "{" }));
 			await t3.rejects(
-				SaveModule.fromPluginInfo(pluginInfo(dir)),
+				SaveModule.fromPluginInfo(plugin(dir)),
 				{ message: /^Loading module\/module.json in plugin plug failed: / },
 			);
 		});
 		t2.test("throws if module.json fails validation", async t3 => {
-			const moduleJson = JSON.stringify({ load: "a" });
-			const dir = t3.testdir({ "package.json": "{}", "module": { "module.json": moduleJson } });
+			const dir = t3.testdir(modulePlugin({ "module.json": JSON.stringify({ load: "a" }) }));
 			await t3.rejects(
-				SaveModule.fromPluginInfo(pluginInfo(dir)),
+				SaveModule.fromPluginInfo(plugin(dir)),
 				{ message: /^module\/module.json in plugin plug failed validation:\n/ },
 			);
 		});
@@ -240,20 +196,20 @@ t.test("loadModules()", async t1 => {
 	});
 	t1.test("loads plugin modules before the bundled ones and skips plugins without one", async t2 => {
 		const dir = t2.testdir({
-			"with": { "package.json": "{}", "module": { "module.json": "{}", "a.lua": "" } },
+			"with": modulePlugin({ "a.lua": "" }),
 			"without": { "package.json": "{}" },
 		});
 		const modules = await loadModules([
-			pluginInfo(path.join(dir, "without"), "without"),
-			pluginInfo(path.join(dir, "with"), "with"),
+			plugin(path.join(dir, "without"), "without"),
+			plugin(path.join(dir, "with"), "with"),
 		]);
 		t2.strictSame([...modules.keys()], ["with", "clusterio"]);
 		t2.ok(modules.get("with")!.files.has("modules/with/a.lua"));
 	});
 	t1.test("throws on a plugin module named like a bundled module", async t2 => {
-		const dir = t2.testdir({ "package.json": "{}", "module": { "module.json": "{}" } });
+		const dir = t2.testdir(modulePlugin());
 		await t2.rejects(
-			loadModules([pluginInfo(dir, "clusterio")]),
+			loadModules([plugin(dir, "clusterio")]),
 			new Error("Module with name clusterio already exists in a plugin"),
 		);
 	});
@@ -403,7 +359,7 @@ t.test("reorderDependencies()", async t1 => {
 
 t.test("patch()", async t1 => {
 	t1.test("patches a known scenario", async t2 => {
-		const savePath = await freeplaySave(t2);
+		const savePath = await freeplaySave(t2.testdir());
 		await patch(nullLogger(), savePath, [spamModule()]);
 		const files = await readZip(savePath);
 		t2.strictSame([...files.keys()], [
@@ -422,7 +378,7 @@ t.test("patch()", async t1 => {
 		t2.strictSame(await fs.readdir(path.dirname(savePath)), ["save.zip"], "no temporary file left");
 	});
 	t1.test("replaces the modules of a patched save", async t2 => {
-		const savePath = await freeplaySave(t2);
+		const savePath = await freeplaySave(t2.testdir());
 		await patch(nullLogger(), savePath, [spamModule(), await makeModule()]);
 		await patch(nullLogger(), savePath, [spamModule()]);
 		const files = await readZip(savePath);
@@ -440,7 +396,7 @@ t.test("patch()", async t1 => {
 		t2.match(files.get("world/control.lua"), /^clusterio_patch_number = 2$/m);
 	});
 	t1.test("orders the modules by their dependencies", async t2 => {
-		const savePath = await freeplaySave(t2);
+		const savePath = await freeplaySave(t2.testdir());
 		const modules = [module("a", "1.0.0", { b: "*" }), module("b")];
 		await patch(nullLogger(), savePath, modules);
 		const info = JSON.parse((await readZip(savePath)).get("world/clusterio.json")!);
@@ -452,7 +408,7 @@ t.test("patch()", async t1 => {
 			scenario: { name: "freeplay", modules: ["clusterio"] },
 			modules: [{ name: "clusterio", files: [] }],
 		};
-		const savePath = await freeplaySave(t2, [
+		const savePath = await freeplaySave(t2.testdir(), [
 			["world/scenario.lua", freeplayControl],
 			["world/clusterio.json", JSON.stringify(v0Info)],
 			["world/modules/clusterio/impl.lua", "-- old\n"],
@@ -470,7 +426,7 @@ t.test("patch()", async t1 => {
 		t2.strictSame(info.scenario, new lib.ModuleInfo("freeplay", "0.0.0", ["clusterio"]).toJSON());
 	});
 	t1.test("puts control.lua back as scenario.lua after an unpatch", async t2 => {
-		const savePath = await freeplaySave(t2);
+		const savePath = await freeplaySave(t2.testdir());
 		await patch(nullLogger(), savePath, [spamModule()]);
 		await unpatch(nullLogger(), savePath);
 		await patch(nullLogger(), savePath, [spamModule()]);
@@ -513,7 +469,7 @@ t.test("patch()", async t1 => {
 	});
 	t1.test("throws on a newer patch version", async t2 => {
 		const scenario = new lib.ModuleInfo("freeplay", "2.0.29", [], ["scenario"]);
-		const savePath = await freeplaySave(t2, [
+		const savePath = await freeplaySave(t2.testdir(), [
 			["world/clusterio.json", JSON.stringify({ ...new PatchInfo(1, scenario, []).toJSON(), version: 2 })],
 		]);
 		await t2.rejects(patch(nullLogger(), savePath, []), new Error(
@@ -521,7 +477,7 @@ t.test("patch()", async t1 => {
 		));
 	});
 	t1.test("throws on unsatisfiable dependencies and leaves the save as is", async t2 => {
-		const savePath = await freeplaySave(t2);
+		const savePath = await freeplaySave(t2.testdir());
 		const before = await fs.readFile(savePath);
 		await t2.rejects(
 			patch(nullLogger(), savePath, [module("a", "1.0.0", { b: "*" })]),
@@ -530,7 +486,7 @@ t.test("patch()", async t1 => {
 		t2.strictSame(await fs.readFile(savePath), before);
 	});
 	t1.test("removes the temporary file when writing fails", async t2 => {
-		const savePath = await freeplaySave(t2);
+		const savePath = await freeplaySave(t2.testdir());
 		const before = await fs.readFile(savePath);
 		t2.intercept(lib.ZipWriter.prototype, "addEntry", {
 			value: async () => { throw new Error("write failed"); },
@@ -543,13 +499,13 @@ t.test("patch()", async t1 => {
 
 t.test("unpatch()", async t1 => {
 	t1.test("leaves saves that are not patched untouched", async t2 => {
-		const savePath = await freeplaySave(t2);
+		const savePath = await freeplaySave(t2.testdir());
 		const before = await fs.readFile(savePath);
 		t2.equal(await unpatch(nullLogger(), savePath), false);
 		t2.strictSame(await fs.readFile(savePath), before);
 	});
 	t1.test("restores control.lua and removes the module files", async t2 => {
-		const savePath = await freeplaySave(t2);
+		const savePath = await freeplaySave(t2.testdir());
 		await patch(nullLogger(), savePath, [await makeModule()]);
 		t2.equal(await unpatch(nullLogger(), savePath), true);
 		const files = await readZip(savePath);
@@ -593,7 +549,7 @@ t.test("unpatch()", async t1 => {
 	});
 	t1.test("throws on a newer patch version", async t2 => {
 		const scenario = new lib.ModuleInfo("freeplay", "2.0.29", [], ["scenario"]);
-		const savePath = await freeplaySave(t2, [
+		const savePath = await freeplaySave(t2.testdir(), [
 			["world/clusterio.json", JSON.stringify({ ...new PatchInfo(1, scenario, []).toJSON(), version: 2 })],
 		]);
 		await t2.rejects(unpatch(nullLogger(), savePath), new Error(

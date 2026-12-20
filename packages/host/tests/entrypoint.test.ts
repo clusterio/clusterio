@@ -11,7 +11,10 @@ import * as pairing from "../dist/node/src/pairing.js";
 import { PatchInfo } from "../dist/node/src/patch.js";
 import type * as hostEntry from "../dist/node/host.js";
 import { HostConnector } from "../dist/node/host.js";
-import { nullLogger, recordingLogger } from "@clusterio/lib/testing";
+import {
+	collect, errorWithCode, exists, inTestdir, interceptCalls, keepExitCode, nullLogger, plainCopy, readJson,
+	recordingLogger, setEnv, waitFor,
+} from "@clusterio/lib/testing";
 
 const hostPath = "../dist/node/host.js";
 // import.meta.resolve after t.mockImport hangs on Node.js 22, resolve everything up front
@@ -22,25 +25,14 @@ const gaugeName = "clusterio_host_pending_requests";
 const processEvents = new Set(["SIGINT", "SIGTERM", "SIGHUP", "uncaughtException"]);
 const version = packageConfig.version;
 
-/** Wait until cond returns true, polling between I/O callbacks */
-async function until(cond: () => boolean | Promise<boolean>, what: string) {
-	const timeout = Date.now() + 5000;
-	while (!await cond()) {
-		if (Date.now() > timeout) {
-			throw new Error(`Timed out waiting for ${what}`);
-		}
-		await new Promise(resolve => setTimeout(resolve, 5));
-	}
-}
-
 function hostGauges(): lib.Gauge[] {
 	return (lib.defaultRegistry as any).collectors.filter((c: any) => c.metric?.name === gaugeName);
 }
 
 /** Values of a gauge by label key */
-async function collect(gauge: lib.Gauge) {
+async function gaugeValues(gauge: lib.Gauge) {
 	const values = new Map<string, number>();
-	for await (const result of gauge.collect()) {
+	for (const result of await collect(gauge.collect())) {
 		for (const [key, value] of result.samples.get("")!) {
 			values.set(key, value);
 		}
@@ -66,15 +58,10 @@ type StartOptions = {
  * unhandled error handling and pairing are replaced.
  */
 async function start(t1: Test, argv: string[], options: StartOptions = {}) {
-	const dir = t1.testdir(options.files ?? {});
-	const cwd = process.cwd();
-	process.chdir(dir);
-	t1.teardown(() => { process.chdir(cwd); });
+	const dir = inTestdir(t1, options.files ?? {});
 	t1.intercept(process, "argv", { value: ["node", "host", ...argv] });
-	// exitCode can't be intercepted
-	const exitCode = process.exitCode;
+	keepExitCode(t1);
 	process.exitCode = undefined;
-	t1.teardown(() => { process.exitCode = exitCode; });
 	t1.intercept(process, "title", { value: process.title, writable: true });
 
 	const handlers: [string, (...args: any[]) => void][] = [];
@@ -104,33 +91,18 @@ async function start(t1: Test, argv: string[], options: StartOptions = {}) {
 	const { logger, records, messages, ...recorded } = recordingLogger();
 	const transports = recorded.transports as any[];
 
+	const libMock = { ...lib, createLogger: () => logger };
+	const pairingMock = { ...pairing };
 	const calls = {
-		ensurePaired: [] as Parameters<typeof pairing.ensurePaired>[],
-		handleUnhandledErrors: [] as unknown[],
-		startLogRetention: [] as Parameters<typeof lib.startLogRetention>[],
-		loadPluginMigrations: 0,
+		ensurePaired: interceptCalls(t1, pairingMock, "ensurePaired", options.ensurePaired),
+		handleUnhandledErrors: interceptCalls(t1, libMock, "handleUnhandledErrors"),
+		startLogRetention: interceptCalls(t1, libMock, "startLogRetention"),
+		loadPluginMigrations: interceptCalls(t1, libMock, "loadPluginMigrations", lib.loadPluginMigrations),
 	};
 	const gaugesBefore = hostGauges();
 	const mod: typeof hostEntry = await t1.mockImport(hostPath, {
-		"@clusterio/lib": {
-			...lib,
-			createLogger: () => logger,
-			handleUnhandledErrors: (arg: unknown) => { calls.handleUnhandledErrors.push(arg); },
-			startLogRetention: (...args: Parameters<typeof lib.startLogRetention>) => {
-				calls.startLogRetention.push(args);
-			},
-			loadPluginMigrations: async (...args: Parameters<typeof lib.loadPluginMigrations>) => {
-				calls.loadPluginMigrations += 1;
-				return await lib.loadPluginMigrations(...args);
-			},
-		},
-		"../dist/node/src/pairing.js": {
-			...pairing,
-			ensurePaired: async (...args: Parameters<typeof pairing.ensurePaired>) => {
-				calls.ensurePaired.push(args);
-				await options.ensurePaired?.(...args);
-			},
-		},
+		"@clusterio/lib": plainCopy(libMock),
+		"../dist/node/src/pairing.js": plainCopy(pairingMock),
 		"../dist/node/src/Host.js": HostModule,
 	});
 	const gauge = hostGauges().find(g => !gaugesBefore.includes(g))!;
@@ -155,7 +127,7 @@ async function start(t1: Test, argv: string[], options: StartOptions = {}) {
 		get host() { return host; },
 		messages,
 		/** Wait for a message to be logged at a level */
-		logged: (level: string, match: string) => until(
+		logged: (level: string, match: string) => waitFor(
 			() => records.some(([l, m]) => l === level && m.includes(match)),
 			`${level} "${match}"`,
 		),
@@ -241,7 +213,7 @@ t.test("host.ts", async t1 => {
 				t4.equal(console.filter({}), true);
 				t4.equal(console.filter({ instance_id: 1 }), false);
 				t4.equal(run.transports.length, 2);
-				t4.equal(run.calls.handleUnhandledErrors.length, 1);
+				t4.equal(run.calls.handleUnhandledErrors.calls.length, 1);
 			});
 			t3.test("logs to the log directory and level given", async t4 => {
 				const run = await start(t4, ["--log-directory", "other", "--log-level", "verbose", "plugin", "list"]);
@@ -262,7 +234,7 @@ t.test("host.ts", async t1 => {
 				const run = await start(t4, ["plugin", "list", "--plugin-list", "plugins.json"], {
 					files: { "plugins.json": JSON.stringify([["foo", "/path/to/foo"]]) },
 				});
-				await until(() => run.print.calls.length > 0, "plugin list");
+				await waitFor(() => run.print.calls.length > 0, "plugin list");
 				t4.strictSame(run.print.calls.map(c => c.args), [["foo - /path/to/foo"]]);
 				t4.strictSame(run.messages("info"), [
 					"Loading available plugins from plugins.json",
@@ -275,22 +247,20 @@ t.test("host.ts", async t1 => {
 		t2.test("config command", async t3 => {
 			t3.test("shows a field of the config created", async t4 => {
 				const run = await start(t4, ["config", "show", "host.name", "--create-config"]);
-				await until(() => run.print.calls.length > 0, "config show");
+				await waitFor(() => run.print.calls.length > 0, "config show");
 				t4.strictSame(run.print.calls.map(c => c.args), [["New Host"]]);
 				t4.strictSame(run.messages("info").slice(-1), ["Creating config at config-host.json"]);
-				t4.strictSame(run.calls.startLogRetention, []);
+				t4.strictSame(run.calls.startLogRetention.calls, []);
 			});
 			t3.test("saves a field and the host version to the config given", async t4 => {
 				const run = await start(t4, ["config", "set", "host.name", "Renamed", "--config", "host.json"], {
 					files: { "host.json": hostConfigFile() },
 				});
-				const done = async () => {
-					const saved = JSON.parse(await run.readFile("host.json"));
-					const locked = await fs.stat(path.join(run.dir, "host.json.lock")).then(() => true, () => false);
-					return saved["host.name"] === "Renamed" && !locked;
-				};
-				await until(done, "config set");
-				const saved = JSON.parse(await run.readFile("host.json"));
+				const done = async () => (
+					(await readJson("host.json"))["host.name"] === "Renamed" && !await exists("host.json.lock")
+				);
+				await waitFor(done, "config set");
+				const saved = await readJson("host.json");
 				t4.equal(saved["host.version"], version);
 				t4.equal(saved["host.id"], 42);
 				t4.equal(run.messages("fatal").length, 0);
@@ -307,9 +277,7 @@ t.test("host.ts", async t1 => {
 			t3.test("creates a scenario without running the host", async t4 => {
 				const patchInfo = new PatchInfo(0, new lib.ModuleInfo("test", "1.0.0", [], ["scenario"]), []);
 				// createScenario works in the OS temporary directory
-				const tmpdir = process.env.TMPDIR;
-				process.env.TMPDIR = path.join(t4.testdirName, "tmp");
-				t4.teardown(() => { process.env.TMPDIR = tmpdir; });
+				setEnv(t4, "TMPDIR", path.join(t4.testdirName, "tmp"));
 				const run = await start(t4, ["create-scenario", "out", "--scenario", "scenario", "--create-config"], {
 					files: {
 						scenario: { "scenario.lua": "-- scenario\n", "clusterio.json": JSON.stringify(patchInfo) },
@@ -318,7 +286,7 @@ t.test("host.ts", async t1 => {
 				});
 				await run.logged("info", "Created scenario out");
 				t4.equal(await run.readFile("out/scenario.lua"), "-- scenario\n");
-				t4.strictSame(run.calls.startLogRetention, []);
+				t4.strictSame(run.calls.startLogRetention.calls, []);
 				t4.equal(run.host, undefined);
 				t4.strictSame(run.messages("fatal"), []);
 			});
@@ -327,7 +295,7 @@ t.test("host.ts", async t1 => {
 				await run.logged("fatal", "Unexpected error occured while starting host");
 				t4.match(run.messages("fatal")[0], /Error: Plugin missing is not in the plugin list/);
 				t4.equal(process.exitCode, 1);
-				t4.strictSame(run.calls.ensurePaired, []);
+				t4.strictSame(run.calls.ensurePaired.calls, []);
 			});
 		});
 
@@ -340,18 +308,19 @@ t.test("host.ts", async t1 => {
 				const host = run.host!;
 				t4.equal(run.messages("info")[0], `Starting Clusterio host ${version}`);
 				t4.equal(run.messages("warn").length, 0);
-				t4.equal(run.calls.loadPluginMigrations, 1);
+				t4.equal(run.calls.loadPluginMigrations.calls.length, 1);
 				t4.equal(process.title, "clusteriohost");
 				for (const dir of ["instances", "mods", "modules"]) {
 					t4.ok((await fs.stat(path.join(run.dir, dir))).isDirectory(), `${dir} created`);
 				}
 
-				const [logDirs, retentionDays] = run.calls.startLogRetention[0].slice(1) as [string[], () => number];
+				const retention = run.calls.startLogRetention.calls[0];
+				const [logDirs, retentionDays] = retention.slice(1) as [string[], () => number];
 				t4.strictSame(logDirs, [path.join("logs", "host")]);
 				host.config.set("host.log_retention_days", 3);
 				t4.equal(retentionDays(), 3);
 
-				const [pairedConfig, pairOptions] = run.calls.ensurePaired[0];
+				const [pairedConfig, pairOptions] = run.calls.ensurePaired.calls[0];
 				t4.equal(pairedConfig, host.config);
 				t4.equal(pairOptions.version, version);
 				t4.equal(pairOptions.userToken, "user");
@@ -373,7 +342,7 @@ t.test("host.ts", async t1 => {
 				});
 				await run.logged("info", "Started host");
 				t4.equal(run.host!.canRestart, true);
-				t4.equal(run.calls.ensurePaired[0][1].userToken, undefined);
+				t4.equal(run.calls.ensurePaired.calls[0][1].userToken, undefined);
 			});
 			t3.test("starts in recovery mode without pairing or migrations", async t4 => {
 				const run = await start(t4, ["run", "--recovery"], {
@@ -382,8 +351,8 @@ t.test("host.ts", async t1 => {
 				await run.logged("info", "Started host");
 				t4.strictSame(run.messages("warn"), ["Host recovery mode enabled. Some features will be disabled."]);
 				t4.equal(run.host!.recoveryMode, true);
-				t4.strictSame(run.calls.ensurePaired, []);
-				t4.equal(run.calls.loadPluginMigrations, 0);
+				t4.strictSame(run.calls.ensurePaired.calls, []);
+				t4.equal(run.calls.loadPluginMigrations.calls.length, 0);
 			});
 			t3.test("adds a log transport to the controller once connected", async t4 => {
 				const run = await start(t4, ["run"], {
@@ -407,7 +376,7 @@ t.test("host.ts", async t1 => {
 					"host.controller_url must end with '/'",
 				]);
 				t4.equal(process.exitCode, 1);
-				t4.strictSame(run.calls.ensurePaired, []);
+				t4.strictSame(run.calls.ensurePaired.calls, []);
 				t4.equal(run.host, undefined);
 			});
 			t3.test("reports an error starting as unexpected", async t4 => {
@@ -458,7 +427,7 @@ t.test("host.ts", async t1 => {
 							files: { "config-host.json": hostConfigFile() },
 							ensurePaired: pairUntilAborted,
 						});
-						await until(() => run.calls.ensurePaired.length > 0, "pairing");
+						await waitFor(() => run.calls.ensurePaired.calls.length > 0, "pairing");
 						run.handlersFor(signal).at(-1)!();
 						await run.logged("info", "Stopped waiting for approval");
 						t5.equal(run.host, undefined);
@@ -521,9 +490,7 @@ t.test("host.ts", async t1 => {
 				t4.test("reports installation errors like startup errors", async t5 => {
 					const run = await start(t5, ["run"], {
 						files: { "config-host.json": hostConfigFile() },
-						connect: async () => {
-							throw Object.assign(new Error("missing"), { code: "InstallationError" });
-						},
+						connect: async () => { throw errorWithCode("missing", "InstallationError"); },
 					});
 					await run.logged("fatal", "Unable to to start clusteriohost");
 					t5.match(run.messages("fatal")[0], /Error: missing/);
@@ -534,7 +501,7 @@ t.test("host.ts", async t1 => {
 						files: { "config-host.json": hostConfigFile() },
 						connect: async () => { throw new lib.WebSocketError("refused"); },
 					});
-					await until(() => process.exitCode !== undefined, "exit code");
+					await waitFor(() => process.exitCode !== undefined, "exit code");
 					t5.equal(process.exitCode, 1);
 					t5.strictSame(run.messages("fatal"), []);
 				});
@@ -543,7 +510,7 @@ t.test("host.ts", async t1 => {
 						files: { "config-host.json": hostConfigFile() },
 						connect: async () => { throw new lib.AuthenticationFailed("invalid token"); },
 					});
-					await until(() => process.exitCode !== undefined, "exit code");
+					await waitFor(() => process.exitCode !== undefined, "exit code");
 					t5.equal(process.exitCode, 8);
 					t5.strictSame(run.messages("fatal"), []);
 				});
@@ -555,7 +522,7 @@ t.test("host.ts", async t1 => {
 		t2.test("has no value before the host started", async t3 => {
 			const run = await start(t3, ["plugin", "list"]);
 			await run.logged("info", "Loading available plugins");
-			t3.strictSame(await collect(run.gauge), new Map());
+			t3.strictSame(await gaugeValues(run.gauge), new Map());
 		});
 		t2.test("sums requests pending on the host and its instances", async t3 => {
 			const run = await start(t3, ["run"], {
@@ -566,7 +533,7 @@ t.test("host.ts", async t1 => {
 			t3.intercept(host, "pendingRequestCount", { value: 1 });
 			host.instanceConnections.set(1, { pendingRequestCount: 2, instance: { pendingRequestCount: 3 } } as any);
 			host.instanceConnections.set(2, { pendingRequestCount: 4, instance: { pendingRequestCount: 5 } } as any);
-			t3.strictSame(await collect(run.gauge), new Map([["host_id=\"42\"", 15]]));
+			t3.strictSame(await gaugeValues(run.gauge), new Map([["host_id=\"42\"", 15]]));
 		});
 	});
 });

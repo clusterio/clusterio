@@ -2,40 +2,11 @@ import t from "tap";
 import * as lib from "@clusterio/lib";
 import { BaseInstancePlugin } from "../dist/node/src/BaseInstancePlugin.js";
 import type Host from "../dist/node/src/Host.js";
-import { setupInstance } from "@clusterio/host/testing";
-import { nullLogger } from "@clusterio/lib/testing";
+import { RecordingInstancePlugin, setupInstance } from "@clusterio/host/testing";
+import { deferred, interceptCalls, interceptRcon, nullLogger, pluginInfo, settle } from "@clusterio/lib/testing";
 
-const info = { name: "test" } as lib.PluginNodeEnvInfo;
+const info = pluginInfo("test");
 const host = {} as Host;
-
-class AllHooksPlugin extends BaseInstancePlugin {
-	calls: unknown[][] = [];
-
-	async onInstanceConfigFieldChanged(...args: unknown[]) {
-		this.calls.push(["instanceConfigFieldChanged", ...args]);
-	}
-
-	async onMetrics() { this.calls.push(["metrics"]); }
-	async onStart() { this.calls.push(["start", this]); }
-	async onStop() { this.calls.push(["stop"]); }
-	onExit() { this.calls.push(["exit"]); }
-	async onOutput(...args: unknown[]) { this.calls.push(["output", ...args]); }
-	onControllerConnectionEvent(event: string) { this.calls.push(["controllerConnectionEvent", event]); }
-	async onPrepareControllerDisconnect(connection: unknown) {
-		this.calls.push(["prepareControllerDisconnect", connection]);
-	}
-
-	async onPlayerEvent(event: unknown) { this.calls.push(["playerEvent", event]); }
-	async onAutoPauseChanged(paused: boolean) { this.calls.push(["autoPauseChanged", paused]); }
-}
-
-/** Resolvable promise for controlling when an intercepted call returns */
-function deferred<T>() {
-	let resolve!: (value: T) => void;
-	let reject!: (err: Error) => void;
-	const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
-	return { promise, resolve, reject };
-}
 
 t.test("BaseInstancePlugin", async t1 => {
 	t1.test("constructor", async t2 => {
@@ -47,7 +18,7 @@ t.test("BaseInstancePlugin", async t1 => {
 		});
 		t2.test("attaches every overridden handler bound to the plugin", async t3 => {
 			const { instance } = setupInstance(t3);
-			const plugin = new AllHooksPlugin(info, instance, host, nullLogger());
+			const plugin = new RecordingInstancePlugin(info, instance, host, nullLogger());
 			t3.same([...instance.hooks.attached], ["test"]);
 
 			const playerEvent = { type: "join", name: "player" } as lib.PlayerEvent;
@@ -64,7 +35,7 @@ t.test("BaseInstancePlugin", async t1 => {
 			t3.strictSame(plugin.calls, [
 				["instanceConfigFieldChanged", "field", 2, 1],
 				["metrics"],
-				["start", plugin],
+				["start"],
 				["stop"],
 				["exit"],
 				["output", { type: "generic" }, "line"],
@@ -90,8 +61,8 @@ t.test("BaseInstancePlugin", async t1 => {
 		t2.test("constructs the subclass from a load context", async t3 => {
 			const { instance } = setupInstance(t3);
 			const logger = nullLogger();
-			const plugin = AllHooksPlugin.fromContext({ plugin: info, instance, host, logger } as any);
-			t3.ok(plugin instanceof AllHooksPlugin);
+			const plugin = RecordingInstancePlugin.fromContext({ plugin: info, instance, host, logger } as any);
+			t3.ok(plugin instanceof RecordingInstancePlugin);
 			t3.equal(plugin.info, info);
 			t3.equal(plugin.instance, instance);
 			t3.equal(plugin.host, host);
@@ -103,8 +74,8 @@ t.test("BaseInstancePlugin", async t1 => {
 	t1.test("detachHooks()", async t2 => {
 		t2.test("removes the plugin's handlers and leaves others", async t3 => {
 			const { instance } = setupInstance(t3);
-			const plugin = new AllHooksPlugin(info, instance, host, nullLogger());
-			void new AllHooksPlugin({ name: "other" } as lib.PluginNodeEnvInfo, instance, host, nullLogger());
+			const plugin = new RecordingInstancePlugin(info, instance, host, nullLogger());
+			void new RecordingInstancePlugin(pluginInfo("other"), instance, host, nullLogger());
 			plugin.detachHooks();
 			t3.same([...instance.hooks.attached], ["other"]);
 			await instance.hooks.start.invoke();
@@ -115,34 +86,28 @@ t.test("BaseInstancePlugin", async t1 => {
 	t1.test("sendRcon()", async t2 => {
 		t2.test("sends through the instance", async t3 => {
 			const { instance, server } = setupInstance(t3);
-			const calls = t3.capture(server, "sendRcon", async (message: string) => `reply ${message}`);
+			const rcon = interceptCalls(t3, server, "sendRcon", async message => `reply ${message}`);
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			t3.equal(await plugin.sendRcon("/c 1", true), "reply /c 1");
-			t3.same(calls().map(c => c.args), [["/c 1", true]]);
+			t3.same(rcon.calls, [["/c 1", true]]);
 		});
 		t2.test("does not wait for earlier commands", async t3 => {
 			const { instance, server } = setupInstance(t3);
-			const pending = new Map<string, ReturnType<typeof deferred<string>>>();
-			t3.intercept(server, "sendRcon", {
-				value: (message: string) => {
-					const d = deferred<string>();
-					pending.set(message, d);
-					return d.promise;
-				},
-			});
+			const [ra, rb] = [deferred<string>(), deferred<string>()];
+			const rcon = interceptCalls(t3, server, "sendRcon").queue(ra.promise, rb.promise);
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			const a = plugin.sendRcon("a");
 			const b = plugin.sendRcon("b");
-			await new Promise(resolve => setImmediate(resolve));
-			t3.same([...pending.keys()], ["a", "b"]);
-			pending.get("b")!.resolve("b");
+			await settle();
+			t3.same(rcon.calls.map(([command]) => command), ["a", "b"]);
+			rb.resolve("b");
 			t3.equal(await b, "b");
-			pending.get("a")!.resolve("a");
+			ra.resolve("a");
 			t3.equal(await a, "a");
 		});
 		t2.test("rejects with the error from the server", async t3 => {
 			const { instance, server } = setupInstance(t3);
-			t3.intercept(server, "sendRcon", { value: async () => { throw new Error("ref"); } });
+			interceptRcon(t3, server).error = new Error("ref");
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			await t3.rejects(plugin.sendRcon("a"), new Error("ref"));
 		});
@@ -153,10 +118,10 @@ t.test("BaseInstancePlugin", async t1 => {
 			const { instance, server } = setupInstance(t3, {
 				configure: config => { config.set("factorio.enable_lua_udp", true); },
 			});
-			const calls = t3.capture(server, "sendUdp", async () => {});
+			const udp = interceptCalls(t3, server, "sendUdp");
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			await plugin.sendUdp("payload");
-			t3.same(calls().map(c => c.args), [["payload"]]);
+			t3.same(udp.calls, [["payload"]]);
 		});
 		t2.test("rejects when the instance rejects", async t3 => {
 			const { instance } = setupInstance(t3);
@@ -168,44 +133,32 @@ t.test("BaseInstancePlugin", async t1 => {
 	t1.test("sendOrderedRcon()", async t2 => {
 		t2.test("sends the next command only after the previous one completed", async t3 => {
 			const { instance, server } = setupInstance(t3);
-			const pending: [string, ReturnType<typeof deferred<string>>][] = [];
-			t3.intercept(server, "sendRcon", {
-				value: (message: string) => {
-					const d = deferred<string>();
-					pending.push([message, d]);
-					return d.promise;
-				},
-			});
+			const [ra, rb] = [deferred<string>(), deferred<string>()];
+			const rcon = interceptRcon(t3, server);
+			rcon.queue(ra.promise, rb.promise);
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			const a = plugin.sendOrderedRcon("a");
 			const b = plugin.sendOrderedRcon("b", true);
-			await new Promise(resolve => setImmediate(resolve));
-			t3.same(pending.map(([m]) => m), ["a"]);
-			pending[0][1].resolve("ra");
+			await settle();
+			t3.same(rcon.commands(), ["a"]);
+			ra.resolve("ra");
 			t3.equal(await a, "ra");
-			await new Promise(resolve => setImmediate(resolve));
-			t3.same(pending.map(([m]) => m), ["a", "b"]);
-			pending[1][1].resolve("rb");
+			await settle();
+			t3.same(rcon.commands(), ["a", "b"]);
+			rb.resolve("rb");
 			t3.equal(await b, "rb");
 		});
 		t2.test("passes expectEmpty through", async t3 => {
 			const { instance, server } = setupInstance(t3);
-			const calls = t3.capture(server, "sendRcon", async () => "");
+			const rcon = interceptRcon(t3, server);
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			await plugin.sendOrderedRcon("a", true);
 			await plugin.sendOrderedRcon("b");
-			t3.same(calls().map(c => c.args), [["a", true], ["b", false]]);
+			t3.same(rcon.calls, [["a", true], ["b", false]]);
 		});
 		t2.test("rejects a failed command and continues with the next", async t3 => {
 			const { instance, server } = setupInstance(t3);
-			t3.intercept(server, "sendRcon", {
-				value: async (message: string) => {
-					if (message === "a") {
-						throw new Error("ref");
-					}
-					return message;
-				},
-			});
+			interceptCalls(t3, server, "sendRcon", async message => message).queueError(new Error("ref"));
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			const a = plugin.sendOrderedRcon("a");
 			const b = plugin.sendOrderedRcon("b");
@@ -214,7 +167,7 @@ t.test("BaseInstancePlugin", async t1 => {
 		});
 		t2.test("starts sending again after the queue emptied", async t3 => {
 			const { instance, server } = setupInstance(t3);
-			t3.intercept(server, "sendRcon", { value: async (message: string) => message });
+			interceptCalls(t3, server, "sendRcon", async message => message);
 			const plugin = new BaseInstancePlugin(info, instance, host, nullLogger());
 			t3.equal(await plugin.sendOrderedRcon("a"), "a");
 			t3.equal(await plugin.sendOrderedRcon("b"), "b");

@@ -1,8 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { setupHost } from "@clusterio/host/testing";
-
-const tick = () => new Promise(resolve => setImmediate(resolve));
+import { settle } from "@clusterio/lib/testing";
 
 t.test("InstanceConnection", async t1 => {
 	t1.test("constructor", async t2 => {
@@ -23,7 +22,7 @@ t.test("InstanceConnection", async t1 => {
 			const connection = host.instanceConnections.get(7)!;
 			connection.plugins.set("old", "0.1.0");
 			instance.send(new lib.InstanceInitialisedEvent({ a: "1.0.0", b: "2.0.0" }));
-			await tick();
+			await settle();
 			t3.same([...connection.plugins], [["a", "1.0.0"], ["b", "2.0.0"]]);
 		});
 	});
@@ -34,7 +33,7 @@ t.test("InstanceConnection", async t1 => {
 			assign(7);
 			const { instance } = await connect(7);
 			instance.notifyStatus("stopped");
-			await tick();
+			await settle();
 			t3.equal(host.instanceConnections.has(7), false);
 		});
 		t2.test("keeps the connection for other statuses", async t3 => {
@@ -43,7 +42,7 @@ t.test("InstanceConnection", async t1 => {
 			const { instance } = await connect(7);
 			const connection = host.instanceConnections.get(7);
 			instance.notifyStatus("running");
-			await tick();
+			await settle();
 			t3.equal(host.instanceConnections.get(7), connection);
 		});
 	});

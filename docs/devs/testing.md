@@ -97,7 +97,7 @@ Helpers that build something for a test are named by what they return:
 
 - `setup` builds the real object, wires interceptors into it and returns them alongside it: `setupHost`, `setupInstance`, `setupController`, `setupInstancePlugin`.
 - `test` registers subtests on `t` and returns nothing to work with: `testJsonSerialisable`, `testTransitionMap`.
-- `mock` returns a stand-in instead of the real thing, as above.
+- `mock` returns a stand-in instead of the real thing: `mockHost` is a plain object typed as a `Host`.
 
 Local helpers in a test file follow the same names, such as `setupMod` or `interceptStart`.
 Helpers that only build a value without taking `t` can use `make`, such as `makeSave`.
@@ -146,7 +146,7 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 - Calls: `interceptCalls(t, object, method, respond?)` records each call in `calls` and answers from `queue(...values)`, `queueError(...errors)`, the persistent `error` or `respond`.
   `interceptSendTo(t, link)` builds on it for links and the controller: `reply(Class, value)` answers requests, `of(Class)` lists the messages sent of a class.
   `interceptRcon(t, instance)` does the same for RCON: `reply(command, text)` and `commands()`.
-  `t.intercept` makes the method non-enumerable, so copy it to a plain object before passing it to `t.mockImport`.
+  `t.intercept` makes the method non-enumerable, so pass objects with intercepted methods through `plainCopy` before giving them to `t.mockImport`.
   `mockFetch(t, respond)` replaces `fetch` and lists `urls()` and `requests()`, `jsonResponse(body)` builds a response.
 - Events: `captureEvents(emitter, "update")` records the argument of each `update` event, `captureEvents(emitter, ["close", "error"])` records which of the events fired, with their arguments.
 - Handlers: `messageHandler(linkOrController, { src, dst })` returns `handle(message)` as above.
@@ -160,7 +160,7 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
   `pluginInfo(name)` makes plugin info for code that takes it, `pluginPackage(name)` makes a plugin package for `t.testdir`.
 - Mods: `modInfo(name, version)` and `modRecord(name, version)` make mod info and mod pack entries.
 - Files and processes: `inTestdir(t)` changes into a test dir until the test ends, `readJson`, `exists`, `zipBuffer`, `writeZip` and `readZip` read and write fixtures, `errorWithCode` makes errors like the ones `fs` throws, `lockContents` holds lock files as `LockFile` writes them.
-  `keepExitCode(t)` and `setEnv(t, name, value)` restore the process state after the test, `listen(t, server)` listens on a free localhost port.
+  `keepExitCode(t)` and `setEnv(t, name, value)` restore the process state after the test, `listen(t, server)` listens on a free localhost port and `serveHttp(t, handler)` returns the URL of a server on one.
 - Schemas: `testJsonSerialisable` checks the [JSON serialisable class pattern](json-serialisable-classes.md): a value survives `JSON.stringify` and `fromJSON`, and the serialised form matches `jsonSchema`.
   Samples are generated from the schema, with and without optional properties.
   On top of those, each union branch, enum value and boolean gets a sample where it differs from the default and everything else stays the same.
@@ -175,8 +175,12 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 
 - `setupInstance(t)` makes an `Instance` on a real `FactorioServer`.
   The server methods that spawn or talk to Factorio throw until the test intercepts them, so these tests never start a process.
+  `mockHost(fields)` is the host it gets by default.
 - `setupHost(t)` makes a `Host` without a controller whose instances come from `setupInstance`.
+  It records what the host sends in `send` and logs to `log`.
 - `setupInstancePlugin(t, { plugin, entrypoint })`, see above.
+- `RecordingInstancePlugin` and `RecordingHostPlugin` handle every hook and record each call in `calls`.
+- `freeplaySave(dir)`, `modulePlugin(files)`, `spamModule()` and `freeplayControl` are save and plugin module fixtures for the save patching tests.
 
 #### From controller
 

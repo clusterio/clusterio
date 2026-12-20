@@ -12,7 +12,10 @@ import * as hostServer from "../dist/node/src/server.js";
 import {
 	FactorioServer, type FactorioServerOptions, factorioServerStateTransitions as transitions,
 } from "../dist/node/src/server.js";
-import { assertTransitionPath, mockClock, nullLogger, testTransitionMap } from "@clusterio/lib/testing";
+import {
+	assertTransitionPath, deferred, errorWithCode, interceptCalls, listen, mockClock, mockFetch, nullLogger,
+	recordingLogger, settle, testTransitionMap, waitFor, zipBuffer,
+} from "@clusterio/lib/testing";
 
 const serverPath = "../dist/node/src/server.js";
 
@@ -36,7 +39,7 @@ function factorioVersion(version: lib.FullVersion): lib.ExternalFactorioVersion 
 }
 
 function failedFetch(t1: Test) {
-	return t1.capture(globalThis, "fetch", async () => new Response("", { status: 404, statusText: "Not Found" }));
+	return mockFetch(t1, () => new Response("", { status: 404, statusText: "Not Found" }));
 }
 
 // Copy of the server module with child_process.execFile replaced
@@ -46,17 +49,6 @@ async function importWithExecFile(t1: Test, execFile: (...args: any[]) => void):
 		"@clusterio/lib": lib,
 		"child_process": { ...mocked, default: mocked },
 	});
-}
-
-async function zipBuffer(files: [string, string][]) {
-	const writer = new lib.ZipWriter();
-	const chunks: Buffer[] = [];
-	writer.outputStream.on("data", (chunk: Buffer) => { chunks.push(chunk); });
-	for (const [name, content] of files) {
-		await writer.addBuffer(Buffer.from(content), name);
-	}
-	await writer.end();
-	return Buffer.concat(chunks);
 }
 
 /** Stand-in for the spawned Factorio process */
@@ -73,7 +65,7 @@ class MockProcess extends events.EventEmitter {
 
 function interceptSpawn(t1: Test) {
 	const process = new MockProcess();
-	const spawns = t1.capture(child_process, "spawn", () => process as any);
+	const spawns = interceptCalls(t1, child_process, "spawn", () => process as any);
 	return { process, spawns };
 }
 
@@ -123,15 +115,13 @@ async function mockRconServer(
 			}
 		});
 	});
-	server.listen(0, "127.0.0.1");
-	await events.once(server, "listening");
-	t1.teardown(async () => {
+	const port = await listen(t1, server);
+	t1.teardown(() => {
 		for (const socket of sockets) {
 			socket.destroy();
 		}
-		server.close();
 	});
-	return { port: (server.address() as net.AddressInfo).port, commands, sockets };
+	return { port, commands, sockets };
 }
 
 async function unusedPort() {
@@ -154,15 +144,7 @@ async function captureLuaUdp(t1: Test) {
 	return { socket, received, port: socket.address().port };
 }
 
-async function until(condition: () => unknown) {
-	while (!condition()) {
-		await new Promise(resolve => setTimeout(resolve, 1));
-	}
-}
-
 const noStack = () => Object.assign(new Error("no stack"), { stack: undefined });
-
-const tick = () => new Promise(resolve => setImmediate(resolve));
 
 t.test("factorioServerStateTransitions", async t1 => {
 	testTransitionMap(t1, transitions, { initial: "new", terminal: ["stopped"] });
@@ -245,11 +227,11 @@ t.test("_downloadAndExtractZip()", async t1 => {
 		const zip = await zipBuffer([
 			["root/", ""], ["root/empty/", ""], ["root/a.txt", "a"], ["root/sub/b.txt", "b"],
 		]);
-		const fetches = t2.capture(globalThis, "fetch", async () => new Response(zip));
+		const fetches = mockFetch(t2, () => new Response(zip));
 		const dir = t2.testdir();
 		const target = path.join(dir, "out");
 		await hostServer._downloadAndExtractZip("https://example.invalid/file.zip", target);
-		t2.same(fetches().map(c => c.args[0]), ["https://example.invalid/file.zip"]);
+		t2.same(fetches.urls(), ["https://example.invalid/file.zip"]);
 		t2.equal(await fs.readFile(path.join(target, "a.txt"), "utf8"), "a");
 		t2.equal(await fs.readFile(path.join(target, "sub", "b.txt"), "utf8"), "b");
 		t2.ok((await fs.stat(path.join(target, "empty"))).isDirectory());
@@ -264,7 +246,7 @@ t.test("_downloadAndExtractZip()", async t1 => {
 		);
 	});
 	t1.test("rejects on an empty response", async t2 => {
-		t2.capture(globalThis, "fetch", async () => new Response(null));
+		mockFetch(t2, () => new Response(null));
 		const dir = t2.testdir();
 		await t2.rejects(
 			hostServer._downloadAndExtractZip("https://example.invalid/x.zip", path.join(dir, "out")),
@@ -272,14 +254,14 @@ t.test("_downloadAndExtractZip()", async t1 => {
 		);
 	});
 	t1.test("removes the temp file when the archive is invalid", async t2 => {
-		t2.capture(globalThis, "fetch", async () => new Response("not a zip"));
+		mockFetch(t2, () => new Response("not a zip"));
 		const dir = t2.testdir();
 		await t2.rejects(hostServer._downloadAndExtractZip("https://example.invalid/x.zip", path.join(dir, "out")));
 		t2.same(await fs.readdir(dir), []);
 	});
 	t1.test("rejects entries outside the target directory", async t2 => {
 		const zip = await zipBuffer([["root/../../evil.txt", "evil"]]);
-		t2.capture(globalThis, "fetch", async () => new Response(zip));
+		mockFetch(t2, () => new Response(zip));
 		const dir = t2.testdir({ sub: {} });
 		await t2.rejects(
 			hostServer._downloadAndExtractZip("https://example.invalid/x.zip", path.join(dir, "sub", "out")),
@@ -296,7 +278,7 @@ t.test("_downloadAndExtractTar()", async t1 => {
 			calls.push([cmd, args, await fs.readFile(args[1], "utf8")]);
 			callback(null, "", "");
 		});
-		t2.capture(globalThis, "fetch", async () => new Response("archive"));
+		mockFetch(t2, () => new Response("archive"));
 		const dir = t2.testdir();
 		const target = path.join(dir, "out");
 		await _downloadAndExtractTar("https://example.invalid/x.tar.xz", target);
@@ -305,9 +287,9 @@ t.test("_downloadAndExtractTar()", async t1 => {
 	});
 	t1.test("explains a missing tar command", async t2 => {
 		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, callback) => {
-			callback(Object.assign(new Error("spawn tar ENOENT"), { code: "ENOENT" }));
+			callback(errorWithCode("spawn tar ENOENT", "ENOENT"));
 		});
-		t2.capture(globalThis, "fetch", async () => new Response("archive"));
+		mockFetch(t2, () => new Response("archive"));
 		const dir = t2.testdir();
 		await t2.rejects(
 			_downloadAndExtractTar("https://example.invalid/x.tar.xz", path.join(dir, "out")),
@@ -319,7 +301,7 @@ t.test("_downloadAndExtractTar()", async t1 => {
 		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, callback) => {
 			callback(Object.assign(new Error("tar failed"), { code: 2 }));
 		});
-		t2.capture(globalThis, "fetch", async () => new Response("archive"));
+		mockFetch(t2, () => new Response("archive"));
 		const dir = t2.testdir();
 		await t2.rejects(
 			_downloadAndExtractTar("https://example.invalid/x.tar.xz", path.join(dir, "out")),
@@ -342,10 +324,8 @@ t.test("checkForUpdates()", async t1 => {
 	function setup(t2: Test, platform = "linux", arch = "x64") {
 		t2.intercept(process, "platform", { value: platform });
 		t2.intercept(process, "arch", { value: arch });
-		const logger = nullLogger();
-		const lines: string[] = [];
-		t2.intercept(logger, "info", { value: (line: string) => { lines.push(line); } });
-		return { logger, info: () => lines };
+		const { logger, messages } = recordingLogger();
+		return { logger, info: () => messages("info") };
 	}
 
 	t1.test("does nothing when no version matches", async t2 => {
@@ -354,7 +334,7 @@ t.test("checkForUpdates()", async t1 => {
 		const dir = t2.testdir({ "0.1.1": install("0.1.1") });
 		await hostServer.checkForUpdates(dir, "0.3", versions, logger);
 		await hostServer.checkForUpdates(dir, "latest", [], logger);
-		t2.equal(fetches().length, 0);
+		t2.equal(fetches.calls.length, 0);
 		t2.same(info(), []);
 	});
 	t1.test("does nothing when the newest matching version is installed", async t2 => {
@@ -363,7 +343,7 @@ t.test("checkForUpdates()", async t1 => {
 		const dir = t2.testdir({ "0.1.5": install("0.1.5") });
 		await hostServer.checkForUpdates(dir, "0.1", versions, logger);
 		await hostServer.checkForUpdates(dir, "0.1.5", versions, logger);
-		t2.equal(fetches().length, 0);
+		t2.equal(fetches.calls.length, 0);
 		t2.same(info(), []);
 	});
 	t1.test("logs instead of downloading into a direct install", async t2 => {
@@ -371,7 +351,7 @@ t.test("checkForUpdates()", async t1 => {
 		const fetches = failedFetch(t2);
 		const dir = t2.testdir(install("0.1.1"));
 		await hostServer.checkForUpdates(dir, "0.1", versions, logger);
-		t2.equal(fetches().length, 0);
+		t2.equal(fetches.calls.length, 0);
 		t2.match(info(), [/^A newer version of factorio is available \(0\.1\.5\) but cannot be downloaded .* direct/]);
 	});
 	t1.test("logs instead of downloading on other platforms", async t2 => {
@@ -379,7 +359,7 @@ t.test("checkForUpdates()", async t1 => {
 		const fetches = failedFetch(t2);
 		const dir = t2.testdir({ "0.1.1": install("0.1.1") });
 		await hostServer.checkForUpdates(dir, "latest", versions, logger);
-		t2.equal(fetches().length, 0);
+		t2.equal(fetches.calls.length, 0);
 		t2.same(info(), [
 			"A newer version of factorio is available (0.2.0) but must be manually downloaded " +
 			"(automatic downloads are only supported on Linux).",
@@ -393,13 +373,13 @@ t.test("checkForUpdates()", async t1 => {
 			hostServer.checkForUpdates(dir, "0.1", versions, logger),
 			new Error("Failed to fetch https://www.factorio.com/get-download/0.1.5/headless/linux64: 404 Not Found"),
 		);
-		t2.same(fetches().map(c => c.args[0]), ["https://www.factorio.com/get-download/0.1.5/headless/linux64"]);
+		t2.same(fetches.urls(), ["https://www.factorio.com/get-download/0.1.5/headless/linux64"]);
 		t2.same(info(), ["A newer version of factorio is available (0.1.5), starting download..."]);
 	});
 	t1.test("logs when the download finishes", async t2 => {
 		const { checkForUpdates } = await importWithExecFile(t2, (_cmd, args, callback) => { callback(null, "", ""); });
 		const { logger, info } = setup(t2);
-		t2.capture(globalThis, "fetch", async () => new Response("archive"));
+		mockFetch(t2, () => new Response("archive"));
 		const dir = t2.testdir({});
 		await checkForUpdates(dir, "latest", versions, logger);
 		t2.same(info(), [
@@ -409,28 +389,23 @@ t.test("checkForUpdates()", async t1 => {
 	});
 	t1.test("downloads once when checked concurrently", async t2 => {
 		const { logger, info } = setup(t2);
-		let release!: () => void;
-		const released = new Promise<void>(resolve => { release = resolve; });
-		let fetches = 0;
-		t2.intercept(globalThis, "fetch", {
-			value: async () => {
-				fetches += 1;
-				await released;
-				return new Response("", { status: 500, statusText: "Error" });
-			},
+		const released = deferred();
+		const fetches = mockFetch(t2, async () => {
+			await released.promise;
+			return new Response("", { status: 500, statusText: "Error" });
 		});
 		const dir = t2.testdir({});
 		const first = hostServer.checkForUpdates(dir, "latest", versions, logger);
-		await until(() => fetches);
+		await waitFor(() => fetches.calls.length);
 		// The extraction has written the changelog of the version being downloaded
 		await fs.mkdir(path.join(dir, "0.2.0", "data"), { recursive: true });
 		await fs.writeFile(path.join(dir, "0.2.0", "data", "changelog.txt"), "Version: 0.2.0\n");
 		const second = hostServer.checkForUpdates(dir, "latest", versions, logger);
-		await until(() => info().length === 2);
-		release();
+		await waitFor(() => info().length === 2);
+		released.resolve();
 		await t2.rejects(first, { message: /500 Error$/ });
 		await t2.rejects(second, { message: /500 Error$/ });
-		t2.equal(fetches, 1);
+		t2.equal(fetches.calls.length, 1);
 		t2.same(info(), [
 			"A newer version of factorio is available (0.2.0), starting download...",
 			"A newer version of factorio is available (0.2.0), waiting for download...",
@@ -441,14 +416,14 @@ t.test("checkForUpdates()", async t1 => {
 		const fetches = failedFetch(t2);
 		const dir = t2.testdir({ "0.1.1": install("0.1.1") });
 		await hostServer.checkForUpdates(dir, "0.1", [factorioVersion("0.17.79"), factorioVersion("0.1.1")], logger);
-		t2.equal(fetches().length, 0);
+		t2.equal(fetches.calls.length, 0);
 	});
 	t1.test("does not match a full version against a longer one", async t2 => {
 		const { logger } = setup(t2);
 		const fetches = failedFetch(t2);
 		const dir = t2.testdir({ "2.0.1": install("2.0.1") });
 		await hostServer.checkForUpdates(dir, "2.0.1", [factorioVersion("2.0.10"), factorioVersion("2.0.1")], logger);
-		t2.equal(fetches().length, 0);
+		t2.equal(fetches.calls.length, 0);
 	});
 	t1.test("on ARM64 Linux", async t2 => {
 		const armVersions = [factorioVersion("2.1.25"), factorioVersion("2.1.17"), factorioVersion("0.1.5")];
@@ -457,10 +432,7 @@ t.test("checkForUpdates()", async t1 => {
 			const fetches = failedFetch(t3);
 			const dir = t3.testdir({});
 			await t3.rejects(hostServer.checkForUpdates(dir, "latest", armVersions, logger));
-			t3.same(
-				fetches().map(c => c.args[0]),
-				["https://www.factorio.com/get-download/2.1.25/headless/linux-arm64"],
-			);
+			t3.same(fetches.urls(), ["https://www.factorio.com/get-download/2.1.25/headless/linux-arm64"]);
 		});
 		t2.test("rejects a version without an ARM64 build", async t3 => {
 			const { logger } = setup(t3, "linux", "arm64");
@@ -473,7 +445,7 @@ t.test("checkForUpdates()", async t1 => {
 					"Install it manually or use version 2.1.18 or later."
 				),
 			);
-			t3.equal(fetches().length, 0);
+			t3.equal(fetches.calls.length, 0);
 		});
 		t2.test("accepts a version without an ARM64 build that is installed", async t3 => {
 			const { logger } = setup(t3, "linux", "arm64");
@@ -762,14 +734,14 @@ t.test("FactorioServer", async t1 => {
 			t3.same(handled, [{ a: 1 }]);
 		});
 		t2.test("logs errors from the handler", async t3 => {
-			const server = setupServer(t3);
-			const errors = t3.capture(server._logger, "error");
+			const log = recordingLogger();
+			const server = setupServer(t3, { logger: log.logger });
 			server.handle("channel", async () => { throw new Error("boom"); });
 			server.handle("plain", async () => { throw noStack(); });
 			server.emit("ipc-channel", {});
 			server.emit("ipc-plain", {});
-			await tick();
-			const logged = errors().map(c => c.args[0]);
+			await settle();
+			const logged = log.messages("error");
 			t3.match(logged[0], /^Error handling ipc event:\nError: boom\n {4}at /);
 			t3.equal(logged[1], "Error handling ipc event:\nno stack");
 		});
@@ -783,17 +755,16 @@ t.test("FactorioServer", async t1 => {
 			t3.same(handled, ["data"]);
 		});
 		t2.test("logs errors thrown by the handler", async t3 => {
-			const server = setupServer(t3);
-			const errors = t3.capture(server._logger, "error");
+			const log = recordingLogger();
+			const server = setupServer(t3, { logger: log.logger });
 			server.handleUdp("async", async () => { throw new Error("async boom"); });
 			server.handleUdp("sync", (() => { throw new Error("sync boom"); }) as any);
 			server.handleUdp("plain", async () => { throw noStack(); });
 			server.emit("udp-async", Buffer.from(""));
 			server.emit("udp-sync", Buffer.from(""));
 			server.emit("udp-plain", Buffer.from(""));
-			await tick();
-			const logged = errors().map(c => c.args[0]);
-			t3.match(logged, [
+			await settle();
+			t3.match(log.messages("error"), [
 				/^Error handling udp event:\nError: sync boom\n/,
 				/^Error handling udp event:\nError: async boom\n/,
 				"Error handling udp event:\nno stack",
@@ -856,19 +827,19 @@ t.test("FactorioServer", async t1 => {
 			t3.equal(data.toString(), "spam?eggs");
 		});
 		t2.test("ignores packets from other ports", async t3 => {
-			const server = setupServer(t3, { luaUdpPort: 4000 });
-			const warnings = t3.capture(server._logger, "warn");
+			const log = recordingLogger();
+			const server = setupServer(t3, { luaUdpPort: 4000, logger: log.logger });
 			const emits = t3.capture(server, "emit");
 			server._handleUdpMessage(Buffer.from("a?b"), from(4001));
-			t3.same(warnings().map(c => c.args[0]), ["Ignoring UDP packet from unexpected source 127.0.0.1:4001"]);
+			t3.same(log.messages("warn"), ["Ignoring UDP packet from unexpected source 127.0.0.1:4001"]);
 			t3.same(emits(), []);
 		});
 		t2.test("warns about malformed packets and unhandled channels", async t3 => {
-			const server = setupServer(t3, { luaUdpPort: 4000 });
-			const warnings = t3.capture(server._logger, "warn");
+			const log = recordingLogger();
+			const server = setupServer(t3, { luaUdpPort: 4000, logger: log.logger });
 			server._handleUdpMessage(Buffer.from(`${"x".repeat(150)}`), from(4000));
 			server._handleUdpMessage(Buffer.from("nobody?data"), from(4000));
-			t3.same(warnings().map(c => c.args[0]), [
+			t3.same(log.messages("warn"), [
 				`Ignoring malformed UDP packet "${"x".repeat(100)}"`,
 				"Warning: Unhandled udp-nobody",
 			]);
@@ -893,8 +864,8 @@ t.test("FactorioServer", async t1 => {
 			await t3.rejects(server._startUdp(), new Error("UDP socket is already open"));
 		});
 		t2.test("logs and closes the socket when binding fails", async t3 => {
-			const server = setupServer(t3);
-			const errors = t3.capture(server._logger, "error");
+			const log = recordingLogger();
+			const server = setupServer(t3, { logger: log.logger });
 			const createSocket = dgram.createSocket;
 			let socket: dgram.Socket;
 			t3.intercept(dgram, "createSocket", {
@@ -909,7 +880,7 @@ t.test("FactorioServer", async t1 => {
 			const closes = t3.capture(dgram.Socket.prototype, "close");
 			await server._startUdp();
 			t3.equal(server._udpSocket, null);
-			t3.match(errors().map(c => c.args[0]), [/^Failed to open UDP socket:\nError: bind failed\n/]);
+			t3.match(log.messages("error"), [/^Failed to open UDP socket:\nError: bind failed\n/]);
 			t3.equal(closes().length, 1);
 		});
 		t2.test("emits socket errors", async t3 => {
@@ -970,21 +941,21 @@ t.test("FactorioServer", async t1 => {
 		t2.test("starts RCON, and UDP if enabled, when the RCON interface starts", async t3 => {
 			for (const enableLuaUdp of [false, true]) {
 				const server = setupServer(t3, { enableLuaUdp });
-				const rcon = t3.capture(server, "_startRcon", async () => {});
-				const udp = t3.capture(server, "_startUdp", async () => {});
+				const rcon = interceptCalls(t3, server, "_startRcon");
+				const udp = interceptCalls(t3, server, "_startUdp");
 				server._handleOutput(line("0.500 Info Remote.cpp:133: Starting RCON interface"), "stdout");
-				t3.equal(rcon().length, 1);
-				t3.equal(udp().length, enableLuaUdp ? 1 : 0);
+				t3.equal(rcon.calls.length, 1);
+				t3.equal(udp.calls.length, enableLuaUdp ? 1 : 0);
 			}
 		});
 		t2.test("emits errors from starting RCON and UDP", async t3 => {
 			const server = setupServer(t3, { enableLuaUdp: true });
-			t3.capture(server, "_startRcon", async () => { throw new Error("rcon"); });
-			t3.capture(server, "_startUdp", async () => { throw new Error("udp"); });
+			interceptCalls(t3, server, "_startRcon").error = new Error("rcon");
+			interceptCalls(t3, server, "_startUdp").error = new Error("udp");
 			const errors: Error[] = [];
 			server.on("error", err => { errors.push(err); });
 			server._handleOutput(line("0.500 Info RemoteCommandProcessor.cpp:133: Starting RCON interface"), "stdout");
-			await tick();
+			await settle();
 			t3.same(errors, [new Error("rcon"), new Error("udp")]);
 		});
 		t2.test("notifies when the game is ready", async t3 => {
@@ -1001,7 +972,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("emits errors from notifying the game is ready", async t3 => {
 			const server = setupServer(t3);
-			t3.capture(server, "_notifyGameReady", async () => { throw new Error("ready failed"); });
+			interceptCalls(t3, server, "_notifyGameReady").error = new Error("ready failed");
 			const waiter = events.once(server, "error");
 			const ready = "1.0 Info A.cpp:1: mapTick(5) changing state from(CreatingGame) to(InGame)";
 			server._handleOutput(line(ready), "stdout");
@@ -1037,14 +1008,14 @@ t.test("FactorioServer", async t1 => {
 		]) {
 			t2.test(`kills Factorio on Windows after "${text.slice(6, 40)}"`, async t3 => {
 				t3.intercept(process, "platform", { value: "win32" });
-				const server = setupServer(t3);
+				const log = recordingLogger();
+				const server = setupServer(t3, { logger: log.logger });
 				const factorio = new MockProcess();
 				server._server = factorio as any;
-				const infos = t3.capture(server._logger, "info");
 				server._handleOutput(line(text), "stdout");
 				t3.same(factorio.signals, [undefined]);
-				await new Promise(resolve => process.nextTick(resolve));
-				t3.same(infos().map(c => c.args[0]), ["Killing Factorio process to avoid it hanging forever."]);
+				await settle();
+				t3.same(log.messages("info"), ["Killing Factorio process to avoid it hanging forever."]);
 			});
 			t2.test(`leaves Factorio running elsewhere after "${text.slice(6, 40)}"`, async t3 => {
 				t3.intercept(process, "platform", { value: "linux" });
@@ -1096,23 +1067,23 @@ t.test("FactorioServer", async t1 => {
 			await t3.rejects(server._startRcon(), new Error("RCON client is already started"));
 		});
 		t2.test("logs a failed connection and becomes ready without a client", async t3 => {
-			const server = setupServer(t3, { rconPort: await unusedPort() });
-			const errors = t3.capture(server._logger, "error");
+			const log = recordingLogger();
+			const server = setupServer(t3, { rconPort: await unusedPort(), logger: log.logger });
 			const ready = events.once(server, "rcon-ready");
 			await server._startRcon();
 			await ready;
 			t3.equal(server._rconClient, null);
 			t3.equal(server._rconReady, true);
-			t3.match(errors().map(c => c.args[0]), [/^Failed to start RCON connection:\nError: connect ECONNREFUSED/]);
+			t3.match(log.messages("error"), [/^Failed to start RCON connection:\nError: connect ECONNREFUSED/]);
 		});
 		t2.test("logs a failed authentication", async t3 => {
 			const rcon = await mockRconServer(t3);
-			const server = setupServer(t3, { rconPort: rcon.port, rconPassword: "wrong" });
-			const errors = t3.capture(server._logger, "error");
+			const log = recordingLogger();
+			const server = setupServer(t3, { rconPort: rcon.port, rconPassword: "wrong", logger: log.logger });
 			const readies = t3.capture(server, "emit");
 			await server._startRcon();
 			t3.equal(server._rconClient, null);
-			t3.match(errors().map(c => c.args[0]), [/^Failed to start RCON connection:\nError: Authentication failed/]);
+			t3.match(log.messages("error"), [/^Failed to start RCON connection:\nError: Authentication failed/]);
 			t3.same(readies().map(c => c.args[0]), ["rcon-ready"], "is ready once");
 		});
 		t2.test("drops the client when the connection ends", async t3 => {
@@ -1146,18 +1117,18 @@ t.test("FactorioServer", async t1 => {
 	});
 	t1.test("_watchWhitelist()", async t2 => {
 		function whitelistServer(t3: Test, whitelist: unknown = ["a", "b"]) {
-			const server = setupServer(t3, { enableWhitelist: true });
+			const log = recordingLogger();
+			const server = setupServer(t3, { enableWhitelist: true, logger: log.logger });
 			t3.teardown(() => server._whitelistWatcher?.close());
-			const errors = t3.capture(server._logger, "error");
-			const warnings = t3.capture(server._logger, "warn");
 			return {
 				server,
+				log,
 				write: (content: unknown) => fs.writeFile(
 					server.writePath("server-whitelist.json"), JSON.stringify(content),
 				),
 				init: () => fs.writeFile(server.writePath("server-whitelist.json"), JSON.stringify(whitelist)),
-				errors: () => errors().map(c => c.args[0]),
-				warnings: () => warnings().map(c => c.args[0]),
+				errors: () => log.messages("error"),
+				warnings: () => log.messages("warn"),
 			};
 		}
 		t2.test("emits the added and removed players on change", async t3 => {
@@ -1190,26 +1161,22 @@ t.test("FactorioServer", async t1 => {
 			]);
 		});
 		t2.test("logs a whitelist that cannot be read", async t3 => {
-			const { server, init, write, errors } = whitelistServer(t3);
+			const { server, log, init, write, errors } = whitelistServer(t3);
 			await init();
 			server._watchWhitelist();
 			let changes = 0;
 			server.on("whitelist-change", () => { changes += 1; });
-			const logged: string[] = [];
 			// The watcher may see one write as several changes, so wait for the expected message
-			const waitFor = async (pattern: RegExp) => {
-				await until(() => {
-					logged.push(...errors());
-					return logged.some(line => pattern.test(line));
-				});
-				logged.length = 0;
+			const logged = async (pattern: RegExp) => {
+				await waitFor(() => errors().some(line => pattern.test(line)), String(pattern));
+				log.records.length = 0;
 			};
 			await fs.writeFile(server.writePath("server-whitelist.json"), "not json");
-			await waitFor(/^Unable to read whitelist, bidirectional sync will not be available:\nSyntaxError/);
+			await logged(/^Unable to read whitelist, bidirectional sync will not be available:\nSyntaxError/);
 			await write({ not: "array" });
-			await waitFor(/Unexpected whitelist format$/);
+			await logged(/Unexpected whitelist format$/);
 			await write([1]);
-			await waitFor(/Unexpected whitelist format$/);
+			await logged(/Unexpected whitelist format$/);
 			t3.equal(changes, 0);
 		});
 		t2.test("warns about other watcher events", async t3 => {
@@ -1295,7 +1262,7 @@ t.test("FactorioServer", async t1 => {
 			factorio.stdout.write("1.000 first\r\n1.000 sec");
 			factorio.stdout.write("ond\n");
 			factorio.stderr.write("error line\n");
-			await until(() => lines.length === 3);
+			await waitFor(() => lines.length === 3);
 			t3.same(lines.sort(), ["stderr error line", "stdout first", "stdout second"]);
 		});
 	});
@@ -1372,7 +1339,7 @@ t.test("FactorioServer", async t1 => {
 			]) {
 				const { server, factorio, emitted } = watched(t3);
 				factorio.pid = undefined;
-				factorio.emit("error", Object.assign(new Error("spawn failed"), { code }));
+				factorio.emit("error", errorWithCode("spawn failed", code));
 				t3.equal(server._state, "stopped");
 				t3.match(emitted, [["error", { name: "EnvironmentError", message }], ["exit"]]);
 			}
@@ -1441,13 +1408,13 @@ t.test("FactorioServer", async t1 => {
 			const created = server.create("world.zip", 123, { width: 10 }, { pollution: {} });
 			t3.equal(server._state, "creating_save");
 			factorio.stdout.write("1.000 Creating\n");
-			await until(() => lines.length);
+			await waitFor(() => lines.length);
 			factorio.emit("exit", 0, null);
 			await created;
 			t3.equal(server._state, "new");
 			t3.same(lines, ["1.000 Creating"]);
 			t3.equal(exits, 1);
-			t3.same(spawns().map(c => c.args), [[server.binaryPath(), [
+			t3.same(spawns.calls, [[server.binaryPath(), [
 				"--config", server.writePath("config.ini"),
 				"--create", server.writePath("saves", "world.zip"),
 				"--map-gen-seed", "123",
@@ -1465,7 +1432,7 @@ t.test("FactorioServer", async t1 => {
 			const created = server.create("world.zip");
 			factorio.emit("exit", 0, null);
 			await created;
-			t3.same(spawns()[0].args[1], [
+			t3.same(spawns.calls[0][1], [
 				"--config", server.writePath("config.ini"), "--create", server.writePath("saves", "world.zip"),
 			]);
 			await t3.rejects(fs.access(server.writePath("map-settings.json")), { code: "ENOENT" });
@@ -1474,7 +1441,7 @@ t.test("FactorioServer", async t1 => {
 			const cases: [unknown[], Error][] = [
 				[["exit", 1, null], new Error("Factorio exited with status 1")],
 				[["exit", null, "SIGKILL"], new Error("Factorio exited with signal SIGKILL")],
-				[["error", Object.assign(new Error("denied"), { code: "EACCES" })],
+				[["error", errorWithCode("denied", "EACCES")],
 					new lib.EnvironmentError("Unable to run server: Permission denied")],
 				[["error", new Error("spawn failed")], new Error("spawn failed")],
 			];
@@ -1489,7 +1456,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("resets when Factorio fails to spawn synchronously", async t3 => {
 			const server = setupServer(t3);
-			t3.intercept(server, "_writeConfigIniSync", { value: () => { throw new Error("disk full"); } });
+			interceptCalls(t3, server, "_writeConfigIniSync").error = new Error("disk full");
 			await t3.rejects(server.create("world.zip"), { name: "EnvironmentError", message: /disk full/ });
 			t3.equal(server._state, "new");
 		});
@@ -1539,7 +1506,7 @@ t.test("FactorioServer", async t1 => {
 				factorio.stdout.write(gameReady);
 				await started;
 				t3.equal(server._gameReady, true);
-				t3.same(spawns().map(c => c.args), [[server.binaryPath(), [
+				t3.same(spawns.calls, [[server.binaryPath(), [
 					"--config", server.writePath("config.ini"),
 					...targetArgs(server),
 					"--port", "1", "--rcon-port", "2", "--rcon-password", "test",
@@ -1564,7 +1531,7 @@ t.test("FactorioServer", async t1 => {
 				t3.ok(server._whitelistWatcher, "watches the whitelist");
 				factorio.stdout.write(gameReady);
 				await started;
-				t3.same(spawns()[0].args[1], [
+				t3.same(spawns.calls[0][1], [
 					"--config", server.writePath("config.ini"),
 					...targetArgs(server),
 					...(method === "startScenario" ? [
@@ -1597,7 +1564,7 @@ t.test("FactorioServer", async t1 => {
 			});
 			t2.test("rejects when Factorio fails to spawn synchronously", async t3 => {
 				const server = setupServer(t3);
-				t3.intercept(server, "_writeConfigIniSync", { value: () => { throw new Error("disk full"); } });
+				interceptCalls(t3, server, "_writeConfigIniSync").error = new Error("disk full");
 				await t3.rejects(server[method]("world.zip"), { name: "EnvironmentError", message: /disk full/ });
 				t3.equal(server._state, "stopped");
 			});
@@ -1693,7 +1660,7 @@ t.test("FactorioServer", async t1 => {
 			server._state = "running";
 			await server.sendUdp("hello");
 			await server.sendUdp(Buffer.from("world"));
-			await until(() => lua.received.length === 2);
+			await waitFor(() => lua.received.length === 2);
 			t3.same(lua.received.map(String), ["hello", "world"]);
 		});
 		t2.test("rejects when sending fails", async t3 => {
@@ -1787,7 +1754,7 @@ t.test("FactorioServer", async t1 => {
 		});
 		t2.test("rethrows other RCON errors", async t3 => {
 			const { server } = await setupRunningServer(t3);
-			t3.intercept(server, "sendRcon", { value: async () => { throw new Error("Timeout for packet id 1"); } });
+			interceptCalls(t3, server, "sendRcon").error = new Error("Timeout for packet id 1");
 			await t3.rejects(server.stop(), new Error("Timeout for packet id 1"));
 		});
 		t2.test("signals the process without an RCON connection", async t3 => {
@@ -1797,7 +1764,7 @@ t.test("FactorioServer", async t1 => {
 				server._rconReady = true;
 				const warnings = t3.capture(server._logger, "warn");
 				const stopped = server.stop();
-				await tick();
+				await settle();
 				t3.same(factorio.signals, [undefined]);
 				factorio.emit("exit", 0, null);
 				await stopped;
@@ -1835,7 +1802,7 @@ t.test("FactorioServer", async t1 => {
 			const { server, factorio } = setupStartedServer(t3);
 			factorio.pid = undefined;
 			const stopped = server.stop();
-			factorio.emit("error", Object.assign(new Error("spawn failed"), { code: "EACCES" }));
+			factorio.emit("error", errorWithCode("spawn failed", "EACCES"));
 			await stopped;
 			t3.equal(server._state, "stopped");
 			t3.equal(server.listenerCount("rcon-ready"), 0);
@@ -1845,7 +1812,7 @@ t.test("FactorioServer", async t1 => {
 			const stopped = server.stop();
 			server._rconReady = true;
 			server.emit("rcon-ready");
-			await tick();
+			await settle();
 			t3.same(factorio.signals, [undefined]);
 			factorio.emit("exit", 0, null);
 			await stopped;
