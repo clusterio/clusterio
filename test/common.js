@@ -1,6 +1,3 @@
-import assert from "node:assert/strict";
-import { compile } from "@clusterio/lib";
-
 /**
  * Generate a flat array of tests from a matrix of inputs.
  *
@@ -12,28 +9,6 @@ import { compile } from "@clusterio/lib";
 export function testMatrix(...arrays) {
 	return arrays.reduce((acc, curr) => acc.flatMap(a => curr.map(b => [...a, b])), [[]]);
 }
-
-/**
- * Test that a class is round trip json serialisable across multiple test cases.
- *
- * @template {any[]} T - Constructor arguments
- * @param {{new(...args: T): object}} Class - The class which has toJSON and fromJSON methods.
- * @param {T[]} tests - The tests inputs to pass to the class constructor.
- */
-export function testRoundTripJsonSerialisable(Class, tests) {
-	const validate = compile(Class.jsonSchema);
-	for (const test of tests) {
-		const original = new Class(...test);
-		const serialised = JSON.stringify(original);
-		const jsonObject = JSON.parse(serialised);
-		const reconstructed = Class.fromJSON(jsonObject);
-		assert.deepEqual(reconstructed, original, JSON.stringify(test));
-		if (!validate(jsonObject)) {
-			throw validate.errors;
-		}
-	}
-}
-
 
 /**
  * Mark that this test takes a lot of time, or depends on a test that takes a

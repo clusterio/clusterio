@@ -49,7 +49,7 @@ Clusterio manages distributed Factorio servers through a controller, hosts, and 
 | `external_plugins/` | Plugins developed in independent repositories and included in the local workspace. |
 | `packages/host/modules/` | Lua modules injected into saves. |
 | `packages/host/lua/` | Factorio mod sources, including `clusterio_lib`. |
-| `test/` | Root test suite, fixtures, helpers, integration harness, and manual tests. Plugin tests also live under `plugins/*/test/`. |
+| `test/` | Root test suite, fixtures, helpers, integration harness, and manual tests. |
 | `packages/*/tests/` | TAP unit tests replacing `test/`, see [testing](/docs/devs/testing.md). |
 
 Start with [how it works](../how-it-works.md), [communication](communication.md), and the [config system](config-system.md) for architecture.
