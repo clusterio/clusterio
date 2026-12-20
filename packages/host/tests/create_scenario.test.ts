@@ -6,11 +6,9 @@ import * as lib from "@clusterio/lib";
 import {
 	createScenario, createScenarioCommand, handleCreateScenarioCommand,
 } from "../dist/node/src/create_scenario.js";
-import { SaveModule, PatchInfo } from "../dist/node/src/patch.js";
-import { nullLogger } from "@clusterio/lib/testing";
-
-// Hashes to the known freeplay scenario of Factorio 2.0.29
-const freeplayControl = "require('__base__/script/freeplay/control.lua')\n";
+import { PatchInfo } from "../dist/node/src/patch.js";
+import { nullLogger, pluginInfo, readZip, recordingLogger, writeZip } from "@clusterio/lib/testing";
+import { freeplayControl, freeplaySave, modulePlugin, spamModule } from "@clusterio/host/testing";
 
 const scenarioFiles = {
 	"scenario.lua": "-- scenario\n",
@@ -25,13 +23,6 @@ lib.addPluginConfigFields([
 	{ name: "cs_disabled", version: "1.0.0", instanceEntrypoint: "instance" },
 	{ name: "cs_host_only", version: "1.0.0", hostEntrypoint: "host" },
 ] as any);
-
-function spamModule() {
-	return new SaveModule(
-		new lib.ModuleInfo("spam", "1.0.0", ["spam.lua"]),
-		new Map([["modules/spam/spam.lua", Buffer.from("return {}\n")]]),
-	);
-}
 
 /** Test dir with the scenario in scenario/ and the system temp dir pointed at tmp/ */
 function setup(t1: Test, extra = {}) {
@@ -51,19 +42,6 @@ async function readDir(dirPath: string) {
 	return files;
 }
 
-async function readZip(zipPath: string) {
-	const zip = await lib.ZipArchive.fromFile(zipPath);
-	try {
-		const files = new Map<string, string>();
-		for (const entry of zip.entries.values()) {
-			files.set(entry.fileName, (await zip.readEntry(entry)).toString("utf8"));
-		}
-		return files;
-	} finally {
-		zip.close();
-	}
-}
-
 /** Check the scenario fixture got patched with spamModule */
 function checkOutput(t1: Test, files: Map<string, string>) {
 	t1.match(files.get("control.lua"), 'event_handler.add_lib(require("modules/spam/spam"))');
@@ -73,16 +51,6 @@ function checkOutput(t1: Test, files: Map<string, string>) {
 	t1.equal(files.get("description.json"), scenarioFiles["description.json"]);
 	t1.equal(files.get("locale/en/test.cfg"), scenarioFiles.locale.en["test.cfg"]);
 	t1.equal(files.size, 6);
-}
-
-async function writeZip(zipPath: string, files: [string, string][]) {
-	const writer = new lib.ZipWriter();
-	const writing = fs.writeFile(zipPath, writer.outputStream);
-	for (const [name, content] of files) {
-		await writer.addBuffer(Buffer.from(content), name);
-	}
-	await writer.end();
-	await writing;
 }
 
 const chmodSkip = (process.platform === "win32" || process.getuid?.() === 0) && "needs file permissions";
@@ -122,8 +90,7 @@ t.test("createScenario()", async t1 => {
 	});
 	t1.test("patches a freeplay save", async t2 => {
 		const dir = setup(t2);
-		const zipPath = path.join(dir, "save.zip");
-		await writeZip(zipPath, [["world/control.lua", freeplayControl], ["world/level.dat0", "level"]]);
+		const zipPath = await freeplaySave(dir);
 		const output = path.join(dir, "out");
 		await createScenario({
 			logger: nullLogger(), scenarioPath: zipPath, outputPath: output, modules: [spamModule()],
@@ -248,10 +215,7 @@ t.test("createScenarioCommand()", async t1 => {
 t.test("handleCreateScenarioCommand()", async t1 => {
 	/** Factorio install with the scenario fixture as freeplay, and plugins with modules */
 	function setupCommand(t2: Test) {
-		const plugin = (name: string) => ({
-			"package.json": "{}",
-			"module": { "module.json": "{}", [`${name}.lua`]: "" },
-		});
+		const plugin = (name: string) => modulePlugin({ [`${name}.lua`]: "" });
 		const dir = setup(t2, {
 			"factorio": { "data": {
 				"changelog.txt": "Version: 1.1.110\n",
@@ -267,16 +231,15 @@ t.test("handleCreateScenarioCommand()", async t1 => {
 			{ name: "cs_enabled", instanceEntrypoint: "instance" },
 			{ name: "cs_disabled", instanceEntrypoint: "instance" },
 			{ name: "cs_host_only", hostEntrypoint: "host" },
-		].map(info => ({
-			...info, version: "1.0.0", packagePath: path.join(dir, "plugins", info.name, "package.json"),
-		})) as lib.PluginNodeEnvInfo[];
+		].map(({ name, ...fields }) => pluginInfo(
+			name, { ...fields, version: "1.0.0", packagePath: path.join(dir, "plugins", name, "package.json") },
+		));
 		const hostConfig = new lib.HostConfig("host", {
 			"host.factorio_directory": path.join(dir, "factorio"),
 			"cs_disabled.load_plugin": false,
 		} as any);
-		const logger = nullLogger();
-		const info = t2.capture(logger, "info");
-		return { dir, pluginInfos, hostConfig, logger, info };
+		const { logger, messages } = recordingLogger();
+		return { dir, pluginInfos, hostConfig, logger, info: () => messages("info") };
 	}
 	const moduleNames = (files: Map<string, string>) => JSON.parse(files.get("clusterio.json")!).modules
 		.map((m: { name: string }) => m.name);
@@ -290,9 +253,8 @@ t.test("handleCreateScenarioCommand()", async t1 => {
 		t2.equal(files.get("scenario.lua"), scenarioFiles["scenario.lua"]);
 		// Plugin modules depend on clusterio by default
 		t2.strictSame(moduleNames(files), ["clusterio", "cs_enabled"]);
-		t2.strictSame(info.args(), [
-			[`Patching ${freeplay} with modules cs_enabled, clusterio`],
-			[`Created scenario ${output}`],
+		t2.strictSame(info(), [
+			`Patching ${freeplay} with modules cs_enabled, clusterio`, `Created scenario ${output}`,
 		]);
 	});
 	t1.test("uses the given scenario and plugins and writes a zip", async t2 => {

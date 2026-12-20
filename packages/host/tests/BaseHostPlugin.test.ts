@@ -1,26 +1,10 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { BaseHostPlugin, HostHooks } from "../dist/node/src/BaseHostPlugin.js";
-import { setupHost } from "@clusterio/host/testing";
-import { nullLogger } from "@clusterio/lib/testing";
+import { RecordingHostPlugin, setupHost } from "@clusterio/host/testing";
+import { nullLogger, pluginInfo } from "@clusterio/lib/testing";
 
-const info = { name: "test" } as lib.PluginNodeEnvInfo;
-
-class AllHooksPlugin extends BaseHostPlugin {
-	calls: unknown[][] = [];
-
-	async onHostConfigFieldChanged(...args: unknown[]) {
-		this.calls.push(["hostConfigFieldChanged", ...args]);
-	}
-
-	async onMetrics() { this.calls.push(["metrics", this]); }
-	async onReady() { this.calls.push(["ready"]); }
-	async onShutdown() { this.calls.push(["shutdown"]); }
-	onControllerConnectionEvent(event: string) { this.calls.push(["controllerConnectionEvent", event]); }
-	async onPrepareControllerDisconnect(connection: unknown) {
-		this.calls.push(["prepareControllerDisconnect", connection]);
-	}
-}
+const info = pluginInfo("test");
 
 t.test("HostHooks", async t1 => {
 	t1.test("has a hook for each plugin handler", async t2 => {
@@ -44,7 +28,7 @@ t.test("BaseHostPlugin", async t1 => {
 		});
 		t2.test("attaches every overridden handler bound to the plugin", async t3 => {
 			const { host } = setupHost(t3);
-			const plugin = new AllHooksPlugin(info, host, nullLogger());
+			const plugin = new RecordingHostPlugin(info, host, nullLogger());
 			t3.same([...host.hooks.attached], ["test"]);
 
 			await host.hooks.hostConfigFieldChanged.invoke("field", 2, 1);
@@ -55,7 +39,7 @@ t.test("BaseHostPlugin", async t1 => {
 			await host.hooks.prepareControllerDisconnect.invoke(host);
 			t3.strictSame(plugin.calls, [
 				["hostConfigFieldChanged", "field", 2, 1],
-				["metrics", plugin],
+				["metrics"],
 				["ready"],
 				["shutdown"],
 				["controllerConnectionEvent", "drop"],
@@ -78,8 +62,8 @@ t.test("BaseHostPlugin", async t1 => {
 		t2.test("constructs the subclass from a load context", async t3 => {
 			const { host } = setupHost(t3);
 			const logger = nullLogger();
-			const plugin = AllHooksPlugin.fromContext({ plugin: info, host, logger } as any);
-			t3.ok(plugin instanceof AllHooksPlugin);
+			const plugin = RecordingHostPlugin.fromContext({ plugin: info, host, logger } as any);
+			t3.ok(plugin instanceof RecordingHostPlugin);
 			t3.equal(plugin.info, info);
 			t3.equal(plugin.host, host);
 			t3.equal(plugin.logger, logger);
@@ -90,8 +74,8 @@ t.test("BaseHostPlugin", async t1 => {
 	t1.test("detachHooks()", async t2 => {
 		t2.test("removes the plugin's handlers and leaves others", async t3 => {
 			const { host } = setupHost(t3);
-			const plugin = new AllHooksPlugin(info, host, nullLogger());
-			void new AllHooksPlugin({ name: "other" } as lib.PluginNodeEnvInfo, host, nullLogger());
+			const plugin = new RecordingHostPlugin(info, host, nullLogger());
+			void new RecordingHostPlugin(pluginInfo("other"), host, nullLogger());
 			plugin.detachHooks();
 			t3.same([...host.hooks.attached], ["other"]);
 			await host.hooks.ready.invoke();

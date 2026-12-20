@@ -1,12 +1,9 @@
 import t, { type Test } from "tap";
-import events from "node:events";
-import fs from "node:fs/promises";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
 import type * as pairing from "../dist/node/src/pairing.js";
-import { nullLogger } from "@clusterio/lib/testing";
+import { listen, readJson, recordingLogger, settle } from "@clusterio/lib/testing";
 
 const pairingPath = "../dist/node/src/pairing.js";
 
@@ -42,14 +39,7 @@ async function mockPairingServer(t1: Test) {
 		res.writeHead(status, { "Content-Type": "application/json", ...headers });
 		res.end(json === undefined || typeof json === "string" ? json : JSON.stringify(json));
 	});
-	server.listen(0, "127.0.0.1");
-	await events.once(server, "listening");
-	stub.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-	t1.teardown(async () => {
-		server.closeAllConnections();
-		server.close();
-		await events.once(server, "close");
-	});
+	stub.url = `http://127.0.0.1:${await listen(t1, server)}/`;
 	return stub;
 }
 
@@ -65,7 +55,7 @@ async function setupPairing(t1: Test) {
 			setTimeout: async (ms: number, _value: unknown, options?: { signal?: AbortSignal }) => {
 				delays.push(ms);
 				options?.signal?.throwIfAborted();
-				await new Promise(resolve => setImmediate(resolve));
+				await settle();
 				options?.signal?.throwIfAborted();
 			},
 		},
@@ -350,16 +340,8 @@ t.test("pairing.ts", async t1 => {
 			config.set("host.name", "My Host");
 			config.set("host.controller_url", stub.url);
 			config.restartRequired = false;
-			const logger = nullLogger();
-			const logs = {
-				warn: t3.capture(logger, "warn"),
-				info: t3.capture(logger, "info"),
-				verbose: t3.capture(logger, "verbose"),
-			};
-			const messages = (level: keyof typeof logs) => logs[level].calls.map(c => c.args[0]);
-			async function savedConfig() {
-				return JSON.parse(await fs.readFile(path.join(dir, "config-host.json"), "utf8"));
-			}
+			const { logger, messages } = recordingLogger();
+			const savedConfig = () => readJson(path.join(dir, "config-host.json"));
 			return { stub, config, logger, messages, savedConfig, ...mod };
 		}
 

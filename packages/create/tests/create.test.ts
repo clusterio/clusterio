@@ -6,6 +6,9 @@ import path from "node:path";
 import readline from "node:readline";
 import { PassThrough } from "node:stream";
 import util from "node:util";
+import {
+	captureConsole, collect, errorWithCode, exists, inTestdir, keepExitCode, mockFetch, readJson,
+} from "@clusterio/lib/testing";
 
 type Create = typeof import("../create.js");
 const createPath = "../create.js";
@@ -33,10 +36,7 @@ type RunOptions = {
 
 /** Load create.js in a test dir with prompts answered and commands recorded instead of run */
 async function setup(tt: Test, options: RunOptions = {}) {
-	const dir = tt.testdir(options.files ?? { "package.json": clusterioPackage });
-	const cwd = process.cwd();
-	process.chdir(dir);
-	tt.teardown(() => process.chdir(cwd));
+	const dir = inTestdir(tt, options.files ?? { "package.json": clusterioPackage });
 
 	const answers = options.answers ?? {};
 	const asked: Record<string, PromptConfig> = {};
@@ -86,7 +86,7 @@ async function setup(tt: Test, options: RunOptions = {}) {
 		return { stdout, stderr };
 	};
 	tt.intercept(child_process, "execFile", { value: mockExecFile as unknown as typeof child_process.execFile });
-	tt.intercept(globalThis, "fetch", { value: async () => new Response("203.0.113.5") });
+	const fetch = mockFetch(tt, () => new Response("203.0.113.5"));
 
 	const output: string[] = [];
 	for (const method of ["log", "warn", "error"] as const) {
@@ -97,6 +97,7 @@ async function setup(tt: Test, options: RunOptions = {}) {
 		dir,
 		create,
 		asked,
+		fetch,
 		output,
 		commands: () => calls.map(call => call.command),
 		calls,
@@ -107,14 +108,6 @@ async function run(tt: Test, args: string[], options: RunOptions = {}) {
 	const context = await setup(tt, options);
 	await context.create.main([...rootFlag, ...args]);
 	return context;
-}
-
-async function exists(file: string) {
-	return fs.access(file).then(() => true, () => false);
-}
-
-async function readJson(file: string) {
-	return JSON.parse(await fs.readFile(file, "utf8"));
 }
 
 function runAs(tt: Test, uid: number) {
@@ -144,14 +137,11 @@ t.test("LineSplitter", async t1 => {
 	async function split(chunks: string[]) {
 		const { LineSplitter }: Create = await t1.mockImport(createPath);
 		const splitter = new LineSplitter({ readableObjectMode: true });
-		const lines: string[] = [];
-		splitter.on("data", (line: Buffer) => lines.push(line.toString()));
 		for (const chunk of chunks) {
 			splitter.write(Buffer.from(chunk));
 		}
 		splitter.end();
-		await new Promise(resolve => splitter.on("end", resolve));
-		return lines;
+		return (await collect<Buffer>(splitter)).map(String);
 	}
 
 	t1.test("splits lines across chunks", async t2 => {
@@ -226,7 +216,7 @@ t.test("main()", async t1 => {
 			const writeFile = fs.writeFile;
 			t3.intercept(fs, "writeFile", { value: async (...args: Parameters<typeof fs.writeFile>) => {
 				if (args[0] === "package.json") {
-					throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+					throw errorWithCode("EACCES: permission denied", "EACCES");
 				}
 				return writeFile(...args);
 			} });
@@ -506,10 +496,10 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("defaults the public address to localhost when the lookup fails", async t3 => {
-			const { create, asked } = await setup(t3, {
+			const { create, asked, fetch } = await setup(t3, {
 				answers: { "input Public DNS/IP address of this server": "localhost" },
 			});
-			t3.intercept(globalThis, "fetch", { value: async () => { throw new Error("offline"); } });
+			fetch.error = new Error("offline");
 			const args = omit(hostArgs, "--public-address");
 			await create.main([...rootFlag, ...args]);
 			t3.equal(asked["input Public DNS/IP address of this server"].default, "localhost");
@@ -699,12 +689,8 @@ t.test("main()", async t1 => {
 
 	t1.test("dev", async t2 => {
 		t2.test("sets up a standalone install with the CLIs in the repository", async t3 => {
-			const dir = t3.testdir();
-			const cwd = process.cwd();
-			process.chdir(dir);
-			t3.teardown(() => process.chdir(cwd));
-			const output: string[] = [];
-			t3.intercept(console, "log", { value: (...args: unknown[]) => { output.push(args.join(" ")); } });
+			inTestdir(t3);
+			const output = captureConsole(t3, ["log"]);
 			const create: Create = await t3.mockImport(createPath);
 			await create.main([
 				"--dev", "--mode", "standalone", "--admin", "admin", "--http-port", "8123",
@@ -722,16 +708,14 @@ t.test("main()", async t1 => {
 			t3.notOk(await exists("package.json"));
 			t3.notOk(await exists("run-host.sh"));
 			t3.match(output.slice(-2), [
-				"Successfully installed standalone", /^Admin authentication token: ey[\w-]+\.[\w-]+\./,
+				["log", "Successfully installed standalone"],
+				["log", /^Admin authentication token: ey[\w-]+\.[\w-]+\./],
 			]);
 		});
 
 		t2.test("sets up ctl with the CLI in the repository", async t3 => {
-			const dir = t3.testdir();
-			const cwd = process.cwd();
-			process.chdir(dir);
-			t3.teardown(() => process.chdir(cwd));
-			t3.intercept(console, "log", { value: () => {} });
+			inTestdir(t3);
+			captureConsole(t3, ["log"]);
 			const create: Create = await t3.mockImport(createPath);
 			await create.main([
 				"--dev", "--mode", "ctl", "--controller-url", "http://localhost:8123/", "--controller-token", "tok",
@@ -873,11 +857,9 @@ t.test("main()", async t1 => {
 t.test("cli()", async t1 => {
 	async function cli(tt: Test, args: string[], options: RunOptions) {
 		const context = await setup(tt, options);
-		const previous = process.exitCode;
+		keepExitCode(tt);
 		await context.create.cli([...rootFlag, ...args]);
-		const exitCode = process.exitCode;
-		process.exitCode = previous;
-		return { ...context, exitCode };
+		return { ...context, exitCode: process.exitCode };
 	}
 
 	t1.test("leaves the exit code alone on success", async t2 => {

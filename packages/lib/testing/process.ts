@@ -1,5 +1,5 @@
 import events from "node:events";
-import type http from "node:http";
+import http from "node:http";
 import type net from "node:net";
 import type { Test } from "tap";
 import { interceptCalls } from "./calls.js";
@@ -75,4 +75,15 @@ export function mockFetch(
 		/** Parsed URL and init options of each request, in order */
 		requests: () => fetch.calls.map(([input, init]) => ({ url: new URL(String(input)), init })),
 	});
+}
+
+/**
+ * Serve HTTP requests on a free localhost port until the test ends.
+ *
+ * @param t - Test to close the server after.
+ * @param handler - Request listener.
+ * @returns the URL of the server, ending in a slash.
+ */
+export async function serveHttp(t: Test, handler: http.RequestListener) {
+	return `http://127.0.0.1:${await listen(t, http.createServer(handler))}/`;
 }

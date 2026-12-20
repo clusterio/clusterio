@@ -10,7 +10,7 @@ import * as lib from "@clusterio/lib";
 import * as ControllerModule from "../dist/node/src/Controller.js";
 import { addHost, addInstance } from "@clusterio/controller/testing";
 import {
-	errorWithCode, exists, interceptCalls, keepExitCode, readJson, recordingLogger,
+	errorWithCode, exists, interceptCalls, keepExitCode, plainCopy, readJson, recordingLogger,
 } from "@clusterio/lib/testing";
 
 const controllerPath = "../dist/node/controller.js";
@@ -80,10 +80,7 @@ async function setup(t1: Test, options: {
 		exit: interceptCalls(t1, process, "exit", code => { throw new ExitCalled(code); }),
 	};
 
-	// Intercepted methods are not enumerable, mockImport only sees enumerable ones
-	const libExports = Object.fromEntries(
-		Object.getOwnPropertyNames(libMock).map(name => [name, (libMock as any)[name]]),
-	);
+	const libExports = plainCopy(libMock);
 	const cli: typeof import("../dist/node/controller.js") = await t1.mockImport(controllerPath, {
 		"@clusterio/lib": libExports,
 		[controllerModuleUrl]: ControllerModule,

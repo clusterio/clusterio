@@ -3,15 +3,12 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { captureConsole, exists } from "@clusterio/lib/testing";
 
 const execFileAsync = promisify(execFile);
 const create = path.resolve(import.meta.dirname, "../create.js");
 
 const options = ["controller", "host", "instance", "module", "ctl", "web", "js", "no_config"];
-
-async function exists(file: string) {
-	return fs.access(file).then(() => true, () => false);
-}
 
 t.test("create --mode plugin-template", async t1 => {
 	t1.jobs = 8;
@@ -88,10 +85,10 @@ t.test("copyTemplateFile()", async t1 => {
 	}
 	t1.test("warns and keeps a file that already exists", async t2 => {
 		const dir = t2.testdir({ "src.txt": "new", "dst.txt": "old" });
-		const warn = t2.capture(console, "warn");
+		const output = captureConsole(t2, ["warn"]);
 		await copyTemplateFile(path.join(dir, "src.txt"), path.join(dir, "dst.txt"), properties);
 		t2.equal(await fs.readFile(path.join(dir, "dst.txt"), "utf8"), "old");
-		t2.match(String(warn()[0].args[0]), /Could not create file .*dst\.txt because it already exists$/);
+		t2.match(output, [["warn", /Could not create file .*dst\.txt because it already exists$/]]);
 	});
 	t1.test("throws other write errors", async t2 => {
 		const dir = t2.testdir({ "src.txt": "" });
