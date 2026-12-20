@@ -414,8 +414,7 @@
 		},
 		{
 			"files": [
-				"test/**/*.js",
-				"plugins/*/test/**/*.js"
+				"test/**/*.js"
 			],
 			"rules": {
 				"prefer-arrow-callback": "off"

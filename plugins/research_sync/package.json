@@ -34,7 +34,10 @@
 	"main": "dist/node/index.js",
 	"scripts": {
 		"prepare": "tsc --build && vite build",
-		"test": "echo \"Error: run tests from root\" && exit 1"
+		"test": "tap"
+	},
+	"tap": {
+		"type-strip-only": true
 	},
 	"engines": {
 		"node": "^22.18.0 || >=24.2.0"
@@ -63,6 +66,7 @@
 		"@clusterio/web_ui": "workspace:^",
 		"@types/node": "catalog:",
 		"@types/react": "catalog:",
+		"tap": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:"
 	}

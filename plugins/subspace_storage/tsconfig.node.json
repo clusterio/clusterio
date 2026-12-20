@@ -6,5 +6,5 @@
 		{ "path": "../../packages/controller/tsconfig.node.json" },
 	],
 	"include": ["./**/*.ts"],
-	"exclude": ["test/*", "tests/*", "./dist/*"],
+	"exclude": ["tests/*", "./dist/*"],
 }

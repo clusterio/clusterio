@@ -120,7 +120,7 @@ The helpers hold no module-level state, as several copies of lib can be loaded a
 | `pnpm test:tap` | Every TAP test in one shared worker pool, as CI does. |
 | `pnpm test:unit` | `packages/<package>/tests/`. |
 | `pnpm test:integration` | `tests/integrations/`. |
-| `pnpm test:plugins` | `plugins/*/test/**/*.test.ts`. |
+| `pnpm test:plugins` | `plugins/*/tests/`. |
 | `pnpm test:coverage` | Every TAP test with a text and HTML coverage report in `.tap/report/`. |
 | `pnpm test:ci-coverage` | Every TAP test with the lcov report CI uploads to Codecov, `.tap/report/lcov.info`. |
 | `pnpm test:typecheck` | `tsc` over each `packages/<package>/tests/tsconfig.json`. |
