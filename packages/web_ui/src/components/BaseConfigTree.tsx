@@ -9,7 +9,7 @@ import ReloadOutlined from "@ant-design/icons/ReloadOutlined";
 import * as lib from "@clusterio/lib";
 
 import ControlContext from "./ControlContext";
-import { InputComponent, InputComponentProps } from "../BaseWebPlugin";
+import { InputComponent, InputComponentProps } from "../plugin";
 import type { Control } from "../util/websocket";
 import notify from "../util/notify";
 

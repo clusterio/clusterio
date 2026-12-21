@@ -179,16 +179,5 @@ export type MigrationHooks = {
 
 export type MigrationContext = PluginLoadContext<{ hooks: MigrationHooks }>;
 
-export type PluginClass<
-	Context extends object,
-	Info extends PluginDeclaration,
-> = {
-	new (...args: any[]): any;
-	fromContext(context: PluginLoadContext<Context, Info>): {
-		init(): Promise<void>;
-		detachHooks(): void;
-	};
-};
-
 export type PluginType =
 	Extract<keyof PluginDeclaration, `${string}Entrypoint`> extends `${infer P}Entrypoint` ? P : never;

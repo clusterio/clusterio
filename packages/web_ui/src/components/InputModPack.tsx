@@ -2,7 +2,7 @@ import React from "react";
 import { Select } from "antd";
 
 import { useModPacks } from "../model/mod_pack";
-import { InputComponentProps } from "../BaseWebPlugin";
+import { InputComponentProps } from "../plugin";
 
 export default function InputModPack(props: InputComponentProps) {
 	const [modPacks, synced] = useModPacks();

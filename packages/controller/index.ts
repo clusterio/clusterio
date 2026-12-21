@@ -8,7 +8,7 @@ export { default as InstanceManager } from "./src/InstanceManager.js";
 export { default as HostManager } from "./src/HostManager.js";
 export { default as HostRecord } from "./src/HostRecord.js";
 export { default as HostPairingManager, HostPairingError } from "./src/HostPairingManager.js";
-export { BaseControllerPlugin, ControllerHooks, type ControllerPluginContext } from "./src/BaseControllerPlugin.js";
+export { ControllerHooks, type ControllerPluginContext } from "./src/ControllerHooks.js";
 export { default as UserManager } from "./src/UserManager.js";
 export { default as UserRecord } from "./src/UserRecord.js";
 export { default as User } from "./src/User.js";

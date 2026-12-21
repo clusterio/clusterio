@@ -1,6 +1,6 @@
 import type {
 	PageActions, PageActionsHook, PageActionsSlot, PageActionsSlotProps, PluginPageAction, WebHooks,
-} from "../BaseWebPlugin";
+} from "../plugin";
 
 export async function pageActionsFromHooks(hooks: WebHooks) {
 	const pageActions: Partial<PageActions> = {};

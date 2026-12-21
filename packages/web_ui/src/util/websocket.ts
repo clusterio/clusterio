@@ -1,6 +1,6 @@
 import * as lib from "@clusterio/lib";
 import packageJson from "../../package.json";
-import * as WebPlugin from "../BaseWebPlugin";
+import * as WebPlugin from "../plugin";
 import { HostPairingSubscriber } from "./host_pairing";
 
 const { logFilter } = lib;
@@ -59,8 +59,6 @@ export class Control extends lib.Link {
 	accountRoles: lib.AccountRole[] | null = null;
 
 	public hooks = new WebPlugin.WebHooks(this.logger);
-	/** @deprecated Only holds plugins using the class export, use loadedPlugins and hooks instead */
-	public plugins = new Map<string, WebPlugin.BaseWebPlugin>();
 	public loadedPlugins = new Map<string, lib.PluginWebEnvInfo>();
 	public inputComponents = new Map<string, WebPlugin.InputComponent>();
 	public extensionComponents: Partial<WebPlugin.ExtensionComponents> = {};

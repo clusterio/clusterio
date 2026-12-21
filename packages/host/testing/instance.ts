@@ -5,7 +5,7 @@ import {
 } from "@clusterio/lib/testing";
 import type Host from "../src/Host.js";
 import Instance from "../src/Instance.js";
-import type { InstancePluginContext } from "../src/BaseInstancePlugin.js";
+import type { InstancePluginContext } from "../src/InstanceHooks.js";
 import { FactorioServer } from "../src/server.js";
 
 // Methods that spawn or talk to the Factorio process

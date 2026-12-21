@@ -1,36 +1,43 @@
+import type Instance from "./Instance.js";
 import type Host from "./Host.js";
 
 import * as lib from "@clusterio/lib";
 
-export type HostPluginContext = lib.PluginLoadContext<{
+export type InstancePluginContext = lib.PluginLoadContext<{
 	host: Host;
+	instance: Instance;
 }>;
 
 /**
- * Collection of host plugin hooks
+ * Collection of instance plugin hooks
  */
-export class HostHooks extends lib.AsyncHookCollection {
+export class InstanceHooks extends lib.AsyncHookCollection {
 	constructor(logger: lib.Logger) {
 		super(logger);
 		this.metrics = this.newHook();
-		this.ready = this.newHook();
-		this.shutdown = this.newHook();
-		this.hostConfigFieldChanged = this.newHook();
+		this.start = this.newHook();
+		this.stop = this.newHook();
+		this.exit = this.newHook();
+		this.output = this.newHook();
+		this.instanceConfigFieldChanged = this.newHook();
 		this.controllerConnectionEvent = this.newHook();
 		this.prepareControllerDisconnect = this.newHook();
+		this.playerEvent = this.newHook();
+		this.autoPauseChanged = this.newHook();
+		this.autosaveFinished = this.newHook();
 	}
 
 	/**
-	 * Called when the value of a host config field changed.
+	 * Called when the value of a config field changed.
 	 *
 	 * Invoked after the value of the config field given by `field` has
-	 * changed on this host.
+	 * changed.
 	 *
 	 * @param field - Name of the field that changed.
 	 * @param curr - The current value of the field.
 	 * @param prev - The previous value of the field.
 	 */
-	readonly hostConfigFieldChanged: lib.AsyncHook<[field: string, curr: unknown, prev: unknown]>;
+	readonly instanceConfigFieldChanged: lib.AsyncHook<[field: string, curr: unknown, prev: unknown]>;
 
 	/**
 	 * Called before collecting Prometheus metrics
@@ -50,19 +57,38 @@ export class HostHooks extends lib.AsyncHookCollection {
 	readonly metrics: lib.AsyncHook<[], AsyncIterable<lib.CollectorResult> | void>;
 
 	/**
-	 * Called once the host has finished starting up
-	 *
-	 * Invoked a single time per host process, after the host has
-	 * connected to the controller and the controller has pushed the
-	 * instances assigned to this host and the user lists. Instances with
-	 * `instance.auto_start` are started after this hook returns.
+	 * Called after the Factorio server is started
 	 */
-	readonly ready: lib.AsyncHook<[]>;
+	readonly start: lib.AsyncHook<[]>;
 
 	/**
-	 * Called when the host is shutting down
-	*/
-	readonly shutdown: lib.AsyncHook<[]>;
+	 * Called before the Factorio server is stopped
+	 *
+	 * This will not be called if for example the Factorio server crashes or
+	 * is killed.
+	 */
+	readonly stop: lib.AsyncHook<[]>;
+
+	/**
+	 * Called when the instance exits
+	 *
+	 * Invoked when the instance is shut down.  This may occur after init
+	 * has been called if an error occurs during startup.  Note that if
+	 * the plugin's init() throws this method will still be invoked.
+	 */
+	readonly exit: lib.AsyncHook<[]>;
+
+	/**
+	 * Called when the Factorio outputs a line
+	 *
+	 * Called when the Factorio server outputs a line on either stdout or
+	 * stderr.  The output is a parsed form of the line and contains the
+	 * following properties:
+	 *
+	 * @param parsed - parsed server output.
+	 * @param line - raw line of server output.
+	 */
+	readonly output: lib.AsyncHook<[parsed: lib.ParsedFactorioOutput, line: string]>;
 
 	/**
 	 * Called when an event on the controller connection happens
@@ -113,62 +139,38 @@ export class HostHooks extends lib.AsyncHookCollection {
 	 * @param connection -
 	 *     The connection to the host preparing to disconnect.
 	 */
-	readonly prepareControllerDisconnect: lib.AsyncHook<[connection: Host]>;
-}
-
-// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
-export interface BaseHostPlugin {
-	onHostConfigFieldChanged?(field: string, curr: unknown, prev: unknown): Promise<void>;
-	onMetrics?(): Promise<void | AsyncIterable<lib.CollectorResult>>;
-	onReady?(): Promise<void>;
-	onShutdown?(): Promise<void>;
-	onControllerConnectionEvent?(event: "connect" | "drop" | "resume" | "close"): void;
-	onPrepareControllerDisconnect?(connection: Host): Promise<void>;
-}
-
-/**
- * Base class for host plugins
- *
- * Host plugins are subclasses of this class which get instantiated by
- * the host when it starts up with the plugin enabled in the config.  To be
- * discovered the class must be exported under the name `HostPlugin` in the
- * module specified by the `hostEntrypoint` in the plugin's `plugin` export.
- */
-// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
-export class BaseHostPlugin {
-	constructor(
-		public info: lib.PluginNodeEnvInfo,
-		public host: Host,
-		public logger: lib.Logger,
-	) {
-		const attach = <Args extends unknown[], Return>(
-			hook: lib.AsyncHook<Args, Return>,
-			fn?: lib.HookHandler<Args, Return>,
-		) => {
-			if (fn) {
-				hook.attach(info.name, fn.bind(this));
-			}
-		};
-
-		attach(host.hooks.hostConfigFieldChanged, this.onHostConfigFieldChanged);
-		attach(host.hooks.metrics, this.onMetrics);
-		attach(host.hooks.ready, this.onReady);
-		attach(host.hooks.shutdown, this.onShutdown);
-		attach(host.hooks.controllerConnectionEvent, this.onControllerConnectionEvent);
-		attach(host.hooks.prepareControllerDisconnect, this.onPrepareControllerDisconnect);
-	}
-
-	static fromContext(context: HostPluginContext): BaseHostPlugin {
-		const plugin = new this(context.plugin, context.host, context.logger);
-		return plugin;
-	}
-
-	detachHooks() {
-		this.host.hooks.detachAll(this.info.name);
-	}
+	readonly prepareControllerDisconnect: lib.AsyncHook<[connection: Instance]>;
 
 	/**
-	 * Called immediately after the class is instantiated
+	 * Called when a player joins or leaves the game
+	 *
+	 * Invoked when a player either joins or leaves the instance.
+	 *
+	 * @param event - Information about the event.
 	 */
-	async init() {}
+	readonly playerEvent: lib.AsyncHook<[event: lib.PlayerEvent]>;
+
+	/**
+	 * Called when Factorio auto pauses or unpauses the game
+	 *
+	 * Invoked when the last player leaves or the first player joins an
+	 * instance started with the auto_pause server setting on.  Every RCON
+	 * command makes a paused game run one tick, so periodic commands
+	 * should be skipped while paused.  See `Instance.autoPaused`.  It is
+	 * not invoked on start, read `autoPaused` in the start hook instead.
+	 *
+	 * @param paused - true if the game is now paused.
+	 */
+	readonly autoPauseChanged: lib.AsyncHook<[paused: boolean]>;
+
+	/**
+	 * Called when Factorio finishes writing an autosave
+	 *
+	 * Invoked after any player online copy has been made and before the
+	 * save list is sent to the controller.  The autosave slot is reused
+	 * by later autosaves, copy it to keep it.
+	 *
+	 * @param name - File name of the autosave in the saves directory.
+	 */
+	readonly autosaveFinished: lib.AsyncHook<[name: string]>;
 }

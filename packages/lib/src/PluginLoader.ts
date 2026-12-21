@@ -6,7 +6,7 @@ import Role from "./data/Role.js";
 import { PluginError } from "./errors.js";
 import type { Logger } from "./logging.js";
 import type {
-	MigrationHooks, PluginClass, PluginDeclaration, PluginLoadContext, PluginNodeEnvInfo, PluginRegistry, PluginType,
+	MigrationHooks, PluginDeclaration, PluginLoadContext, PluginNodeEnvInfo, PluginRegistry, PluginType,
 } from "./plugin.js";
 
 type Waiter = {
@@ -26,9 +26,6 @@ export type PluginLoadOptions<Context extends object, Info extends PluginDeclara
 	installed: Info[],
 	/** Plugins to load, used by checkEnabled */
 	load: Info[],
-	/** Name of the deprecated class export, class exports are not accepted if unset */
-	exportName?: string,
-	baseClass?: PluginClass<any, any>,
 	/** Return failed plugins instead of throwing the first error */
 	continueOnError?: boolean,
 };
@@ -109,7 +106,7 @@ export class PluginLoader<Context extends object, Info extends PluginDeclaration
 	}
 
 	private async _loadPlugin(pluginInfo: Info) {
-		const { type, exportName, baseClass } = this._options;
+		const { type } = this._options;
 		const entrypoint = pluginInfo[`${type}Entrypoint`];
 		if (!entrypoint) {
 			return undefined;
@@ -126,20 +123,10 @@ export class PluginLoader<Context extends object, Info extends PluginDeclaration
 
 		try {
 			const module = await importPlugin(pluginInfo, entrypoint);
-			if (typeof module.default === "function") {
-				return await module.default(pluginContext) as unknown;
+			if (typeof module.default !== "function") {
+				throw new Error(`Expected ${type} plugin ${pluginInfo.name} to export a default function`);
 			}
-
-			// migrate: accept plugins which export classes
-			if (exportName && baseClass && module[exportName]) {
-				pluginContext.logger.warn(`Plugin ${pluginInfo.name} is using deprecated class export`);
-				return await loadPluginClass(pluginInfo, pluginContext, module[exportName], exportName, baseClass);
-			}
-
-			throw new Error(exportName
-				? `Plugin ${pluginInfo.name} must export either a default function or ${exportName} class`
-				: `Expected ${type} plugin ${pluginInfo.name} to export a default function`
-			);
+			return await module.default(pluginContext) as unknown;
 		} catch (err: any) {
 			if (err.code === "InstallationError") {
 				throw err;
@@ -205,32 +192,6 @@ export class PluginLoader<Context extends object, Info extends PluginDeclaration
 	private _warnNotLoaded(waiter: string, name: string) {
 		this._options.logger.warn(`Plugin ${waiter} waited for plugin ${name} which is not loaded`);
 	}
-}
-
-async function loadPluginClass(
-	pluginInfo: PluginDeclaration,
-	context: PluginLoadContext<object, any>,
-	pluginClass: unknown,
-	exportName: string,
-	baseClass: PluginClass<any, any>,
-) {
-	if (typeof pluginClass !== "function") {
-		throw new Error(`Expected plugin ${pluginInfo.name} to export a class named ${exportName}`);
-	}
-
-	if (!(pluginClass.prototype instanceof baseClass)) {
-		throw new Error(`Expected ${exportName} exported from ${pluginInfo.name} to extend ${baseClass.name}`);
-	}
-
-	const plugin = (pluginClass as PluginClass<any, any>).fromContext(context);
-	try {
-		await plugin.init();
-	} catch (err) {
-		plugin.detachHooks();
-		throw err;
-	}
-
-	return plugin;
 }
 
 /**

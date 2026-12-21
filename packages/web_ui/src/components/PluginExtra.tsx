@@ -1,7 +1,7 @@
 import React, { useContext } from "react";
 
 import ControlContext from "./ControlContext";
-import { PluginExtensionSlot, ExtensionSlotProps } from "../BaseWebPlugin";
+import { PluginExtensionSlot, ExtensionSlotProps } from "../plugin";
 
 
 export default function PluginExtra<

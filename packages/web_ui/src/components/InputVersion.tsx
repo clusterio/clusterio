@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useState, useRef } from "react";
 import { Button, Divider, Input, InputRef, RefSelectProps, TreeSelect } from "antd";
 
 import * as lib from "@clusterio/lib";
-import { InputComponentProps } from "../BaseWebPlugin";
+import { InputComponentProps } from "../plugin";
 import { useAccount } from "../model/account";
 import ControlContext from "./ControlContext";
 

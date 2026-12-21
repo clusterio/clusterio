@@ -1,6 +1,6 @@
 import { bootstrap } from "./host.js";
-export { BaseHostPlugin, HostHooks, type HostPluginContext } from "./src/BaseHostPlugin.js";
-export { BaseInstancePlugin, InstanceHooks, type InstancePluginContext } from "./src/BaseInstancePlugin.js";
+export { HostHooks, type HostPluginContext } from "./src/HostHooks.js";
+export { InstanceHooks, type InstancePluginContext } from "./src/InstanceHooks.js";
 export { default as Host, HostRouter } from "./src/Host.js";
 export { default as Instance } from "./src/Instance.js";
 export { default as InstanceConnection } from "./src/InstanceConnection.js";

@@ -1,6 +1,6 @@
 import { Select } from "antd";
 
-import { InputComponentProps } from "../BaseWebPlugin";
+import { InputComponentProps } from "../plugin";
 import { useRoles } from "../model/roles";
 
 export default function InputRole(props: InputComponentProps) {

@@ -76,7 +76,7 @@ Converting the plugin avoids the problem.
 
 Entrypoints now export a default async function instead of a class deriving from `BaseControllerPlugin`, `BaseHostPlugin`, `BaseInstancePlugin`, `BaseCtlPlugin` or `BaseWebPlugin`.
 The function is called once when the plugin loads and attaches handlers to the hooks it needs.
-Class exports still load, but they are deprecated and a warning is logged for each one.
+2.0 still loaded class exports with a deprecation warning, later versions don't load them and the base classes are removed.
 See [Defining the plugin entrypoint](/docs/devs/writing-plugins.md#defining-the-plugin-entrypoint) for the details.
 
 **Alpha 27**
@@ -173,7 +173,6 @@ export default Frobber.fromContext;
 ```
 
 The loader calls the default export without `this`, so refer to the class by name inside `fromContext` rather than using `this`.
-Don't extend the deprecated base classes for this, they attach `on*` methods to hooks themselves and log a warning.
 
 
 ### Method to hook names
@@ -252,7 +251,7 @@ const loaded = info !== undefined && controller.loadedPlugins.has(info);
 ```
 
 In the web interface `control.loadedPlugins` is a map from plugin name to plugin info.
-`control.plugins` is deprecated and only holds plugins still using the class export.
+`control.plugins` is removed.
 
 With no plugin class instances, `controller.plugins.get("other_plugin")` has no direct replacement.
 If one plugin needs to call into another, have the other plugin export its class and use the static lookup from [Keeping a class for state](#keeping-a-class-for-state):

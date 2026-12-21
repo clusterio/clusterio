@@ -226,7 +226,6 @@ For TypeScript the context types are exported as `ControllerPluginContext`, `Hos
 Plugins are loaded at the same time, so there is no order between them.
 A plugin that uses another plugin can wait for it with `plugins.waitFor(name, timeoutMs)` from its context, `timeoutMs` defaults to 30 seconds.
 It resolves to the value returned by the other plugin's entrypoint for the same controller, host, instance, clusterioctl or web interface, so a plugin that offers an API to other plugins should return it from its entrypoint.
-For deprecated class based plugins it resolves to the plugin instance.
 
 ```js
 export default async function({ plugins }) {
@@ -247,12 +246,6 @@ Use `checkEnabled` to avoid the warning for optional plugins.
 Startup does not continue until every entrypoint has returned.
 Two plugins awaiting each other in their entrypoints hold up startup until one of them times out.
 Use `.then` or wait from a hook instead if the other plugin may also wait on yours.
-
-### Class based plugins
-
-Plugins written as classes deriving from `BaseControllerPlugin`, `BaseHostPlugin`, `BaseInstancePlugin`, `BaseCtlPlugin` or `BaseWebPlugin` still load, but this way of defining plugins is deprecated and a warning is logged when such a plugin is loaded.
-The base class constructor attaches the `on*` methods overridden by the plugin to the corresponding hooks, and the async `init` method is called immediately after.
-See [Migrating Plugins to 2.0](plugin-migration-to-2.0.md) for how to convert them.
 
 
 ## Logging Messages

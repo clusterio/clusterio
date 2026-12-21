@@ -12,7 +12,7 @@ import { noteCommands } from "./commands_note.js";
 import { userCommands } from "./commands_user.js";
 import { logCommands } from "./commands_log.js";
 import { debugCommands } from "./commands_debug.js";
-import type { CtlHooks } from "./BaseCtlPlugin.js";
+import type { CtlHooks } from "./CtlHooks.js";
 
 export async function registerCommands(ctlHooks: CtlHooks, yargs: Argv) {
 	const rootCommands = new lib.CommandTree({ name: "clusterioctl", description: "Manage cluster" });

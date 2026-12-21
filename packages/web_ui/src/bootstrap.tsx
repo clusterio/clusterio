@@ -13,7 +13,7 @@ import { InputTargetVersion, InputPartialVersion, InputFullVersion } from "./com
 import { Control, ControlConnector } from "./util/websocket";
 import { loadedPluginSetKey } from "./util/pluginSet";
 import { pageActionsFromHooks } from "./util/plugin_actions";
-import * as WebPlugin from "./BaseWebPlugin";
+import * as WebPlugin from "./plugin";
 import { pages } from "./pages";
 import logo from "./images/logo.png";
 
@@ -72,7 +72,7 @@ async function loadPlugins(
 	control: Control
 ) {
 	const logger = control.logger;
-	const { loaded, failed } = await lib.PluginLoader.load({
+	const { failed } = await lib.PluginLoader.load({
 		type: "web",
 		context: (pluginInfo: lib.PluginWebEnvInfo) => ({
 			control,
@@ -82,8 +82,6 @@ async function loadPlugins(
 		logger,
 		installed: pluginInfos,
 		load: pluginInfos.filter(pluginInfo => pluginInfo.enabled && pluginInfo.webEntrypoint),
-		exportName: "WebPlugin",
-		baseClass: WebPlugin.BaseWebPlugin,
 		continueOnError: true,
 	});
 
@@ -95,14 +93,6 @@ async function loadPlugins(
 			logger.error(cause.stack);
 		}
 	}
-
-	const plugins = new Map<string, WebPlugin.BaseWebPlugin>();
-	for (const [pluginInfo, api] of loaded) {
-		if (api instanceof WebPlugin.BaseWebPlugin) {
-			plugins.set(pluginInfo.name, api);
-		}
-	}
-	return plugins;
 }
 
 function mergeWithWarning<V>(
@@ -201,7 +191,7 @@ export default async function bootstrap() {
 	let wsUrl = new URL(webRoot, document.location.href);
 	let controlConnector = new ControlConnector(logger, wsUrl.href, 120);
 	let control = new Control(logger, controlConnector, new Map(pluginInfoEntries), pluginSetKey);
-	control.plugins = await loadPlugins(pluginInfos, control);
+	await loadPlugins(pluginInfos, control);
 	control.loadedPlugins = new Map(pluginInfoEntries.filter(
 		([_, info]) => info.enabled && info.webEntrypoint && !info.error
 	));

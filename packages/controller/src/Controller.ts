@@ -31,7 +31,7 @@ import WsServer from "./WsServer.js";
 import HostManager from "./HostManager.js";
 import HostRecord from "./HostRecord.js";
 import HostPairingManager from "./HostPairingManager.js";
-import { BaseControllerPlugin, ControllerHooks } from "./BaseControllerPlugin.js";
+import { ControllerHooks } from "./ControllerHooks.js";
 import ControllerRouter from "./ControllerRouter.js";
 import InstanceManager from "./InstanceManager.js";
 
@@ -1666,8 +1666,6 @@ export default class Controller {
 			logger: this.logger,
 			installed: this.pluginInfos,
 			load: toLoad,
-			exportName: "ControllerPlugin",
-			baseClass: BaseControllerPlugin,
 		});
 		for (const pluginInfo of loaded.keys()) {
 			this.loadedPlugins.add(pluginInfo);
