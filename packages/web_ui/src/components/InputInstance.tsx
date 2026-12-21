@@ -1,6 +1,6 @@
 import { Select } from "antd";
 
-import { InputComponentProps } from "../BaseWebPlugin";
+import { InputComponentProps } from "../plugin";
 import { useInstances } from "../model/instance";
 
 interface BaseInputInstanceProps extends InputComponentProps {

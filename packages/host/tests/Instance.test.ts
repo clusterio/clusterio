@@ -4,7 +4,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import stream from "node:stream";
 import * as lib from "@clusterio/lib";
-import { BaseInstancePlugin } from "../dist/node/src/BaseInstancePlugin.js";
 import Instance from "../dist/node/src/Instance.js";
 import * as patchModule from "../dist/node/src/patch.js";
 import { mockHost, setupInstance } from "@clusterio/host/testing";
@@ -158,17 +157,13 @@ t.test("Instance", async t1 => {
 			t3.equal(instance._hadPlayersOnline, true);
 		});
 		t2.test("invokes autosaveFinished after linking and before the save list update", async t3 => {
-			const { instance, host, saves, updates } = await autosaveInstance(t3);
+			const { instance, saves, updates } = await autosaveInstance(t3);
 			const order: string[] = [];
-			class Plugin extends BaseInstancePlugin {
-				async onAutosaveFinished(name: string) {
-					order.push(`hook ${name}`);
-					order.push(...(await fs.readdir(saves)).sort());
-					t3.equal(updates.calls.length, 0);
-				}
-			}
-			const plugin = new Plugin(pluginInfo("test"), instance, host, nullLogger());
-			t3.teardown(() => plugin.detachHooks());
+			instance.hooks.autosaveFinished.attach("test", async (name: string) => {
+				order.push(`hook ${name}`);
+				order.push(...(await fs.readdir(saves)).sort());
+				t3.equal(updates.calls.length, 0);
+			});
 			await instance._autosave("_autosave1");
 			t3.same(order, ["hook _autosave1.zip", "_autosave1.zip", "_autosave_po1.zip"]);
 			t3.equal(updates.calls.length, 1);

@@ -16,7 +16,7 @@ import * as lib from "@clusterio/lib";
 import { ConsoleTransport, levels } from "@clusterio/lib";
 
 import * as commands from "./src/commands.js";
-import { BaseCtlPlugin, CtlHooks } from "./src/BaseCtlPlugin.js";
+import { CtlHooks } from "./src/CtlHooks.js";
 import { CommandOutput, errorToJson, outputFormats, print, type OutputFormat } from "./src/command_ops.js";
 
 
@@ -125,8 +125,6 @@ async function loadPlugins(logger: lib.Logger, pluginList: Map<string, string>, 
 		logger,
 		installed: pluginInfos,
 		load: pluginInfos.filter(pluginInfo => pluginInfo.ctlEntrypoint),
-		exportName: "CtlPlugin",
-		baseClass: BaseCtlPlugin,
 	});
 	return new Set(loaded.keys());
 }

@@ -5,7 +5,7 @@ import LockOutlined from "@ant-design/icons/LockOutlined";
 import notify from "../util/notify";
 import logo from "../images/logo.png";
 import ControlContext from "./ControlContext";
-import { PluginLoginForm } from "../BaseWebPlugin";
+import { PluginLoginForm } from "../plugin";
 
 const { Paragraph } = Typography;
 

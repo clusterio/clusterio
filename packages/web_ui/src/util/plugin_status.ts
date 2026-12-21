@@ -2,7 +2,7 @@ import semver from "semver";
 
 import type * as lib from "@clusterio/lib";
 
-import type { UserAccount } from "../BaseWebPlugin";
+import type { UserAccount } from "../plugin";
 import type { InstallTarget, PackageOperation, RemoteAccess } from "../components/PluginInstall";
 
 const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;

@@ -14,7 +14,7 @@ import * as lib from "@clusterio/lib";
 import type { HostConnector } from "../host.js";
 import Instance from "./Instance.js";
 import InstanceConnection from "./InstanceConnection.js";
-import { BaseHostPlugin, HostHooks } from "./BaseHostPlugin.js";
+import { HostHooks } from "./HostHooks.js";
 
 
 function checkRequestSaveName(name: string) {
@@ -539,8 +539,6 @@ export default class Host extends lib.Link {
 			logger: this.logger,
 			installed: this.pluginInfos,
 			load: toLoad,
-			exportName: "HostPlugin",
-			baseClass: BaseHostPlugin,
 		});
 		for (const pluginInfo of loaded.keys()) {
 			this.loadedPlugins.add(pluginInfo);

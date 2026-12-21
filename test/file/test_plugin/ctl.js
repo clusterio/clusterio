@@ -1,5 +1,4 @@
 import { Command, CommandTree } from "@clusterio/lib";
-import { BaseCtlPlugin } from "@clusterio/ctl";
 
 const testPluginCommands = new CommandTree({
 	name: "test-plugin", description: "Test plugin commands",
@@ -14,8 +13,8 @@ testPluginCommands.add(new Command({
 	},
 }));
 
-export class CtlPlugin extends BaseCtlPlugin {
-	async addCommands(rootCommand) {
+export default async function(context) {
+	context.hooks.addCommands.attach(context.plugin.name, async (rootCommand) => {
 		rootCommand.add(testPluginCommands);
-	}
+	});
 }

@@ -1,7 +1,5 @@
 import { HostEcho, HostEchoReceived } from "./messages.js";
 
-// Uses the default export entrypoint, the controller and ctl parts of this
-// plugin use the deprecated class export so both paths are exercised.
 export default async function(context) {
 	const { host, logger } = context;
 	logger.info("test_plugin host loaded");

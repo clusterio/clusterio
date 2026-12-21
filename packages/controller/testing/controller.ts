@@ -5,7 +5,7 @@ import {
 	interceptSendTo, messageHandler, nullLogger, recordingLogger, registerPlugin,
 } from "@clusterio/lib/testing";
 import Controller from "../src/Controller.js";
-import type { ControllerPluginContext } from "../src/BaseControllerPlugin.js";
+import type { ControllerPluginContext } from "../src/ControllerHooks.js";
 import HostRecord from "../src/HostRecord.js";
 import InstanceRecord from "../src/InstanceRecord.js";
 import type User from "../src/User.js";

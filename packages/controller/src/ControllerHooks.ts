@@ -37,9 +37,8 @@ export class ControllerHooks extends lib.AsyncHookCollection {
 	 * controller and intended to be used to flush any in memory data that
 	 * has changed to disk.
 	 *
-	 * This will also be called during graceful shutdown after {@link
-	 * BaseControllerPlugin.onShutdown} have been invoked and all links have
-	 * been disconnected.
+	 * This will also be called during graceful shutdown after the {@link
+	 * shutdown} hook has been invoked and all links have been disconnected.
 	 */
 	readonly save: lib.AsyncHook<[]>;
 
@@ -266,96 +265,4 @@ export class ControllerHooks extends lib.AsyncHookCollection {
 	 * @param event - Information about the event.
 	 */
 	readonly playerEvent: lib.AsyncHook<[instance: InstanceRecord, event: lib.PlayerEvent]>;
-}
-
-// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
-export interface BaseControllerPlugin {
-	onSaveData?(): Promise<void>;
-	onMetrics?(): Promise<void | AsyncIterable<lib.CollectorResult>>;
-	onShutdown?(): Promise<void>;
-	onInstanceStatusChanged?(instance: InstanceRecord, prev?: lib.InstanceStatus): Promise<void>;
-	onControllerConfigFieldChanged?(field: string, curr: unknown, prev: unknown): Promise<void>;
-	onInstanceConfigFieldChanged?(instance: InstanceRecord, field: string, curr: unknown, prev: unknown): Promise<void>;
-	onHostConnectionEvent?(connection: HostConnection, event: "connect" | "drop" | "resume" | "close"): void;
-	onControlConnectionEvent?(connection: ControlConnection, event: "connect" | "drop" | "resume" | "close"): void;
-	onPrepareHostDisconnect?(connection: HostConnection): Promise<void>;
-	onModPacksUpdated?(modPacks: lib.ModPack[]): Promise<void>;
-	onModsUpdated?(mods: lib.ModInfo[]): Promise<void>;
-	onRolesUpdated?(roles: lib.Role[]): Promise<void>;
-	onPlayerEvent?(instance: InstanceRecord, event: lib.PlayerEvent): Promise<void>;
-}
-
-/**
- * Base class for controller plugins
- *
- * Controller plugins are subclasses of this class which get instantiated by
- * the controller on startup when the plugin is enabled in the config.
- * To be discovered the class must be exported under the name `ControllerPlugin`
- * in the module specified by the `controllerEntrypoint` in the plugin's
- * `plugin` export.
- */
-// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
-export class BaseControllerPlugin {
-	constructor(
-		public info: lib.PluginNodeEnvInfo,
-		public controller: Controller,
-		public metrics: any,
-		public logger: lib.Logger,
-	) {
-		const attach = <Args extends unknown[], Return>(
-			hook: lib.AsyncHook<Args, Return>,
-			fn?: lib.HookHandler<Args, Return>,
-		) => {
-			if (fn) {
-				hook.attach(info.name, fn.bind(this));
-			}
-		};
-
-		attach(controller.hooks.save, this.onSaveData);
-		attach(controller.hooks.instanceStatusChanged, this.onInstanceStatusChanged);
-		attach(controller.hooks.controllerConfigFieldChanged, this.onControllerConfigFieldChanged);
-		attach(controller.hooks.instanceConfigFieldChanged, this.onInstanceConfigFieldChanged);
-		attach(controller.hooks.metrics, this.onMetrics);
-		attach(controller.hooks.shutdown, this.onShutdown);
-		attach(controller.hooks.hostConnectionEvent, this.onHostConnectionEvent);
-		attach(controller.hooks.controlConnectionEvent, this.onControlConnectionEvent);
-		attach(controller.hooks.prepareHostDisconnect, this.onPrepareHostDisconnect);
-		attach(controller.hooks.modPacksUpdated, this.onModPacksUpdated);
-		attach(controller.hooks.modsUpdated, this.onModsUpdated);
-		attach(controller.hooks.rolesUpdated, this.onRolesUpdated);
-		attach(controller.hooks.playerEvent, this.onPlayerEvent);
-	}
-
-	static fromContext(context: ControllerPluginContext) {
-		return new this(context.plugin, context.controller, context.metrics, context.logger);
-	}
-
-	detachHooks() {
-		this.controller.hooks.detachAll(this.info.name);
-	}
-
-	/**
-	 * Called immediately after the class is instantiated
-	 */
-	async init() {}
-
-	/**
-	 * Broadcast event to all connected hosts
-	 *
-	 * Sends the given event to all hosts connected to the controller.
-	 * This does not include hosts that are in the process of closing the
-	 * connection, which typically happens when they are shutting down.
-	 *
-	 * @param event - Event to send
-	 */
-	broadcastEventToHosts<T>(event: lib.Event<T>) {
-		for (let hostConnection of this.controller.wsServer.hostConnections.values()) {
-			if (
-				!hostConnection.connector.closing
-				&& (!event.constructor.plugin || hostConnection.plugins.has(event.constructor.plugin))
-			) {
-				hostConnection.send(event);
-			}
-		}
-	}
 }

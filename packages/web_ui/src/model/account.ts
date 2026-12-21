@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { UserAccount } from "../BaseWebPlugin";
+import { UserAccount } from "../plugin";
 import * as lib from "@clusterio/lib";
 
 import { notifyErrorHandler } from "../util/notify";

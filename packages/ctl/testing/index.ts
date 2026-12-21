@@ -5,7 +5,7 @@
 import type { Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { interceptSendTo, nullLogger, registerPlugin } from "@clusterio/lib/testing";
-import { CtlHooks, type CtlPluginContext } from "../src/BaseCtlPlugin.js";
+import { CtlHooks, type CtlPluginContext } from "../src/CtlHooks.js";
 import { CommandOutput, type OutputFormat } from "../src/command_ops.js";
 
 export type SetupCtlPluginOptions = {

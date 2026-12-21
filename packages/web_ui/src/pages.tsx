@@ -1,6 +1,6 @@
 import React, { ReactElement } from "react";
 
-import { PluginPage, UserAccount } from "./BaseWebPlugin";
+import { PluginPage, UserAccount } from "./plugin";
 
 import OverviewPage from "./components/OverviewPage";
 import ControllerPage from "./components/ControllerPage";

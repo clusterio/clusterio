@@ -1,34 +1,18 @@
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { mockClock, nullLogger, pluginInfo, recordingLogger, waitFor } from "@clusterio/lib/testing";
 
 // Entrypoints shared by every test, they are only read
 const dir = t.testdir({
-	"base.js": `export class Base {
-		constructor(context) { this.context = context; this.detached = false; }
-		static fromContext(context) { return new this(context); }
-		async init() {}
-		detachHooks() { this.detached = true; this.context.record.detached = this; }
-	}`,
 	"function.js": `export default async function(context) {
 		context.record.loadedWith = context;
 		return { api: true };
 	}`,
 	"sync_function.js": "export default function() { return 42; }",
-	"class.js": `import { Base } from "./base.js";
-		export class Plugin extends Base {
-			async init() { this.context.record.loadedWith = this; }
-		}`,
-	"throwing_class.js": `import { Base } from "./base.js";
-		export class Plugin extends Base {
-			async init() { throw new Error("init failed"); }
-		}`,
+	"class.js": "export class Plugin {}\n",
 	"empty.js": "",
 	"default_object.js": "export default { notAFunction: true };",
-	"wrong_parent.js": "export class Plugin {};\n",
-	"not_class.js": "export const Plugin = 1;\n",
 	"syntax_error.js": "export default function( {",
 	"installation_error.js": `import { InstallationError } from "@clusterio/lib";
 		export default function() { throw new InstallationError("missing dependency"); }`,
@@ -50,7 +34,6 @@ const dir = t.testdir({
 	}`,
 	"migration_throwing.js": "export default function() { throw new Error(\"load failed\"); }",
 });
-const { Base } = await import(pathToFileURL(path.join(dir, "base.js")).href);
 
 type Info = lib.PluginDeclaration & Record<string, any>;
 function info(name: string, entrypoint?: string, extra: Record<string, any> = {}): Info {
@@ -69,8 +52,6 @@ function setup(t1: any) {
 			logger,
 			installed: pluginInfos,
 			load: pluginInfos,
-			exportName: "Plugin",
-			baseClass: Base,
 			...options,
 		});
 	}
@@ -145,58 +126,15 @@ t.test("PluginLoader", async t1 => {
 			t3.strictSame(loaded.get(plugin), { api: true });
 			t3.strictSame(messages("info"), []);
 		});
-		t2.test("loads a deprecated class export", async t3 => {
-			const { loadOne, record, messages } = setup(t3);
-			const plugin = info("test", "class.js");
-			const loaded = await loadOne(plugin) as any;
-			t3.equal(loaded, record.loadedWith);
-			t3.ok(loaded instanceof Base);
-			t3.equal(loaded.context.plugin, plugin);
-			t3.equal(loaded.detached, false);
-			t3.strictSame(messages("warn"), ["Plugin test is using deprecated class export"]);
-		});
-		t2.test("does not accept class exports without exportName", async t3 => {
-			const { load } = setup(t3);
-			await t3.rejects(
-				load([info("test", "class.js")], { exportName: undefined }),
-				pluginError("test", "Expected controller plugin test to export a default function"),
-			);
-		});
-		t2.test("does not accept class exports without baseClass", async t3 => {
-			const { load } = setup(t3);
-			await t3.rejects(
-				load([info("test", "class.js")], { baseClass: undefined }),
-				pluginError("test", "Plugin test must export either a default function or Plugin class"),
-			);
-		});
-		t2.test("detaches hooks if init throws", async t3 => {
-			const { loadOne, record } = setup(t3);
-			await t3.rejects(loadOne(info("test", "throwing_class.js")), pluginError("test", "init failed"));
-			t3.equal(record.detached.detached, true);
-		});
-		t2.test("throws if neither a function nor a class is exported", async t3 => {
+		t2.test("throws if no default function is exported", async t3 => {
 			const { loadOne } = setup(t3);
-			for (const entrypoint of ["empty.js", "default_object.js"]) {
+			for (const entrypoint of ["empty.js", "default_object.js", "class.js"]) {
 				await t3.rejects(
 					loadOne(info("test", entrypoint)),
-					pluginError("test", "Plugin test must export either a default function or Plugin class"),
+					pluginError("test", "Expected controller plugin test to export a default function"),
 					entrypoint,
 				);
 			}
-		});
-		t2.test("throws if the class does not extend the base class", async t3 => {
-			const { loadOne } = setup(t3);
-			await t3.rejects(
-				loadOne(info("test", "wrong_parent.js")),
-				pluginError("test", "Expected Plugin exported from test to extend Base"),
-			);
-		});
-		t2.test("throws if the class export is not a class", async t3 => {
-			const { loadOne } = setup(t3);
-			await t3.rejects(
-				loadOne(info("test", "not_class.js")),
-				pluginError("test", "Expected plugin test to export a class named Plugin"),
-			);
 		});
 		t2.test("wraps import errors", async t3 => {
 			const { loadOne } = setup(t3);

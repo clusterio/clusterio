@@ -1,7 +1,7 @@
 /// <reference path="../global.d.ts" preserve="true" />
 export { default as bootstrap } from "./bootstrap";
 export { default as notify, notifyErrorHandler } from "./util/notify";
-export * from "./BaseWebPlugin";
+export * from "./plugin";
 export * from "./util/websocket";
 
 export * from "./model/account";

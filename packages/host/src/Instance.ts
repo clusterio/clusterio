@@ -14,7 +14,7 @@ import { FactorioServer, checkForUpdates } from "./server.js";
 import { loadModules, patch, unpatch } from "./patch.js";
 import { exportData } from "./export.js";
 import type Host from "./Host.js";
-import { BaseInstancePlugin, InstanceHooks } from "./BaseInstancePlugin.js";
+import { InstanceHooks } from "./InstanceHooks.js";
 
 // Reject save names that would escape the instance's saves directory.
 function checkRequestSaveName(name: string) {
@@ -833,8 +833,6 @@ end`.replace(/\r?\n/g, " ");
 				logger: this.logger,
 				installed: pluginInfos,
 				load: toLoad,
-				exportName: "InstancePlugin",
-				baseClass: BaseInstancePlugin,
 			}));
 		} catch (err) {
 			this.notifyExit();
