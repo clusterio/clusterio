@@ -74,10 +74,12 @@ export default function SiteLayout() {
 		return null;
 	}
 
+	// Names of service accounts start with a #
+	const accountPath = `/users/${encodeURIComponent(account.name)}/view`;
 	let accountMenuProps: MenuProps = {
 		onClick: ({ key }: { key: string }) => {
 			if (key === "user") {
-				navigate(`/users/${account.name}/view`);
+				navigate(accountPath);
 			} else if (key === "ctlConfig") {
 				const config = new CtlConfig("control", {
 					"ctl.controller_token": control.connector.token,
@@ -92,7 +94,7 @@ export default function SiteLayout() {
 		},
 		items: [
 			{
-				label: <Link to={`/users/${account.name}/view`} style={{ color: "inherit" }}
+				label: <Link to={accountPath} style={{ color: "inherit" }}
 					onClick={e => e.stopPropagation()}>
 					{account.name}
 				</Link>,
