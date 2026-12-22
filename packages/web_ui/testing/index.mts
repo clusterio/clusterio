@@ -9,3 +9,4 @@ export { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 export * from "./antd.mjs";
 export * from "./control.mjs";
 export * from "./page.mjs";
+export * from "./stylesheets.mjs";

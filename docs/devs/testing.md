@@ -251,6 +251,7 @@ Import it before React, antd or a component, as they check for a DOM when they l
   `emit(event)` delivers an event from the controller and `setPermissions(permissions)` changes the account.
 - `settlePage()` waits for responses and the updates they cause.
 - `chooseOption(select, option)` picks an option in an antd select, `tableRows(table?)` reads the cell text of an antd table and `waitForNotifications(count?)` waits for notifications and returns their text.
+- `mockStyleSheets(t)` adds what jsdom lacks for the icons of exported prototypes, `rules()` reads their styles.
 - `act`, `fireEvent`, `screen`, `waitFor` and `within` are the ones from React Testing Library.
 
 ```ts
