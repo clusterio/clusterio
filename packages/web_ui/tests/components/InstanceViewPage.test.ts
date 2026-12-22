@@ -322,6 +322,26 @@ t.test("components/InstanceViewPage", async t1 => {
 			await setupInstance(t3, { id: 2, permissions: [] });
 			t3.equal(detail("Inherited by"), "No instances");
 		});
+		t2.test("creates instances from the template shown", async t3 => {
+			const { getByRole, sendTo } = await setupInstance(t3, { id: 2 });
+			sendTo.reply(lib.InstanceCreateRequest, undefined);
+			async function open() {
+				fireEvent.click(button("Create instance from template"));
+				await settlePage();
+				return within(getByRole("dialog"));
+			}
+			fireEvent.click((await open()).getByRole("button", { name: "Cancel" }));
+			await settlePage();
+
+			fireEvent.click(getByRole("link", { name: "Base template" }));
+			await settlePage();
+			t3.ok(getByRole("heading", { name: "Base template" }));
+			const dialog = await open();
+			fireEvent.change(dialog.getByLabelText("Name"), { target: { value: "Gleba" } });
+			fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+			await settlePage(3);
+			t3.equal(sendTo.of(lib.InstanceCreateRequest)[0].config["instance.template_id"], 3);
+		});
 		t2.test("shows errors from deleting it", async t3 => {
 			captureConsole(t3);
 			const { findByRole, location, sendTo } = await setupInstance(t3, { id: 2 });
