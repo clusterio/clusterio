@@ -142,6 +142,33 @@ t.test("components/ModPackViewPage", async t1 => {
 			t3.equal(unsaved(), false);
 			t3.ok(getByDisplayValue("Rails"));
 		});
+		t2.test("keep text typed just before another change", async t3 => {
+			const { apply, getByDisplayValue, sync } = await setupText(t3, { pack: { mods: [modRecord("rail")] } });
+			await type(getByDisplayValue("Rails"), "Tracks");
+			await action("rail", "remove");
+			await sync();
+			t3.equal((await apply()).name, "Tracks");
+		});
+		t2.test("drop text typed just before reverting", async t3 => {
+			const { getByDisplayValue, sync, unsaved } = await setupText(t3, { pack: { mods: [modRecord("rail")] } });
+			await action("rail", "remove");
+			await type(getByDisplayValue("Rails"), "Tracks");
+			await click("Revert");
+			await sync();
+			t3.equal(unsaved(), false);
+			t3.ok(getByDisplayValue("Rails"));
+		});
+		t2.test("drop text typed just before applying", async t3 => {
+			const { apply, getByDisplayValue, sync, unsaved } = await setupText(t3, {
+				pack: { mods: [modRecord("rail")] },
+			});
+			await action("rail", "remove");
+			await type(getByDisplayValue("Rails"), "Tracks");
+			t3.equal((await apply()).name, "Rails");
+			await sync();
+			t3.equal(unsaved(), false);
+			t3.ok(getByDisplayValue("Rails"));
+		});
 		t2.test("change the mods that are part of the game with the version", async t3 => {
 			const { apply, getByRole, getByPlaceholderText } = await setupPack(t3, { pack: { version: "2.1" } });
 			fireEvent.click(within(modRow("quality")).getByRole("checkbox"));
@@ -647,6 +674,15 @@ t.test("components/ModPackViewPage", async t1 => {
 			await edit(t3, "gone", "y");
 			fireEvent.click(formItem("gone").getByText("remove"));
 			fireEvent.click(formItem("Use flags").getByRole("checkbox"));
+			t3.notOk("gone" in settingsOf(await apply(), "startup"));
+		});
+		t2.test("does not bring back a setting changed just before removing it", async t3 => {
+			const { apply } = await setupPack(t3, exported);
+			await click("Unknown settings (2)");
+			const clock = mockClock(t3);
+			await type(formItem("gone").getByRole("textbox"), "y");
+			fireEvent.click(formItem("gone").getByText("remove"));
+			await act(async () => clock.advance(500));
 			t3.notOk("gone" in settingsOf(await apply(), "startup"));
 		});
 		t2.test("lists the saved settings without an export", async t3 => {

@@ -1323,10 +1323,13 @@ export default function ModPackViewPage() {
 	let locale: Map<any, any> = useExportedAsset(modPack, "locale");
 	let [changes, setChanges] = useState<ModChange[]>([]);
 	let syncTimeout = useRef<ReturnType<typeof setTimeout>|undefined>();
+	// Deferred syncs must see changes made after they were scheduled
+	const syncPackRef = useRef(syncPack);
+	syncPackRef.current = syncPack;
 
 	const modifiedModPack = modPack ? applyModPackChanges(modPack, changes) : undefined;
 
-	useEffect(() => () => { clearTimeout(syncTimeout.current); });
+	useEffect(() => () => { clearTimeout(syncTimeout.current); }, []);
 
 	const pushChange = useCallback((change: ModChange) => {
 		setChanges(oldChanges => {
@@ -1426,7 +1429,7 @@ export default function ModPackViewPage() {
 					syncPack(allFields);
 				} else {
 					// Defer sync if this is not a checkbox to make the UI responsive.
-					syncTimeout.current = setTimeout(syncPack.bind(undefined, allFields), 500);
+					syncTimeout.current = setTimeout(() => syncPackRef.current(allFields), 500);
 				}
 			}}
 			// Mod settings get their value on each field instead, the form only applies initialValues when it is
@@ -1510,6 +1513,7 @@ export default function ModPackViewPage() {
 					<Space>
 						<Button
 							onClick={() => {
+								clearTimeout(syncTimeout.current);
 								form.resetFields();
 								setChanges([]);
 							}}
@@ -1520,6 +1524,7 @@ export default function ModPackViewPage() {
 								control.send(
 									new lib.ModPackUpdateRequest(modifiedModPack)
 								).then(() => {
+									clearTimeout(syncTimeout.current);
 									form.resetFields();
 									setChanges([]);
 								}).catch(notifyErrorHandler("Error applying changes"));
