@@ -195,6 +195,13 @@ t.test("components/ModsPage", async t1 => {
 				new lib.ModDownloadRequest("alpha", "1.9.0" as lib.SourceVersion),
 			]);
 		});
+		t2.test("shows the error when downloading a mod fails", async t3 => {
+			captureConsole(t3);
+			const { getAllByText, sendTo } = await setupMods(t3);
+			sendTo.reply(lib.ModDownloadRequest, () => { throw new Error("Oops"); });
+			fireEvent.click(getAllByText("download")[0]);
+			t3.strictSame(await waitForNotifications(), ["Error downloading modOops"]);
+		});
 		t2.test("deletes a mod after confirming", async t3 => {
 			const { click, getAllByText, getByText, sendTo } = await setupMods(t3);
 			sendTo.reply(lib.ModDeleteRequest, undefined);

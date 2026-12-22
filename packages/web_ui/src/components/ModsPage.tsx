@@ -549,7 +549,7 @@ export default function ModsPage() {
 							url.pathname += `api/stream/${streamId}`;
 							document.location = url.href;
 						}).catch(
-							notifyErrorHandler("Error downloading save")
+							notifyErrorHandler("Error downloading mod")
 						);
 					}}
 				>download</Typography.Link>
