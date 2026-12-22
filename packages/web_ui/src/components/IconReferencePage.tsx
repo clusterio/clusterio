@@ -23,8 +23,8 @@ function filterPrototypes(
 		[...prototypes ?? []].map(([baseType, entries]) => [
 			baseType,
 			new Map([...entries.entries()].filter(([name, entry]) => (
-				`${entry.base_type}.${name}`.includes(query)
-				|| `${entry.type}.${name}`.includes(query)
+				`${entry.base_type}.${name}`.toLowerCase().includes(query)
+				|| `${entry.type}.${name}`.toLowerCase().includes(query)
 			))),
 		]),
 	);
@@ -114,21 +114,19 @@ export default function IconReferencePage() {
 		<PageLayout nav={nav}>
 			<PageHeader title="Icon Reference" />
 			<div style={{ width: "80%", margin: "0 auto" }}>
-				{!modPack?.exportManifest && (
+				{!manifest && (
 					<Card>
 						<Text type="secondary">
 							No export data available. Run export-data on an instance to generate icons.
 						</Text>
 					</Card>
 				)}
-				{manifest && manifest.exportedAt && (
+				{manifest?.exportedAt && (
 					<div style={{ marginBottom: 12, fontSize: 12, lineHeight: 1.8 }}>
-						{manifest.exportedAt && (
-							<div>
-								<Text type="secondary">Exported: </Text>
-								<Text>{new Date(manifest.exportedAt).toLocaleString()}</Text>
-							</div>
-						)}
+						<div>
+							<Text type="secondary">Exported: </Text>
+							<Text>{new Date(manifest.exportedAt).toLocaleString()}</Text>
+						</div>
 						<div>
 							<Text type="secondary">Prototypes: </Text>
 							<Text>{totalCount}</Text>
@@ -188,7 +186,7 @@ export default function IconReferencePage() {
 									<Table<PrototypeMetadataEntry>
 										columns={columns}
 										dataSource={entries}
-										rowKey="key"
+										rowKey="name"
 										size="small"
 										showHeader={false}
 										pagination={false}
