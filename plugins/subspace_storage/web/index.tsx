@@ -54,6 +54,8 @@ class StorageSubscriber {
 		if (this.callbacks.length) {
 			this.control.send(new GetStorageRequest()).then(
 				items => {
+					// Items used up before a controller restart are not in the response
+					this.storage.clear();
 					this.updateStorage(items);
 				}
 			).catch(notifyErrorHandler("Error updating storage"));

@@ -155,6 +155,14 @@ t.test("web", async t1 => {
 			t3.strictSame(subscriptions(), [true]);
 			t3.equal(tableRows().length, 3);
 		});
+		t2.test("replaces the storage on connecting again", async t3 => {
+			const { open, connect, sendTo } = await setupStorage(t3);
+			await open();
+			// The controller leaves out used up items after a restart
+			sendTo.reply(GetStorageRequest, [new Item("iron-plate", 7)]);
+			await connect();
+			t3.strictSame(tableRows(), [["iron-plate", "normal", "7"]]);
+		});
 		t2.test("sends nothing when the connection drops or resumes", async t3 => {
 			const { open, control, subscriptions } = await setupStorage(t3);
 			await open();
