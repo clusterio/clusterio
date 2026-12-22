@@ -593,6 +593,19 @@ t.test("components/ModPackViewPage", async t1 => {
 			await click("Start Download");
 			t3.equal(modsOf(await apply()).a, "1.5.0");
 		});
+		t2.test("sorts by each column", async t3 => {
+			const { dialog, names } = await setupDownload(t3, [lib1, lib2]);
+			for (const [column, expected] of [
+				["Name", ["lib1", "lib2"]], ["Title", ["lib2", "lib1"]], ["Author", ["lib1", "lib2"]],
+			] as const) {
+				fireEvent.click(within(dialog).getByText(column));
+				await settlePage();
+				t3.strictSame(names(), expected, column);
+				fireEvent.click(within(dialog).getByText(column));
+				await settlePage();
+				t3.strictSame(names(), expected.toReversed(), column);
+			}
+		});
 		t2.test("shows what can't be resolved", async t3 => {
 			captureConsole(t3);
 			const { dialog } = await setupDownload(t3, [], {

@@ -501,19 +501,19 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 						title: "Name",
 						dataIndex: "name",
 						key: "name",
-						sorter: true,
+						sorter: (a, b) => strcmp(a.name, b.name),
 					},
 					{
 						title: "Title",
 						dataIndex: "title",
 						key: "title",
-						sorter: true,
+						sorter: (a, b) => strcmp(a.title, b.title),
 					},
 					{
 						title: "Author",
 						dataIndex: "author",
 						key: "author",
-						sorter: true,
+						sorter: (a, b) => strcmp(a.author, b.author),
 					},
 					{
 						title: "Selected Version",
