@@ -1,0 +1,10 @@
+/**
+ * Helpers for testing the web interface and web plugins with tap. Import
+ * this before anything that loads React or antd, it sets up the DOM.
+ * @module web_ui/testing
+ */
+import "./dom.mjs";
+
+export { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+export * from "./control.mjs";
+export * from "./page.mjs";

@@ -1,16 +1,16 @@
-import assert from "node:assert/strict";
+import t from "tap";
+import type * as lib from "@clusterio/lib";
+import { modSettingFields } from "../../dist/browser/src/util/mod_settings.js";
 
-import { modSettingFields } from "../../packages/web_ui/src/util/mod_settings.ts";
-
-describe("web_ui/util/mod_settings", function() {
-	describe("modSettingFields()", function() {
-		const stored = new Map([
+t.test("util/mod_settings", async t1 => {
+	t1.test("modSettingFields()", async t2 => {
+		const stored = new Map<string, lib.ModSetting>([
 			["kept", { value: true }],
 			["gone-number", { value: 2 }],
 			["gone-color", { value: { r: 1, g: 0, b: 0, a: 1 } }],
 			["gone-string", { value: "x" }],
 		]);
-		const prototypes = {
+		const prototypes = ({
 			"bool-setting": {
 				"kept": { type: "bool-setting", name: "kept", mod: "b", setting_type: "startup", default_value: false },
 				"map": {
@@ -25,35 +25,35 @@ describe("web_ui/util/mod_settings", function() {
 				},
 			},
 			"unrelated": { "gone-number": { type: "unrelated", name: "gone-number", setting_type: "startup" } },
-		};
+		}) as any as lib.ExportSettings;
 
-		it("should split stored settings no prototype defines into unknown", function() {
+		t2.test("splits stored settings no prototype defines into unknown", async t3 => {
 			const { known, unknown } = modSettingFields(prototypes, "startup", stored);
-			assert.deepEqual(known.map(field => field.name), ["first", "kept"]);
-			assert.deepEqual(known[0].allowed_values, ["x", "y"]);
-			assert.deepEqual(known[0].localised_name, ["name.first"]);
-			assert.deepEqual(known[0].localised_description, ["description.first"]);
-			assert.deepEqual(
+			t3.strictSame(known.map(field => field.name), ["first", "kept"]);
+			t3.strictSame(known[0].allowed_values, ["x", "y"]);
+			t3.strictSame(known[0].localised_name, ["name.first"]);
+			t3.strictSame(known[0].localised_description, ["description.first"]);
+			t3.strictSame(
 				unknown.map(field => [field.name, field.type]),
 				[["gone-color", "color-setting"], ["gone-number", "double-setting"], ["gone-string", "string-setting"]],
 			);
 		});
-		it("should only use prototypes of the given scope", function() {
+		t2.test("only uses prototypes of the given scope", async t3 => {
 			const kept = new Map([["kept", { value: true }]]);
 			const { known, unknown } = modSettingFields(prototypes, "runtime-global", kept);
-			assert.deepEqual(known.map(field => field.name), ["map"]);
-			assert.deepEqual(unknown.map(field => field.name), ["kept"]);
+			t3.strictSame(known.map(field => field.name), ["map"]);
+			t3.strictSame(unknown.map(field => field.name), ["kept"]);
 		});
-		it("should not call settings unknown without export data", function() {
+		t2.test("does not call settings unknown without export data", async t3 => {
 			const { known, unknown } = modSettingFields(undefined, "startup", stored);
-			assert.deepEqual(known.map(field => field.name), [...stored.keys()]);
-			assert(known.every(field => field.mod === undefined));
-			assert.deepEqual(unknown, []);
+			t3.strictSame(known.map(field => field.name), [...stored.keys()]);
+			t3.ok(known.every(field => field.mod === undefined));
+			t3.strictSame(unknown, []);
 		});
-		it("should treat every stored setting as unknown if the export has no settings", function() {
+		t2.test("treats every stored setting as unknown if the export has no settings", async t3 => {
 			const { known, unknown } = modSettingFields({}, "startup", stored);
-			assert.deepEqual(known, []);
-			assert.equal(unknown.length, stored.size);
+			t3.strictSame(known, []);
+			t3.equal(unknown.length, stored.size);
 		});
 	});
 });

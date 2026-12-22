@@ -1,0 +1,15 @@
+// Test helpers, which run in Node.js on top of the browser code
+{
+	"extends": "../../tsconfig.node.json",
+	"compilerOptions": {
+		"lib": ["dom", "es2024", "es2025.collection"],
+		"rootDir": "${configDir}",
+		"outDir": "${configDir}/dist/browser",
+		"jsx": "react-jsx",
+	},
+	"references": [
+		{ "path": "../lib/tsconfig.node.json" },
+		{ "path": "./tsconfig.browser.json" },
+	],
+	"include": ["testing/**/*.mts", "global.d.ts"],
+}

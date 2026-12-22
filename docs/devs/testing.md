@@ -77,7 +77,7 @@ Tests that need an exclusive resource such as a fixed port go in a directory mar
 
 ### Test helpers
 
-`@clusterio/lib/testing`, `@clusterio/host/testing`, `@clusterio/controller/testing` and `@clusterio/ctl/testing` export helpers for tap tests.
+`@clusterio/lib/testing`, `@clusterio/host/testing`, `@clusterio/controller/testing`, `@clusterio/ctl/testing` and `@clusterio/web_ui/testing` export helpers for tap tests.
 Their sources are in each package's `testing/` folder.
 Plugins use them the same way, with tap installed as a dev dependency.
 Neither the main entry points nor the web UI bundle import them.
@@ -236,6 +236,41 @@ t.test("research", { skip: noFactorio }, async t1 => {
 The tests in a file share its cluster and can share a running instance, as starting Factorio for each would take minutes.
 Tests that change the state of an instance in ways others would notice create their own.
 The files and logs of each cluster are kept in `temp/test/<path of the test>/`, and CI uploads the logs.
+
+#### From web_ui
+
+Importing `@clusterio/web_ui/testing` puts a [jsdom](https://github.com/jsdom/jsdom) window in the globals.
+Import it before React, antd or a component, as they check for a DOM when they load.
+
+- `setupPage(t, Component, props, options)` renders a component with [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) inside a router and a control from `setupControl`.
+  It returns the queries for the document, such as `getByRole`, along with `location()` and everything `setupControl` returns.
+  `path` is where the router starts, `route` is the pattern for pages that read parameters from the path.
+- `setupHook(t, hook, options)` does the same for a hook and returns `result.current` and `rerender(props)`.
+- `setupControl(t, { account, permissions, updates })` makes the web interface's `Control`, logged in and with `sendTo` intercepted.
+  Subscriptions sync with the matching event in `updates`, or with no data.
+  `emit(event)` delivers an event from the controller and `setPermissions(permissions)` changes the account.
+- `settlePage()` waits for responses and the updates they cause.
+- `act`, `fireEvent`, `screen`, `waitFor` and `within` are the ones from React Testing Library.
+
+```ts
+import t from "tap";
+import * as lib from "@clusterio/lib";
+import { fireEvent, setupPage } from "@clusterio/web_ui/testing";
+import InstancesPage from "../../dist/browser/src/components/InstancesPage.js";
+
+t.test("opens an instance when its row is clicked", async t1 => {
+	const { getByText, location } = await setupPage(t1, InstancesPage, {}, { updates: [
+		new lib.InstanceDetailsUpdatesEvent([new lib.InstanceDetails("Nauvis", 1, undefined, undefined, "stopped", undefined)]),
+	] });
+	fireEvent.click(getByText("Nauvis"));
+	t1.equal(location(), "/instances/1/view");
+});
+```
+
+The tests load the output of `tsc`, which is written for a bundler.
+`@clusterio/web_ui/testing/register`, loaded with `node-arg` in `.taprc`, resolves its imports in Node.js.
+Images and stylesheets import as their file name.
+jsdom has no layout, so sizes are 0 and `scrollTo` does nothing.
 
 
 ## Running

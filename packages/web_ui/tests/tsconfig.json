@@ -1,4 +1,10 @@
 {
 	"extends": "../../../tsconfig.tests.json",
+	"compilerOptions": {
+		"lib": ["dom", "es2024", "es2025.collection"],
+		// The compiled browser code has imports without file extensions
+		"module": "es2022",
+		"moduleResolution": "bundler",
+	},
 	"include": ["./**/*.ts"],
 }
