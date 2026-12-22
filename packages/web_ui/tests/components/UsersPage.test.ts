@@ -249,6 +249,20 @@ t.test("components/UsersPage", async t1 => {
 				]),
 			]);
 		});
+		t2.test("keeps the ban reasons of mixed files", async t3 => {
+			const { importFiles } = await setupBulkAction(t3, "Import");
+			t3.strictSame(await importFiles(
+				makeFile("server-adminlist.json", ["Alice"]),
+				makeFile("server-banlist.json", [
+					{ username: "Alice", reason: "Griefing" }, { username: "Bob", reason: "Spam" },
+				]),
+			), [
+				new lib.UserBulkImportRequest("users", [
+					{ username: "Alice", is_admin: true, is_banned: true, ban_reason: "Griefing" },
+					{ username: "Bob", is_banned: true, ban_reason: "Spam" },
+				]),
+			]);
+		});
 		t2.test("refuses mixed files it can't identify", async t3 => {
 			captureConsole(t3);
 			const { importFiles } = await setupBulkAction(t3, "Import");

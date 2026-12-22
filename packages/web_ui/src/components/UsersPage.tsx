@@ -87,8 +87,9 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 					existingUser.ban_reason = existingUser.ban_reason ? existingUser.ban_reason : user.reason;
 				} else {
 					usersToSend.set(user.username, {
+						username: user.username,
 						is_banned: true,
-						...user,
+						ban_reason: user.reason,
 					});
 				}
 			} else {
