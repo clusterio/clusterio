@@ -44,7 +44,8 @@ export async function testMapSettingsForm(t1: Test, setup: Setup) {
 				await settlePage();
 			},
 			requests: () => sendTo.of(Request).map(
-				({ seed, mapGenSettings: gen, mapSettings: map }) => JSON.parse(JSON.stringify([seed, gen, map]))
+				// JSON would turn a seed that is NaN into null
+				({ seed, mapGenSettings: gen, mapSettings: map }) => [seed, ...JSON.parse(JSON.stringify([gen, map]))]
 			),
 		};
 	}
@@ -60,13 +61,13 @@ export async function testMapSettingsForm(t1: Test, setup: Setup) {
 		fill("Seed", "1234");
 		fill("Seed", "");
 		await press();
-		t2.strictSame(requests(), [[null, null, null]]);
+		t2.strictSame(requests(), [[undefined, null, null]]);
 	});
 	t1.test("sends the settings from an exchange string", async t2 => {
 		const { fill, press, requests } = await setupForm(t2);
 		fill("Map Exchange String", exchangeString);
 		await press();
-		t2.strictSame(requests(), [[null, mapGenSettings, mapSettings]]);
+		t2.strictSame(requests(), [[undefined, mapGenSettings, mapSettings]]);
 	});
 	t1.test("prefers settings given as JSON over the exchange string", async t2 => {
 		const { fill, press, requests } = await setupForm(t2);
@@ -74,7 +75,7 @@ export async function testMapSettingsForm(t1: Test, setup: Setup) {
 		fill("Map Gen Settings", '{"width": 100}');
 		fill("Map Settings", '{"pollution": {}}');
 		await press();
-		t2.strictSame(requests(), [[null, { width: 100 }, { pollution: {} }]]);
+		t2.strictSame(requests(), [[undefined, { width: 100 }, { pollution: {} }]]);
 	});
 	for (const [label, error] of [
 		["Map Exchange String", "Not a map exchange string"],
@@ -90,7 +91,7 @@ export async function testMapSettingsForm(t1: Test, setup: Setup) {
 
 			fill(label, " ");
 			await press();
-			t2.strictSame(requests(), [[null, null, null]]);
+			t2.strictSame(requests(), [[undefined, null, null]]);
 		});
 	}
 	t1.test("converts an exchange string to JSON", async t2 => {
@@ -101,7 +102,7 @@ export async function testMapSettingsForm(t1: Test, setup: Setup) {
 		t2.strictSame(JSON.parse(field("Map Gen Settings").value), mapGenSettings);
 		t2.strictSame(JSON.parse(field("Map Settings").value), mapSettings);
 		await press();
-		t2.strictSame(requests(), [[null, mapGenSettings, mapSettings]]);
+		t2.strictSame(requests(), [[undefined, mapGenSettings, mapSettings]]);
 	});
 	t1.test("shows an error converting without an exchange string", async t2 => {
 		const { dialog, press } = await setupForm(t2);
