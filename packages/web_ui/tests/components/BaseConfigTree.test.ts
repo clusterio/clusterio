@@ -56,6 +56,7 @@ class TestConfig extends lib.Config<any> {
 				}
 			},
 		},
+		"map.defaults": { type: "object", title: "Defaults", initialValue: { size: 2 } },
 	};
 }
 
@@ -162,7 +163,7 @@ t.test("components/BaseConfigTree", async t1 => {
 		t2.equal(input("Name").disabled, false);
 		t2.equal(input("Fixed").disabled, true);
 		t2.equal(input("\"key\"").disabled, true);
-		t2.equal(page.getAllByRole("button", { name: "Add" }).length, 3, "no row for adding to the locked field");
+		t2.equal(page.getAllByRole("button", { name: "Add" }).length, 4, "no row for adding to the locked field");
 	});
 	t1.test("leaves out read only objects without properties", async t2 => {
 		const { page } = await setupTree(t2);
@@ -300,6 +301,55 @@ t.test("components/BaseConfigTree", async t1 => {
 		t2.equal(input("\"min\"").value, "1");
 		t2.equal(button("Apply").disabled, true);
 		t2.strictSame(applied, []);
+	});
+
+	t1.test("resetting", async t2 => {
+		const resetButtons = () => [...document.querySelectorAll("button[aria-label^='Reset ']")]
+			.map(element => element.getAttribute("aria-label"));
+		const reset = async (name: string) => {
+			fireEvent.click(document.querySelector(`button[aria-label='Reset ${name}']`)!);
+			await settlePage(3);
+		};
+		// The value of credentials is never known
+		const credentials = ["Reset test.token", "Reset test.password"];
+
+		t2.test("is offered for fields and properties that differ from their default", async t3 => {
+			const { change } = await setupTree(t3, {
+				"test.name": "Vulcanus", "test.fixed": "changed",
+				"map.sizes": { min: 1 }, "map.defaults": { size: 3, extra: 1 },
+			});
+			t3.strictSame(resetButtons(), ["Reset test.name", ...credentials, "Reset map.defaults.size"]);
+			await change("Limit", "20");
+			await change("Name", "Nauvis");
+			t3.strictSame(resetButtons(), ["Reset test.limit", ...credentials, "Reset map.defaults.size"]);
+		});
+		t2.test("puts back the default, which is sent on apply", async t3 => {
+			const { applied, click, input } = await setupTree(t3, {
+				"test.name": "Vulcanus", "test.enabled": true, "test.mode": "fast", "map.defaults": { size: 3 },
+			});
+			for (const name of ["test.name", "test.enabled", "test.mode", "map.defaults.size"]) {
+				await reset(name);
+			}
+			t3.equal(input("Name").value, "Nauvis");
+			t3.equal(input("Enabled").getAttribute("aria-checked") ?? String(input("Enabled").checked), "false");
+			t3.strictSame(resetButtons(), credentials);
+			t3.strictSame(applied, [], "waits for apply");
+			await click("Apply");
+			t3.strictSame(applied, [{
+				"test.name": "Nauvis", "test.enabled": "false", "test.mode": "", "map.defaults": { size: 2 },
+			}]);
+		});
+		t2.test("clears credentials", async t3 => {
+			const { applied, click } = await setupTree(t3, { "test.token": "secret" });
+			await reset("test.token");
+			await click("Apply");
+			t3.strictSame(applied, [{ "test.token": "" }]);
+		});
+		t2.test("shows if the default is not valid with the other values", async t3 => {
+			const { page } = await setupTree(t3, { "test.limit": 3, "test.count": 2 });
+			await reset("test.count");
+			t3.ok(await page.findByText("Must be at most 3"));
+		});
 	});
 
 	t1.test("adding a property", async t2 => {
