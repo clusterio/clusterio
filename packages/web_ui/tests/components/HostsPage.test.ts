@@ -230,6 +230,26 @@ t.test("components/HostsPage", async t1 => {
 				t3.equal(queryByRole("dialog"), null);
 			});
 		}
+		t2.test("Enter approves once and only with a name", async t3 => {
+			const { dialog, sendTo } = await setupApprove(t3);
+			const reply = deferred<number>();
+			sendTo.reply(lib.HostPairingApproveRequest, () => reply.promise);
+			const input = dialog.getByLabelText("Host name");
+			const enter = () => {
+				fireEvent.keyDown(input, { key: "Enter" });
+				fireEvent.keyUp(input, { key: "Enter" });
+			};
+			fireEvent.change(input, { target: { value: " " } });
+			enter();
+			t3.equal(sendTo.of(lib.HostPairingApproveRequest).length, 0);
+
+			fireEvent.change(input, { target: { value: "Named" } });
+			enter();
+			enter();
+			t3.strictSame(sendTo.of(lib.HostPairingApproveRequest).map(({ name }) => name), ["Named"]);
+			reply.resolve(1);
+			await settlePage();
+		});
 		t2.test("rejects the host", async t3 => {
 			const { dialog, location, sendTo } = await setupApprove(t3);
 			sendTo.reply(lib.HostPairingRejectRequest, undefined);

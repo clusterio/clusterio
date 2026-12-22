@@ -152,6 +152,10 @@ function ApproveHostModal(props: { code: string, onClose: () => void }) {
 	const hostName = (name ?? request?.name ?? "").trim();
 
 	function approve(pairing: lib.HostPairingDetails) {
+		// Pressing Enter in the name field gets here while the button is disabled
+		if (busy || !hostName) {
+			return;
+		}
 		setBusy(true);
 		control.send(
 			new lib.HostPairingApproveRequest(pairing.code, hostName !== pairing.name ? hostName : undefined)
