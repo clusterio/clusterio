@@ -228,7 +228,7 @@ t.test("research", { skip: noFactorio }, async t1 => {
   Hosts have no Factorio install unless `factorio` is set.
 - `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command)` runs it in its own process.
   `control` is the control connection used by `ctl`, `control.subscribe(Event)` collects the updates sent for an event.
-- `startHost(name, config)` adds a host, `createInstance(name, { config, host })` creates an instance and assigns it.
+- `startHost(name, config)` adds a host, `restartHost(host)` stops and starts it, `createInstance(name, { config, host })` creates an instance and assigns it.
 - `waitForValue(t, get, expected, message)` asserts state that is updated in the background, `waitForStatus(t, instance, status)` does it for the status of an instance.
 - `getTestPort()` returns a free port from the block of the tap worker, so files running in parallel don't use the same ones.
 - `noFactorio` is the skip reason if there is no Factorio install in `factorio/`, `factorioAtLeast(version)` compares the version tested with.

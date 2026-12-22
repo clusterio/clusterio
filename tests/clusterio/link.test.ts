@@ -99,6 +99,21 @@ t.test("Integration of lib/link", async t1 => {
 		await events.once(connector, "resume");
 	});
 
+	t1.test("resumes a connection that is still active", async t2 => {
+		const { connector: active } = setupControl(t2);
+		await active.connect();
+		const { connector } = setupControl(t2);
+		// Take over the session as if the connection had dropped
+		connector.src = active.src;
+		connector._sessionToken = active._sessionToken;
+		connector._sessionTimeout = active._sessionTimeout;
+		connector._startedResumingMs = Date.now();
+		connector._state = "resuming";
+		active.setClosing(); // Stops it from resuming in turn
+		connector._doConnect();
+		await events.once(connector, "resume");
+	});
+
 	t1.test("invalidates on reconnection with bad session token", async t2 => {
 		const { connector } = setupControl(t2);
 		await connector.connect();

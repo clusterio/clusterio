@@ -260,7 +260,7 @@ t.test("main()", async t1 => {
 
 	t1.test("plugins", async t2 => {
 		t2.test("are asked for when not given", async t3 => {
-			const { asked, commands, output } = await run(t3, ["--mode", "plugins"], {
+			const { asked, commands, dir, output } = await run(t3, ["--mode", "plugins"], {
 				answers: { "checkbox Plugins to install": ["@clusterio/plugin-research_sync"] },
 			});
 			t3.ok(asked["checkbox Plugins to install"].choices!.some(
@@ -268,6 +268,7 @@ t.test("main()", async t1 => {
 			));
 			t3.same(commands(), ["npm install @clusterio/plugin-research_sync"]);
 			t3.match(output, [/info Please wait, installing plugins$/, "Successfully installed plugins"]);
+			t3.equal(await exists(path.join(dir, "plugin-list.json")), false, "installed plugins are found on startup");
 		});
 		t2.test("report a failed npm install", async t3 => {
 			const { create } = await setup(t3, { respond: () => new Error("npm install failed") });
