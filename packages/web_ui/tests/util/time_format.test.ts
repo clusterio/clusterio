@@ -20,6 +20,11 @@ t.test("util/time_format", async t1 => {
 				makeText([3, "day"], [4, "hour"], [5, "minute"], [6, "second"]),
 			);
 		});
+		t2.test("uses the larger unit from exactly one of it", async t3 => {
+			t3.equal(formatDuration(60e3), makeText([1, "minute"], [0, "second"]));
+			t3.equal(formatDuration(3600e3), makeText([1, "hour"], [0, "second"]));
+			t3.equal(formatDuration(86400e3), makeText([1, "day"], [0, "second"]));
+		});
 		t2.test("puts a sign before negative durations", async t3 => {
 			t3.equal(formatDuration(-90e3), `-${makeText([1, "minute"], [30, "second"])}`);
 		});
