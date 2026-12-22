@@ -27,7 +27,7 @@ const users = [
 	}),
 	makeUser("Carol", {
 		is_banned: true,
-		instance_stats: [[2, { join_count: 2, online_time_ms: hour, last_join_at_ms: now - 2 * hour }]],
+		instance_stats: [[2, { join_count: 2, online_time_ms: hour + 1e3, last_join_at_ms: now - 2 * hour }]],
 	}),
 	makeUser("Dave"),
 ];
@@ -48,7 +48,7 @@ t.test("components/UsersTable", async t1 => {
 		t2.strictSame(tableRows().map(row => row.slice(0, 4)), [
 			["AliceAdmin", "Player5", "2h0s", "9"],
 			["bobWhitelisted", "Player", "5h30s", "5"],
-			["CarolBanned", "", "60m0s", "2"],
+			["CarolBanned", "", "1h1s", "2"],
 			["Dave", "", "-", "0"],
 		]);
 		const [alice, bob, , dave] = tableRows();
@@ -59,7 +59,7 @@ t.test("components/UsersTable", async t1 => {
 	});
 	t1.test("limits statistics to an instance", async t2 => {
 		await setupTable(t2, { instanceId: 2 });
-		t2.strictSame(tableRows().map(row => row.slice(2, 4)), [["-", "0"], ["5h0s", "4"], ["60m0s", "2"], ["-", "0"]]);
+		t2.strictSame(tableRows().map(row => row.slice(2, 4)), [["-", "0"], ["5h0s", "4"], ["1h1s", "2"], ["-", "0"]]);
 		t2.equal(tableRows()[0][5], "", "online on another instance");
 	});
 
