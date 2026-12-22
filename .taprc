@@ -5,7 +5,7 @@ type-strip-only: true
 timeout: 120
 include:
   - "packages/*/tests/**/*.test.ts"
-  - "tests/integrations/**/*.test.ts"
+  - "tests/**/*.test.ts"
   - "plugins/*/tests/**/*.test.ts"
 # Test helpers are not product code
 coverage-exclude:
