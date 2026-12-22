@@ -215,6 +215,10 @@ t.test("components/UserViewPage", async t1 => {
 			await emit(new lib.RoleUpdatesEvent([new lib.Role(2, "Guest", "", undefined, 1, true)]));
 			t3.strictSame(selectedRoles(), ["Player"]);
 		});
+		t2.test("ignores a ban reason left on a user that isn't banned", async t3 => {
+			const { unsaved } = await setupUser(t3, { ban_reason: "Old" });
+			t3.equal(unsaved(), false);
+		});
 	});
 
 	t1.test("Revoke token", async t2 => {

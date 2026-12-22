@@ -103,7 +103,7 @@ export default function UserViewPage() {
 	const banned = bannedEdit ?? user.isBanned;
 	const banReason = banned ? banReasonEdit ?? user.banReason : "";
 	const rolesChanged = rolesEdit !== undefined && !sameIds(rolesEdit, user.roleIds);
-	const banChanged = banned !== user.isBanned || banReason !== user.banReason;
+	const banChanged = banned !== user.isBanned || banned && banReason !== user.banReason;
 
 	function revertChanges() {
 		setRolesEdit(undefined);
