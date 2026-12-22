@@ -6,16 +6,17 @@ type PermissionEvents = {
 };
 
 class Permission extends EventEmitter<PermissionEvents> {
-	status!: { state: string };
+	/** Not set until the browser has answered the query */
+	status?: { state: string };
 
 	constructor(name: PermissionName) {
 		super();
 		navigator.permissions.query({ name }).then(
 			status => {
 				this.status = status;
-				this.emit("change", this.status.state);
+				this.emit("change", status.state);
 				status.addEventListener("change", () => {
-					this.emit("change", this.status.state);
+					this.emit("change", status.state);
 				});
 			},
 			// Pretend the clipboard will work if this query fails.
@@ -27,7 +28,7 @@ class Permission extends EventEmitter<PermissionEvents> {
 	}
 
 	get state() {
-		return this.status.state || "prompt";
+		return this.status?.state ?? "prompt";
 	}
 }
 

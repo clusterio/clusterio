@@ -54,6 +54,17 @@ t.test("util/clipboard", async t1 => {
 			t3.equal(result.current.readPermissionState, "prompt");
 			t3.equal(result.current.writePermissionState, "prompt");
 		});
+		t2.test("assumes the browser asks until it has answered", async t3 => {
+			const query = deferred<MockPermissionStatus>();
+			const useClipboard = await setupClipboard(t3, () => query.promise);
+			const { result } = await setupHook(t3, useClipboard);
+			t3.equal(result.current.readPermissionState, "prompt");
+			await act(async () => {
+				query.resolve(new MockPermissionStatus("denied"));
+				await settle();
+			});
+			t3.equal(result.current.readPermissionState, "denied");
+		});
 		t2.test("reads and writes the clipboard of the browser", async t3 => {
 			const items: ClipboardItem[] = [];
 			const clipboard = {
