@@ -12,25 +12,6 @@ type InheritableField = keyof lib.InstanceConfigFields & string;
 const offlineStatuses = new Set<lib.InstanceStatus>(["unknown", "unassigned", "stopped"]);
 
 export default class InstanceManager {
-	private static readonly DefaultFactorioSettings = {
-		tags: ["clusterio"],
-		max_players: 0,
-		visibility: { public: true, lan: true },
-		game_password: "",
-		require_user_verification: true,
-		max_upload_in_kilobytes_per_second: 0,
-		max_upload_slots: 5,
-		ignore_player_limit_for_returning_players: false,
-		allow_commands: "admins-only",
-		autosave_interval: 10,
-		autosave_slots: 5,
-		afk_autokick_interval: 0,
-		auto_pause: false,
-		only_admins_can_pause_the_game: true,
-		autosave_only_on_server: true,
-		non_blocking_saving: false,
-	} as const;
-
 	/** Non-zero while template values are being copied into inheriting instances */
 	private _inheriting = 0;
 
@@ -294,15 +275,6 @@ export default class InstanceManager {
 		) as InheritableField[];
 	}
 
-	/** Default value of a field for the given config */
-	private static _defaultValue(name: InheritableField, config: lib.InstanceConfig): unknown {
-		const def = lib.InstanceConfig.fieldDefinitions[name];
-		if (name === "factorio.settings") {
-			return InstanceManager.DefaultFactorioSettings;
-		}
-		return typeof def.initialValue === "function" ? def.initialValue(config) : def.initialValue ?? null;
-	}
-
 	/** Values the given inherited fields take from the template, with object overrides applied */
 	private static _inheritedValues(
 		config: lib.InstanceConfig, template: lib.InstanceConfig, entries: InheritedFields,
@@ -367,7 +339,7 @@ export default class InstanceManager {
 			for (const name of InstanceManager._inheritableFields()) {
 				const value = instance.config.get(name) as any;
 				const templateValue = template.config.get(name) as any;
-				const defaultValue = InstanceManager._defaultValue(name, instance.config) as any;
+				const defaultValue = instance.config.getDefault(name) as any;
 				if (lib.InstanceConfig.fieldDefinitions[name].type === "object") {
 					inherited[name] = Object.keys(value ?? {}).filter(prop => !(
 						isDeepStrictEqual(value[prop], templateValue?.[prop])
@@ -408,6 +380,16 @@ export default class InstanceManager {
 	/* Lifecycle                                                                 */
 	/* ------------------------------------------------------------------------- */
 
+	/** Default `factorio.settings` for an instance, including its server name and description */
+	defaultSettings(config: lib.InstanceConfig): Record<string, unknown> {
+		const controllerName = this._controller.config.get("controller.name");
+		return {
+			name: `${controllerName} - ${config.get("instance.name")}`,
+			description: `Clusterio instance for ${controllerName}`,
+			...config.getDefault("factorio.settings"),
+		};
+	}
+
 	/**
 	 * Create a new instance.
 	 *
@@ -429,19 +411,16 @@ export default class InstanceManager {
 			throw new lib.ConflictError(`Instance with ID ${instanceId} already exists`);
 		}
 
-		const controllerName = this._controller.config.get("controller.name");
-		const serverName = `${controllerName} - ${instanceConfig.get("instance.name")}`;
+		const defaultSettings = this.defaultSettings(instanceConfig);
 		const settings = instanceConfig.get("factorio.settings");
 		if (!instanceConfig.isInherited("factorio.settings")) {
 			instanceConfig.set("factorio.settings", {
-				name: serverName,
-				description: `Clusterio instance for ${controllerName}`,
-				...InstanceManager.DefaultFactorioSettings,
+				...defaultSettings,
 				...settings,
 			});
 		} else if (instanceConfig.isInherited("factorio.settings", "name")) {
 			// Each instance gets its own server name
-			instanceConfig.setProp("factorio.settings", "name", serverName);
+			instanceConfig.setProp("factorio.settings", "name", defaultSettings.name);
 			const inherited = instanceConfig.get("instance.inherited_fields");
 			instanceConfig.set("instance.inherited_fields", {
 				...inherited, "factorio.settings": [...inherited["factorio.settings"] as string[], "name"],

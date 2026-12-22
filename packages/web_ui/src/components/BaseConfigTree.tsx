@@ -5,6 +5,7 @@ import {
 import DisconnectOutlined from "@ant-design/icons/DisconnectOutlined";
 import LinkOutlined from "@ant-design/icons/LinkOutlined";
 import ReloadOutlined from "@ant-design/icons/ReloadOutlined";
+import RollbackOutlined from "@ant-design/icons/RollbackOutlined";
 
 import * as lib from "@clusterio/lib";
 
@@ -65,6 +66,37 @@ function renderInput(inputComponents: Map<string, InputComponent>, def: lib.Fiel
 	}
 
 	return `Unknown type ${def.type}`;
+}
+
+type ResetButtonProps = {
+	form: FormInstance<any>;
+	name: string;
+	/** Default in the format used by the form, JSON for properties */
+	defaultValue: any;
+	/** The current value of credentials is unknown, so they can always be reset */
+	credential?: boolean;
+	onReset: () => void;
+};
+
+/** Puts the default value into a form field, only shown when the field has another value */
+function ResetButton(props: ResetButtonProps) {
+	const value = Form.useWatch(props.name, props.form);
+	const text = String(props.defaultValue ?? "");
+	if (!props.credential && String(value ?? "") === text) {
+		return null;
+	}
+	return <Tooltip title={text ? `Reset to default: ${text}` : "Reset to default: not set"}>
+		<Button
+			type="text" size="small" icon={<RollbackOutlined />} aria-label={`Reset ${props.name}`}
+			onClick={e => {
+				// The button sits in the label, which would toggle checkboxes
+				e.preventDefault();
+				props.form.setFieldValue(props.name, props.defaultValue);
+				props.form.validateFields([props.name]).catch(() => { /* shown on the field */ });
+				props.onReset();
+			}}
+		/>
+	</Tooltip>;
 }
 
 /** Lets fields follow the value of another config, inherited values are locked until unlinking */
@@ -213,7 +245,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 								}
 
 							} else {
-								fields[field] = value === null ? "" : String(value);
+								fields[field] = String(value ?? "");
 							}
 						}
 
@@ -359,6 +391,24 @@ function computeTreeData(
 			&& !link.unlinking.has(key);
 	}
 
+	function resetButton(canWrite: boolean, key: string, def: lib.FieldDefinition, fieldName: string, prop?: string) {
+		let defaultValue = config.getDefault(fieldName) as any;
+		if (prop !== undefined) {
+			defaultValue = Object.hasOwn(defaultValue ?? {}, prop) ? JSON.stringify(defaultValue[prop]) : undefined;
+		}
+		// Fields have null as default, so undefined is a property that isn't in the default value
+		if (defaultValue === undefined || isReadonly(canWrite, key, fieldName, prop)) {
+			return null;
+		}
+		return <ResetButton
+			form={form}
+			name={key}
+			defaultValue={defaultValue}
+			credential={Boolean(def.credential)}
+			onReset={() => onValuesChange({ [key]: defaultValue })}
+		/>;
+	}
+
 	let treeData = [];
 	const propsMap = new Map<string, [fieldName: string, prop: string]>();
 	const groups = new Map<string, { [name: string]: lib.FieldDefinition }>();
@@ -418,6 +468,7 @@ function computeTreeData(
 								{`"${prop}"`}
 								{restart && restartTip}
 								{linkButton(propPath, fieldName, prop)}
+								{resetButton(canWrite, propPath, def, fieldName, prop)}
 							</>}
 							dependencies={def.dependsOn}
 							rules={[({getFieldValue}) => ({ validator: async (_, fieldValue) => {
@@ -515,6 +566,7 @@ function computeTreeData(
 						{def.title || field}
 						{def.restartRequired && restartTip}
 						{linkButton(fieldName, fieldName)}
+						{def.type !== "object" && resetButton(canWrite, fieldName, def, fieldName)}
 					</>}
 					validateStatus={errorFields.has(fieldName) ? "error" : undefined}
 					help={errorFields.get(fieldName)}

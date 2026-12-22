@@ -249,6 +249,7 @@ export function configCommand(yargs: any) {
 				"stdin": { describe: "read value from stdin", nargs: 0, type: "boolean" },
 			});
 		})
+		.command("reset <field>", "Set config field to its default value")
 		.command("show <field>", "Show value of the given config field")
 		.command("list", "List all configuration fields and their values")
 		.demandCommand(1, "You need to specify a command to run")
@@ -294,10 +295,10 @@ export async function handleConfigCommand(
 			}
 		}
 
-	} else if (command === "set") {
+	} else if (command === "set" || command === "reset") {
 		await lockFile.acquire();
 		try {
-			if (args.stdin) {
+			if (command === "set" && args.stdin) {
 				args.value = (await libHelpers.readStream(process.stdin)).toString().replace(/\r?\n$/, "");
 
 			} else if (args.value === undefined) {
@@ -305,7 +306,11 @@ export async function handleConfigCommand(
 			}
 
 			try {
-				instance.set(args.field as string, args.value);
+				if (command === "reset") {
+					instance.reset(args.field as string);
+				} else {
+					instance.set(args.field as string, args.value);
+				}
 				await instance.save();
 			} catch (err) {
 				if (err instanceof InvalidFieldError || err instanceof InvalidValueError) {

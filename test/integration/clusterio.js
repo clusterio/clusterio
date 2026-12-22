@@ -549,6 +549,15 @@ describe("Integration of Clusterio", function() {
 			});
 		});
 
+		describe("controller config reset", function() {
+			it("sets the default value", async function() {
+				await execCtl("controller config set controller.log_retention_days 20");
+				await execCtl("controller config reset controller.log_retention_days");
+				const result = await getControl().send(new lib.ControllerConfigGetRequest());
+				assert.equal(result["controller.log_retention_days"], 30);
+			});
+		});
+
 		describe("controller plugin list", function() {
 			it("runs", async function() {
 				await execCtl("controller plugin list");
@@ -634,6 +643,12 @@ describe("Integration of Clusterio", function() {
 				await execCtl(`host config set ${hostId} host.name My-Host`);
 				const result = await execCtlProcess(`host config list ${hostId}`);
 				assert(/My-Host/.test(result.stdout), "New host name not in config output");
+			});
+			it("resets host config", async function() {
+				await execCtl(`host config set ${hostId} host.max_reconnect_delay 20`);
+				await execCtl(`host config reset ${hostId} host.max_reconnect_delay`);
+				const result = await getControl().sendTo({ hostId }, new lib.HostConfigGetRequest());
+				assert.equal(result["host.max_reconnect_delay"], 60);
 			});
 			it("should not allow setting host.controller_token", async function() {
 				await assert.rejects(
@@ -1024,6 +1039,13 @@ describe("Integration of Clusterio", function() {
 			describe("instance config list", function() {
 				it("runs on an inheriting instance", async function() {
 					await execCtl("instance config list inheritChild");
+				});
+			});
+			describe("instance config reset", function() {
+				it("resets a property", async function() {
+					await execCtl("instance config reset inheritChild factorio.settings max_players");
+					const config = await getControl().send(new lib.InstanceConfigGetRequest(4401));
+					assert.equal(config["factorio.settings"].max_players, 0);
 				});
 			});
 			describe("instance config inherit", function() {

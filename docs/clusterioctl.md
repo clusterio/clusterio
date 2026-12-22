@@ -107,6 +107,12 @@ Some fields, like `controller.allow_remote_updates`, can not be changed remotely
 
 Sets one property of an object field in the controller config, see [Set config property of field](#set-config-property-of-field).
 
+#### Reset controller config value
+
+    ctl> controller config reset <field> [prop]
+
+Sets a field in the controller config back to its default value, see [Reset config value](#reset-config-value).
+
 #### Edit controller config
 
     ctl> controller config edit [editor]
@@ -196,6 +202,12 @@ Some fields, like `host.allow_remote_updates`, can not be changed remotely and h
     ctl> host config set-prop <host> <field> <prop> [value] [--stdin]
 
 Sets one property of an object field in the host config, see [Set config property of field](#set-config-property-of-field).
+
+#### Reset host config value
+
+    ctl> host config reset <host> <field> [prop]
+
+Sets a field in the host config back to its default value, see [Reset config value](#reset-config-value).
 
 #### Edit host config
 
@@ -358,6 +370,14 @@ For example, to set the max player count and remove the game password:
 
     ctl> instance config set-prop "My World" factorio.settings max_players 16
     ctl> instance config set-prop "My World" factorio.settings game_password
+
+#### Reset config value
+
+    ctl> instance config reset <instance> <field> [prop]
+
+Set a field back to its default value. `prop` limits it to one property of an object field, which is removed if it is not part of the default value.
+Resetting `factorio.settings` gives the settings a newly created instance has.
+If the instance has a template the field stops being inherited, use `inherit` to go back to the value of the template instead.
 
 #### Inherit config value
 

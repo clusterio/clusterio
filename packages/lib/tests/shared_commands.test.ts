@@ -459,6 +459,7 @@ t.test("configCommand()", async t1 => {
 		t2.match(await parse(["config", "create"]), { _: ["config", "create"] });
 		t2.match(await parse(["config", "set", "f", "v"]), { _: ["config", "set"], field: "f", value: "v" });
 		t2.match(await parse(["config", "set", "f", "--stdin"]), { field: "f", stdin: true, value: undefined });
+		t2.match(await parse(["config", "reset", "f"]), { _: ["config", "reset"], field: "f" });
 		t2.match(await parse(["config", "show", "f"]), { _: ["config", "show"], field: "f" });
 		t2.match(await parse(["config", "list"]), { _: ["config", "list"] });
 	});
@@ -592,6 +593,22 @@ t.test("handleConfigCommand()", async t1 => {
 				{ name: "LockFileExistsError" },
 			);
 			t3.equal(ctx.config.get("ctl.controller_url"), null);
+		});
+	});
+
+	t1.test("reset", async t2 => {
+		t2.test("sets the field to its default and saves", async t3 => {
+			const ctx = await setupConfig(t3);
+			ctx.config.set("ctl.max_reconnect_delay", 5);
+			await run(ctx, "reset", { field: "ctl.max_reconnect_delay" });
+			t3.equal(ctx.config.get("ctl.max_reconnect_delay"), 60);
+			t3.equal((await readJson(ctx.file))["ctl.max_reconnect_delay"], 60);
+			await t3.rejects(fs.access(`${ctx.file}.lock`), "releases the lock");
+		});
+		t2.test("logs an unknown field", async t3 => {
+			const ctx = await setupConfig(t3);
+			await run(ctx, "reset", { field: "ctl.nope" });
+			t3.strictSame(ctx.messages("error"), ["No field named 'ctl.nope'"]);
 		});
 	});
 

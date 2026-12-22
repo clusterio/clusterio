@@ -351,13 +351,13 @@ export class Config<
 	 * @private
 	 */
 	static _coerceValue<T extends FieldDefinition>(name: string, def: T, value: unknown) {
-		// Empty strings are treated as null
-		if (value === "") {
+		// Empty strings are treated as null, unless it is the default of a field that can't be null
+		if (value === "" && (def.optional || def.initialValue !== "")) {
 			value = null;
 		}
 
-		// If def is an enum then it must be a value within it
-		if (def.enum && !def.enum.includes(value)) {
+		// If def is an enum then it must be a value within it, or null if optional
+		if (def.enum && !def.enum.includes(value) && !(value === null && def.optional)) {
 			throw new InvalidValueError(`Expected one of [${def.enum.join(", ")}], not ${value}`);
 		}
 
@@ -604,7 +604,7 @@ export class Config<
 				continue;
 			}
 
-			if (def.enum && !def.enum.includes(value)) {
+			if (def.enum && value !== null && !def.enum.includes(value)) {
 				continue;
 			}
 
@@ -660,6 +660,29 @@ export class Config<
 	}
 
 	/**
+	 * Get default value for field
+	 *
+	 * This is the value the field would have if it had never been set, null
+	 * if it is optional and has no initialValue.
+	 *
+	 * @param name - Name of field to get the default for.
+	 * @returns Copy of the default value.
+	 * @throws {InvalidFieldError} if field is not defined.
+	 */
+	getDefault<Field extends keyof Fields & string>(name: Field): Fields[Field] {
+		const def = this.constructor.fieldDefinitions[name];
+		if (!def) {
+			throw new InvalidFieldError(`No field named '${name}'`);
+		}
+		return structuredClone(this._defaultValue(name, def)) as Fields[Field];
+	}
+
+	/** Override to use another default than initialValue for a field */
+	protected _defaultValue(name: string, def: FieldDefinition): unknown {
+		return typeof def.initialValue === "function" ? def.initialValue(this) : defaultValue(def);
+	}
+
+	/**
 	 * Set value of field
 	 *
 	 * The field must be defined for the config and the value is
@@ -682,8 +705,48 @@ export class Config<
 			this._checkAccess(name, def, this.location, ConfigAccess.write, true);
 		}
 
-		const value = Config._coerceValue(name, def, newValue);
+		this._validateAndSet(name, def, Config._coerceValue(name, def, newValue));
+	}
 
+	/**
+	 * Set field to its default value
+	 *
+	 * Has the same access checks, validation and events as {@link Config.set}.
+	 *
+	 * @param name - Name of field to reset.
+	 * @param remote - Location this field is being reset from.
+	 * @throws {InvalidFieldError} if field is not defined.
+	 * @throws {InvalidValueError} if other fields do not allow the default value.
+	 */
+	reset<Field extends keyof Fields & string>(name: Field, remote = this.location) {
+		const value = this.getDefault(name);
+		const def = this.constructor.fieldDefinitions[name];
+
+		this._checkAccess(name, def, remote, ConfigAccess.write, true);
+		if (remote !== this.location) {
+			this._checkAccess(name, def, this.location, ConfigAccess.write, true);
+		}
+
+		this._validateAndSet(name, def, value);
+	}
+
+	/**
+	 * Set property of object field to its default value
+	 *
+	 * Properties that are not part of the default value are removed.
+	 *
+	 * @param name - Name of field to reset property on.
+	 * @param prop - Name of property to reset.
+	 * @param remote - Location this property is being reset from.
+	 * @throws {InvalidFieldError} if field is not defined.
+	 * @throws {InvalidValueError} if field is not an object.
+	 */
+	resetProp<Field extends keyof Fields & string>(name: Field, prop: string, remote = this.location) {
+		const props: Record<string, unknown> = this.getDefault(name) as any ?? {};
+		this.setProp(name, prop, Object.hasOwn(props, prop) ? props[prop] : undefined, remote);
+	}
+
+	private _validateAndSet(name: keyof Fields & string, def: FieldDefinition, value: any) {
 		const _readonly = this._readonly;
 		this.staging._readonly = true;
 		this._readonly = true;

@@ -171,6 +171,22 @@ instanceConfigCommands.add(new lib.Command({
 }));
 
 instanceConfigCommands.add(new lib.Command({
+	definition: [
+		"reset <instance> <field> [prop]",
+		"Set field or property in instance config to its default value",
+		(yargs) => {
+			yargs.positional("instance", { describe: "Instance to reset config on", type: "string" });
+			yargs.positional("field", { describe: "Field to reset", type: "string" });
+			yargs.positional("prop", { describe: "Property of object field to reset", type: "string" });
+		},
+	],
+	handler: async function(args: { instance: string, field: string, prop?: string }, ctl: Ctl) {
+		const instanceId = await lib.resolveInstance(ctl, args.instance);
+		await ctl.send(new lib.InstanceConfigResetFieldRequest(instanceId, args.field, args.prop));
+	},
+}));
+
+instanceConfigCommands.add(new lib.Command({
 	definition: ["edit <instance> [editor]", "Edit instance configuration", (yargs) => {
 		yargs.positional("instance", { describe: "Instance to set config on", type: "string" });
 		yargs.positional("editor", {
