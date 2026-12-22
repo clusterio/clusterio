@@ -270,6 +270,8 @@ Import it before React, antd or a component, as they check for a DOM when they l
 - `clickColumn(title)` sorts an antd table and `toggleColumnFilter(title)` opens or closes the filter of a column.
 - `chooseFiles(files, input?)` picks files in a file input and `captureDownloads(t)` returns a function that reads the files saved so far.
 - `mockSmallScreen(t)` lays pages out as on a phone.
+- `setupPluginCluster(t, { controller, hosts, latest })` makes a control for a cluster where machines have plugins, to pass to `setupPage` as `control`.
+  `makePlugin` and `makeSystem` build the plugins and system metrics it uses.
 - `act`, `fireEvent`, `screen`, `waitFor` and `within` are the ones from React Testing Library.
 
 ```ts
