@@ -1522,7 +1522,7 @@ export default function ModPackViewPage() {
 								).then(() => {
 									form.resetFields();
 									setChanges([]);
-								}).catch(notifyErrorHandler("Error deleting mod pack"));
+								}).catch(notifyErrorHandler("Error applying changes"));
 							}}
 						>Apply</Button>
 					</Space>

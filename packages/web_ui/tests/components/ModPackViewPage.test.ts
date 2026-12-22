@@ -158,6 +158,15 @@ t.test("components/ModPackViewPage", async t1 => {
 				"base 2.0.5 true", "elevated-rails 2.0.5 false", "quality 2.0.5 true", "space-age 2.0.5 false",
 			]);
 		});
+		t2.test("show the error when applying fails", async t3 => {
+			captureConsole(t3);
+			const { apply, sendTo, unsaved } = await setupPack(t3, { pack: { mods: [modRecord("rail")] } });
+			sendTo.reply(lib.ModPackUpdateRequest, () => { throw new Error("Oops"); });
+			await action("rail", "remove");
+			await apply();
+			t3.strictSame(await waitForNotifications(), ["Error applying changesOops"]);
+			t3.equal(unsaved(), true);
+		});
 	});
 
 	t1.test("Delete", async t2 => {
