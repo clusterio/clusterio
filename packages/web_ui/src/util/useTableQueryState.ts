@@ -103,7 +103,7 @@ export default function useTableQueryState<T>(options: TableQueryStateOptions): 
 		},
 
 		sortOrder(columnKey) {
-			return columnKey === sort.columnKey ? (sort.order ?? null) : null;
+			return columnKey === sort.columnKey ? sort.order! : null;
 		},
 
 		filteredValue(columnKey) {

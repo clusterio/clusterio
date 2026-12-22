@@ -1,13 +1,30 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 
-import { instanceModPack } from "../../dist/browser/src/util/instance.js";
+import { instanceModPack, instancePublicAddress } from "../../dist/browser/src/util/instance.js";
 
 function makeModPack(id: number, name: string) {
 	return lib.ModPack.fromJSON({ id, name, description: "", factorio_version: "2.0" } as any);
 }
 
 t.test("util/instance", async t1 => {
+	t1.test("instancePublicAddress()", async t2 => {
+		const host = new lib.HostDetails("2.0.0", "Host", 1, true, "", "factorio.example.com");
+		function makeInstance(assignedHost?: number, gamePort?: number) {
+			return new lib.InstanceDetails("Nauvis", 1, assignedHost, gamePort, "running", undefined);
+		}
+		t2.test("joins the address of the host with the game port", async t3 => {
+			t3.equal(instancePublicAddress(makeInstance(1, 34197), host), "factorio.example.com:34197");
+		});
+		t2.test("leaves out the port while it is not known", async t3 => {
+			t3.equal(instancePublicAddress(makeInstance(1), host), "factorio.example.com");
+		});
+		t2.test("is empty without a host that has an address", async t3 => {
+			t3.equal(instancePublicAddress(makeInstance(undefined, 34197), host), "");
+			t3.equal(instancePublicAddress(makeInstance(1, 34197), null), "");
+			t3.equal(instancePublicAddress(makeInstance(1, 34197), new lib.HostDetails("2.0.0", "Host", 1, true)), "");
+		});
+	});
 	t1.test("instanceModPack()", async t2 => {
 		const base = makeModPack(1, "Base");
 		const space = makeModPack(2, "Space Age");

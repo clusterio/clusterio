@@ -32,6 +32,17 @@ t.test("util/host_pairing", async t1 => {
 			t3.equal(subscriber.values.size, 0);
 			t3.strictSame(sendTo.of(lib.SubscriptionRequest).map(request => request.lastRequestTimeMs), [-1]);
 		});
+		t2.test("ignores unsubscribing twice", async t3 => {
+			const { subscriber, clock, receivePairing } = setupSubscriber(t3);
+			const unsubscribe = subscriber.subscribe(() => {});
+			subscriber.subscribe(() => {});
+			await receivePairing("ABC-DEF", 10);
+			unsubscribe();
+			unsubscribe();
+			clock.advance(0);
+			subscriber.subscribe(() => {});
+			t3.equal(subscriber.values.size, 1, "another handler is still subscribed");
+		});
 		t2.test("keeps requests when a page that subscribes replaces another", async t3 => {
 			const { subscriber, clock, receivePairing } = setupSubscriber(t3);
 			const unsubscribe = subscriber.subscribe(() => {});

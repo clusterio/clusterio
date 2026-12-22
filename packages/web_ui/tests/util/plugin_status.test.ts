@@ -1,10 +1,23 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import {
-	type MachinePlugins, type UpdatePlan, computePluginStatuses, machineStatusLabels, planMachineUpdate, planUpdate,
+	type MachinePlugins, type UpdatePlan, compareVersions, computePluginStatuses, machineStatusLabels,
+	planMachineUpdate, planUpdate,
 } from "../../dist/browser/src/util/plugin_status.js";
 
 t.test("util/plugin_status", async t1 => {
+	t1.test("compareVersions()", async t2 => {
+		t2.test("orders by semver where both versions are valid", async t3 => {
+			t3.equal(compareVersions("2.0.0-alpha.10", "2.0.0"), -1);
+			t3.equal(compareVersions("1.10.0", "1.9.0"), 1);
+			t3.equal(compareVersions("1.0.0", "1.0.0"), 0);
+		});
+		t2.test("orders other versions by the numbers in them", async t3 => {
+			t3.equal(compareVersions("1.10", "1.9"), 1);
+			t3.equal(compareVersions("1.9", "1.10.0"), -1);
+		});
+	});
+
 	t1.test("planUpdate()", async t2 => {
 		const access = { canInstall: () => true, canUpdate: () => true };
 		const account = { hasPermission: () => true };
@@ -110,6 +123,53 @@ t.test("util/plugin_status", async t1 => {
 		});
 	});
 
+	t1.test("planUpdate() access", async t2 => {
+		const everything = { canInstall: () => true, canUpdate: () => true };
+		const machines = [
+			{ name: "a", isController: true, address: "controller" as const, plugins: [
+				new lib.PluginDetails("plugin", "Plugin", "1.0.0", "loaded", undefined, "plugin", "1.0.0"),
+			] },
+			{ name: "b", isController: false, address: { hostId: 1 }, plugins: [] },
+		];
+		const status = computePluginStatuses(machines).get("plugin")!;
+		for (const { name, access = everything, denied, skipped } of [
+			{
+				name: "skips installs without the install permission",
+				denied: "core.plugin.install", skipped: ["install", "b", "no install permission"],
+			},
+			{
+				name: "skips updates without the update permission",
+				denied: "core.plugin.update", skipped: ["update", "a", "no update permission"],
+			},
+			{
+				name: "skips installs on machines with remote installs disabled",
+				access: { ...everything, canInstall: () => false },
+				skipped: ["install", "b", "remote installs disabled"],
+			},
+			{
+				name: "skips updates on machines with remote updates disabled",
+				access: { ...everything, canUpdate: () => false },
+				skipped: ["update", "a", "remote updates disabled"],
+			},
+		]) {
+			t2.test(name, async t3 => {
+				const account = { hasPermission: (permission: string) => permission !== denied };
+				const plan = planUpdate(status, "2.0.0", access, account);
+				t3.strictSame(plan.skipped.map(skip => [skip.kind, skip.target.name, skip.reason]), [skipped]);
+				t3.equal(plan.operations.length, 1, "still plans the other machine");
+			});
+		}
+		t2.test("plans nothing for plugins that aren't on npm", async t3 => {
+			const local = computePluginStatuses([{
+				...machines[1], plugins: [new lib.PluginDetails("local", "Local", "1.0.0", "loaded")],
+			}]).get("local")!;
+			t3.strictSame(
+				planUpdate(local, "2.0.0", everything, { hasPermission: () => true }),
+				{ operations: [], skipped: [] },
+			);
+		});
+	});
+
 	t1.test("planMachineUpdate()", async t2 => {
 		t2.test("plans for the given machine only", async t3 => {
 			const loaded = new lib.PluginDetails(
@@ -154,10 +214,33 @@ t.test("util/plugin_status", async t1 => {
 			t3.strictSame(labels([disabled]), ["Disabled"]);
 			const local = new lib.PluginDetails("plugin", "Plugin", "1.0.0", "loaded");
 			t3.strictSame(labels([local]), ["Not installed from npm"]);
+			const noEntrypoint = new lib.PluginDetails(
+				"plugin", "Plugin", "1.0.0", "noEntrypoint", undefined, "plugin", "1.0.0",
+			);
+			t3.strictSame(labels([noEntrypoint]), ["No entrypoint for this machine"]);
+		});
+		t2.test("tells what is in the way of installing the plugin", async t3 => {
+			const other = new lib.PluginDetails(
+				"plugin", "Plugin", "1.0.0", "loaded", undefined, "other-package", "1.0.0",
+			);
+			t3.strictSame(labels([other]), ["Another package provides this plugin"]);
+			const alias = new lib.PluginDetails("other", "Other", "1.0.0", "loaded");
+			alias.dependencyName = "plugin";
+			t3.strictSame(labels([alias]), ["Another package is installed by this name"]);
 		});
 	});
 
 	t1.test("computePluginStatuses()", async t2 => {
+		t2.test("lists a plugin that is only waiting for a restart to load", async t3 => {
+			const pending = new lib.PluginDetails(
+				"new-plugin", "new-plugin", "1.0.0", "pendingInstall", undefined, "new-plugin", "1.0.0",
+			);
+			const statuses = computePluginStatuses([
+				{ name: "a", isController: false, address: { hostId: 1 }, plugins: [pending] },
+			]);
+			t3.strictSame([...statuses.keys()], ["new-plugin"]);
+			t3.strictSame(machineStatusLabels(statuses.get("new-plugin")!.machines[0]), ["Restart pending"]);
+		});
 		t2.test("does not expect a plugin without an entrypoint for the machine to run after restart", async t3 => {
 			const plugin = new lib.PluginDetails("controller_only", "Plugin", "1.0.0", "noEntrypoint");
 			const [status] = computePluginStatuses([
