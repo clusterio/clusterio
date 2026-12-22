@@ -115,6 +115,15 @@ t.test("components/RoleViewPage", async t1 => {
 			})), [{ id: 1, name: "Members", description: "All members", permissions: ["core.host.get_config", "core.role.list"] }]);
 			t3.equal(unsaved(), false);
 		});
+		t2.test("keep permissions the web interface does not know", async t3 => {
+			const { click, sendTo } = await setupRole(t3, ["core.host.list", "missing_plugin.page.view"]);
+			sendTo.reply(lib.RoleUpdateRequest, undefined);
+			fireEvent.change(field("Player"), { target: { value: "Members" } });
+			await click("Apply");
+			t3.strictSame(
+				sendTo.of(lib.RoleUpdateRequest)[0].permissions.sort(), ["core.host.list", "missing_plugin.page.view"],
+			);
+		});
 		t2.test("select and clear whole groups", async t3 => {
 			const { unsaved } = await setupRole(t3);
 			const checked = () => group("core.host").getAllByRole<HTMLInputElement>("checkbox")
