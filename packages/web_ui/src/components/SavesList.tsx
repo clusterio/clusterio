@@ -162,7 +162,7 @@ function TransferModal(props: TransferModalProps) {
 			values.targetInstanceId,
 			(single && values.transferredName) || save.name,
 			values.copy,
-		)), "Error transfering");
+		)), "Error transferring");
 	}
 
 	return <>
