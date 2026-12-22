@@ -48,11 +48,11 @@ t.test("components/VariableDropdownButton", async t1 => {
 	t1.test("only disables the main action if that one is disabled", async t2 => {
 		const { Row } = makeRow({ key: "start", label: "Start", disabled: true }, { key: "delete", label: "Delete" });
 		const { getAllByRole } = await setupPage(t2, Row, {});
-		t2.strictSame(getAllByRole<HTMLButtonElement>("button").map(button => button.disabled), [true, false]);
+		t2.strictSame((getAllByRole("button") as HTMLButtonElement[]).map(button => button.disabled), [true, false]);
 	});
 	t1.test("disables everything when disabled", async t2 => {
 		const { Row } = makeRow({ key: "start", label: "Start" }, { key: "delete", label: "Delete" });
 		const { getAllByRole } = await setupPage(t2, Row, { disabled: true });
-		t2.strictSame(getAllByRole<HTMLButtonElement>("button").map(button => button.disabled), [true, true]);
+		t2.strictSame((getAllByRole("button") as HTMLButtonElement[]).map(button => button.disabled), [true, true]);
 	});
 });

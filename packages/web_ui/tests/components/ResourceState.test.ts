@@ -10,7 +10,9 @@ t.test("components/ResourceState", async t1 => {
 		t2.equal(container.textContent, "");
 	});
 	t1.test("shows a spinner and the id while loading", async t2 => {
-		const { container, getByRole, queryByRole } = await setupPage(t2, ResourceState, { ...props, state: "loading" });
+		const { container, getByRole, queryByRole } = await setupPage(
+			t2, ResourceState, { ...props, state: "loading" },
+		);
 		t2.ok(getByRole("heading", { name: "5" }));
 		t2.ok(container.querySelector("[aria-busy=true]"));
 		t2.notOk(queryByRole("link"));

@@ -7,7 +7,8 @@ import OverviewPage from "../../dist/browser/src/components/OverviewPage.js";
 const day = 86400e3;
 function makeSystem(id: number | "controller", coreRatios: number[], startedAtMs = 0) {
 	return new lib.SystemInfo(
-		id, "host", "v22", "Linux", "x64", "CPU", coreRatios, 4e9, 3e9, 10e9, 5e9, true, false, 0, startedAtMs, 1, false,
+		id, "host", "v22", "Linux", "x64", "CPU", coreRatios, 4e9, 3e9, 10e9, 5e9,
+		true, false, 0, startedAtMs, 1, false,
 	);
 }
 const makeSave = (name: string, size: number, loaded: boolean) => (

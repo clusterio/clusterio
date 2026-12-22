@@ -11,7 +11,7 @@ t.test("components/ControllerConfigTree", async t1 => {
 		sendTo.reply(lib.ControllerConfigSetRequest, undefined);
 		const { getByLabelText, getByRole } = await setupPage(t2, ControllerConfigTree, {}, { control });
 		await settlePage(3);
-		const name = getByLabelText<HTMLInputElement>("Name");
+		const name = getByLabelText("Name") as HTMLInputElement;
 		t2.equal(name.value, "Local");
 		fireEvent.change(name, { target: { value: "Remote" } });
 		await settlePage();

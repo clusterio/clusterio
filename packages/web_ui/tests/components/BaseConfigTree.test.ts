@@ -27,7 +27,8 @@ class TestConfig extends lib.Config<any> {
 		"test.mode": { type: "string", title: "Mode", enum: ["fast", "slow"], optional: true },
 		"test.token": { type: "string", title: "Token", credential: ["controller"], optional: true },
 		"test.password": {
-			type: "string", title: "Password", credential: ["controller"], optional: true, autoComplete: "one-time-code",
+			type: "string", title: "Password", credential: ["controller"], optional: true,
+			autoComplete: "one-time-code",
 		},
 		"test.fixed": { type: "string", title: "Fixed", readonly: ["controller"], initialValue: "locked" },
 		"test.unlabelled": { type: "string", initialValue: "" },
@@ -44,7 +45,9 @@ class TestConfig extends lib.Config<any> {
 			},
 		},
 		"map.other": { type: "object", title: "Other", optional: true },
-		"map.locked": { type: "object", title: "Locked", readonly: ["controller"], initialValue: {}, restartRequired: true },
+		"map.locked": {
+			type: "object", title: "Locked", readonly: ["controller"], initialValue: {}, restartRequired: true,
+		},
 		"map.custom": {
 			type: "object", title: "Custom", inputComponent: "json", optional: true,
 			validator: (_value, config) => {
@@ -90,7 +93,7 @@ async function setupTree(t1: Test, values: lib.ConfigSchema = {}, props: object 
 
 	// Queries by role and label are slow in jsdom
 	const input = (label: string) => document.getElementById(
-		page.getByText<HTMLLabelElement>(label, { selector: "label" }).htmlFor
+		(page.getByText(label, { selector: "label" }) as HTMLLabelElement).htmlFor
 	) as HTMLInputElement;
 	const button = (name: string) => page.getByText(name).closest("button")!;
 	return Object.assign(tree, {

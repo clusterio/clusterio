@@ -45,7 +45,7 @@ async function setupTree(t1: Test, id = 2) {
 		button,
 		configs,
 		input: (label: string) => document.getElementById(
-			page.getByText<HTMLLabelElement>(label, { selector: "label" }).htmlFor
+			(page.getByText(label, { selector: "label" }) as HTMLLabelElement).htmlFor
 		) as HTMLInputElement,
 		applyDisabled: () => button("Apply").disabled,
 		async click(name: string) {
@@ -127,10 +127,13 @@ t.test("components/InstanceConfigTree", async t1 => {
 			t3.equal(input("enable_whitelist").checked, true);
 			t3.equal(input("enable_whitelist").disabled, true);
 			t3.equal(input("\"tags\"").value, "[\"a\"]");
-			sendTo.reply(lib.InstanceConfigInheritFieldRequest, () => { configs.set(2, { ...instance, ...{
-				"instance.inherited_fields": { "factorio.enable_whitelist": true, "factorio.settings": true },
-				"factorio.enable_whitelist": true,
-			} }); });
+			sendTo.reply(lib.InstanceConfigInheritFieldRequest, () => {
+				configs.set(2, {
+					...instance,
+					"instance.inherited_fields": { "factorio.enable_whitelist": true, "factorio.settings": true },
+					"factorio.enable_whitelist": true,
+				});
+			});
 			await click("Apply");
 			t3.strictSame(sendTo.of(lib.InstanceConfigSetRequest), [], "there are no values to set");
 			t3.strictSame(sendTo.of(lib.InstanceConfigInheritFieldRequest), [

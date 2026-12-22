@@ -7,7 +7,7 @@ import {
 import AboutModal from "../../dist/browser/src/components/AboutModal.js";
 
 const plugins: lib.PluginWebApi[] = [
-	{ name: "global_chat", version: "2.0.0", enabled: true, loaded: true, web: {}, npmPackage: "@clusterio/plugin-chat" },
+	{ name: "global_chat", version: "2.0.0", enabled: true, loaded: true, web: {}, npmPackage: "@clusterio/chat" },
 	{ name: "local", version: undefined as any, enabled: false, loaded: false, web: {} },
 ];
 
@@ -74,10 +74,14 @@ t.test("components/AboutModal", async t1 => {
 		t2.test("describes the cluster, account and plugins", async t3 => {
 			let copied = "";
 			mockClipboard(t3, { writeText: async (text: string) => { copied = text; } });
-			const { findByText, getByRole } = await setupModal(t3, { permissions: ["core.user.list", "core.host.list"] });
+			const { findByText, getByRole } = await setupModal(t3, {
+				permissions: ["core.user.list", "core.host.list"],
+			});
 			fireEvent.click(getByRole("button", { name: /Copy Debug/ }));
 			t3.ok(await findByText("Copied debug info"));
-			const section = (name: string) => copied.split("\n\n").find(text => text.startsWith(name))!.split("\n").slice(1);
+			const section = (name: string) => (
+				copied.split("\n\n").find(text => text.startsWith(name))!.split("\n").slice(1)
+			);
 			t3.strictSame(section("Cluster\n"), [
 				"- Url: http://localhost/", "- Hosts: 1", "- Instances: 0", "- Plugins: 2", "- Users: 0",
 			]);
@@ -85,7 +89,7 @@ t.test("components/AboutModal", async t1 => {
 			t3.strictSame(section("Permission List"), ["- core.host.list", "- core.user.list"]);
 			t3.strictSame(section("Plugin List"), [
 				"- global_chat", "  Version: 2.0.0", "  Loaded: yes", "  Controller: enabled", "  Web: enabled",
-				"  Package: @clusterio/plugin-chat",
+				"  Package: @clusterio/chat",
 				"- local", "  Version: unknown", "  Loaded: no", "  Controller: disabled", "  Web: disabled",
 			]);
 		});

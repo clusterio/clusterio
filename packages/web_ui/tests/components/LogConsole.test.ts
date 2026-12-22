@@ -74,7 +74,9 @@ t.test("components/LogConsole", async t1 => {
 			const info = deferred<any>();
 			const error = deferred<any>();
 			control.sendTo.reply(lib.LogQueryRequest, ({ maxLevel }) => (maxLevel === "info" ? info : error).promise);
-			const { container, rerender } = await setupPage(t2, LogConsole, { all: true, maxLevel: "info" }, { control });
+			const { container, rerender } = await setupPage(
+				t2, LogConsole, { all: true, maxLevel: "info" }, { control },
+			);
 			rerender(createElement(LogConsole, { all: true, maxLevel: "error" }));
 			t2.equal(container.textContent, "Loading past entries...");
 			error.resolve({ log: [makeEntry("error", "current")] });
@@ -101,11 +103,12 @@ t.test("components/LogConsole", async t1 => {
 			...["Script", "Verbose", "Info", "Warning", "Error", "Other"].map(level => [
 				{ ...seconds, level }, `   1.234 ${level} Main.cpp:1: text`,
 			] as [object, string]),
-			[{ format: "date", time: "2026-01-02", type: "action", action: "CHAT", message: "hi" }, "2026-01-02 [CHAT] hi"],
+			[{ format: "date", time: "now", type: "action", action: "CHAT", message: "hi" }, "now [CHAT] hi"],
 			[{ format: "none", type: "generic", message: "plain" }, "plain"],
 			[undefined, "raw"],
 		];
-		const { lines } = await setupConsole(t2, { all: true }, cases.map(([parsed]) => makeEntry("server", "raw", parsed)));
+		const past = cases.map(([parsed]) => makeEntry("server", "raw", parsed));
+		const { lines } = await setupConsole(t2, { all: true }, past);
 		t2.strictSame(lines(), cases.map(([, shown]) => `[server] ${shown}`));
 	});
 	t1.test("only shows actions and problems with actionsOnly", async t2 => {

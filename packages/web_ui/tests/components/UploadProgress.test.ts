@@ -25,7 +25,7 @@ async function setupUpload(t1: Test) {
 	let aborted = false;
 	function start(startOptions = options) {
 		act(() => {
-			upload.customRequest(startOptions, { defaultRequest: (requestOptions => {
+			upload.customRequest(startOptions, { defaultRequest: ((requestOptions: RequestOptions) => {
 				request = requestOptions;
 				return { abort() { aborted = true; } };
 			}) as any });
@@ -62,7 +62,10 @@ t.test("components/UploadProgress", async t1 => {
 		t2.ok(getByText("0 Bytes / 2.00 kB"));
 	});
 	const errors: [name: string, err: unknown, body: unknown, shown: string][] = [
-		["the errors in the response", new Error("400"), { errors: ["too large"], request_errors: ["bad"] }, "bad, too large"],
+		[
+			"the errors in the response", new Error("400"), { errors: ["too large"], request_errors: ["bad"] },
+			"bad, too large",
+		],
 		["the error without a response", new Error("Timed out"), undefined, "Timed out"],
 		["a connection failure", { type: "error" }, undefined, "Connection to the controller failed"],
 	];

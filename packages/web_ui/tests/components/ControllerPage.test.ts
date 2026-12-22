@@ -116,7 +116,9 @@ t.test("components/ControllerPage", async t1 => {
 			t3.equal(sendTo.of(lib.ControllerRestartRequest).length, 1);
 		});
 		t2.test("marks the controller as requiring a restart", async t3 => {
-			const { emit, getByRole, pick, queryByText, sendTo } = await setupController(t3, ["core.controller.restart"]);
+			const { emit, getByRole, pick, queryByText, sendTo } = await setupController(
+				t3, ["core.controller.restart"],
+			);
 			await pick("Mark Restart Required");
 			t3.equal(sendTo.of(lib.ControllerMarkRestartRequiredRequest).length, 1);
 			t3.strictSame(await waitForNotifications(), ["Controller marked as requiring a restart"]);

@@ -33,7 +33,9 @@ t.test("components/ResourceMention", async t1 => {
 		});
 	}
 	t1.test("shows mentions of other resources as text", async t2 => {
-		const { container, queryByRole } = await setupPage(t2, ResourceMention, { resourceType: "save", resourceId: "1" });
+		const { container, queryByRole } = await setupPage(
+			t2, ResourceMention, { resourceType: "save", resourceId: "1" },
+		);
 		t2.equal(container.textContent, "@save/1");
 		t2.notOk(queryByRole("link"));
 		t2.equal(mentionPath("save", "1"), undefined);

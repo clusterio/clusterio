@@ -27,7 +27,10 @@ function Broken(): never {
 
 const pages: PluginPage[] = [
 	{ path: "/", sidebarName: "Overview", content: createElement("p", null, "Overview page") },
-	{ path: "/hosts", sidebarName: "Hosts", permission: "core.host.list", content: createElement("p", null, "Hosts page") },
+	{
+		path: "/hosts", sidebarName: "Hosts", permission: "core.host.list",
+		content: createElement("p", null, "Hosts page"),
+	},
 	{ path: "/hosts/:id/view", sidebarPath: "/hosts", content: createElement("p", null, "Host page") },
 	{
 		path: "/mods", sidebarName: "Mods", permission: account => account.hasAnyPermission("core.mod.list"),
@@ -104,7 +107,8 @@ t.test("components/SiteLayout", async t1 => {
 		});
 		t2.test("is a drawer on small screens", async t3 => {
 			t3.intercept(window, "matchMedia", { value: (media: string) => ({
-				media, matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+				media, matches: false,
+				addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
 			}) });
 			const { click, getByRole, location, queryByRole } = await setupSite(t3);
 			t3.notOk(queryByRole("menuitem", { name: "Hosts" }));

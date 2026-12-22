@@ -30,7 +30,7 @@ async function setupIcons(t1: Test, metadata: lib.ExportMetadata, search = "") {
 		updates: [new lib.ModPackUpdatesEvent([modPack])],
 	});
 	await settlePage(3);
-	const filter = page.getByPlaceholderText<HTMLInputElement>(/^Filter/);
+	const filter = page.getByPlaceholderText(/^Filter/) as HTMLInputElement;
 	return {
 		...page,
 		fetch,

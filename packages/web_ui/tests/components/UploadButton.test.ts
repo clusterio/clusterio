@@ -1,6 +1,6 @@
 import t from "tap";
 import { setupPage } from "@clusterio/web_ui/testing";
-import { createElement } from "react";
+import { type ComponentProps, createElement } from "react";
 import UploadButton from "../../dist/browser/src/components/UploadButton.js";
 import { DraggingContext } from "../../dist/browser/src/model/is_dragging.js";
 
@@ -9,7 +9,7 @@ function Dragging(props: { dragging: boolean, children: React.ReactNode }) {
 }
 
 t.test("components/UploadButton", async t1 => {
-	const button = (props: object) => createElement(UploadButton, props);
+	const button = (props: ComponentProps<typeof UploadButton>) => createElement(UploadButton, props);
 	t1.test("changes icon and border while a file is dragged", async t2 => {
 		const { getByRole, rerender } = await setupPage(t2, Dragging, { dragging: false, children: button({}) });
 		t2.equal(getByRole("button", { name: "uploadUpload" }).style.borderStyle, "");

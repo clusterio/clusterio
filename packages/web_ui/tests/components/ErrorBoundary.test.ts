@@ -15,7 +15,8 @@ t.test("components/ErrorBoundary", async t1 => {
 	t1.test("replaces children that throw with the error page", async t2 => {
 		captureConsole(t2); // React logs the error
 		const { getByRole, getByText } = await setupPage(t2, ErrorBoundary, {
-			Component: ErrorPage, children: createElement(ErrorPage, { throw: true, error: new Error("Broken plugin") }),
+			Component: ErrorPage,
+			children: createElement(ErrorPage, { throw: true, error: new Error("Broken plugin") }),
 		});
 		t2.ok(getByRole("heading", { name: "An Unexpected Error Occurred" }));
 		t2.ok(getByText("Broken plugin"));

@@ -33,7 +33,10 @@ async function setupButton(t1: Test, props: ComponentProps<typeof NpmButton>, op
 }
 
 const targets = [
-	{ target: "controller", dst: String(addr("controller")), name: "Controller", config: lib.ControllerConfigGetRequest },
+	{
+		target: "controller", dst: String(addr("controller")), name: "Controller",
+		config: lib.ControllerConfigGetRequest,
+	},
 	{ target: { hostId: 4 }, dst: String(addr({ hostId: 4 })), name: "Host", config: lib.HostConfigGetRequest },
 ] as const;
 
@@ -59,7 +62,7 @@ for (const { target, dst, name, config } of targets) {
 			const control = setupControl(t2);
 			control.sendTo.reply(config, { [`${key}.allow_remote_updates`]: false });
 			const { getByRole } = await setupPage(t2, NpmButton, { target }, { control });
-			t2.equal(getByRole<HTMLButtonElement>("button").disabled, true);
+			t2.equal((getByRole("button") as HTMLButtonElement).disabled, true);
 		});
 		t1.test("can be used without permission to read the config", async t2 => {
 			const { main, sendTo } = await setupButton(t2, { target }, { permissions: [`core.${key}.update`] });
@@ -76,7 +79,9 @@ for (const { target, dst, name, config } of targets) {
 			);
 		});
 		t1.test("only offers to restart with permission", async t2 => {
-			const { click, queryByLabelText } = await setupButton(t2, { target }, { permissions: [`core.${key}.update`] });
+			const { click, queryByLabelText } = await setupButton(t2, { target }, {
+				permissions: [`core.${key}.update`],
+			});
 			await click("Update Clusterio");
 			t2.notOk(queryByLabelText("Restart on completion"));
 		});
@@ -87,7 +92,7 @@ t.test("components/NpmButton", async t1 => {
 	t1.test("can't restart a machine that is not able to", async t2 => {
 		const { click, getByLabelText } = await setupButton(t2, { target: "controller", canRestart: false });
 		await click("Update Clusterio");
-		t2.equal(getByLabelText<HTMLInputElement>("Restart on completion").disabled, true);
+		t2.equal((getByLabelText("Restart on completion") as HTMLInputElement).disabled, true);
 	});
 	t1.test("can be disabled", async t2 => {
 		const { main } = await setupButton(t2, { target: "controller", disabled: true });

@@ -57,16 +57,16 @@ for (const { Component, update, options, value } of inputs) {
 			const response = deferred<boolean>();
 			control.sendTo.reply(lib.SubscriptionRequest, () => response.promise);
 			const { getByRole } = await setupPage(t2, Component, makeProps().props, { control });
-			t2.equal(getByRole<HTMLInputElement>("combobox").disabled, true);
+			t2.equal((getByRole("combobox") as HTMLInputElement).disabled, true);
 			response.resolve(false);
 			await settlePage(2);
-			t2.equal(getByRole<HTMLInputElement>("combobox").disabled, false);
+			t2.equal((getByRole("combobox") as HTMLInputElement).disabled, false);
 		});
 		t1.test("is disabled for read only fields", async t2 => {
 			const { getByRole } = await setupPage(
 				t2, Component, { ...makeProps().props, disabled: true }, { updates: [update] },
 			);
-			t2.equal(getByRole<HTMLInputElement>("combobox").disabled, true);
+			t2.equal((getByRole("combobox") as HTMLInputElement).disabled, true);
 		});
 	});
 }

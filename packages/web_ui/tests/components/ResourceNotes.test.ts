@@ -14,7 +14,10 @@ const makeNote = (content: string, updatedBy = "admin", at = updatedAtMs) => (
 
 /** Notes of host 1 */
 async function setupNotes(
-	t1: Test, note?: lib.Note, props: Partial<ComponentProps<typeof ResourceNotes>> = {}, options: SetupPageOptions = {},
+	t1: Test,
+	note?: lib.Note,
+	props: Partial<ComponentProps<typeof ResourceNotes>> = {},
+	options: SetupPageOptions = {},
 ) {
 	const page = await setupPage(t1, ResourceNotes, { resourceType: "host", resourceId: 1, ...props }, {
 		updates: [new lib.NoteUpdatesEvent(note ? [note] : [])], ...options,
@@ -26,7 +29,7 @@ async function setupNotes(
 			fireEvent.click(page.getByRole("button", { name }));
 			await settlePage(2);
 		},
-		editor: () => page.getByRole<HTMLTextAreaElement>("textbox"),
+		editor: () => page.getByRole("textbox") as HTMLTextAreaElement,
 		write(value: string) {
 			fireEvent.change(page.getByRole("textbox"), { target: { value } });
 		},
@@ -61,7 +64,7 @@ t.test("components/ResourceNotes", async t1 => {
 		page.control.notes.handleAccountEvent();
 		await settlePage(2);
 		t2.ok(page.getByText("Loading"));
-		t2.equal(page.getByRole<HTMLButtonElement>("button").disabled, true);
+		t2.equal((page.getByRole("button") as HTMLButtonElement).disabled, true);
 	});
 	t1.test("only shows what the account has permission for", async t2 => {
 		const { container, getByText, queryByRole, setPermissions } = await setupNotes(
@@ -108,7 +111,7 @@ t.test("components/ResourceNotes", async t1 => {
 			const response = deferred();
 			sendTo.reply(lib.NoteSetRequest, () => response.promise);
 			await click("Save");
-			t3.equal(getByRole<HTMLButtonElement>("button", { name: "Cancel" }).disabled, true);
+			t3.equal((getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled, true);
 			response.resolve();
 			await settlePage(2);
 			t3.strictSame(sendTo.of(lib.NoteSetRequest), [new lib.NoteSetRequest("host", "1", "new")]);

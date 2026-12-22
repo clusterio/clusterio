@@ -11,7 +11,9 @@ t.test("components/Link", async t1 => {
 		t2.equal(location(), "/hosts");
 	});
 	t1.test("leaves opening a new tab to the browser", async t2 => {
-		const { getByRole, location } = await setupPage(t2, Link, { to: "/hosts", target: "_blank", children: "Hosts" });
+		const { getByRole, location } = await setupPage(t2, Link, {
+			to: "/hosts", target: "_blank", children: "Hosts",
+		});
 		// jsdom logs that it can't open windows
 		window.addEventListener("click", event => event.preventDefault(), { once: true });
 		fireEvent.click(getByRole("link", { name: "Hosts" }));

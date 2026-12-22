@@ -18,7 +18,7 @@ t.test("components/HostConfigTree", async t1 => {
 
 		rerender(createElement(HostConfigTree, { id: 4, available: true }));
 		await settlePage(3);
-		const name = getByLabelText<HTMLInputElement>("name");
+		const name = getByLabelText("name") as HTMLInputElement;
 		t2.equal(name.value, "Local");
 		fireEvent.change(name, { target: { value: "Remote" } });
 		await settlePage();
@@ -40,7 +40,7 @@ t.test("components/HostConfigTree", async t1 => {
 		await settlePage();
 		rerender(createElement(HostConfigTree, { id: 5, available: true }));
 		await settlePage(3);
-		t2.equal(getByLabelText<HTMLInputElement>("name").value, "Host 5");
-		t2.equal(getByRole<HTMLButtonElement>("button", { name: "Apply" }).disabled, true);
+		t2.equal((getByLabelText("name") as HTMLInputElement).value, "Host 5");
+		t2.equal((getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled, true);
 	});
 });

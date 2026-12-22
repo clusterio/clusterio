@@ -47,7 +47,8 @@ t.test("components/system_metrics", async t1 => {
 		const [second, minute, hour, day, week] = [1000, 60e3, 3600e3, 86400e3, 7 * 86400e3];
 		const ages: [ms: number, shown: string][] = [
 			[0, "0s"], [45 * second, "45s"], [2 * minute, "2m"], [2 * minute + second, "2m 1s"],
-			[hour + 30 * second, "1h"], [hour + 2 * minute, "1h 2m"], [day + minute, "1d"], [2 * day + 3 * hour, "2d 3h"],
+			[hour + 30 * second, "1h"], [hour + 2 * minute, "1h 2m"], [day + minute, "1d"],
+			[2 * day + 3 * hour, "2d 3h"],
 			[week + hour, "1w"], [week + 2 * day, "1w 2d"],
 		];
 		for (const [ms, shown] of ages) {

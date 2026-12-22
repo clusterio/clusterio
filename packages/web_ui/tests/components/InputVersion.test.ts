@@ -23,8 +23,8 @@ async function setupInput(
 	const allProps = { value: null, onChange: (value: unknown) => { changes.push(value); }, ...props };
 	const page = await setupPage(t1, Component, allProps, { control });
 	await settlePage(2);
-	const select = page.getByRole<HTMLInputElement>("combobox");
-	const custom = () => page.getByPlaceholderText<HTMLInputElement>("Custom X.Y.Z");
+	const select = page.getByRole("combobox") as HTMLInputElement;
+	const custom = () => page.getByPlaceholderText("Custom X.Y.Z") as HTMLInputElement;
 	return {
 		...page,
 		changes,
