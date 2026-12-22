@@ -2,7 +2,9 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { settle } from "@clusterio/lib/testing";
 
 function columnHeader(column: string) {
-	return screen.getAllByRole("columnheader").find(header => header.textContent === column)!;
+	return screen.getAllByRole("columnheader").find(
+		header => header.closest(".ant-table") && header.textContent === column
+	)!;
 }
 
 /**
