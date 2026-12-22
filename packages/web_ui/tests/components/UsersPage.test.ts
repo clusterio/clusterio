@@ -192,6 +192,24 @@ t.test("components/UsersPage", async t1 => {
 			]);
 			t3.notOk(queryByRole("dialog"));
 		});
+		t2.test("combines users from several files", async t3 => {
+			const { importFiles } = await setupBulkAction(t3, "Import", "Users");
+			t3.strictSame(await importFiles(
+				makeFile("a.json", makeExport([
+					{ username: "Alice", is_admin: true, is_banned: true, ban_reason: "First" },
+					{ username: "Bob", is_whitelisted: true },
+				])),
+				makeFile("b.json", makeExport([
+					{ username: "Alice", is_banned: true, ban_reason: "Second", is_whitelisted: true },
+					{ username: "Bob", is_admin: false, is_banned: true, ban_reason: "Griefing", is_whitelisted: false },
+				])),
+			), [
+				new lib.UserBulkImportRequest("users", [
+					{ username: "Alice", is_admin: true, is_banned: true, ban_reason: "First", is_whitelisted: true },
+					{ username: "Bob", is_banned: true, ban_reason: "Griefing", is_whitelisted: true },
+				]),
+			]);
+		});
 		t2.test("combines ban lists and keeps the reasons", async t3 => {
 			const { importFiles } = await setupBulkAction(t3, "Import", "Bans");
 			t3.strictSame(await importFiles(

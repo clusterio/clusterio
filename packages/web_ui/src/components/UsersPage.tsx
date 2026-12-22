@@ -112,14 +112,6 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 		usersToSend: Map<string, Static<typeof lib.ClusterioUserExport.clusterioUserSchema>>
 	) {
 		for (const user of users) {
-			const existingUser = usersToSend.get(user.username);
-			// Combine all fields with an existing user
-			if (existingUser) {
-				existingUser.is_admin ||= user.is_admin;
-				existingUser.is_banned ||= user.is_banned;
-				existingUser.is_whitelisted ||= user.is_whitelisted;
-				existingUser.ban_reason = existingUser.ban_reason ? existingUser.ban_reason : user.ban_reason;
-			}
 			// We do not send false values
 			if (user.is_admin === false) {
 				delete user.is_admin;
@@ -130,6 +122,20 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 			}
 			if (user.is_whitelisted === false) {
 				delete user.is_whitelisted;
+			}
+			// Combine all fields with an existing user
+			const existingUser = usersToSend.get(user.username);
+			if (existingUser?.is_admin) {
+				user.is_admin = true;
+			}
+			if (existingUser?.is_banned) {
+				user.is_banned = true;
+			}
+			if (existingUser?.is_whitelisted) {
+				user.is_whitelisted = true;
+			}
+			if (existingUser?.ban_reason) {
+				user.ban_reason = existingUser.ban_reason;
 			}
 			usersToSend.set(user.username, user);
 		}
