@@ -27,7 +27,7 @@ class StorageSubscriber {
 	}
 
 	offUpdate(callback: () => void) {
-		this.callbacks.splice(this.callbacks.lastIndexOf(callback), 1);
+		this.callbacks = this.callbacks.filter(entry => entry !== callback);
 		if (!this.callbacks.length) {
 			this.updateSubscription();
 		}
