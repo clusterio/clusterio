@@ -12,7 +12,7 @@ import * as lib from "@clusterio/lib";
 import ControlContext from "./ControlContext";
 import { InputComponent, InputComponentProps } from "../plugin";
 import type { Control } from "../util/websocket";
-import notify from "../util/notify";
+import notify, { notifyErrorHandler } from "../util/notify";
 
 const { Title } = Typography;
 
@@ -148,7 +148,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 		if (available) {
 			updateConfig().then(updatedConfig => {
 				form.setFieldsValue(getInitialValues(updatedConfig, props));
-			});
+			}).catch(notifyErrorHandler("Error loading config"));
 		}
 	}, [props.id, available]);
 
@@ -260,10 +260,14 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 							notify(err.message, "error");
 						}
 
-						const newConfig = await updateConfig();
-						if (applied) {
-							// Linking can change other values
-							form.setFieldsValue(getInitialValues(newConfig, props));
+						try {
+							const newConfig = await updateConfig();
+							if (applied) {
+								// Linking can change other values
+								form.setFieldsValue(getInitialValues(newConfig, props));
+							}
+						} catch (err: any) {
+							notifyErrorHandler("Error loading config")(err);
 						}
 						setApplying(false);
 

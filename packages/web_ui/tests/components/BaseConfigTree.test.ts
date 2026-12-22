@@ -130,6 +130,11 @@ t.test("components/BaseConfigTree", async t1 => {
 		t2.ok(page.container.querySelector("[aria-busy=true]"));
 		t2.equal(page.container.textContent, "Config");
 	});
+	t1.test("shows errors from loading the config", async t2 => {
+		captureConsole(t2);
+		await setupTree(t2, {}, { retrieveConfig: async () => { throw new Error("Host is offline"); } });
+		t2.strictSame(await waitForNotifications(), ["Error loading configHost is offline"]);
+	});
 	t1.test("leaves out hidden and inaccessible fields", async t2 => {
 		const { page } = await setupTree(t2);
 		t2.notOk(page.queryByText("Hidden"));
@@ -230,6 +235,18 @@ t.test("components/BaseConfigTree", async t1 => {
 			t3.strictSame(applied, [{ "map.sizes": { min: undefined, max: 30 } }]);
 			t3.strictSame(stored.get("map.sizes"), { max: 30 });
 			t3.notOk(page.queryByLabelText("\"min\""));
+		});
+		t2.test("shows errors from loading the applied config", async t3 => {
+			captureConsole(t3);
+			const tree = await setupTree(t3);
+			await tree.change("Name", "Fulgora");
+			tree.retrieve = async () => { throw new Error("Host is offline"); };
+			await tree.click("Apply");
+			t3.strictSame(await waitForNotifications(), ["Error loading configHost is offline"]);
+			await tree.change("Name", "Gleba");
+			t3.equal(tree.button("Apply").disabled, false, "no longer busy");
+			await tree.click("Apply");
+			t3.equal(tree.applied.length, 2);
 		});
 		t2.test("does not apply properties that are not JSON", async t3 => {
 			const { applied, button, change, click, input, page } = await setupTree(t3, { "map.sizes": { min: 1 } });
