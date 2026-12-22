@@ -130,6 +130,9 @@ export default function useTableQueryState<T>(options: TableQueryStateOptions): 
 			if (effective === undefined) {
 				return;
 			}
+			// Pressing enter commits twice before rendering, the second time there is nothing left to commit.
+			const { [columnKey]: _, ...rest } = liveFiltersRef.current;
+			liveFiltersRef.current = rest;
 			const next = new URLSearchParams(params);
 			const codec = codecs[columnKey];
 			if (codec) {

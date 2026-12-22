@@ -111,6 +111,17 @@ t.test("util/useTableQueryState", async t1 => {
 			back();
 			t3.equal(table().filteredValue("name"), null);
 		});
+		t2.test("adds one step to the history when called twice before rendering", async t3 => {
+			const { table, location, back } = await setupTable(t3);
+			act(() => { table().setFilter("name", ["bob"]); });
+			act(() => {
+				table().commitFilter("name");
+				table().commitFilter("name");
+			});
+			t3.equal(location(), "/users?user.name=bob");
+			back();
+			t3.equal(location(), "/users");
+		});
 		t2.test("writes the values given", async t3 => {
 			const { table, location } = await setupTable(
 				t3, "/users?user.roles=1&user.joined=a", { filterCodecs: { name: joinedCodec } },
