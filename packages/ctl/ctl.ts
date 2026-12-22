@@ -149,23 +149,10 @@ interface InitializeParameters {
 	ctlConfig?: lib.CtlConfig;
 }
 
-export async function initialize(
-	logger: lib.Logger,
-	argv: string | string[],
-	ctlHooks: CtlHooks = new CtlHooks(logger),
-	noLoggerTransport?: boolean,
-): Promise<InitializeParameters> {
-	// Build a fresh, isolated yargs parser each time this function is called.
-	// If the currently loaded yargs object supports .reset() we use that (older versions),
-	// otherwise we fall back to creating a brand-new parser instance by invoking the
-	// yargs factory function directly with an empty argv array.  This avoids Mocha’s
-	// own CLI flags (or anything else that touched yargs earlier in the same process)
-	// from leaking into subsequent parses inside the test runner.
-	const parser: Argv = typeof (yargs as any).reset === "function"
-		? (yargs as any).reset()
-		: (yargs as any)([]);
-
-	parser
+/** Make a yargs parser with the global options, the plugin command and the config command */
+export function createParser() {
+	const parser: Argv = yargs([]);
+	return parser
 		.scriptName("clusterioctl")
 		.usage("$0 <command> [options]")
 		.option("log-level", {
@@ -207,6 +194,15 @@ export async function initialize(
 		.wrap(parser.terminalWidth())
 		.help(false) // Disable help to avoid triggering it on the first parse.
 	;
+}
+
+export async function initialize(
+	logger: lib.Logger,
+	argv: string | string[],
+	ctlHooks: CtlHooks = new CtlHooks(logger),
+	noLoggerTransport?: boolean,
+): Promise<InitializeParameters> {
+	const parser = createParser();
 
 	// Parse the args first to get the configured plugin list.
 	// eslint-disable-next-line node/no-sync

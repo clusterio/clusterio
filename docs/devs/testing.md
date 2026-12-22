@@ -95,7 +95,7 @@ Don't call anything fake.
 
 Helpers that build something for a test are named by what they return:
 
-- `setup` builds the real object, wires interceptors into it and returns them alongside it: `setupHost`, `setupInstance`, `setupController`, `setupInstancePlugin`.
+- `setup` builds the real object, wires interceptors into it and returns them alongside it: `setupHost`, `setupInstance`, `setupController`, `setupCtl`, `setupInstancePlugin`.
 - `test` registers subtests on `t` and returns nothing to work with: `testJsonSerialisable`, `testTransitionMap`.
 - `mock` returns a stand-in instead of the real thing: `mockHost` is a plain object typed as a `Host`.
 
@@ -197,8 +197,10 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 
 #### From ctl
 
-- `setupCtlPlugin(t, { plugin, entrypoint })` loads a plugin's ctl entrypoint and intercepts what its commands send to the controller as `sendTo`.
-  `run("plugin command", args)` runs a command and `printed()` lists the lines it logged.
+- `setupCtl(t, { format, plugins, config })` makes a real `Ctl` with every built-in command and intercepts what the commands send to the controller as `sendTo`.
+  `run("instance list --templates")` parses and runs a command line, pass an array when an argument has spaces in it.
+  `printed()` lists the lines printed and `log` records what was logged.
+- `setupCtlPlugin(t, { plugin, entrypoint })` loads a plugin's ctl entrypoint and returns the same as `setupCtl`, except that `run("plugin command", args)` takes parsed arguments.
 
 
 ## Running
