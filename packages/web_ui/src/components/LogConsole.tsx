@@ -170,6 +170,8 @@ export default function LogConsole(props: LogConsoleProps) {
 			instanceIds: props.instances || [],
 			maxLevel: props.maxLevel || undefined,
 		};
+		// Responses for a previous filter must not overwrite the current one
+		let current = true;
 
 		// Scroll view to the anchor so it sticks to the bottom
 		let parent = anchor.current.parentElement;
@@ -186,12 +188,18 @@ export default function LogConsole(props: LogConsoleProps) {
 				400,
 				"desc",
 			)).then(result => {
+				if (!current) {
+					return;
+				}
 				setPastLines(result.log
 					.filter(info => !props.actionsOnly || passesActionsOnly(info as Info))
 					.map((info, index) => formatLog(info as Info, -index - 1))
 					.reverse()
 				);
 			}).catch(err => {
+				if (!current) {
+					return;
+				}
 				setPastLines([<span key={0}>{`Error loading log: ${err.message}`}<br/></span>]);
 			});
 		} else {
@@ -209,6 +217,7 @@ export default function LogConsole(props: LogConsoleProps) {
 		setLines([]);
 		control.onLog(logFilter, logHandler);
 		return () => {
+			current = false;
 			control.offLog(logFilter, logHandler);
 		};
 	}, [
