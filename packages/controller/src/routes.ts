@@ -454,6 +454,13 @@ export async function createProxyStream(app: Application): Promise<ProxyStream> 
 	return stream;
 }
 
+/** Close a stream that will not be used, does nothing if it already is closed */
+export function closeProxyStream(stream: ProxyStream) {
+	if (!stream.closed) {
+		stream.events.emit("close");
+	}
+}
+
 async function receiveStream(stream: ProxyStream) {
 	if (stream.flowing) {
 		throw new Error("Stream is already being received");
@@ -489,11 +496,7 @@ async function receiveStream(stream: ProxyStream) {
 	}
 	clearTimeout(stream.timeout);
 	stream.flowing = true;
-	const close = () => {
-		if (!stream.closed) {
-			stream.events.emit("close");
-		}
-	};
+	const close = () => closeProxyStream(stream);
 	source.once("end", close);
 	source.once("close", close);
 	return source;
