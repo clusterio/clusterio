@@ -71,6 +71,7 @@
 		"yargs": "catalog:"
 	},
 	"devDependencies": {
+		"@clusterio/host": "workspace:^",
 		"@clusterio/web_ui": "workspace:^",
 		"@types/busboy": "^1.5.5",
 		"@types/compression": "^1.8.1",

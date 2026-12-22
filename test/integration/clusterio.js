@@ -17,8 +17,7 @@ import {
 } from "./index.js";
 import { pairHost, checkHostToken, PairingError } from "@clusterio/host";
 import { externalTest, slowTest } from "../common.js";
-import { getTestRconPort } from "./rcon_port.js";
-import { ControllerEcho, HostEchoReceived, InstanceEcho } from "../file/test_plugin/messages.js";
+import { getTestPort } from "../../tests/testing/ports.ts";
 import { testLogger } from "../setup_logging.js";
 
 
@@ -379,7 +378,7 @@ describe("Integration of Clusterio", function() {
 			try {
 				hostProcess = await startAltHost();
 				await execCtl("instance create alt-start --id 97");
-				await execCtl(`instance config set alt-start factorio.rcon_port ${await getTestRconPort()}`);
+				await execCtl(`instance config set alt-start factorio.rcon_port ${await getTestPort()}`);
 				await execCtl(`instance assign alt-start ${altHost.hostId}`);
 				await execCtl("instance config set alt-start instance.auto_start true");
 				const visibility = jsonArg({ lan: false, public: false });
@@ -468,62 +467,6 @@ describe("Integration of Clusterio", function() {
 					await stopAltHost(hostProcessB);
 				}
 			});
-		});
-	});
-
-	describe("plugin system", function() {
-		// Exercised with test/file/test_plugin, which is a plugin that exists
-		// only to be loaded by these tests, see #342.
-		async function pluginDetails(address) {
-			const plugins = await getControl().sendTo(address, new lib.PluginListRequest());
-			const details = plugins.find(plugin => plugin.name === "test_plugin");
-			assert(details, `test_plugin missing from the plugin list of ${JSON.stringify(address)}`);
-			return details;
-		}
-
-		it("should load the plugin on the controller", async function() {
-			const details = await pluginDetails("controller");
-			assert.equal(details.state, "loaded", "test_plugin is not loaded on the controller");
-		});
-
-		it("should load the plugin on the host", async function() {
-			const details = await pluginDetails({ hostId });
-			assert.equal(details.state, "loaded", "test_plugin is not loaded on the host");
-		});
-
-		it("should report the plugin's title and version", async function() {
-			const details = await pluginDetails("controller");
-			assert.equal(details.title, "Test Plugin");
-			assert.equal(details.version, "0.0.1");
-		});
-
-		it("should add the plugin's command to clusterioctl", async function() {
-			const { stdout } = await execCtlProcess("test-plugin echo works");
-			assert(stdout.includes("works"), `plugin command did not print its message, got ${stdout}`);
-		});
-
-		it("should route a plugin request from control to the controller", async function() {
-			const response = await getControl().sendTo("controller", new ControllerEcho("to-controller"));
-			assert.equal(response, "to-controller");
-		});
-
-		it("should route a plugin request from control to a host", async function() {
-			const received = await getControl().sendTo({ hostId }, new HostEchoReceived("never-broadcast"));
-			assert.equal(received, false);
-		});
-
-		it("should deliver a plugin event sent with broadcastEventToHosts", async function() {
-			await getControl().sendTo("controller", new ControllerEcho("to-hosts"));
-
-			// The broadcast is sent without waiting for the hosts to receive it.
-			let received = false;
-			for (let attempt = 0; attempt < 100 && !received; attempt++) {
-				received = await getControl().sendTo({ hostId }, new HostEchoReceived("to-hosts"));
-				if (!received) {
-					await lib.wait(20);
-				}
-			}
-			assert(received, "host did not receive the event broadcast to it");
 		});
 	});
 
@@ -958,7 +901,7 @@ describe("Integration of Clusterio", function() {
 			it("creates the instance", async function() {
 				this.timeout(6000);
 				await execCtl("instance create test --id 44");
-				await execCtl(`instance config set test factorio.rcon_port ${await getTestRconPort()}`);
+				await execCtl(`instance config set test factorio.rcon_port ${await getTestPort()}`);
 				let instances = await getInstances();
 				assert(instances.has(44), "instance was not created");
 				assert.equal(instances.get(44).status, "unassigned", "incorrect instance status");
@@ -1319,62 +1262,6 @@ describe("Integration of Clusterio", function() {
 					)
 				);
 				await execCtl("instance config set test factorio.enable_script_commands true");
-			});
-		});
-
-		describe("test_plugin on a running instance", function() {
-			requiresFactorio(this);
-			before(async function() {
-				this.timeout(20000);
-				if ((await getInstances()).get(44).status !== "running") {
-					await execCtl("instance start test");
-				}
-			});
-
-			async function findLog(filter, message) {
-				// Host and instance logs are forwarded to the controller asynchronously.
-				for (let attempt = 0; attempt < 100; attempt++) {
-					const { log } = await getControl().send(
-						new lib.LogQueryRequest(false, filter.controller ?? false, filter.hostIds ?? [],
-							filter.instanceIds ?? [], undefined, 100, "desc")
-					);
-					const entry = log.find(info => info.message === message);
-					if (entry) {
-						return entry;
-					}
-					await wait(20);
-				}
-				throw new Error(`log entry "${message}" not found`);
-			}
-
-			it("should route a plugin request from control to an instance", async function() {
-				const response = await getControl().sendTo({ instanceId: 44 }, new InstanceEcho("to-instance"));
-				assert.equal(response, "to-instance");
-			});
-
-			it("should patch the plugin's Lua module into the save", async function() {
-				const result = await sendRcon(44, "/sc rcon.print(remote.interfaces.test_plugin.echo)");
-				assert.equal(result, "true\n");
-			});
-
-			it("should tag plugin log entries with the plugin and where they came from", async function() {
-				await getControl().sendTo("controller", new ControllerEcho("log-tagging"));
-				await getControl().sendTo({ instanceId: 44 }, new InstanceEcho("log-tagging"));
-
-				const controllerEntry = await findLog({ controller: true }, "test_plugin controller echo log-tagging");
-				assert.equal(controllerEntry.plugin, "test_plugin");
-				assert.equal(controllerEntry.host_id, undefined);
-				assert.equal(controllerEntry.instance_id, undefined);
-
-				const hostEntry = await findLog({ hostIds: [hostId] }, "test_plugin host echo log-tagging");
-				assert.equal(hostEntry.plugin, "test_plugin");
-				assert.equal(hostEntry.host_id, hostId);
-				assert.equal(hostEntry.instance_id, undefined);
-
-				const instanceEntry = await findLog({ instanceIds: [44] }, "test_plugin instance echo log-tagging");
-				assert.equal(instanceEntry.plugin, "test_plugin");
-				assert.equal(instanceEntry.host_id, hostId);
-				assert.equal(instanceEntry.instance_id, 44);
 			});
 		});
 

@@ -19,7 +19,9 @@ packages/
     └── tests/          # Unit tests, mirroring the package's src/
 
 tests/
-└── integrations/       # Cross-package and host integration tests
+├── clusterio/          # Controller, hosts and ctl running together
+├── factorio/           # Tests that start Factorio
+└── testing/            # Helpers for the integration tests
 
 plugins/
 └── <plugin>/
@@ -203,17 +205,52 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 - `setupCtlPlugin(t, { plugin, entrypoint })` loads a plugin's ctl entrypoint and returns the same as `setupCtl`, except that `run("plugin command", args)` takes parsed arguments.
 
 
+## Integration tests
+
+Files in `tests/` run the real controller, host and ctl as separate processes, and Factorio in `tests/factorio/`.
+Their helpers are in `tests/testing/` and imported with a relative path.
+
+```ts
+import t from "tap";
+import { noFactorio, setupCluster } from "../../testing/index.ts";
+
+t.test("research", { skip: noFactorio }, async t1 => {
+	const { createInstance, ctl } = await setupCluster(t1, { factorio: true });
+	const instance = await createInstance("test");
+	await ctl("instance start test");
+	t1.equal(await instance.sendRcon("/sc rcon.print(game.tick >= 0)"), "true\n");
+});
+```
+
+- `setupCluster(t, { plugins, config, factorio })` configures and starts a controller and a host with the commands a user would run, and stops them when the test ends.
+  Set up one cluster per file.
+  It loads no plugins unless `plugins` lists them, and core tests only list `testPlugin`, so a broken first-party plugin can't fail them.
+  Hosts have no Factorio install unless `factorio` is set.
+- `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command)` runs it in its own process.
+  `control` is the control connection used by `ctl`, `control.subscribe(Event)` collects the updates sent for an event.
+- `startHost(name, config)` adds a host, `createInstance(name, { config, host })` creates an instance and assigns it.
+- `waitForValue(t, get, expected, message)` asserts state that is updated in the background, `waitForStatus(t, instance, status)` does it for the status of an instance.
+- `getTestPort()` returns a free port from the block of the tap worker, so files running in parallel don't use the same ones.
+- `noFactorio` is the skip reason if there is no Factorio install in `factorio/`, `factorioAtLeast(version)` compares the version tested with.
+
+The tests in a file share its cluster and can share a running instance, as starting Factorio for each would take minutes.
+Tests that change the state of an instance in ways others would notice create their own.
+The files and logs of each cluster are kept in `temp/test/<path of the test>/`, and CI uploads the logs.
+
+
 ## Running
 
 | Command | Runs |
 | --- | --- |
-| `pnpm test:tap` | Every TAP test in one shared worker pool, as CI does. |
+| `pnpm test:tap` | Every TAP test in one shared worker pool. |
 | `pnpm test:unit` | `packages/<package>/tests/`. |
-| `pnpm test:integration` | `tests/integrations/`. |
+| `pnpm test:integration` | `tests/`, skipping the tests that need Factorio if it is not installed. |
+| `pnpm test:clusterio` | The tests in `tests/` that don't need Factorio. |
+| `pnpm test:factorio` | The tests in `tests/` that need Factorio. |
 | `pnpm test:plugins` | `plugins/*/tests/`. |
 | `pnpm test:coverage` | Every TAP test with a text and HTML coverage report in `.tap/report/`. |
-| `pnpm test:ci-coverage` | Every TAP test with the lcov report CI uploads to Codecov, `.tap/report/lcov.info`. |
-| `pnpm test:typecheck` | `tsc` over each `packages/<package>/tests/tsconfig.json`. |
+| `pnpm test:ci-coverage` | The unit tests of packages and plugins with the lcov report CI uploads to Codecov, `.tap/report/lcov.info`. |
+| `pnpm test:typecheck` | `tsc` over each `packages/<package>/tests/tsconfig.json`, the plugin tests and `tests/`. |
 
 These scripts build first.
 For a single package or file, build and call tap directly.
@@ -232,6 +269,7 @@ Run tap from the root rather than through `pnpm -r`, which would run a worker po
 Keep tap's default plugins.
 Changing the plugin list in `.taprc` makes tap rebuild itself with `tap build`, which needs an admin terminal on Windows.
 
-CI runs this suite in `.github/workflows/node.js.yml` on every supported Node.js without Factorio.
-Coverage reported to Codecov comes from this suite on the oldest supported Node.js.
+CI runs the unit tests in `.github/workflows/node.js.yml` on every supported Node.js.
+Coverage reported to Codecov comes from the unit tests on the oldest supported Node.js.
+The integration tests run on the latest Node.js, the ones that start Factorio on every supported Factorio version.
 CI still runs the Mocha integration and CLI tests with `pnpm integration-test`, but not the other Mocha tests.
