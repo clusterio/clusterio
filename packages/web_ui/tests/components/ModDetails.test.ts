@@ -35,6 +35,11 @@ t.test("components/ModDetails", async t1 => {
 		await setupPage(t2, ModDetails, props(modRecord("rail")));
 		t2.strictSame(Object.keys(details()), ["Version", "Notes", "Mod Portal", "Internal Name"]);
 	});
+	t1.test("leaves out the dependencies of a mod without any", async t2 => {
+		await setupPage(t2, ModDetails, props(modInfo("rail", "1.2.3", { dependencies: [] })));
+		t2.notOk("" in details(), "no empty row");
+		t2.notOk("Dependencies" in details());
+	});
 	t1.test("shows errors with the mod file", async t2 => {
 		for (const [error, text] of [["missing", /is missing/], ["bad_checksum", /does not match/]] as const) {
 			t2.test(error, async t3 => {
