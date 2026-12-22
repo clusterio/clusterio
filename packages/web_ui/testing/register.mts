@@ -5,6 +5,9 @@
  * The web sources are written for a bundler. They leave out file extensions
  * and import images, styles and JSON. The hooks only act on imports made by
  * compiled browser code, everything else resolves as usual.
+ *
+ * Only tests in web_ui/tests and tests/web get the hooks. On Node.js 22
+ * t.mockImport hangs when they are registered.
  * @module web_ui/testing/register
  */
 import fs from "node:fs";
@@ -12,6 +15,7 @@ import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+const webTest = /\/(web_ui\/tests|tests\/web)\//;
 const browserCode = /\/dist\/browser\/(?!.*\/node_modules\/)/;
 
 /** File a relative import without extension refers to */
@@ -23,13 +27,13 @@ function resolveRelative(specifier: string, parentURL: string) {
 		.find(url => fs.statSync(url, { throwIfNoEntry: false })?.isFile());
 }
 
-registerHooks({
+const hooks: Parameters<typeof registerHooks>[0] = {
 	resolve(specifier, context, nextResolve) {
 		const { parentURL } = context;
 		if (!parentURL || !browserCode.test(parentURL)) {
 			const result = nextResolve(specifier, context);
 			// The web_ui package is not marked as a module
-			const isModule = browserCode.test(result.url) && result.url.endsWith(".js");
+			const isModule = browserCode.test(result.url) && /\.js(\?|$)/.test(result.url);
 			return isModule ? { ...result, format: "module" } : result;
 		}
 		if (/\.(css|png|svg)$/.test(specifier)) {
@@ -66,4 +70,8 @@ registerHooks({
 		}
 		return nextLoad(url, context);
 	},
-});
+};
+
+if (webTest.test((process.argv[1] ?? "").replaceAll("\\", "/"))) {
+	registerHooks(hooks);
+}

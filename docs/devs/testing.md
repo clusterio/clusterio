@@ -270,6 +270,8 @@ t.test("opens an instance when its row is clicked", async t1 => {
 
 The tests load the output of `tsc`, which is written for a bundler.
 `@clusterio/web_ui/testing/register`, loaded with `node-arg` in `.taprc`, resolves its imports in Node.js.
+It only does so for tests in `packages/web_ui/tests/` and `plugins/<plugin>/tests/web/`.
+Don't use `t.mockImport` in those, it hangs on Node.js 22. Add a query such as `?copy=1` to the import to load a new copy of a module.
 Images and stylesheets import as their file name.
 jsdom has no layout, so sizes are 0 and `scrollTo` does nothing.
 
