@@ -335,6 +335,34 @@ t.test("components/ModPackViewPage", async t1 => {
 			t3.ok(getByText("Does things"));
 		});
 
+		t2.test("marks mods with problems", async t3 => {
+			const stored = [
+				makeMod("sum"), makeMod("enemy", "1.0.0", { dependencies: ["! lib"] }),
+				makeMod("lonely", "1.0.0", { dependencies: ["nothing"] }),
+				makeMod("picky", "1.0.0", { dependencies: ["lib >= 2.0.0"] }),
+				makeMod("old", "1.0.0", { factorio_version: "1.1" }),
+				makeMod("fan", "1.0.0", { dependencies: ["+ idol"] }), makeMod("idol"),
+				makeMod("lib"), makeMod("lib", "1.5.0"),
+			];
+			const names = ["gone", "sum", "enemy", "lonely", "picky", "old", "fan", "lib"];
+			await setupPack(t3, { stored, pack: { mods: [
+				...names.map(name => ({ ...modRecord(name), ...name === "sum" ? { sha1: "other" } : {} })),
+				modRecord("idol", "1.0.0", false),
+			] } });
+			for (const [name, expected] of [
+				["gone", ["Mod is missing from storage."]],
+				["sum", ["Mod checksum mismatch."]],
+				["enemy", ["Mod is incompatible with another."]],
+				["lonely", ["Mod is missing a dependency."]],
+				["picky", ["Mod has wrong dependency version added."]],
+				["old", ["Mod has wrong factorio version."]],
+				["fan", []],
+				["idol", ["Recommended by fan, but currently disabled."]],
+				["lib", ["A newer compatible version (1.5.0) is available."]],
+			] as const) {
+				t3.strictSame(await marks(name), expected, name);
+			}
+		});
 
 		t2.test("changes the version to another stored one", async t3 => {
 			const { apply } = await setupPack(t3, {

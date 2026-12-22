@@ -610,7 +610,7 @@ function ModsTable(props: ModsTableProps) {
 			}
 		}
 	}
-	mods = lib.applyModRecordAdvisories(mods, lib.getInstalledModUpdates(mods, modInfos.values()));
+	mods = lib.applyModRecordAdvisories(mods, lib.getInstalledModUpdates(mods, [...modInfos.values()]));
 
 	const versionsByName = new Map<string, lib.ModInfo[]>();
 	for (const info of modInfos.values()) {
