@@ -476,6 +476,13 @@ t.test("components/ModPackViewPage", async t1 => {
 			t3.ok(queryByText("fast"));
 			t3.notOk(queryByText("slow"));
 		});
+		t2.test("shows the error when searching fails", async t3 => {
+			captureConsole(t3);
+			const { getByPlaceholderText, sendTo } = await setupAdd(t3);
+			sendTo.reply(lib.ModSearchRequest, () => { throw new Error("Oops"); });
+			await type(getByPlaceholderText("Search Mods"), "bot");
+			t3.strictSame(await waitForNotifications(), ["Error searching for modsOops"]);
+		});
 		t2.test("shows the details of a mod", async t3 => {
 			const { getAllByText, row } = await setupAdd(t3);
 			fireEvent.click(row(1).getByRole("button", { name: "Expand row" }));

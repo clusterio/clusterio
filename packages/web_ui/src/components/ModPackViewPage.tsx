@@ -115,7 +115,7 @@ function SearchModsTable(props: SearchModsTableProps) {
 				setModResults(response.results);
 				setModResultSelectedVersion(new Map(response.results.map(({ name, versions }) => [name, 0])));
 				setModResultCount(response.resultCount);
-			});
+			}).catch(notifyErrorHandler("Error searching for mods"));
 		}
 
 		return () => {
