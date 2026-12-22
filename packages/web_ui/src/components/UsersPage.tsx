@@ -4,7 +4,7 @@ import { Static } from "@sinclair/typebox";
 
 import {
 	Button, Form, FormInstance, Input, Modal,
-	Radio, Space, Upload, UploadProps,
+	Radio, Space, Upload, UploadFile, UploadProps,
 } from "antd";
 
 import { InboxOutlined } from "@ant-design/icons";
@@ -251,9 +251,9 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 		}
 	});
 
-	const normaliseFiles = (e: any) => (Array.isArray(e) ? e : e.fileList).map(
+	const normaliseFiles = ({ fileList }: { fileList: UploadFile[] }) => fileList.map(
 		// Files chosen earlier are already unwrapped
-		(f: any) => f.originFileObj ?? f
+		file => file.originFileObj ?? file
 	);
 	const uploadProps: UploadProps = {
 		accept: ".json",
