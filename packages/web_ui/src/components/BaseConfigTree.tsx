@@ -486,12 +486,13 @@ function computeTreeData(
 								config.stageProp(fieldName, prop, fieldValue);
 
 								for (const dependsOn of def.dependsOn ?? []) {
-									const dependsOnDef = ConfigClass.fieldDefinitions[dependsOn as any] as typeof def;
+									// Undefined for a property that is not set
+									const dependsOnDef = ConfigClass.fieldDefinitions[dependsOn as any] as typeof def | undefined;
 									try {
 										if (propsMap.has(dependsOn)) {
 											const [name, otherProp] = propsMap.get(dependsOn)!;
 											config.stageProp(name, otherProp, JSON.parse(getFieldValue(dependsOn)));
-										} else if (dependsOnDef.type !== "object") {
+										} else if (dependsOnDef && dependsOnDef.type !== "object") {
 											config.stage(dependsOn, getFieldValue(dependsOn));
 										}
 									} catch (err) {
@@ -579,12 +580,12 @@ function computeTreeData(
 							config.stage(fieldName, fieldValue);
 
 							for (const dependsOn of def.dependsOn ?? []) {
-								const dependsOnDef = ConfigClass.fieldDefinitions[dependsOn as any] as typeof def;
+								const dependsOnDef = ConfigClass.fieldDefinitions[dependsOn as any] as typeof def | undefined;
 								try {
 									if (propsMap.has(dependsOn)) {
 										const [name, prop] = propsMap.get(dependsOn)!;
 										config.stageProp(name, prop, JSON.parse(getFieldValue(dependsOn)));
-									} else if (dependsOnDef.type !== "object") {
+									} else if (dependsOnDef && dependsOnDef.type !== "object") {
 										config.stage(dependsOn, getFieldValue(dependsOn));
 									}
 								} catch (err) {

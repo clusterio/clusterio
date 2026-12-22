@@ -288,6 +288,11 @@ t.test("components/BaseConfigTree", async t1 => {
 			await change("\"min\"", "{");
 			t3.ok(await page.findByText("Must be valid json"));
 		});
+		t2.test("rejects values the validator of the field throws for", async t3 => {
+			const { change, page } = await setupTree(t3);
+			await change("Count", "11");
+			t3.ok(await page.findByText("Must be at most 10"));
+		});
 		t2.test("checks a field again when one it depends on changes", async t3 => {
 			const { change, page } = await setupTree(t3, { "map.sizes": { max: 20 } });
 			await change("Count", "9");
