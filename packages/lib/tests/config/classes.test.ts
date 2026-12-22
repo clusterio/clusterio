@@ -493,6 +493,11 @@ t.test("Config", async t1 => {
 			config.update({ "test.bool": null }, false);
 			t3.equal(config.get("test.bool"), null);
 		});
+		t2.test("accepts null for an optional field with an enum", async t3 => {
+			const config = makeConfig();
+			config.update({ "test.enum": null }, false);
+			t3.equal(config.get("test.enum"), null);
+		});
 		t2.test("skips fields the remote cannot write", async t3 => {
 			const config = makeConfig();
 			config.update({ "test.test": "a", "test.priv": "bad", "test.rdo": "bad" }, false, "host");
@@ -675,6 +680,19 @@ t.test("Config", async t1 => {
 			const config = makeConfig("controller", loaded);
 			set(config, "test.test", "");
 			t3.equal(get(config, "test.test"), null);
+		});
+		tt.test("keeps an empty string if it is the default of a required field", async t3 => {
+			t3.intercept(TestConfig.fieldDefinitions, "test.test", {
+				value: { type: "string", initialValue: "" }, enumerable: true,
+			});
+			const config = makeConfig("controller", { "test.test": "a" });
+			set(config, "test.test", "");
+			t3.equal(get(config, "test.test"), "");
+		});
+		tt.test("accepts null for an optional field with an enum", async t3 => {
+			const config = makeConfig();
+			set(config, "test.enum", null);
+			t3.equal(get(config, "test.enum"), null);
 		});
 		tt.test("converts strings to booleans", async t3 => {
 			const config = makeConfig();

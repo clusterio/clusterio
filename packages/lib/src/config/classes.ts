@@ -351,13 +351,13 @@ export class Config<
 	 * @private
 	 */
 	static _coerceValue<T extends FieldDefinition>(name: string, def: T, value: unknown) {
-		// Empty strings are treated as null
-		if (value === "") {
+		// Empty strings are treated as null, unless it is the default of a field that can't be null
+		if (value === "" && (def.optional || def.initialValue !== "")) {
 			value = null;
 		}
 
-		// If def is an enum then it must be a value within it
-		if (def.enum && !def.enum.includes(value)) {
+		// If def is an enum then it must be a value within it, or null if optional
+		if (def.enum && !def.enum.includes(value) && !(value === null && def.optional)) {
 			throw new InvalidValueError(`Expected one of [${def.enum.join(", ")}], not ${value}`);
 		}
 
@@ -604,7 +604,7 @@ export class Config<
 				continue;
 			}
 
-			if (def.enum && !def.enum.includes(value)) {
+			if (def.enum && value !== null && !def.enum.includes(value)) {
 				continue;
 			}
 
