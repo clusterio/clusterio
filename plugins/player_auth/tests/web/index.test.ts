@@ -93,6 +93,17 @@ t.test("web", async t1 => {
 			t3.strictSame(await waitForNotifications(), ["Error fetching serversBad server response: 500"]);
 			t3.ok(getByText(/There are no running servers available/));
 		});
+		t2.test("removes stopped servers sharing a name with others", async t3 => {
+			const clock = mockClock(t3);
+			const unnamed = { name: "unnamed server" };
+			const { api, servers } = await setupLoginForm(t3, {
+				servers: () => jsonResponse([nauvis, unnamed, unnamed]),
+			});
+			api.servers = () => jsonResponse([unnamed, unnamed]);
+			await act(async () => { clock.advance(15e3); });
+			await settlePage();
+			t3.strictSame(servers(), ["unnamed server", "unnamed server"]);
+		});
 		type DeferredResponse = ReturnType<typeof deferred<Response>>;
 		for (const [name, finish] of [
 			["a response", (response: DeferredResponse) => response.resolve(jsonResponse([nauvis]))],

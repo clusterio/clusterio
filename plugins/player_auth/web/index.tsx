@@ -158,8 +158,8 @@ function LoginForm(props: LoginFormProps) {
 				</Paragraph>
 				<div style={{ maxHeight: 160, overflowY: "auto", paddingLeft: 16, padding: "8px 0" }}>
 					<ul style={{ margin: 0, paddingLeft: 16 }}>
-						{servers.map(server => (
-							<li key={server.name} style={{ marginBottom: 6 }}>
+						{servers.map((server, index) => (
+							<li key={index} style={{ marginBottom: 6 }}>
 								<div style={{
 									display: "grid",
 									gridTemplateColumns: "1fr auto",
