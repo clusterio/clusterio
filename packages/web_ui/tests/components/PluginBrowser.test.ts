@@ -166,6 +166,22 @@ t.test("components/PluginBrowser", async t1 => {
 			await click("Install");
 			t3.strictSame(installs(), [[{ hostId: 1 }, "bar"], [{ hostId: 2 }, "bar"], [{ hostId: 3 }, "bar"]]);
 		});
+		t2.test("selects machines once they allow installs", async t3 => {
+			const alpha = { allowInstall: false };
+			const { emit, select } = await setupBrowser(t3, { hosts: { alpha, beta: {} } });
+			await select("bar");
+			t3.match(text(), "Remote plugin installs are disabled on alpha");
+			await chooseOption(machineSelect(), "Controller");
+			t3.strictSame(selectedMachines(), ["beta"]);
+
+			alpha.allowInstall = true;
+			for (const [connected, updatedAtMs] of [[false, 1], [true, 2]] as const) {
+				await emit(new lib.HostUpdatesEvent([
+					new lib.HostDetails("2.0.0", "alpha", 1, connected, "", "", 0, updatedAtMs),
+				]));
+			}
+			t3.strictSame(selectedMachines(), ["alpha", "beta"]);
+		});
 		t2.test("explains when installs are disabled on every machine", async t3 => {
 			const { getByRole, select } = await setupBrowser(t3, {
 				controller: { allowInstall: false }, hosts: { alpha: { allowInstall: false } },
