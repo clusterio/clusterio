@@ -51,12 +51,16 @@
 	},
 
 	"peerDependencies": {
+		"@ant-design/cssinjs": "catalog:",
 		"@testing-library/dom": "catalog:",
 		"@testing-library/react": "catalog:",
 		"jsdom": "catalog:",
 		"tap": "catalog:"
 	},
 	"peerDependenciesMeta": {
+		"@ant-design/cssinjs": {
+			"optional": true
+		},
 		"@testing-library/dom": {
 			"optional": true
 		},
@@ -94,6 +98,7 @@
 		"vite": "catalog:"
 	},
 	"devDependencies": {
+		"@ant-design/cssinjs": "catalog:",
 		"@testing-library/dom": "catalog:",
 		"@testing-library/react": "catalog:",
 		"@types/jsdom": "catalog:",

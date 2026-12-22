@@ -1,3 +1,4 @@
+import { StyleProvider } from "@ant-design/cssinjs";
 import { type ComponentType, Fragment, type ReactNode, createElement } from "react";
 import {
 	type RenderHookResult, type RenderResult, act, cleanup, configure, render, renderHook,
@@ -13,8 +14,23 @@ import { type SetupControlOptions, setupControl } from "./control.mjs";
 configure({ getElementError: error => new Error(`${error}\nText: ${document.body.textContent}`) });
 
 const context = { theme: { token: { motion: false } } };
+// Closed popups and tabs stay in the page, hidden by a class ending in -hidden
+const hidden = document.createElement("style");
+hidden.textContent = `:is([class$="-hidden"], [class*="-hidden "]):not([class*="-required-mark-hidden"]) {
+	display: none;
+}`;
+document.head.append(hidden);
+
+/**
+ * antd without animations and styles, mock: "server" stops it from adding
+ * them. It does that again for each test, and jsdom checks every rule for each
+ * element a query by role looks at.
+ */
+function setupAntd(children: ReactNode) {
+	return createElement(StyleProvider, { mock: "server" }, createElement(ConfigProvider, context, children));
+}
 // Used by the static functions, such as notification.error
-ConfigProvider.config({ holderRender: children => createElement(ConfigProvider, context, children) });
+ConfigProvider.config({ holderRender: setupAntd });
 
 export type SetupPageOptions = SetupControlOptions & {
 	/** Path the page is opened on, defaults to "/" */
@@ -40,7 +56,7 @@ function setupContext(t: Test, options: SetupPageOptions) {
 				createElement(Route, { path: "*", element: null }),
 			)
 			: children;
-		return createElement(ConfigProvider, context,
+		return setupAntd(
 			createElement(ControlContext.Provider, { value: connection.control },
 				createElement(MemoryRouter, { initialEntries: [options.path ?? "/"] },
 					createElement(Fragment, null, page, createElement(CaptureLocation)),
