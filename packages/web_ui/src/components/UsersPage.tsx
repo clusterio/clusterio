@@ -247,7 +247,10 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 		}
 	});
 
-	const normaliseFiles = (e: any) => (Array.isArray(e) ? e : e.fileList).map((f: any) => f.originFileObj);
+	const normaliseFiles = (e: any) => (Array.isArray(e) ? e : e.fileList).map(
+		// Files chosen earlier are already unwrapped
+		(f: any) => f.originFileObj ?? f
+	);
 	const uploadProps: UploadProps = {
 		accept: ".json",
 		multiple: true,

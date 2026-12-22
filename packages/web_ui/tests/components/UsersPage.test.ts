@@ -271,6 +271,22 @@ t.test("components/UsersPage", async t1 => {
 				"Error running importUnknown json (could not guess by file name): list.json",
 			]);
 		});
+		t2.test("imports files added one after the other", async t3 => {
+			const { importFiles } = await setupBulkAction(t3, "Import", "Admins");
+			await chooseFiles([makeFile("a.json", ["Alice"])]);
+			t3.ok(screen.getByText("a.json"));
+			t3.strictSame(await importFiles(makeFile("b.json", ["Bob"])), [
+				new lib.UserBulkImportRequest("admins", ["Alice", "Bob"]),
+			]);
+		});
+		t2.test("leaves out files that were removed", async t3 => {
+			const { apply, dialog, sendTo } = await setupBulkAction(t3, "Import", "Admins");
+			await chooseFiles([makeFile("a.json", ["Alice"]), makeFile("b.json", ["Bob"])]);
+			fireEvent.click(dialog.getAllByTitle("Remove file")[0]);
+			await settlePage(3);
+			await apply();
+			t3.strictSame(sendTo.of(lib.UserBulkImportRequest), [new lib.UserBulkImportRequest("admins", ["Bob"])]);
+		});
 	});
 
 	t1.test("Restore", async t2 => {
