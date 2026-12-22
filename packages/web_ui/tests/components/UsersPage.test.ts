@@ -144,6 +144,16 @@ t.test("components/UsersPage", async t1 => {
 			fireEvent.click(getByRole("button", { name: "Bulk Actions" }));
 			t3.ok(getByRole("radio", { name: "Restore" }));
 		});
+		t2.test("starts over when opened again after cancelling", async t3 => {
+			const { dialog, getByRole, queryByRole } = await setupBulkAction(t3, "Import");
+			fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+			await settlePage();
+			fireEvent.click(getByRole("button", { name: "Bulk Actions" }));
+			await settlePage();
+			t3.equal(getByRole("radio", { name: "Import" }).matches(":checked"), false);
+			t3.notOk(queryByRole("radio", { name: "Mixed" }));
+			t3.equal(getByRole("button", { name: "Apply" }).hasAttribute("disabled"), true);
+		});
 		t2.test("only offers the lists the account may change", async t3 => {
 			const { dialog, setPermissions } = await setupBulkAction(t3, "Import");
 			const enabled = () => dialog.getAllByRole<HTMLInputElement>("radio")

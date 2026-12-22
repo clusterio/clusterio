@@ -355,7 +355,7 @@ function BulkUserActionButton() {
 			open={open}
 			okButtonProps={{ disabled: formAction === undefined }}
 			onOk={() => { onOk().catch(notifyErrorHandler(`Error running ${formAction}`)); }}
-			onCancel={() => { setOpen(false); }}
+			onCancel={() => { setFormAction(undefined); setOpen(false); }}
 			destroyOnHidden
 		>
 			<Form form={form} onValuesChange={onValuesChange} clearOnDestroy>
