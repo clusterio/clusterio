@@ -1171,9 +1171,9 @@ function CopyButton(props: { content: string }) {
 
 	let denied = clipboard.readPermissionState === "denied";
 	return <Tooltip title={denied ? clipboard.deniedReason : "Copied!"} open={denied ? undefined : copiedVisible}>
-		<Button disabled={denied} onClick={() => {
+		<Button disabled={denied} onClick={async () => {
 			try {
-				clipboard.writeText(props.content);
+				await clipboard.writeText(props.content);
 				clearTimeout(copiedTimeout.current);
 				setCopiedVisible(undefined);
 				copiedTimeout.current = setTimeout(() => {

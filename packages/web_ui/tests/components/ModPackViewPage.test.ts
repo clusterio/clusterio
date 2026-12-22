@@ -252,6 +252,15 @@ t.test("components/ModPackViewPage", async t1 => {
 			await act(async () => clock.advance(200));
 			t3.notOk(queryByRole("tooltip"));
 		});
+		t2.test("shows when copying fails", async t3 => {
+			const { log, queryByText } = await setupExport(t3, async () => { throw new Error("Not allowed"); });
+			await click("Copy");
+			t3.strictSame(await waitForNotifications(), [
+				"Unable to copy to clipboardUse ordinary select and copy instead.",
+			]);
+			t3.notOk(queryByText("Copied!"));
+			t3.match(log.messages("error"), [/Writing to clipboard failed:\nError: Not allowed/]);
+		});
 		t2.test("closes", async t3 => {
 			const { queryByRole } = await setupExport(t3, async () => { });
 			await click("Close", document.querySelector<HTMLElement>(".ant-modal-footer")!);
