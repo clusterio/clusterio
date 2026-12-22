@@ -142,6 +142,12 @@ function InputVersion<
 							status={customVersion && !isValid ? "error" : undefined}
 							onChange={(e) => setCustomVersion(e.target.value)}
 							onPressEnter={submit}
+							onKeyDown={e => {
+								// The select would pick the highlighted option
+								if (e.key === "Enter") {
+									e.stopPropagation();
+								}
+							}}
 						/>
 						<Button
 							type="primary"
