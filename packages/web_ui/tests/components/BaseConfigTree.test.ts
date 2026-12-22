@@ -125,6 +125,11 @@ t.test("components/BaseConfigTree", async t1 => {
 		t2.ok(page.getByText("Config is currently unavailable."));
 		t2.notOk(page.queryByRole("button", { name: "Apply" }));
 	});
+	t1.test("shows a spinner until the config is loaded", async t2 => {
+		const { page } = await setupTree(t2, {}, { retrieveConfig: () => new Promise(() => {}) });
+		t2.ok(page.container.querySelector("[aria-busy=true]"));
+		t2.equal(page.container.textContent, "Config");
+	});
 	t1.test("leaves out hidden and inaccessible fields", async t2 => {
 		const { page } = await setupTree(t2);
 		t2.notOk(page.queryByText("Hidden"));

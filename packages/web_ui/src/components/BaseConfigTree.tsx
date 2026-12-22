@@ -165,7 +165,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 		return <>
 			<Title level={5} style={{ marginTop: 16 }}>Config</Title>
 			<Card size="small" className="config-container">
-				<Spin size="large" />;
+				<Spin size="large" />
 			</Card>
 		</>;
 	}
