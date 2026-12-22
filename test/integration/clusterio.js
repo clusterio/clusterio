@@ -551,10 +551,10 @@ describe("Integration of Clusterio", function() {
 
 		describe("controller config reset", function() {
 			it("sets the default value", async function() {
-				await execCtl("controller config set controller.heartbeat_interval 20");
-				await execCtl("controller config reset controller.heartbeat_interval");
+				await execCtl("controller config set controller.log_retention_days 20");
+				await execCtl("controller config reset controller.log_retention_days");
 				const result = await getControl().send(new lib.ControllerConfigGetRequest());
-				assert.equal(result["controller.heartbeat_interval"], 15);
+				assert.equal(result["controller.log_retention_days"], 30);
 			});
 		});
 
