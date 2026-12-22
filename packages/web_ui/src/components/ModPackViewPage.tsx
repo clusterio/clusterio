@@ -87,36 +87,25 @@ function SearchModsTable(props: SearchModsTableProps) {
 	const [modResultPageSize, setModResultPageSize] = useState<number>(10);
 	const [modResultCount, setModResultCount] = useState<number>(2);
 	const [modResultSelectedVersion, setModResultSelectedVersion] = useState<Map<string, number>>(new Map());
-	const [factorioVersion, setFactorioVersion] = useState<lib.MajorMinorVersion | null>(null);
-
-	// Get a valid factorio version
-	useEffect(() => {
-		try {
-			setFactorioVersion(lib.normaliseMajorMinorVersion(props.modPack.factorioVersion));
-		} catch (err) {
-			setFactorioVersion(null);
-		}
-	}, [props.modPack.factorioVersion]);
+	const factorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
 
 	useEffect(() => {
 		let canceled = false;
-		if (factorioVersion) {
-			control.send(new lib.ModSearchRequest(
-				searchText,
-				factorioVersion,
-				modResultPage,
-				modResultPageSize,
-				modResultSort,
-				modResultSortOrder,
-			)).then(response => {
-				if (canceled) {
-					return;
-				}
-				setModResults(response.results);
-				setModResultSelectedVersion(new Map(response.results.map(({ name, versions }) => [name, 0])));
-				setModResultCount(response.resultCount);
-			}).catch(notifyErrorHandler("Error searching for mods"));
-		}
+		control.send(new lib.ModSearchRequest(
+			searchText,
+			factorioVersion,
+			modResultPage,
+			modResultPageSize,
+			modResultSort,
+			modResultSortOrder,
+		)).then(response => {
+			if (canceled) {
+				return;
+			}
+			setModResults(response.results);
+			setModResultSelectedVersion(new Map(response.results.map(({ name, versions }) => [name, 0])));
+			setModResultCount(response.resultCount);
+		}).catch(notifyErrorHandler("Error searching for mods"));
 
 		return () => {
 			canceled = true;
@@ -280,7 +269,7 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 	const [open, setOpen] = useState(false);
 	const [error, setError] = useState<Error | null>(null);
 	const [loading, setLoading] = useState<boolean>(false);
-	const [factorioVersion, setFactorioVersion] = useState<lib.MajorMinorVersion | null>(null);
+	const factorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
 
 	const [mods, setMods] = useState<lib.ModInfo[]>([]); // All resolved mods and dependencies
 	const [missing, setMissing] = useState<lib.ModInfo[]>([]); // Missing mods and dependencies, excluding builtin
@@ -301,20 +290,10 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 		});
 	}
 
-	// Get a valid factorio version
-	useEffect(() => {
-		try {
-			setFactorioVersion(lib.normaliseMajorMinorVersion(props.modPack.factorioVersion));
-		} catch (err) {
-			setError(new Error(`Invalid factorio version: ${props.modPack.factorioVersion}`));
-			setFactorioVersion(null);
-		}
-	}, [props.modPack.factorioVersion]);
-
 	// Resolve dependencies of the enabled mods when the modal opens or the version changes
 	useEffect(() => {
-		if (!open || !factorioVersion) {
-			// Clear if closed or no version
+		if (!open) {
+			// Clear if closed
 			setMods([]);
 			setMissing([]);
 			resetModErrors();
@@ -363,10 +342,6 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 
 	// Fix any mod errors found after resolving dependencies
 	function fixModErrors() {
-		if (!factorioVersion) {
-			return;
-		}
-
 		// Enable any required builtins, they will be within the not found list
 		for (const modName of modErrors.notFound) {
 			if (props.builtInModNames.includes(modName)) {
@@ -568,44 +543,32 @@ function ModsTable(props: ModsTableProps) {
 	let mods = [...props.modPack.mods.values(), ...deletedMods.values()].map(
 		(mod: lib.ModRecord): lib.ModRecord => {
 			if (props.builtInModNames.includes(mod.name)) {
-				return {
-					...mod,
-					enabled: mod.enabled ?? false,
-				};
+				return { ...mod };
 			}
 			const modInfo = modInfos.get(`${mod.name}_${mod.version}`);
 			if (!modInfo) {
 				return {
 					...mod,
-					enabled: mod.enabled ?? false,
 					error: "missing",
 				};
 			} else if (mod.sha1 && modInfo.sha1 !== mod.sha1) {
 				return {
 					...mod,
-					enabled: mod.enabled ?? false,
 					error: "bad_checksum",
 				};
 			}
 			return {
 				...mod,
-				enabled: mod.enabled ?? false,
 				info: modInfo,
 			};
 		}
 	);
 
+	const packFactorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
 	for (const mod of mods) {
 		if (mod.enabled && mod.info) {
 			mod.warning = mod.info.checkDependencySatisfaction(mods.filter(m => m.enabled));
-			try {
-				const packFactorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
-				const modFactorioVersion = mod.info.factorioVersion;
-				if (packFactorioVersion !== modFactorioVersion) {
-					mod.warning = "wrong_factorio_version";
-				}
-			} catch {
-				// Hit if the mod or mod pack version is not a valid api version
+			if (packFactorioVersion !== mod.info.factorioVersion) {
 				mod.warning = "wrong_factorio_version";
 			}
 		}
@@ -620,12 +583,6 @@ function ModsTable(props: ModsTableProps) {
 	}
 	for (const versions of versionsByName.values()) {
 		versions.sort((a, b) => b.integerVersion - a.integerVersion);
-	}
-	let packFactorioVersion: lib.MajorMinorVersion | undefined;
-	try {
-		packFactorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
-	} catch {
-		// Invalid pack version, every mod already shows wrong_factorio_version
 	}
 
 	function versionSelect(mod: lib.ModRecord) {
@@ -1363,7 +1320,7 @@ export default function ModPackViewPage() {
 
 	function syncPack(fields: FieldData[]) {
 		for (let field of fields) {
-			if (!field.touched || field.validating || (field.errors?.length??false)) {
+			if (!field.touched || field.validating || field.errors?.length) {
 				continue;
 			}
 			if (["name", "description", "factorioVersion"].includes(field.name[0])) {
@@ -1406,13 +1363,11 @@ export default function ModPackViewPage() {
 					okText="Delete"
 					okButtonProps={{ danger: true }}
 					onConfirm={() => {
-						if (modPack.id !== undefined) {
-							control.send(
-								new lib.ModPackDeleteRequest(modPack.id)
-							).then(() => {
-								navigate("/mods");
-							}).catch(notifyErrorHandler("Error deleting mod pack"));
-						}
+						control.send(
+							new lib.ModPackDeleteRequest(modPackId)
+						).then(() => {
+							navigate("/mods");
+						}).catch(notifyErrorHandler("Error deleting mod pack"));
 					}}
 				>
 					<Button danger icon={<DeleteOutlined />}>Delete</Button>
