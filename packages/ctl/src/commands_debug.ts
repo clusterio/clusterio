@@ -1,6 +1,6 @@
 import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
-import { print } from "./command_ops.js";
+import { parseExchangeString, print } from "./command_ops.js";
 
 export const debugCommands = new lib.CommandTree({ name: "debug", description: "Debugging utilities" });
 debugCommands.add(new lib.Command({
@@ -21,7 +21,7 @@ debugCommands.add(new lib.Command({
 			yargs.option("pretty", { alias: "p", type: "boolean", description: "Pretty output" });
 		}],
 	handler: async function(args: { exchangeString: string, pretty: boolean }, ctl: Ctl) {
-		const result = lib.readMapExchangeString(args.exchangeString);
+		const result = parseExchangeString(args.exchangeString);
 		ctl.output.result(result, () => print(JSON.stringify(result, null, args.pretty ? 2 : undefined)));
 	},
 }));

@@ -1,14 +1,7 @@
-import fs from "node:fs/promises";
-import events from "events";
-import os from "os";
-import child_process from "child_process";
-
 import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { asTable, print } from "./command_ops.js";
-import {
-	serializedConfigToString, getEditor, configToKeyVal, printConfig, printRestartRequired,
-} from "./config_ops.js";
+import { editConfig, printConfig, printRestartRequired } from "./config_ops.js";
 
 export const hostCommands = new lib.CommandTree({ name: "host", description: "Host management" });
 hostCommands.add(new lib.Command({
@@ -228,48 +221,9 @@ hostConfigCommands.add(new lib.Command({
 	handler: async function(args: { host: string, editor: string }, ctl: Ctl) {
 		let hostId = await lib.resolveHost(ctl, args.host);
 		let config = await ctl.sendTo({ hostId }, new lib.HostConfigGetRequest());
-		let tmpFile = await lib.getTempFile("ctl-", "-tmp", os.tmpdir());
-		let editor = await getEditor(args.editor);
-		if (editor === undefined) {
-			throw new lib.CommandError(`No editor avalible. Checked CLI input, EDITOR and VISUAL env vars
-							  Try "ctl host config edit <editor of choice>"`);
-		}
-		let allConfigElements = serializedConfigToString(config, lib.HostConfig);
-		await fs.writeFile(tmpFile, allConfigElements);
-		let editorSpawn = child_process.spawn(editor, [tmpFile], {
-			stdio: "inherit",
-			detached: false,
-		});
-		editorSpawn.on("data", (data) => {
-			process.stdout.pipe(data);
-		});
-		await events.once(editorSpawn, "exit");
-		const data = await fs.readFile(tmpFile, "utf8");
-		const final = await configToKeyVal(data);
-		for (let index in final) {
-			if (index in final) {
-				try {
-					await ctl.sendTo({ hostId }, new lib.HostConfigSetFieldRequest(
-						index,
-						final[index],
-					));
-				} catch (err: any) {
-					// If the string is empty, it's better to just print "" instead of nothing
-					ctl.logger.error(
-						`Attempt to set ${index} to ${final[index] || String(null)} failed; ` +
-						`set back to previous value: ${err.message}`
-					);
-				}
-			}
-		}
-		try {
-			await fs.unlink(tmpFile);
-		} catch (err) {
-			ctl.logger.warn(
-				`Temporary file ${tmpFile} could not be deleted. ` +
-				"This is not fatal, but they may build up over time if the issue persists."
-			);
-		}
+		await editConfig(ctl, config, lib.HostConfig, args.editor, (field, value) => (
+			ctl.sendTo({ hostId }, new lib.HostConfigSetFieldRequest(field, value))
+		));
 	},
 }));
 
