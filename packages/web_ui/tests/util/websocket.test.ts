@@ -224,6 +224,14 @@ t.test("util/websocket", async t1 => {
 			await connect();
 			t3.strictSame(sent(lib.LogSetSubscriptionsRequest), [logSubscriptions({ all: true })]);
 		});
+		t2.test("subscribes on resume to logs requested while the connection was lost", async t3 => {
+			const { control, connect, drop, resume, sent } = setupConnection(t3);
+			await connect();
+			drop();
+			await control.onLog({ all: true }, () => {});
+			await resume();
+			t3.strictSame(sent(lib.LogSetSubscriptionsRequest).at(-1), logSubscriptions({ all: true }));
+		});
 		t2.test("logs an error if subscribing on connect fails", async t3 => {
 			const { control, connect, log } = setupConnection(t3);
 			interceptCalls(t3, control, "send").queueError(new Error("Permission denied"));
