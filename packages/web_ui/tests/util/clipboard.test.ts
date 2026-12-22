@@ -19,12 +19,15 @@ class MockPermissionStatus extends window.EventTarget {
 
 type Query = () => Promise<MockPermissionStatus>;
 
+let copies = 0;
+
 /** Load a new copy of the module with the given results for its permission queries, jsdom has none */
 async function setupClipboard(t1: Test, read: Query, write: Query = read) {
 	const queries: Record<string, Query> = { "clipboard-read": read, "clipboard-write": write };
 	t1.intercept(navigator, "permissions", { value: { query: ({ name }: { name: string }) => queries[name]() } });
-	const { useClipboard } = await t1.mockImport<typeof import("../../dist/browser/src/util/clipboard.js")>(
-		"../../dist/browser/src/util/clipboard.js", {},
+	copies += 1;
+	const { useClipboard }: typeof import("../../dist/browser/src/util/clipboard.js") = await import(
+		`../../dist/browser/src/util/clipboard.js?copy=${copies}`
 	);
 	await settle();
 	return useClipboard;
