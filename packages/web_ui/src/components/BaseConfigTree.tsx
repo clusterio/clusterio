@@ -245,7 +245,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 								}
 
 							} else {
-								fields[field] = value === null ? "" : String(value);
+								fields[field] = String(value ?? "");
 							}
 						}
 
