@@ -418,6 +418,7 @@ function computeTreeData(
 
 	let treeData = [];
 	const propsMap = new Map<string, [fieldName: string, prop: string]>();
+	const definitions: Record<string, lib.FieldDefinition | undefined> = ConfigClass.fieldDefinitions;
 	const groups = new Map<string, { [name: string]: lib.FieldDefinition }>();
 	for (let [fieldName, def] of Object.entries(ConfigClass.fieldDefinitions)) {
 		const [groupName, field] = lib.splitOn(".", fieldName);
@@ -496,7 +497,7 @@ function computeTreeData(
 
 								for (const dependsOn of def.dependsOn ?? []) {
 									// Undefined for a property that is not set
-									const dependsOnDef = ConfigClass.fieldDefinitions[dependsOn as any] as typeof def | undefined;
+									const dependsOnDef = definitions[dependsOn];
 									try {
 										if (propsMap.has(dependsOn)) {
 											const [name, otherProp] = propsMap.get(dependsOn)!;
@@ -591,7 +592,7 @@ function computeTreeData(
 							config.stage(fieldName, fieldValue);
 
 							for (const dependsOn of def.dependsOn ?? []) {
-								const dependsOnDef = ConfigClass.fieldDefinitions[dependsOn as any] as typeof def | undefined;
+								const dependsOnDef = definitions[dependsOn];
 								try {
 									if (propsMap.has(dependsOn)) {
 										const [name, prop] = propsMap.get(dependsOn)!;
