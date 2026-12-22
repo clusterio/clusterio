@@ -1,13 +1,9 @@
 import fs from "node:fs/promises";
-import events from "events";
 import path from "path";
-import stream from "stream";
-import util from "util";
 
 import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { asTable, pickFields, print } from "./command_ops.js";
-const finished = util.promisify(stream.finished);
 
 export const modCommands = new lib.CommandTree({ name: "mod", description: "Manage uploaded mods" });
 modCommands.add(new lib.Command({
@@ -98,7 +94,7 @@ modCommands.add(new lib.Command({
 	) {
 		const searchVersion = lib.normaliseSourceVersion(String(args.factorioVersion));
 		if (searchVersion === undefined) {
-			throw new Error(`Invalid factorio version "${args.factorioVersion}"`);
+			throw new lib.CommandError(`Invalid factorio version "${args.factorioVersion}"`);
 		}
 		let response = await ctl.send(new lib.ModSearchRequest(
 			args.query,

@@ -76,7 +76,7 @@ function setModPackSettings(
 			const [scope, name, value] = settings.slice(i, i + 3);
 			if (!["startup", "runtime-global", "runtime-per-user"].includes(scope)) {
 				throw new lib.CommandError(
-					`Setting scope must be one of startup, runtime-gloabl, or runtime-per-user, not ${scope}`
+					`Setting scope must be one of startup, runtime-global, or runtime-per-user, not ${scope}`
 				);
 			}
 			const checkedScope = scope as "startup" | "runtime-global" | "runtime-per-user";
@@ -107,8 +107,13 @@ function setModPackSettings(
 	});
 	doSettings(args.stringSetting || [], value => value);
 	doSettings(args.colorSetting || [], value => {
-		let color = JSON.parse(value);
-		if (typeof color !== "object" || color === null) {
+		let color;
+		try {
+			color = JSON.parse(value);
+		} catch (err: any) {
+			throw new lib.CommandError(`In parsing color value '${value}': ${err.message}`);
+		}
+		if (!["r", "g", "b", "a"].every(channel => typeof color?.[channel] === "number")) {
 			throw new lib.CommandError("color value must be a JSON object with r, g, b, a properties");
 		}
 		return color;
@@ -199,7 +204,12 @@ modPackCommands.add(new lib.Command({
 		yargs.positional("string", { describe: "Mod pack string to import", type: "string" });
 	}],
 	handler: async function(args: { string: string }, ctl: Ctl) {
-		const modPack = lib.ModPack.fromModPackString(args.string);
+		let modPack: lib.ModPack;
+		try {
+			modPack = lib.ModPack.fromModPackString(args.string);
+		} catch (err: any) {
+			throw new lib.CommandError(err.message);
+		}
 		await ctl.send(new lib.ModPackCreateRequest(modPack));
 		printCreated(ctl, modPack);
 	},
@@ -207,7 +217,7 @@ modPackCommands.add(new lib.Command({
 
 modPackCommands.add(new lib.Command({
 	definition: ["export <mod-pack>", "Export mod pack string", (yargs) => {
-		yargs.positional("string", { describe: "Mod pack to export", type: "string" });
+		yargs.positional("mod-pack", { describe: "Mod pack to export", type: "string" });
 	}],
 	handler: async function(args: { modPack: string }, ctl: Ctl) {
 		const modPack = await ctl.send(
@@ -261,7 +271,7 @@ modPackCommands.add(new lib.Command({
 		);
 
 		if (args.name) { modPack.name = args.name; }
-		if (args.description) { modPack.description = args.description; }
+		if (args.description !== undefined) { modPack.description = args.description; }
 		if (args.factorioVersion) {
 			if (!lib.isPartialVersion(args.factorioVersion)) {
 				throw new lib.CommandError("factorio-version must match the format digit.digit[.digit]");
@@ -286,7 +296,7 @@ modPackCommands.add(new lib.Command({
 				const [scope, name] = args.removeSetting.slice(i, i + 2);
 				if (!["startup", "runtime-global", "runtime-per-user"].includes(scope)) {
 					throw new lib.CommandError(
-						`Setting scope must be one of startup, runtime-gloabl, or runtime-per-user, not ${scope}`
+						`Setting scope must be one of startup, runtime-global, or runtime-per-user, not ${scope}`
 					);
 				}
 				const checkedScope = scope as "startup" | "runtime-global" | "runtime-per-user";
