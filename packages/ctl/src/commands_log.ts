@@ -19,9 +19,7 @@ logCommands.add(new lib.Command({
 		ctl: Ctl
 	) {
 		if (!args.all && !args.controller && !args.host && !args.instance) {
-			ctl.logger.error("At least one of --all, --controller, --host and --instance must be passed");
-			process.exitCode = 1;
-			return;
+			throw new lib.CommandError("At least one of --all, --controller, --host and --instance must be passed");
 		}
 		let instanceIds = args.instance ? [await lib.resolveInstance(ctl, args.instance)] : [];
 		let hostIds = args.host ? [await lib.resolveHost(ctl, args.host)] : [];
@@ -56,9 +54,7 @@ logCommands.add(new lib.Command({
 		ctl: Ctl
 	) {
 		if (!args.all && !args.controller && !args.host && !args.instance) {
-			ctl.logger.error("At least one of --all, --controller, --host and --instance must be passed");
-			process.exitCode = 1;
-			return;
+			throw new lib.CommandError("At least one of --all, --controller, --host and --instance must be passed");
 		}
 		let instanceIds = args.instance ? [await lib.resolveInstance(ctl, args.instance)] : [];
 		let hostIds = args.host ? [await lib.resolveHost(ctl, args.host)] : [];
