@@ -1,6 +1,9 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { fireEvent, setupPage, settlePage, within } from "@clusterio/web_ui/testing";
+import { captureConsole } from "@clusterio/lib/testing";
+import {
+	chooseOption, fireEvent, notifications, setupPage, settlePage, tableRows, within,
+} from "@clusterio/web_ui/testing";
 import InstancesPage from "../../dist/browser/src/components/InstancesPage.js";
 
 function makeInstance(id: number, name: string, status: lib.InstanceStatus, updatedAtMs = 0) {
@@ -13,12 +16,12 @@ const updates = [
 
 t.test("components/InstancesPage", async t1 => {
 	t1.test("lists instances and follows updates to them", async t2 => {
-		const { getAllByRole, emit } = await setupPage(t2, InstancesPage, {}, { updates });
-		const rows = () => getAllByRole("row").slice(1).map(row => within(row).getAllByRole("cell")[0].textContent);
-		t2.strictSame(rows(), ["Nauvis", "Vulcanus"]);
+		const { emit } = await setupPage(t2, InstancesPage, {}, { updates });
+		const names = () => tableRows().map(([name]) => name);
+		t2.strictSame(names(), ["Nauvis", "Vulcanus"]);
 
 		await emit(new lib.InstanceDetailsUpdatesEvent([makeInstance(1, "Zerus", "stopped", 1)]));
-		t2.strictSame(rows(), ["Vulcanus", "Zerus"]);
+		t2.strictSame(names(), ["Vulcanus", "Zerus"]);
 	});
 	t1.test("opens an instance when its row is clicked", async t2 => {
 		const { getByText, location } = await setupPage(t2, InstancesPage, {}, { path: "/instances", updates });
@@ -36,6 +39,14 @@ t.test("components/InstancesPage", async t1 => {
 			[{ instanceId: 1 }],
 		);
 	});
+	t1.test("shows errors from starting instances", async t2 => {
+		captureConsole(t2);
+		const { getByRole, sendTo } = await setupPage(t2, InstancesPage, {}, { updates });
+		sendTo.error = new Error("Host is offline");
+		fireEvent.click(getByRole("button", { name: "Start all" }));
+		await settlePage();
+		t2.strictSame(notifications(), ["Error starting instanceHost is offline"]);
+	});
 	t1.test("hides the actions the account has no permission for", async t2 => {
 		const { queryByRole, setPermissions } = await setupPage(t2, InstancesPage, {}, {
 			permissions: ["core.instance.subscribe"], updates,
@@ -50,11 +61,13 @@ t.test("components/InstancesPage", async t1 => {
 		fireEvent.click(getByRole("button", { name: "Create" }));
 		const dialog = within(getByRole("dialog"));
 		fireEvent.change(dialog.getByLabelText("Name"), { target: { value: "Fulgora" } });
+		await chooseOption(dialog.getByLabelText("Copy Config"), "Nauvis");
 		fireEvent.click(dialog.getByRole("button", { name: "Create" }));
 		await settlePage(3);
 
 		const [request] = sendTo.of(lib.InstanceCreateRequest);
 		t2.equal(request.config["instance.name"], "Fulgora");
+		t2.equal(request.cloneFromId, 1);
 		t2.equal(location(), `/instances/${request.config["instance.id"]}/view`);
 	});
 });

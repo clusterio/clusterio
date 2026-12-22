@@ -250,6 +250,7 @@ Import it before React, antd or a component, as they check for a DOM when they l
   Subscriptions sync with the matching event in `updates`, or with no data.
   `emit(event)` delivers an event from the controller and `setPermissions(permissions)` changes the account.
 - `settlePage()` waits for responses and the updates they cause.
+- `chooseOption(select, option)` picks an option in an antd select, `tableRows(table?)` reads the cell text of an antd table and `notifications()` lists the text of the notifications shown.
 - `act`, `fireEvent`, `screen`, `waitFor` and `within` are the ones from React Testing Library.
 
 ```ts
