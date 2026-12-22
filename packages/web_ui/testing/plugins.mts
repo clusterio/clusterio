@@ -21,7 +21,8 @@ export function makePlugin(name: string, version = "1.0.0", fields: Partial<lib.
  * @param fields - Other fields to set, such as plugins.
  */
 export function makeSystem(id: number | "controller", fields: Partial<lib.SystemInfo> = {}) {
-	return Object.assign(new lib.SystemInfo(id, "", "", "", "", "", [], 0, 0, 0, 0, true, false, 0, 0, 0, false), fields);
+	const system = new lib.SystemInfo(id, "", "", "", "", "", [], 0, 0, 0, 0, true, false, 0, 0, 0, false);
+	return Object.assign(system, fields);
 }
 
 export type ClusterMachine = Partial<lib.SystemInfo> & {

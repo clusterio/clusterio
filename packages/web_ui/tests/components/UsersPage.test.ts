@@ -1,4 +1,4 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole } from "@clusterio/lib/testing";
 import {
@@ -14,8 +14,8 @@ const updates = [
 		lib.UserDetails.fromJSON({ name: "Alice", instance_stats: [[1, { join_count: 3 }], [2, { join_count: 4 }]] }),
 	]),
 	new lib.InstanceDetailsUpdatesEvent([
-		new lib.InstanceDetails("Nauvis", 1, undefined, undefined, "running"),
-		new lib.InstanceDetails("Vulcanus", 2, undefined, undefined, "running"),
+		new lib.InstanceDetails("Nauvis", 1, undefined, undefined, "running", undefined),
+		new lib.InstanceDetails("Vulcanus", 2, undefined, undefined, "running", undefined),
 	]),
 ];
 
@@ -23,7 +23,7 @@ const makeFile = (name: string, content: unknown) => new File([JSON.stringify(co
 const makeExport = (users: object[]) => ({ export_version: "2.0.0", users });
 
 /** Users page with the dialog for an action and optionally a type of list open */
-async function setupBulkAction(t1: typeof t, action: "Import" | "Export" | "Restore", type?: ImportType) {
+async function setupBulkAction(t1: Test, action: "Import" | "Export" | "Restore", type?: ImportType) {
 	const page = await setupPage(t1, UsersPage, {}, { path: "/users", updates });
 	page.sendTo.reply(lib.UserBulkImportRequest, []);
 	fireEvent.click(page.getByRole("button", { name: "Bulk Actions" }));
@@ -77,7 +77,7 @@ t.test("components/UsersPage", async t1 => {
 		t2.equal(getAllByRole("combobox").length, 2);
 	});
 	t1.test("Create", async t2 => {
-		async function setupCreate(t3: typeof t) {
+		async function setupCreate(t3: Test) {
 			const page = await setupPage(t3, UsersPage, {}, { path: "/users", updates });
 			fireEvent.click(page.getByRole("button", { name: "Create" }));
 			const dialog = within(page.getByRole("dialog"));
@@ -224,7 +224,10 @@ t.test("components/UsersPage", async t1 => {
 				])),
 				makeFile("b.json", makeExport([
 					{ username: "Alice", is_banned: true, ban_reason: "Second", is_whitelisted: true },
-					{ username: "Bob", is_admin: false, is_banned: true, ban_reason: "Griefing", is_whitelisted: false },
+					{
+						username: "Bob", is_admin: false, is_banned: true, ban_reason: "Griefing",
+						is_whitelisted: false,
+					},
 				])),
 			), [
 				new lib.UserBulkImportRequest("users", [

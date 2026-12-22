@@ -1,4 +1,4 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { mockClock } from "@clusterio/lib/testing";
 import {
@@ -18,7 +18,7 @@ const updates = [
 const names = () => tableRows().map(([name]) => name!.replace(/(Admin|Whitelisted|Banned)$/, ""));
 
 /** Users table with the filter dropdown of the name column open */
-async function setupFilter(t1: typeof t, path = "/users") {
+async function setupFilter(t1: Test, path = "/users") {
 	const page = await setupPage(t1, UsersTable, {}, { path, updates });
 	await toggleColumnFilter("Name");
 	const search = () => screen.getByPlaceholderText<HTMLInputElement>("Search username");

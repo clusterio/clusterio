@@ -1,17 +1,16 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole } from "@clusterio/lib/testing";
 import {
-	fireEvent, mockSmallScreen, screen, setupPage, settlePage, waitForNotifications, within,
+	type SetupPageOptions, fireEvent, mockSmallScreen, screen, setupPage, settlePage, waitForNotifications, within,
 } from "@clusterio/web_ui/testing";
-import type { SetupPageOptions } from "@clusterio/web_ui/testing";
 import RoleViewPage from "../../dist/browser/src/components/RoleViewPage.js";
 
 const makeRole = (permissions: string[], fields: Partial<lib.Role> = {}) => (
 	Object.assign(new lib.Role(1, "Player", "Everyone", new Set(permissions)), fields)
 );
 
-async function setupRole(t1: typeof t, permissions: string[] = [], options: SetupPageOptions = {}) {
+async function setupRole(t1: Test, permissions: string[] = [], options: SetupPageOptions = {}) {
 	const page = await setupPage(t1, RoleViewPage, {}, {
 		path: "/roles/1/view",
 		route: "/roles/:id/view",
@@ -67,7 +66,7 @@ t.test("components/RoleViewPage", async t1 => {
 		t2.equal(unsaved(), false, "drops the changes");
 		t2.equal(field("Player").disabled, true);
 		t2.equal(field("Everyone").disabled, true);
-		t2.equal(getAllByRole<HTMLInputElement>("checkbox").some(input => !input.disabled), false);
+		t2.equal(getAllByRole("checkbox").some(input => !input.hasAttribute("disabled")), false);
 		t2.notOk(queryByRole("button", { name: "delete" }));
 	});
 
@@ -112,7 +111,10 @@ t.test("components/RoleViewPage", async t1 => {
 			await click("Apply");
 			t3.strictSame(sendTo.of(lib.RoleUpdateRequest).map(({ permissions, ...request }) => ({
 				...request, permissions: permissions.sort(),
-			})), [{ id: 1, name: "Members", description: "All members", permissions: ["core.host.get_config", "core.role.list"] }]);
+			})), [{
+				id: 1, name: "Members", description: "All members",
+				permissions: ["core.host.get_config", "core.role.list"],
+			}]);
 			t3.equal(unsaved(), false);
 		});
 		t2.test("keep permissions the web interface does not know", async t3 => {

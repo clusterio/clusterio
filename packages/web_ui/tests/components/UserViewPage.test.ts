@@ -1,10 +1,10 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole, deferred } from "@clusterio/lib/testing";
 import {
-	chooseOption, clickColumn, fireEvent, screen, settlePage, setupPage, tableRows, waitForNotifications,
+	type SetupPageOptions, chooseOption, clickColumn, fireEvent, screen, settlePage, setupPage, tableRows,
+	waitForNotifications,
 } from "@clusterio/web_ui/testing";
-import type { SetupPageOptions } from "@clusterio/web_ui/testing";
 import UserViewPage from "../../dist/browser/src/components/UserViewPage.js";
 
 const makeUser = (fields: object = {}) => lib.UserDetails.fromJSON({ name: "Alice", ...fields });
@@ -17,7 +17,7 @@ const stats = {
 	],
 };
 
-async function setupUser(t1: typeof t, fields: object = {}, options: SetupPageOptions = {}) {
+async function setupUser(t1: Test, fields: object = {}, options: SetupPageOptions = {}) {
 	const page = await setupPage(t1, UserViewPage, {}, {
 		path: "/users/Alice/view",
 		route: "/users/:name/view",
@@ -25,8 +25,8 @@ async function setupUser(t1: typeof t, fields: object = {}, options: SetupPageOp
 			new lib.UserUpdatesEvent([makeUser(fields)]),
 			makeRoles("Admin", "Player", "Guest"),
 			new lib.InstanceDetailsUpdatesEvent([
-				new lib.InstanceDetails("Nauvis", 1, undefined, undefined, "running"),
-				new lib.InstanceDetails("Aquilo", 2, undefined, undefined, "running"),
+				new lib.InstanceDetails("Nauvis", 1, undefined, undefined, "running", undefined),
+				new lib.InstanceDetails("Aquilo", 2, undefined, undefined, "running", undefined),
 			]),
 		],
 		...options,
@@ -54,7 +54,7 @@ t.test("components/UserViewPage", async t1 => {
 			...stats, is_admin: true, is_whitelisted: true, is_banned: true, ban_reason: "Griefing",
 		});
 		t2.ok(getByText("Admin", { selector: ".ant-tag" }));
-		t2.ok(getAllByText("Whitelisted").length, 2);
+		t2.equal(getAllByText("Whitelisted").length, 2);
 		t2.equal(banReason().value, "Griefing");
 		t2.ok(getByText("40s"), "total online time");
 		t2.ok(getByText("4"), "total join count");
@@ -73,7 +73,7 @@ t.test("components/UserViewPage", async t1 => {
 		t2.notOk(queryByText("Status"));
 		t2.notOk(queryByRole("button"));
 		t2.equal(banReason().disabled, true);
-		t2.equal(getByRole<HTMLInputElement>("combobox").disabled, true);
+		t2.equal(getByRole("combobox").hasAttribute("disabled"), true);
 		await setPermissions(["core.user.set_whitelisted"]);
 		t2.equal(document.querySelectorAll("[role=switch]").length, 1);
 	});
@@ -256,7 +256,7 @@ t.test("components/UserViewPage", async t1 => {
 	});
 
 	t1.test("Delete", async t2 => {
-		async function setupDelete(t3: typeof t, fields: object = {}, options: SetupPageOptions = {}) {
+		async function setupDelete(t3: Test, fields: object = {}, options: SetupPageOptions = {}) {
 			const page = await setupUser(t3, fields, options);
 			await page.click("delete");
 			return page;

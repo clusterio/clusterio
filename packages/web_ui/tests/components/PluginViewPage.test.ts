@@ -1,4 +1,4 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import type * as lib from "@clusterio/lib";
 import { PluginUpdateRequest } from "@clusterio/lib";
 import { jsonResponse, mockFetch, pluginInfo } from "@clusterio/lib/testing";
@@ -14,8 +14,10 @@ const makeMeta = (fields: Partial<lib.PluginWebApi> = {}): lib.PluginWebApi => (
 	name: "foo", version: "1.0.0", enabled: true, loaded: true, web: {}, npmPackage: "@me/foo", ...fields,
 });
 
+const scriptUrl = "javascript:alert(1)"; // eslint-disable-line no-script-url
+
 /** Page of a plugin, foo by default */
-async function setupPlugin(t1: typeof t, options: SetupOptions = {}, name = "foo") {
+async function setupPlugin(t1: Test, options: SetupOptions = {}, name = "foo") {
 	const { plugins = [makeMeta()], info, respond = () => jsonResponse(plugins) } = options;
 	mockFetch(t1, respond);
 	const control = setupPluginCluster(t1, options);
@@ -51,18 +53,22 @@ t.test("components/PluginViewPage", async t1 => {
 			["License", "MIT"], ["Package", "@me/foo"], ["Latest version", "2.0.0"],
 		]);
 		t2.equal(getByRole("link", { name: "https://example.com/" }).getAttribute("href"), "https://example.com/");
-		t2.strictSame(machineRows().map(([name, running]) => [name, running]), [["Controller", "1.0.0"], ["alpha", "None"]]);
+		t2.strictSame(machineRows().map(([name, running]) => [name, running]), [
+			["Controller", "1.0.0"], ["alpha", "None"],
+		]);
 	});
 	t1.test("does not link to unsafe homepages", async t2 => {
 		const { queryByRole } = await setupPlugin(t2, {
-			info: { package: { homepage: "javascript:alert(1)" } },
+			info: { package: { homepage: scriptUrl } },
 		});
-		t2.strictSame(details(), [["Version", "1.0.0"], ["Homepage", "javascript:alert(1)"]]);
-		t2.notOk(queryByRole("link", { name: "javascript:alert(1)" }));
+		t2.strictSame(details(), [["Version", "1.0.0"], ["Homepage", scriptUrl]]);
+		t2.notOk(queryByRole("link", { name: scriptUrl }));
 	});
 	t1.test("updates the plugin", async t2 => {
 		const controller = { plugins: [makePlugin("foo", "1.0.0", { npmPackage: "@me/foo" })] };
-		const { getAllByRole, getByRole, sendTo } = await setupPlugin(t2, { controller, latest: { "@me/foo": "2.0.0" } });
+		const { getAllByRole, getByRole, sendTo } = await setupPlugin(t2, {
+			controller, latest: { "@me/foo": "2.0.0" },
+		});
 		sendTo.reply(PluginUpdateRequest, () => {
 			controller.plugins = [makePlugin("foo", "1.0.0", { npmPackage: "@me/foo", installedVersion: "2.0.0" })];
 		});

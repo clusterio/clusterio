@@ -1,9 +1,9 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole, mockClock } from "@clusterio/lib/testing";
 import {
-	type ClusterMachine, act, clickColumn, fireEvent, makePlugin, makeSystem, screen, setupControl, setupHook, setupPage,
-	setupPluginCluster, settlePage, tableRows, waitForNotifications,
+	type ClusterMachine, act, clickColumn, fireEvent, makePlugin, makeSystem, screen, setupControl, setupHook,
+	setupPage, setupPluginCluster, settlePage, tableRows, waitForNotifications,
 } from "@clusterio/web_ui/testing";
 import {
 	PluginInstalledTag, PluginMachinesTable, PluginUpdateButton, PluginVersions, RestartPendingButton, UpdateAllButton,
@@ -16,11 +16,11 @@ type Machines = Record<string, lib.PluginDetails[] | { offline: true, plugins: l
 
 /** Machines by name, the one named Controller is the controller and hosts count up from 1 */
 function makeMachines(machines: Machines): MachinePlugins[] {
-	let hostId = 0;
+	const hosts = Object.keys(machines).filter(name => name !== "Controller");
 	return Object.entries(machines).map(([name, machine]) => ({
 		name,
 		isController: name === "Controller",
-		address: name === "Controller" ? "controller" : { hostId: hostId += 1 },
+		address: name === "Controller" ? "controller" : { hostId: hosts.indexOf(name) + 1 },
 		...Array.isArray(machine) ? { plugins: machine } : machine,
 	}));
 }
@@ -59,7 +59,7 @@ const foo = (version?: string, fields: Partial<lib.PluginDetails> = {}) => (
 
 t.test("components/PluginClusterStatus", async t1 => {
 	t1.test("useMachinePlugins()", async t2 => {
-		async function setupMachinePlugins(t3: typeof t, hosts: Record<string, ClusterMachine>, controller = {}) {
+		async function setupMachinePlugins(t3: Test, hosts: Record<string, ClusterMachine>, controller = {}) {
 			const control = setupPluginCluster(t3, { controller, hosts });
 			const hook = await setupHook(t3, () => useMachinePlugins(), { control });
 			const versions = () => Object.fromEntries((hook.result.current.machines ?? []).map(machine => (
@@ -133,7 +133,9 @@ t.test("components/PluginClusterStatus", async t1 => {
 			const control = setupControl(t3);
 			const { sendTo } = control;
 			sendTo.reply(lib.PluginLatestVersionsRequest, new Response({ foo: "1.0.0", bar: "2.0.0" }));
-			const { result, unmount } = await setupHook(t3, () => useLatestVersions(["foo", "bar", "foo"]), { control });
+			const { result, unmount } = await setupHook(
+				t3, () => useLatestVersions(["foo", "bar", "foo"]), { control },
+			);
 			t3.strictSame(sendTo.of(lib.PluginLatestVersionsRequest).map(({ packages }) => packages), [["bar", "foo"]]);
 			t3.strictSame(result.current, { foo: "1.0.0", bar: "2.0.0" });
 
@@ -290,7 +292,8 @@ t.test("components/PluginClusterStatus", async t1 => {
 		t2.test("updates the chosen plugins", async t3 => {
 			const { installer, ran } = captureInstaller();
 			await setupPage(t3, UpdateAllButton, {
-				statuses, titles: new Map([["bar", "Bar"]]), latestVersions: { foo: "2.0.0", bar: "3.0.0", local: "9.0.0" },
+				statuses, titles: new Map([["bar", "Bar"]]),
+				latestVersions: { foo: "2.0.0", bar: "3.0.0", local: "9.0.0" },
 				installer,
 			});
 			await click("Update all (2)");
@@ -313,7 +316,9 @@ t.test("components/PluginClusterStatus", async t1 => {
 		});
 		t2.test("is disabled when no update can be done", async t3 => {
 			const { installer } = captureInstaller({ access: { canInstall: () => false, canUpdate: () => false } });
-			await setupPage(t3, UpdateAllButton, { statuses, latestVersions: { foo: "2.0.0", bar: "1.0.0" }, installer });
+			await setupPage(t3, UpdateAllButton, {
+				statuses, latestVersions: { foo: "2.0.0", bar: "1.0.0" }, installer,
+			});
 			t3.equal(isDisabled("Update all (0)"), true);
 		});
 		t2.test("is hidden without permission", async t3 => {
@@ -326,7 +331,7 @@ t.test("components/PluginClusterStatus", async t1 => {
 	t1.test("RestartPendingButton", async t2 => {
 		const updated = [foo("1.0.0", { installedVersion: "2.0.0" })];
 		async function setupRestart(
-			t3: typeof t, hosts: Record<string, ClusterMachine>, controller: ClusterMachine = {}, options = {},
+			t3: Test, hosts: Record<string, ClusterMachine>, controller: ClusterMachine = {}, options = {},
 		) {
 			const control = setupPluginCluster(t3, { controller, hosts, ...options });
 			const machines = makeMachines({
@@ -364,13 +369,16 @@ t.test("components/PluginClusterStatus", async t1 => {
 		});
 		t2.test("shows why machines can't be restarted", async t3 => {
 			const { restarted } = await setupRestart(t3, {
-				a: { plugins: updated, connected: false }, b: { plugins: updated, canRestart: false }, c: { plugins: updated },
+				a: { plugins: updated, connected: false },
+				b: { plugins: updated, canRestart: false },
+				c: { plugins: updated },
 			}, { plugins: updated }, { permissions: [
 				"core.host.restart", "core.system.subscribe", "core.instance.subscribe",
 			] });
 			await click("Restart pending (4)");
 			t3.strictSame(checklist(), [
-				"[ ] Controller (no restart permission)", "[ ] a (offline)", "[ ] b (not running under a process monitor)",
+				"[ ] Controller (no restart permission)", "[ ] a (offline)",
+				"[ ] b (not running under a process monitor)",
 				"[x] c",
 			]);
 			t3.match(document.body.textContent, "3 machines can't be restarted from here");
@@ -390,7 +398,8 @@ t.test("components/PluginClusterStatus", async t1 => {
 			await click("Restart pending (3)");
 			await click("Restart");
 			t3.strictSame((await waitForNotifications(3)).sort(), [
-				"Failed to restart aHost failed", "Failed to restart the controllerController failed", "Restarting 1 machine",
+				"Failed to restart aHost failed", "Failed to restart the controllerController failed",
+				"Restarting 1 machine",
 			]);
 		});
 		t2.test("doesn't report a restart when all failed", async t3 => {
@@ -427,7 +436,9 @@ t.test("components/PluginClusterStatus", async t1 => {
 		}, ["d"]);
 		t2.test("shows the versions and status on each machine", async t3 => {
 			const { installer } = captureInstaller();
-			const { getByRole, location } = await setupPage(t3, PluginMachinesTable, { status, latest: "2.0.0", installer });
+			const { getByRole, location } = await setupPage(
+				t3, PluginMachinesTable, { status, latest: "2.0.0", installer },
+			);
 			t3.strictSame(tableRows(), [
 				["Controller", "2.0.0latest", "", "", ""],
 				["b", "1.0.0", "1.5.0", "Restart pending", "Update to 2.0.0"],
@@ -443,7 +454,9 @@ t.test("components/PluginClusterStatus", async t1 => {
 		});
 		t2.test("updates one machine after confirming", async t3 => {
 			const { installer, ran } = captureInstaller();
-			await setupPage(t3, PluginMachinesTable, { status, latest: "2.0.0", installer });
+			await setupPage(
+				t3, PluginMachinesTable, { status, latest: "2.0.0", installer },
+			);
 			t3.equal(screen.getAllByRole<HTMLButtonElement>("button", { name: "Update to 2.0.0" })[1].disabled, true);
 			await click("Install 2.0.0");
 			t3.ok(screen.getByText("Install 2.0.0 on a?"));

@@ -1,9 +1,9 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole, deferred, modInfo } from "@clusterio/lib/testing";
 import {
-	type SetupPageOptions, chooseFiles, chooseOption, clickColumn, fireEvent, mockUploads, screen, setupControl, setupPage,
-	settlePage, tableRows, waitForNotifications, within,
+	type SetupPageOptions, chooseFiles, chooseOption, clickColumn, fireEvent, mockUploads, screen, setupControl,
+	setupPage, settlePage, tableRows, waitForNotifications, within,
 } from "@clusterio/web_ui/testing";
 import ModsPage from "../../dist/browser/src/components/ModsPage.js";
 
@@ -19,7 +19,7 @@ const updates = [
 	]),
 ];
 
-async function setupMods(t1: typeof t, options: SetupPageOptions = {}) {
+async function setupMods(t1: Test, options: SetupPageOptions = {}) {
 	const page = await setupPage(t1, ModsPage, {}, { path: "/mods", updates, ...options });
 	page.sendTo.reply(lib.FactorioVersionsRequest, []);
 	const [packTable, modTable] = page.getAllByRole("table");
@@ -61,7 +61,7 @@ t.test("components/ModsPage", async t1 => {
 	});
 
 	t1.test("Create", async t2 => {
-		async function setupCreate(t3: typeof t) {
+		async function setupCreate(t3: Test) {
 			const page = await setupMods(t3);
 			await page.click("Create");
 			const dialog = within(page.getByRole("dialog"));
@@ -116,7 +116,7 @@ t.test("components/ModsPage", async t1 => {
 	});
 
 	t1.test("Import string", async t2 => {
-		async function setupImport(t3: typeof t) {
+		async function setupImport(t3: Test) {
 			const page = await setupMods(t3);
 			await page.click("Import string");
 			page.sendTo.reply(lib.ModPackCreateRequest, undefined);
@@ -263,7 +263,7 @@ t.test("components/ModsPage", async t1 => {
 				latest_release: release("0.1.0") },
 		] as InstanceType<typeof lib.ModPortalGetAllRequest.Response>["mods"];
 
-		async function setupSearch(t3: typeof t, mods = portalMods, options: SetupPageOptions = {}) {
+		async function setupSearch(t3: Test, mods = portalMods, options: SetupPageOptions = {}) {
 			const page = await setupMods(t3, options);
 			page.sendTo.reply(lib.ModPortalGetAllRequest, new lib.ModPortalGetAllRequest.Response(mods));
 			await page.click("Search");
@@ -286,7 +286,9 @@ t.test("components/ModsPage", async t1 => {
 					const control = setupControl(t4, { updates });
 					control.sendTo.reply(lib.ModPackGetDefaultRequest, makePack(1, "Default", version));
 					const page = await setupSearch(t4, portalMods, { control });
-					t4.strictSame(page.sendTo.of(lib.ModPortalGetAllRequest), [new lib.ModPortalGetAllRequest(expected!)]);
+					t4.strictSame(page.sendTo.of(lib.ModPortalGetAllRequest), [
+						new lib.ModPortalGetAllRequest(expected!),
+					]);
 					t4.strictSame(tableRows(page.dialog.getByRole("table")).map(row => row.slice(1, 6)), [
 						["bank", "Coins", "alice", "300", "0.1.0"], ["farm", "Tractors", "Bob", "20", "N/A"],
 						["zoo", "Animals", "carol", (5000).toLocaleString(), "1.2.3"],
@@ -361,7 +363,8 @@ t.test("components/ModsPage", async t1 => {
 				[{ name: "bank", version: new lib.ModVersionEquality("=", "0.1.0") }], lib.ApiVersions.at(-1)!,
 			);
 			t3.strictSame(sendTo.of(lib.ModPortalDownloadRequest), [request, request]);
-			t3.equal((await waitForNotifications(2))[0], "Download completeCoins v0.1.0 has been downloaded to the controller.");
+			const [first] = await waitForNotifications(2);
+			t3.equal(first, "Download completeCoins v0.1.0 has been downloaded to the controller.");
 		});
 		t2.test("shows the error when downloading fails", async t3 => {
 			captureConsole(t3);

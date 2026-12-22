@@ -1,4 +1,4 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import {
 	chooseOption, clickColumn, fireEvent, screen, setupPage, settlePage, tableRows, toggleColumnFilter,
@@ -36,7 +36,6 @@ const updates = [
 	new lib.RoleUpdatesEvent([new lib.Role(1, "Player", "")]),
 ];
 
-type Test = typeof t;
 const setupTable = (t1: Test, props: UsersTableProps = {}, path = "/users") => (
 	setupPage(t1, UsersTable, props, { path, updates })
 );

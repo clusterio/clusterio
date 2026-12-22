@@ -20,7 +20,8 @@ t.test("components/ModDetails", async t1 => {
 	t1.test("shows everything known about a mod", async t2 => {
 		const { getByRole } = await setupPage(t2, ModDetails, props(modInfo("rail", "1.2.3", {
 			title: "Rail", author: "Bob", description: "Adds rails", contact: "bob@example.com",
-			homepage: "https://example.com/", factorio_version: "2.0", dependencies: ["base >= 2.0", "(?) secret", "? loader"],
+			homepage: "https://example.com/", factorio_version: "2.0",
+			dependencies: ["base >= 2.0", "(?) secret", "? loader"],
 			size: 2048, sha1: "abc",
 		})));
 		t2.match(details(), {
@@ -57,7 +58,9 @@ t.test("components/ModDetails", async t1 => {
 			modRecord("enemy"), modRecord("old"), modRecord("good"),
 		]));
 		t2.strictSame(
-			getAllByRole("img").map(icon => [icon.getAttribute("aria-label"), icon.closest(".ant-space")!.textContent!.trim()]),
+			getAllByRole("img").map(icon => (
+				[icon.getAttribute("aria-label"), icon.closest(".ant-space")!.textContent!.trim()]
+			)),
 			[
 				["file-sync", "1.1"], ["file-exclamation", "! enemy"], ["file-unknown", "missing"],
 				["file-sync", "old >= 2.0.0"],

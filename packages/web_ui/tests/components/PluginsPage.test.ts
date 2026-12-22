@@ -1,4 +1,4 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole, jsonResponse, mockFetch, pluginInfo } from "@clusterio/lib/testing";
 import {
@@ -11,7 +11,7 @@ const makeMeta = (name: string, fields: Partial<lib.PluginWebApi> = {}): lib.Plu
 	name, version: "1.0.0", enabled: true, loaded: true, web: {}, npmPackage: name, ...fields,
 });
 
-async function setupPlugins(t1: typeof t, plugins: lib.PluginWebApi[], options: SetupPluginClusterOptions = {}) {
+async function setupPlugins(t1: Test, plugins: lib.PluginWebApi[], options: SetupPluginClusterOptions = {}) {
 	const fetch = mockFetch(t1, () => jsonResponse(plugins));
 	const control = setupPluginCluster(t1, options);
 	control.control.pluginInfos.set("foo", pluginInfo("foo", { title: "Foo plugin" }));

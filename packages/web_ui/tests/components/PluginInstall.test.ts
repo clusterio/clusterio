@@ -1,4 +1,4 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole, deferred } from "@clusterio/lib/testing";
 import {
@@ -14,7 +14,7 @@ const alpha: InstallTarget = { name: "alpha", address: { hostId: 1 } };
 const beta: InstallTarget = { name: "beta", address: { hostId: 2 } };
 const restartNotice = "A restart is required to apply the changes.";
 
-async function setupInstaller(t1: typeof t, options: SetupPluginClusterOptions = {}) {
+async function setupInstaller(t1: Test, options: SetupPluginClusterOptions = {}) {
 	const control = setupPluginCluster(t1, { hosts: { alpha: {}, beta: {} }, ...options });
 	const done: lib.AddressShorthand[][] = [];
 	const hook = await setupHook(t1, () => usePluginInstaller(addresses => { done.push(addresses); }), { control });
@@ -46,7 +46,9 @@ t.test("components/PluginInstall", async t1 => {
 				t4.equal(sendTo.of(lib.HostConfigGetRequest).length, sent);
 			});
 			t3.test("is assumed for hosts that fail to return their config", async t4 => {
-				const { access, emit, sendTo } = await setupInstaller(t4, { hosts: { alpha: { allowInstall: false } } });
+				const { access, emit, sendTo } = await setupInstaller(t4, {
+					hosts: { alpha: { allowInstall: false } },
+				});
 				sendTo.reply(lib.HostConfigGetRequest, () => { throw new Error("Too old"); });
 				await emit(new lib.HostUpdatesEvent([new lib.HostDetails("2.0.0", "beta", 2, true, "", "", 0, 1)]));
 				t4.strictSame(access(), Array(3).fill("install update"));

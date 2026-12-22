@@ -1,4 +1,4 @@
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole } from "@clusterio/lib/testing";
 import {
@@ -41,7 +41,7 @@ t.test("components/RolesPage", async t1 => {
 	});
 
 	t1.test("Create", async t2 => {
-		async function setupCreate(t3: typeof t) {
+		async function setupCreate(t3: Test) {
 			const page = await setupPage(t3, RolesPage, {}, options);
 			fireEvent.click(page.getByRole("button", { name: "Create" }));
 			const dialog = within(page.getByRole("dialog"));

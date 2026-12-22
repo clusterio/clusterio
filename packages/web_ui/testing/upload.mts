@@ -37,12 +37,16 @@ export function mockUploads(t: Test) {
 				await settlePage(3);
 			},
 		};
+
 		open(_method: string, url: string) { this.sent.url = url; }
+
 		setRequestHeader(name: string, value: string) { this.sent.headers[name] = value; }
+
 		send(data: FormData) {
 			this.sent.files = [...data.values()].map(value => (value as File).name);
 			uploads.push(this.sent);
 		}
+
 		abort() { this.sent.aborted = true; }
 	}
 	t.intercept(globalThis, "XMLHttpRequest", { value: MockXMLHttpRequest });

@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import t from "tap";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole, deferred } from "@clusterio/lib/testing";
 import {
@@ -23,13 +23,14 @@ function Browser() {
 const { Response } = lib.PluginSearchRequest;
 const results = [
 	new lib.PluginSearchResult(
-		"foo", "2.0.0", "Does foo", "bob", "2026-01-01T00:00:00Z", "https://example.com/", "javascript:alert(1)",
+		"foo", "2.0.0", "Does foo", "bob", "2026-01-01T00:00:00Z", "https://example.com/",
+		"javascript:alert(1)", // eslint-disable-line no-script-url
 		"https://npmjs.com/foo",
 	),
 	new lib.PluginSearchResult("bar", "1.0.0"),
 ];
 
-async function setupBrowser(t1: typeof t, options: SetupPluginClusterOptions = {}) {
+async function setupBrowser(t1: Test, options: SetupPluginClusterOptions = {}) {
 	const control = setupPluginCluster(t1, { hosts: { alpha: {}, beta: {} }, ...options });
 	control.sendTo.reply(lib.PluginSearchRequest, new Response(25, results));
 	const page = await setupPage(t1, Browser, {}, { control });
