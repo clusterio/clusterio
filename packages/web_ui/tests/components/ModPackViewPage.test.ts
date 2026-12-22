@@ -252,6 +252,23 @@ t.test("components/ModPackViewPage", async t1 => {
 			await act(async () => clock.advance(200));
 			t3.notOk(queryByRole("tooltip"));
 		});
+		t2.test("depends on the permission to write to the clipboard", async t3 => {
+			async function deny(name: keyof typeof permissions) {
+				await act(async () => {
+					permissions[name].state = "denied";
+					permissions[name].dispatchEvent(new window.Event("change"));
+				});
+			}
+			t3.teardown(() => Object.values(permissions).forEach(permission => { permission.state = "granted"; }));
+			const { findByText, getByRole } = await setupExport(t3, async () => { });
+			const button = getByRole("button", { name: "Copy" }) as HTMLButtonElement;
+			await deny("clipboard-read");
+			t3.equal(button.disabled, false);
+			await deny("clipboard-write");
+			t3.equal(button.disabled, true);
+			fireEvent.mouseEnter(button.closest("span") ?? button);
+			t3.ok(await findByText("Clipboard interaction is blocked by the browser."));
+		});
 		t2.test("shows when copying fails", async t3 => {
 			const { log, queryByText } = await setupExport(t3, async () => { throw new Error("Not allowed"); });
 			await click("Copy");
