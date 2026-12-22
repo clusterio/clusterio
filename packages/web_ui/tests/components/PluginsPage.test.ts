@@ -110,4 +110,10 @@ t.test("components/PluginsPage", async t1 => {
 		await setupPage(t2, PluginsPage, {}, { control: setupPluginCluster(t2) });
 		t2.strictSame(await waitForNotifications(), ["Failed to load plugin list"]);
 	});
+	t1.test("shows the error when the controller can't be reached", async t2 => {
+		captureConsole(t2);
+		mockFetch(t2, () => { throw new Error("Failed to fetch"); });
+		await setupPage(t2, PluginsPage, {}, { control: setupPluginCluster(t2) });
+		t2.strictSame(await waitForNotifications(), ["Failed to load plugin listFailed to fetch"]);
+	});
 });
