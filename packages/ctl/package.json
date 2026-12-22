@@ -62,6 +62,7 @@
 		"yargs": "catalog:"
 	},
 	"devDependencies": {
+		"@clusterio/controller": "workspace:^",
 		"@types/node": "catalog:",
 		"@types/yargs": "catalog:",
 		"tap": "catalog:",

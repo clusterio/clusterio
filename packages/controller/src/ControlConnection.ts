@@ -19,6 +19,11 @@ const queryLogTime = new lib.Summary(
 	"Time in seconds log queries took to execute."
 );
 
+/** Names in a Factorio user list, whose entries may have a ban reason if it is a banlist */
+function factorioUserNames(users: lib.UserBulkImportRequest["users"]) {
+	return users.map(user => (typeof user === "string" ? user : user.username));
+}
+
 /**
  * Represents the connection to a control link
  *
@@ -1038,7 +1043,7 @@ export default class ControlConnection extends BaseConnection {
 			}
 		} else {
 			// Whitelist and admin have the same logic
-			const users = request.users as string[];
+			const users = factorioUserNames(request.users);
 			const expected = new Set(users.map(u => u.toLowerCase()));
 			const prop = request.importType === "admins" ? "isAdmin" : "isWhitelisted";
 			for (const user of this._controller.users.valuesMutable()) {
@@ -1110,7 +1115,7 @@ export default class ControlConnection extends BaseConnection {
 			}
 		} else {
 			// Whitelist and admin have the same logic
-			const users = request.users as string[];
+			const users = factorioUserNames(request.users);
 			const prop = request.importType === "admins" ? "isAdmin" : "isWhitelisted";
 			for (const user of users) {
 				const cUser = getUserOrCreate(user);

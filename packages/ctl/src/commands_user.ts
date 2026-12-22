@@ -175,7 +175,7 @@ async function handleImportOrRestore(args: {
 	bans: boolean,
 	admins: boolean,
 	whitelist: boolean,
-	noBackup?: boolean,
+	backup?: boolean,
 }, ctl: Ctl, restore: boolean) {
 	let importType: ConstructorParameters<typeof lib.UserBulkImportRequest>[0];
 	const data = JSON.parse((await fs.readFile(args.filepath)).toString());
@@ -205,7 +205,7 @@ async function handleImportOrRestore(args: {
 	);
 
 	let backupFile: string | undefined;
-	if (restore && backup && !args.noBackup) {
+	if (restore && backup && args.backup) {
 		backupFile = `${importType}-backup.json`;
 		await fs.writeFile(backupFile, JSON.stringify(backup, undefined, "\t"));
 	}
@@ -240,7 +240,7 @@ userCommands.add(new lib.Command({
 			"bans": { describe: "Restore banlist json", nargs: 0, type: "boolean", default: false },
 			"admins": { describe: "Restore adminlist json", nargs: 0, type: "boolean", default: false },
 			"whitelist": { describe: "Restore whitelist json", nargs: 0, type: "boolean", default: false },
-			"no-backup": { describe: "Don't save a backup to the cwd", nargs: 0, type: "boolean", default: false },
+			"backup": { describe: "Save a backup to the cwd, --no-backup to skip", type: "boolean", default: true },
 		});
 	}],
 	handler: async function(args: any, ctl: any) {
@@ -266,17 +266,14 @@ userCommands.add(new lib.Command({
 		whitelist: boolean,
 	}, ctl: Ctl) {
 		let exportType = "users" as ConstructorParameters<typeof lib.UserBulkExportRequest>[0];
-		const optionCount = [args.bans, args.admins, args.whitelist]
+		const optionCount = [args.users, args.bans, args.admins, args.whitelist]
 			.reduce((acc, bool) => (bool ? acc + 1 : acc), 0);
 
 		if (optionCount > 1) {
 			throw new lib.CommandError("Can not specify multiple options");
 		}
 
-		// Assign based on options or attempt to guess based on filename
-		if (args.users) {
-			exportType = "users";
-		} else if (args.bans) {
+		if (args.bans) {
 			exportType = "bans";
 		} else if (args.admins) {
 			exportType = "admins";
