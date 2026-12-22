@@ -177,6 +177,7 @@ function TransferModal(props: TransferModalProps) {
 		>
 			<Form
 				form={form}
+				clearOnDestroy
 				labelCol={{ span: 6 }}
 				wrapperCol={{ span: 18 }}
 				initialValues={{ transferredName: single?.name, copy: !single && canCopy }}

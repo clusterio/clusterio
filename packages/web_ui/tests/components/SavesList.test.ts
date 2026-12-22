@@ -309,6 +309,27 @@ t.test("components/SavesList", async t1 => {
 			]);
 			t3.ok(getByText("1 selected"));
 		});
+		t2.test("transfer starts over when the selection changed", async t3 => {
+			const { dialog, select, sendTo } = await setupSaves(t3);
+			sendTo.reply(lib.InstanceTransferSaveRequest, request => request.targetName);
+			select("alpha.zip");
+			await press(screen, "Transfer");
+			await press(dialog(), "Cancel");
+
+			select("beta.zip");
+			select("alpha.zip");
+			await press(screen, "Transfer");
+			t3.equal((dialog().getByLabelText("Transferred name") as HTMLInputElement).value, "beta.zip");
+			await press(dialog(), "Cancel");
+
+			select("alpha.zip");
+			await press(screen, "Transfer");
+			await chooseOption(dialog().getByLabelText("Target Instance"), "Vulcanus");
+			await press(dialog(), "Transfer");
+			t3.strictSame(transfers(sendTo).sort(), [
+				["alpha.zip", 2, "alpha.zip", true], ["beta.zip", 2, "beta.zip", true],
+			]);
+		});
 		t2.test("only offers what the account may do", async t3 => {
 			const { getAllByRole, select } = await setupSaves(t3, { permissions: ["core.instance.save.delete"] });
 			select("beta.zip");
