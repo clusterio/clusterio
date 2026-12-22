@@ -37,7 +37,7 @@ function CreateUserButton() {
 
 		await control.send(new lib.UserCreateRequest(values.userName));
 		setOpen(false);
-		navigate(`/users/${values.userName}/view`);
+		navigate(`/users/${encodeURIComponent(values.userName)}/view`);
 	}
 
 	return <>

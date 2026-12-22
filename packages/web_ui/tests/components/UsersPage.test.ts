@@ -95,6 +95,12 @@ t.test("components/UsersPage", async t1 => {
 			t3.strictSame(sendTo.of(lib.UserCreateRequest), [new lib.UserCreateRequest("Bob")]);
 			t3.equal(location(), "/users/Bob/view");
 		});
+		t2.test("opens users with special characters in their name", async t3 => {
+			const { create, location, sendTo } = await setupCreate(t3);
+			sendTo.reply(lib.UserCreateRequest, undefined);
+			await create("#bot");
+			t3.equal(location(), "/users/%23bot/view");
+		});
 		t2.test("requires a name", async t3 => {
 			const { create, dialog, sendTo } = await setupCreate(t3);
 			await create("");

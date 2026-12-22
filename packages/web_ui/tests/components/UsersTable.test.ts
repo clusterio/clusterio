@@ -148,6 +148,17 @@ t.test("components/UsersTable", async t1 => {
 		fireEvent.click(screen.getByText("5h30s"));
 		t2.equal(location(), "/users/bob/view");
 	});
+	t1.test("opens service accounts, whose names start with #", async t2 => {
+		for (const target of ["#bot", "-"]) {
+			t2.test(target === "-" ? "row" : "name", async t3 => {
+				const { getByText, location } = await setupPage(t3, UsersTable, {}, {
+					path: "/users", updates: [new lib.UserUpdatesEvent([makeUser("#bot")])],
+				});
+				fireEvent.click(getByText(target));
+				t3.equal(location(), "/users/%23bot/view");
+			});
+		}
+	});
 	t1.test("opens a role when its tag is clicked", async t2 => {
 		const { location } = await setupTable(t2);
 		fireEvent.click(screen.getAllByText("Player")[1]);

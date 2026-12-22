@@ -96,7 +96,7 @@ export default function UsersTable(
 			key: "name",
 			className: "table-link-cell",
 			render: (_: any, user: lib.UserDetails) => (
-				<Link to={`/users/${user.name}/view`} style={{ color: "inherit" }}>
+				<Link to={`/users/${encodeURIComponent(user.name)}/view`} style={{ color: "inherit" }}>
 					<Username user={user} withStatus />
 				</Link>
 			),
@@ -203,7 +203,7 @@ export default function UsersTable(
 			size={size}
 			scroll={{ x: "max-content" }}
 			loading={!usersSynced || !rolesSynced}
-			onRow={(user) => rowNav(`/users/${user.name}/view`)}
+			onRow={(user) => rowNav(`/users/${encodeURIComponent(user.name)}/view`)}
 		/>
 	);
 }
