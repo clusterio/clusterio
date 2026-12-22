@@ -537,7 +537,10 @@ function computeTreeData(
 								size="small"
 								onClick={() => {
 									let propName = form.getFieldValue(`${newPropPath}.name`);
-									let propValue = form.getFieldValue(`${newPropPath}.value`);
+									let propValue = form.getFieldValue(`${newPropPath}.value`) ?? "";
+									if (!propName) {
+										return;
+									}
 									if (!value || !Object.prototype.hasOwnProperty.call(value, propName)) {
 										let newConfig = ConfigClass.fromJSON(config!.toJSON(), "control");
 										(newConfig as lib.Config<any>).setProp(fieldName, propName, null);
@@ -551,7 +554,8 @@ function computeTreeData(
 										[`${newPropPath}.value`]: "",
 										[propPath]: propValue,
 									});
-									form.validateFields([propPath]);
+									// The field shows the error
+									form.validateFields([propPath]).catch(() => {});
 									onValuesChange({ [propPath]: propValue });
 								}}
 							>

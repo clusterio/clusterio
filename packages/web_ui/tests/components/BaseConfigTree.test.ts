@@ -284,6 +284,21 @@ t.test("components/BaseConfigTree", async t1 => {
 			await tree.click("Apply");
 			t3.strictSame(tree.stored.get("map.sizes"), { min: 7 });
 		});
+		t2.test("does nothing without a name", async t3 => {
+			const tree = await setupTree(t3, { "map.sizes": { min: 1 } });
+			await addProp(tree, undefined, "7");
+			t3.notOk(tree.page.queryByLabelText("\"undefined\""));
+			await addProp(tree, "");
+			t3.notOk(tree.page.queryByLabelText("\"\""));
+			t3.equal(tree.button("Apply").disabled, true);
+		});
+		t2.test("removes an existing property if there is no value", async t3 => {
+			const tree = await setupTree(t3, { "map.sizes": { min: 1 } });
+			await addProp(tree, "min");
+			t3.ok(await tree.page.findByText("Will be removed"));
+			await tree.click("Apply");
+			t3.strictSame(tree.stored.get("map.sizes"), {});
+		});
 		t2.test("works on a field that is not set", async t3 => {
 			const tree = await setupTree(t3);
 			const other = tree.page.getAllByRole("button", { name: "Add" })[1];
