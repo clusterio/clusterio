@@ -1,17 +1,10 @@
 import fs from "node:fs/promises";
-import events from "events";
 import path from "path";
-import os from "os";
-import child_process from "child_process";
-import stream from "stream";
-import util from "util";
 
 import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
-import { errorToJson, print } from "./command_ops.js";
-import { serializedConfigToString, getEditor, configToKeyVal, printConfig } from "./config_ops.js";
-
-const finished = util.promisify(stream.finished);
+import { errorToJson, parseExchangeString, print } from "./command_ops.js";
+import { editConfig, printConfig } from "./config_ops.js";
 
 export const instanceCommands = new lib.CommandTree({
 	name: "instance", alias: ["i"], description: "Instance management",
@@ -189,51 +182,9 @@ instanceConfigCommands.add(new lib.Command({
 	handler: async function(args: { instance: string, editor: string }, ctl: Ctl) {
 		let instanceId = await lib.resolveInstance(ctl, args.instance);
 		let config = await ctl.send(new lib.InstanceConfigGetRequest(instanceId));
-		let tmpFile = await lib.getTempFile("ctl-", "-tmp", os.tmpdir());
-		let editor = await getEditor(args.editor);
-		if (editor === undefined) {
-			throw new lib.CommandError(`No editor avalible. Checked CLI input, EDITOR and VISUAL env vars
-							  Try "ctl instance config edit <editor of choice>"`);
-		}
-		let allConfigElements = serializedConfigToString(config, lib.InstanceConfig);
-		await fs.writeFile(tmpFile, allConfigElements);
-		let editorSpawn = child_process.spawn(editor, [tmpFile], {
-			stdio: "inherit",
-			detached: false,
-		});
-		editorSpawn.on("data", (data) => {
-			process.stdout.pipe(data);
-		});
-		await events.once(editorSpawn, "exit");
-		const data = await fs.readFile(tmpFile, "utf8");
-		const final = await configToKeyVal(data);
-		const original = await configToKeyVal(allConfigElements);
-		for (let index in final) {
-			// Unchanged fields are skipped so they keep inheriting from the template
-			if (index in final && final[index] !== original[index]) {
-				try {
-					await ctl.send(new lib.InstanceConfigSetFieldRequest(
-						instanceId,
-						index,
-						final[index],
-					));
-				} catch (err: any) {
-					// If the string is empty, it's better to just print "" instead of nothing
-					ctl.logger.error(
-						`Attempt to set ${index} to ${final[index] || String(null)} failed; ` +
-						`set back to previous value: ${err.message}`
-					);
-				}
-			}
-		}
-		try {
-			await fs.unlink(tmpFile);
-		} catch (err) {
-			ctl.logger.warn(
-				`Temporary file ${tmpFile} could not be deleted. ` +
-				"This is not fatal, but they may build up over time if the issue persists."
-			);
-		}
+		await editConfig(ctl, config, lib.InstanceConfig, args.editor, (field, value) => (
+			ctl.send(new lib.InstanceConfigSetFieldRequest(instanceId, field, value))
+		));
 	},
 }));
 instanceCommands.add(instanceConfigCommands);
@@ -257,7 +208,7 @@ async function loadMapSettings(
 	let mapGenSettings;
 	let mapSettings;
 	if (args.mapExchangeString) {
-		let parsed = lib.readMapExchangeString(args.mapExchangeString);
+		let parsed = parseExchangeString(args.mapExchangeString);
 		mapGenSettings = parsed.map_gen_settings;
 		mapSettings = parsed.map_settings;
 	}

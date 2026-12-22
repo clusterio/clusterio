@@ -1,5 +1,7 @@
 import asTableModule from "as-table";
 
+import * as lib from "@clusterio/lib";
+
 export function print(...content: any) {
 	// eslint-disable-next-line no-console
 	console.log(...content);
@@ -13,6 +15,15 @@ function formatCell(value: unknown) {
 }
 
 export const asTable = asTableModule.configure({ delimiter: " | ", print: formatCell });
+
+/** Read a map exchange string given on the command line */
+export function parseExchangeString(exchangeString: string) {
+	try {
+		return lib.readMapExchangeString(exchangeString);
+	} catch (err: any) {
+		throw new lib.CommandError(err.message);
+	}
+}
 
 /** Copy of object with only the given fields, or all of them if fields includes "all" */
 export function pickFields(object: object, fields: string[]) {

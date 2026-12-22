@@ -1,3 +1,8 @@
+import child_process from "node:child_process";
+import events from "node:events";
+import fs from "node:fs/promises";
+import os from "node:os";
+
 import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { print } from "./command_ops.js";
@@ -51,6 +56,69 @@ export function serializedConfigToString(
 		allConfigElements += `# ${def.description ?? "No description found"}\n${name} = ${value}\n\n`;
 	}
 	return allConfigElements;
+}
+
+/**
+ * Open a config in an editor and set the fields that were changed
+ *
+ * @param ctl - Ctl to log failures to.
+ * @param config - Config to edit.
+ * @param configClass - Class of the config.
+ * @param argsEditor - Editor given on the command line, empty to use EDITOR or VISUAL.
+ * @param setField - Sends a changed field.
+ */
+export async function editConfig(
+	ctl: Ctl,
+	config: lib.ConfigSchema,
+	configClass: Parameters<typeof serializedConfigToString>[1],
+	argsEditor: string,
+	setField: (field: string, value: string) => Promise<unknown>,
+) {
+	const editor = await getEditor(argsEditor);
+	if (editor === undefined) {
+		throw new lib.CommandError(
+			"No editor available, pass one to the command or set the EDITOR or VISUAL environment variable"
+		);
+	}
+
+	const tmpFile = await lib.getTempFile("ctl-", "-tmp", os.tmpdir());
+	const serialized = serializedConfigToString(config, configClass);
+	await fs.writeFile(tmpFile, serialized);
+	let edited: string;
+	try {
+		try {
+			await events.once(child_process.spawn(editor, [tmpFile], { stdio: "inherit" }), "exit");
+		} catch (err: any) {
+			throw new lib.CommandError(`Failed to start editor ${editor}: ${err.message}`);
+		}
+		edited = await fs.readFile(tmpFile, "utf8");
+	} finally {
+		try {
+			await fs.unlink(tmpFile);
+		} catch (err) {
+			ctl.logger.warn(
+				`Temporary file ${tmpFile} could not be deleted. ` +
+				"This is not fatal, but they may build up over time if the issue persists."
+			);
+		}
+	}
+
+	const original = await configToKeyVal(serialized);
+	for (const [field, value] of Object.entries(await configToKeyVal(edited))) {
+		// Setting an unchanged field stops it from inheriting from the template of the instance
+		if (value === original[field]) {
+			continue;
+		}
+		try {
+			await setField(field, value);
+		} catch (err: any) {
+			// If the string is empty, it's better to just print "null" instead of nothing
+			ctl.logger.error(
+				`Attempt to set ${field} to ${value || String(null)} failed; ` +
+				`set back to previous value: ${err.message}`
+			);
+		}
+	}
 }
 
 /** Print config fields as `name value` lines, or as an object in json mode */
