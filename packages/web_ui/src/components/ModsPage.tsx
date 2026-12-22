@@ -38,9 +38,6 @@ function ImportModPackButton() {
 	let navigate = useNavigate();
 	let [open, setOpen] = useState(false);
 	let [form] = Form.useForm();
-	function close() {
-		setOpen(false);
-	}
 	return <>
 		<Button icon={<ImportOutlined />} onClick={() => { setOpen(true); }}>Import string</Button>
 		<Modal
@@ -89,9 +86,6 @@ function CreateModPackButton() {
 	let navigate = useNavigate();
 	let [open, setOpen] = useState(false);
 	let [form] = Form.useForm();
-	function close() {
-		setOpen(false);
-	}
 	return <>
 		<Button type="primary" icon={<PlusOutlined />} onClick={() => { setOpen(true); }}>Create</Button>
 		<Modal
@@ -180,35 +174,33 @@ function SearchModsButton() {
 	const handleControllerDownload = (
 		modName: string,
 		modTitle: string | undefined,
-		modVersion: lib.SourceVersion | undefined,
+		modVersion: lib.SourceVersion,
 		portalFactorioVersion: lib.MajorMinorVersion,
 	) => {
-		if (modVersion) {
-			control.send(
-				new lib.ModPortalDownloadRequest(
-					[{
-						name: modName,
-						version: new lib.ModVersionEquality("=", lib.normaliseSourceVersion(modVersion)),
-					}],
-					portalFactorioVersion
-				)
-			).then(() => {
-				notification.success({
-					message: "Download complete",
-					description: `${modTitle || modName} v${
-						modVersion
-					} has been downloaded to the controller.`,
-				});
-			}).catch(
-				notifyErrorHandler("Error starting mod download")
-			);
-		}
+		control.send(
+			new lib.ModPortalDownloadRequest(
+				[{
+					name: modName,
+					version: new lib.ModVersionEquality("=", lib.normaliseSourceVersion(modVersion)),
+				}],
+				portalFactorioVersion
+			)
+		).then(() => {
+			notification.success({
+				message: "Download complete",
+				description: `${modTitle || modName} v${
+					modVersion
+				} has been downloaded to the controller.`,
+			});
+		}).catch(
+			notifyErrorHandler("Error starting mod download")
+		);
 	};
 
 	// Fetch all mods from backend when modal opens or version changes
 	useEffect(() => {
-		if (!open || !factorioVersion) {
-			setAllMods([]); // Clear mods if modal closed or no version
+		if (!open) {
+			setAllMods([]); // Clear mods if modal closed
 			return;
 		}
 
@@ -218,9 +210,9 @@ function SearchModsButton() {
 
 		control.send(
 			new lib.ModPortalGetAllRequest(factorioVersion)
-		).then((response: any) => {
+		).then(response => {
 			if (canceled) { return; }
-			setAllMods(response.mods || []);
+			setAllMods(response.mods);
 			setLoading(false);
 		}).catch(err => {
 			if (canceled) { return; }
@@ -250,23 +242,19 @@ function SearchModsButton() {
 		}
 
 		// Apply sorting
-		if (sort && sortOrder) {
-			filtered = [...filtered].sort((a, b) => {
-				let aValue: any = a[sort as keyof ModPortalModType] ?? "";
-				let bValue: any = b[sort as keyof ModPortalModType] ?? "";
+		filtered = [...filtered].sort((a, b) => {
+			// Handle specific types if necessary (e.g., numbers, dates)
+			if (sort === "downloads_count") {
+				return sortOrder === "asc"
+					? a.downloads_count - b.downloads_count
+					: b.downloads_count - a.downloads_count;
+			}
 
-				// Handle specific types if necessary (e.g., numbers, dates)
-				if (sort === "downloads_count") {
-					aValue = a.downloads_count ?? 0;
-					bValue = b.downloads_count ?? 0;
-					return sortOrder === "asc" ? aValue - bValue : bValue - aValue;
-				}
-
-				// Default string comparison
-				const comparison = strcmp(String(aValue), String(bValue));
-				return sortOrder === "asc" ? comparison : -comparison;
-			});
-		}
+			// Default string comparison
+			const key = sort as keyof ModPortalModType;
+			const comparison = strcmp(String(a[key]), String(b[key]));
+			return sortOrder === "asc" ? comparison : -comparison;
+		});
 
 		// Apply pagination
 		const startIndex = (page - 1) * pageSize;
@@ -399,23 +387,17 @@ function SearchModsButton() {
 				expandable={{
 					expandedRowRender: record => (
 						<div>
-							<p><strong>Summary:</strong> {record.summary ?? "N/A"}</p>
-							<p><strong>Downloads:</strong> {record.downloads_count?.toLocaleString() ?? "N/A"}</p>
+							<p><strong>Summary:</strong> {record.summary}</p>
+							<p><strong>Downloads:</strong> {record.downloads_count.toLocaleString()}</p>
 							<p><strong>Latest Release:</strong></p>
 							{record.latest_release ? (
 								<ul>
-									<li>Version: {record.latest_release.version ?? "N/A"}</li>
+									<li>Version: {record.latest_release.version}</li>
 									<li>
-										Factorio Version: {
-											record.latest_release.info_json?.factorio_version ?? "N/A"
-										}
+										Factorio Version: {record.latest_release.info_json.factorio_version}
 									</li>
 									<li>
-										Released: {
-											record.latest_release.released_at
-												? new Date(record.latest_release.released_at).toLocaleString()
-												: "N/A"
-										}
+										Released: {new Date(record.latest_release.released_at).toLocaleString()}
 									</li>
 								</ul>
 							) : <p>No release information available.</p>}
@@ -429,7 +411,6 @@ function SearchModsButton() {
 											factorioVersion
 										);
 									}}
-									disabled={!record.latest_release?.version}
 								>
 									Download Latest Version
 								</Button>
@@ -466,7 +447,7 @@ function SearchModsButton() {
 						sorter: true,
 						sortOrder: getColumnSortOrder("downloads_count"),
 						align: "right",
-						render: (count) => count?.toLocaleString() ?? "N/A",
+						render: (count) => count.toLocaleString(),
 					},
 					{
 						title: "Latest Version",
@@ -498,7 +479,6 @@ function SearchModsButton() {
 										<Button
 											type="text"
 											icon={<DownloadOutlined />}
-											disabled={!record.latest_release.version}
 											onClick={() => {
 												handleControllerDownload(
 													record.name,

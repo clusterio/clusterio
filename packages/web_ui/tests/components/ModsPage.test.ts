@@ -370,6 +370,14 @@ t.test("components/ModsPage", async t1 => {
 			fireEvent.click(dialog.getAllByRole("button", { name: "download" })[0]);
 			t3.strictSame(await waitForNotifications(), ["Error starting mod downloadOops"]);
 		});
+		t2.test("names mods without a title by their name", async t3 => {
+			const { dialog, sendTo } = await setupSearch(t3, [{ ...portalMods[0], title: "" }]);
+			sendTo.reply(lib.ModPortalDownloadRequest, []);
+			fireEvent.click(dialog.getByRole("button", { name: "download" }));
+			t3.strictSame(await waitForNotifications(), [
+				"Download completezoo v1.2.3 has been downloaded to the controller.",
+			]);
+		});
 		t2.test("can't download without permission", async t3 => {
 			const { dialog } = await setupSearch(t3, portalMods, { permissions: ["core.mod.search_portal"] });
 			fireEvent.click(dialog.getAllByRole("button", { name: "Expand row" })[0]);
