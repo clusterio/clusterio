@@ -265,9 +265,7 @@ function InstanceButtons(props: { instance: lib.InstanceDetails }) {
 		<Button
 			onClick={() => {
 				const address = instancePublicAddress(instance, host);
-				if (address) {
-					window.location.href = `steam://run/427520//--mp-connect=${address}`;
-				}
+				window.location.href = `steam://run/427520//--mp-connect=${address}`;
 			}}
 			disabled={instance.status !== "running" || !instancePublicAddress(instance, host)}
 		>
@@ -313,7 +311,7 @@ export default function InstanceViewPage() {
 
 	return <PageLayout nav={nav}>
 		<PageHeader
-			title={instance.name ?? ""}
+			title={instance.name}
 			status={instance.isTemplate
 				? <Tag color="purple">Template</Tag>
 				: <InstanceStatusTag status={instance.status} />}
@@ -340,7 +338,7 @@ export default function InstanceViewPage() {
 					&& <Flex align="center" gap="middle">
 						<Tooltip
 							title={
-								"Game filters to in-game actions and errors: player chat, joins, leaves, etc." +
+								"Game filters to in-game actions and errors: player chat, joins, leaves, etc. " +
 								"Instance is the full unfiltered log including the engine log."
 							}
 						>
