@@ -2,6 +2,7 @@
 
 Config values are changed with the `config set` commands of clusterioctl, clusteriocontroller and clusteriohost, or from the settings pages in the web interface.
 See [Clusterioctl](/docs/clusterioctl.md) for the commands.
+To go back to the default value use `config reset <field>`, or the reset button shown next to changed values in the web interface.
 
 All values are checked against the type of the field when set.
 Some fields have additional rules on top of that, such as a number having to be greater than 0, and these are listed under the field.

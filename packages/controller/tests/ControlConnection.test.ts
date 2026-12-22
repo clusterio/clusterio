@@ -362,6 +362,35 @@ t.test("ControlConnection", async t1 => {
 		});
 	});
 
+	t1.test("handleControllerConfigResetFieldRequest()", async t2 => {
+		t2.test("resets the field from control", async t3 => {
+			const { controller, peer } = setup(t3, { config: { "controller.name": "Mine" } });
+			const changes: unknown[] = [];
+			controller.config.on("fieldChanged", (...args) => changes.push(args));
+			await peer.send(new lib.ControllerConfigResetFieldRequest("controller.name"));
+			t3.same(changes, [["controller.name", "Your Cluster", "Mine"]]);
+			await t3.rejects(
+				peer.send(new lib.ControllerConfigResetFieldRequest("controller.auth_secret")),
+				{ message: "Field 'controller.auth_secret' is not accessible from control" },
+			);
+		});
+		t2.test("resets the property from control", async t3 => {
+			const { controller, connection } = setup(t3);
+			const calls = interceptCalls(t3, controller.config, "resetProp");
+			await connection.handleControllerConfigResetFieldRequest(
+				new lib.ControllerConfigResetFieldRequest("controller.name", "a"),
+			);
+			t3.same(calls.calls, [["controller.name", "a", "control"]]);
+		});
+		t2.test("requires permission to update the config", async t3 => {
+			const { peer } = setup(t3, { permissions: ["core.controller.get_config"] });
+			await t3.rejects(
+				peer.send(new lib.ControllerConfigResetFieldRequest("controller.name")),
+				{ message: "Permission denied" },
+			);
+		});
+	});
+
 	t1.test("handleHostRevokeRequest()", async t2 => {
 		t2.test("revokes the host in the name of the user", async t3 => {
 			const { controller, connection, audits } = setup(t3);
@@ -688,6 +717,95 @@ t.test("ControlConnection", async t1 => {
 				connection.handleInstanceConfigSetPropRequest(setProp(1, "instance.id", "x", 1)),
 				new lib.ValidationError("Setting instance.id is not supported"),
 			);
+		});
+	});
+
+	t1.test("handleInstanceConfigResetFieldRequest()", async t2 => {
+		const reset = (id: number, field: string, prop?: string) => (
+			new lib.InstanceConfigResetFieldRequest(id, field, prop)
+		);
+		t2.test("notifies like setting the default does", async t3 => {
+			const { controller, connection } = setup(t3);
+			const instance = await controller.instances.createInstance(
+				new lib.InstanceConfig("controller", { "instance.id": 1 }),
+			);
+			const hooks: unknown[] = [];
+			controller.hooks.instanceConfigFieldChanged.attach("test", async (_instance, ...args) => {
+				hooks.push(args);
+			});
+			const updates = t3.capture(controller, "instanceConfigUpdated");
+			for (const request of [
+				() => connection.handleInstanceConfigSetFieldRequest(
+					new lib.InstanceConfigSetFieldRequest(1, "factorio.shutdown_timeout", "300"),
+				),
+				() => connection.handleInstanceConfigResetFieldRequest(reset(1, "factorio.shutdown_timeout")),
+			]) {
+				instance.config.set("factorio.shutdown_timeout", 5);
+				await settle();
+				hooks.length = 0;
+				await request();
+				await settle();
+				t3.same(hooks, [["factorio.shutdown_timeout", 300, 5]]);
+				t3.equal(updates().length, 1);
+			}
+		});
+		t2.test("resets factorio.settings to those of a new instance", async t3 => {
+			const { controller, connection } = setup(t3);
+			await addTemplate(controller);
+			const config = controller.instances.get(1)!.config;
+			const created = config.get("factorio.settings");
+			config.set("factorio.settings", { name: "Mine", max_players: 3, extra: 1 });
+			await connection.handleInstanceConfigResetFieldRequest(reset(1, "factorio.settings", "name"));
+			t3.same(config.get("factorio.settings"), { name: "Your Cluster - template", max_players: 3, extra: 1 });
+			await connection.handleInstanceConfigResetFieldRequest(reset(1, "factorio.settings", "extra"));
+			t3.same(config.get("factorio.settings"), { name: "Your Cluster - template", max_players: 3 });
+			await connection.handleInstanceConfigResetFieldRequest(reset(1, "factorio.settings"));
+			t3.same(config.get("factorio.settings"), created);
+		});
+		t2.test("stops inheriting what is reset", async t3 => {
+			const { controller, connection } = setup(t3);
+			await addTemplate(controller);
+			await connection.handleInstanceConfigResetFieldRequest(reset(2, "factorio.version"));
+			await connection.handleInstanceConfigResetFieldRequest(reset(2, "factorio.settings", "max_players"));
+			const config = controller.instances.get(2)!.config;
+			t3.equal(config.get("factorio.version"), "latest");
+			t3.equal(config.isInherited("factorio.version"), false);
+			t3.equal(config.isInherited("factorio.settings", "max_players"), false);
+			t3.equal(config.isInherited("factorio.settings", "auto_pause"), true);
+		});
+		t2.test("unlinks from the template by resetting template_id", async t3 => {
+			const { controller, connection } = setup(t3);
+			await addTemplate(controller);
+			await connection.handleInstanceConfigResetFieldRequest(reset(2, "instance.template_id"));
+			t3.equal(controller.instances.get(2)!.config.get("instance.template_id"), null);
+		});
+		t2.test("rejects resetting is_template while others inherit from it", async t3 => {
+			const { controller, connection } = setup(t3);
+			await addTemplate(controller);
+			await t3.rejects(
+				connection.handleInstanceConfigResetFieldRequest(reset(1, "instance.is_template")),
+				new lib.ConflictError("Instance is the template of 1 other instance(s)"),
+			);
+			t3.equal(controller.instances.get(1)!.config.get("instance.is_template"), true);
+		});
+		t2.test("rejects a property of a null field", async t3 => {
+			const { controller, connection } = setup(t3);
+			addInstance(controller, 1);
+			await t3.rejects(
+				connection.handleInstanceConfigResetFieldRequest(reset(1, "factorio.game_port", "a")),
+				new lib.InvalidValueError("Cannot set property on non-object field 'factorio.game_port'"),
+			);
+		});
+		t2.test("rejects instance.id and instance.assigned_host", async t3 => {
+			const { controller, connection } = setup(t3);
+			addInstance(controller, 1);
+			for (const field of ["instance.id", "instance.assigned_host"]) {
+				await t3.rejects(
+					connection.handleInstanceConfigResetFieldRequest(reset(1, field)),
+					{ name: "ValidationError" },
+					field,
+				);
+			}
 		});
 	});
 

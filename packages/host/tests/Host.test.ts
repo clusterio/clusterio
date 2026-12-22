@@ -581,6 +581,32 @@ t.test("Host", async t1 => {
 		});
 	});
 
+	t1.test("handleHostConfigResetFieldRequest()", async t2 => {
+		const reset = (field: string, prop?: string) => new lib.HostConfigResetFieldRequest(field, prop);
+		t2.test("resets the field", async t3 => {
+			const { host } = setupHost(t3);
+			host.config.set("host.name", "renamed");
+			await host.handleHostConfigResetFieldRequest(reset("host.name"));
+			t3.equal(host.config.get("host.name"), "New Host");
+		});
+		t2.test("resets only the property given", async t3 => {
+			const { host } = setupHost(t3);
+			host.config.set(pluginField("taph_host.object"), { a: 1, b: 2 } as never);
+			await host.handleHostConfigResetFieldRequest(reset("taph_host.object", "a"));
+			t3.same(host.config.get(pluginField("taph_host.object")), { b: 2 });
+		});
+		t2.test("rejects host.id and fields control can't write", async t3 => {
+			const { host } = setupHost(t3);
+			await t3.rejects(
+				host.handleHostConfigResetFieldRequest(reset("host.id")),
+				new lib.ConflictError("Setting 'host.id' while host is running is not supported"),
+			);
+			await t3.rejects(
+				host.handleHostConfigResetFieldRequest(reset("host.controller_token")), { name: "InvalidAccessError" },
+			);
+		});
+	});
+
 	t1.test("handleSyncUserListsEvent()", async t2 => {
 		/** Host with the given lists and its broadcasts to instances recorded */
 		function setupLists(tt: Test, admins: string[], bans: [string, string][], whitelisted: string[]) {

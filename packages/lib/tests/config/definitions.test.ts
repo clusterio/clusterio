@@ -95,6 +95,12 @@ t.test("HostConfig", async t1 => {
 });
 
 t.test("InstanceConfig", async t1 => {
+	t1.test("getDefault()", async t2 => {
+		const config = new lib.InstanceConfig("controller");
+		t2.strictSame(config.getDefault("factorio.settings"), lib.InstanceConfig.defaultFactorioSettings);
+		t2.equal(config.getDefault("factorio.shutdown_timeout"), 300);
+	});
+
 	t1.test("factorio.sync_adminlist", async t2 => {
 		t2.test("is converted from true to enabled", async t3 => {
 			const config = new lib.InstanceConfig("controller", { "factorio.sync_adminlist": true });

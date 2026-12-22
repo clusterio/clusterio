@@ -589,6 +589,30 @@ export class InstanceConfig extends classes.Config<InstanceConfigFields> {
 		"factorio.game_port", "factorio.rcon_port", "factorio.rcon_password", "factorio.lua_udp_port",
 	];
 
+	/** Settings new instances are created with, the controller adds the name and description */
+	static defaultFactorioSettings = {
+		tags: ["clusterio"],
+		max_players: 0,
+		visibility: { public: true, lan: true },
+		game_password: "",
+		require_user_verification: true,
+		max_upload_in_kilobytes_per_second: 0,
+		max_upload_slots: 5,
+		ignore_player_limit_for_returning_players: false,
+		allow_commands: "admins-only",
+		autosave_interval: 10,
+		autosave_slots: 5,
+		afk_autokick_interval: 0,
+		auto_pause: false,
+		only_admins_can_pause_the_game: true,
+		autosave_only_on_server: true,
+		non_blocking_saving: false,
+	};
+
+	protected _defaultValue(name: string, def: classes.FieldDefinition) {
+		return name === "factorio.settings" ? InstanceConfig.defaultFactorioSettings : super._defaultValue(name, def);
+	}
+
 	/** True if the field can take its value from a template */
 	static isInheritable(name: string) {
 		const def = this.fieldDefinitions[name as keyof InstanceConfigFields];
@@ -813,7 +837,7 @@ export class InstanceConfig extends classes.Config<InstanceConfigFields> {
 				"require_user_verification", "tags", "visibility",
 			],
 			type: "object",
-			initialValue: {}, // See create instance handler in controller.
+			initialValue: {}, // See defaultFactorioSettings
 			// TODO extendedValidation, we could check keys and types here if we wanted
 		},
 		"factorio.verbose_logging": {

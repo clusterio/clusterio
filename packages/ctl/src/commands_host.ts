@@ -217,6 +217,22 @@ hostConfigCommands.add(new lib.Command({
 }));
 
 hostConfigCommands.add(new lib.Command({
+	definition: [
+		"reset <host> <field> [prop]",
+		"Set field or property in host config to its default value",
+		(yargs) => {
+			yargs.positional("host", { describe: "Host to reset config on", type: "string" });
+			yargs.positional("field", { describe: "Field to reset", type: "string" });
+			yargs.positional("prop", { describe: "Property of object field to reset", type: "string" });
+		},
+	],
+	handler: async function(args: { host: string, field: string, prop?: string }, ctl: Ctl) {
+		const hostId = await lib.resolveHost(ctl, args.host);
+		await ctl.sendTo({ hostId }, new lib.HostConfigResetFieldRequest(args.field, args.prop));
+	},
+}));
+
+hostConfigCommands.add(new lib.Command({
 	definition: ["edit <host> [editor]", "Edit host configuration", (yargs) => {
 		yargs.positional("host", { describe: "Host to set config on", type: "string" });
 		yargs.positional("editor", {

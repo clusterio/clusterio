@@ -4,7 +4,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import * as lib from "@clusterio/lib";
-import { InstanceManager } from "@clusterio/controller";
 import { FactorioServer, _getFactorioVersion } from "../../packages/host/dist/node/src/server.js";
 
 import { factorioDir, requiresFactorio } from "./index.js";
@@ -92,7 +91,7 @@ describe("Integration of host/src/server", function() {
 			});
 
 			it("aligns with the default settings in Clusterio", async function() {
-				const unusedDefaultKeys = new Set(Object.keys(InstanceManager.DefaultFactorioSettings));
+				const unusedDefaultKeys = new Set(Object.keys(lib.InstanceConfig.defaultFactorioSettings));
 
 				for (const key of Object.keys(settings)) {
 					unusedDefaultKeys.delete(key);

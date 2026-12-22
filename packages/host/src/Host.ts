@@ -489,6 +489,7 @@ export default class Host extends lib.Link {
 		this.handle(lib.HostConfigSetRequest, this.handleHostConfigSetRequest.bind(this));
 		this.handle(lib.HostConfigSetFieldRequest, this.handleHostConfigSetFieldRequest.bind(this));
 		this.handle(lib.HostConfigSetPropRequest, this.handleHostConfigSetPropRequest.bind(this));
+		this.handle(lib.HostConfigResetFieldRequest, this.handleHostConfigResetFieldRequest.bind(this));
 		this.handle(lib.HostMetricsRequest, this.handleHostMetricsRequest.bind(this));
 		this.handle(lib.SyncUserListsEvent, this.handleSyncUserListsEvent.bind(this));
 		this.handle(lib.SystemInfoRequest, this.handleSystemInfoRequest.bind(this));
@@ -631,6 +632,16 @@ export default class Host extends lib.Link {
 		let { field, prop, value } = request;
 		Host.validateHostConfigSetField(field);
 		this.config.setProp(field as keyof lib.HostConfigFields, prop, value, "control");
+	}
+
+	async handleHostConfigResetFieldRequest(request: lib.HostConfigResetFieldRequest) {
+		const field = request.field as keyof lib.HostConfigFields;
+		Host.validateHostConfigSetField(field);
+		if (request.prop !== undefined) {
+			this.config.resetProp(field, request.prop, "control");
+		} else {
+			this.config.reset(field, "control");
+		}
 	}
 
 	async handleSyncUserListsEvent(event: lib.SyncUserListsEvent) {

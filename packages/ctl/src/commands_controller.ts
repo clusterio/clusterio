@@ -106,6 +106,20 @@ controllerConfigCommands.add(new lib.Command({
 	},
 }));
 controllerConfigCommands.add(new lib.Command({
+	definition: [
+		"reset <field> [prop]",
+		"Set field or property in controller config to its default value",
+		(yargs) => {
+			yargs.positional("field", { describe: "Field to reset", type: "string" });
+			yargs.positional("prop", { describe: "Property of object field to reset", type: "string" });
+		},
+	],
+	handler: async function(args: { field: string, prop?: string }, ctl: Ctl) {
+		await ctl.send(new lib.ControllerConfigResetFieldRequest(args.field, args.prop));
+	},
+}));
+
+controllerConfigCommands.add(new lib.Command({
 	definition: ["edit [editor]", "Edit controller configuration", (yargs) => {
 		yargs.positional("editor", {
 			describe: "Editor to use",

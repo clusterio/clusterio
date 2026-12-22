@@ -121,6 +121,29 @@ export class ControllerConfigSetPropRequest {
 	}
 }
 
+/** Set a field, or one property of an object field, to its default value */
+export class ControllerConfigResetFieldRequest {
+	declare ["constructor"]: typeof ControllerConfigResetFieldRequest;
+	static type = "request" as const;
+	static src = "control" as const;
+	static dst = "controller" as const;
+	static permission = "core.controller.update_config" as const;
+
+	constructor(
+		public field: string,
+		public prop?: string,
+	) { }
+
+	static jsonSchema = Type.Object({
+		"field": Type.String(),
+		"prop": Type.Optional(Type.String()),
+	});
+
+	static fromJSON(json: Static<typeof this.jsonSchema>) {
+		return new this(json.field, json.prop);
+	}
+}
+
 export class HostPairingListRequest {
 	declare ["constructor"]: typeof HostPairingListRequest;
 	static type = "request" as const;

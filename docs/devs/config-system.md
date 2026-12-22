@@ -119,6 +119,9 @@ E.g.:
 The set method also takes an extra argument, which is the value to set the field to.
 If the value is not valid this will throw an InvalidValueError exception, if the field doesn't exist it will throw an InvalidFieldError exception.
 
+The `reset` method sets a field to its default value, which `getDefault` returns without changing the field.
+Like `set` it checks access, runs validators and emits `fieldChanged`.
+
 
 ## Config Lifecycle
 

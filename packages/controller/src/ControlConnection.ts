@@ -82,6 +82,7 @@ export default class ControlConnection extends BaseConnection {
 		this.handle(lib.ControllerConfigSetRequest, this.handleControllerConfigSetRequest.bind(this));
 		this.handle(lib.ControllerConfigSetFieldRequest, this.handleControllerConfigSetFieldRequest.bind(this));
 		this.handle(lib.ControllerConfigSetPropRequest, this.handleControllerConfigSetPropRequest.bind(this));
+		this.handle(lib.ControllerConfigResetFieldRequest, this.handleControllerConfigResetFieldRequest.bind(this));
 		this.handle(lib.HostRevokeRequest, this.handleHostRevokeRequest.bind(this));
 		this.handle(lib.HostListRequest, this.handleHostListRequest.bind(this));
 		this.handle(lib.HostPairingListRequest, this.handleHostPairingListRequest.bind(this));
@@ -95,6 +96,7 @@ export default class ControlConnection extends BaseConnection {
 		this.handle(lib.InstanceConfigSetRequest, this.handleInstanceConfigSetRequest.bind(this));
 		this.handle(lib.InstanceConfigSetFieldRequest, this.handleInstanceConfigSetFieldRequest.bind(this));
 		this.handle(lib.InstanceConfigSetPropRequest, this.handleInstanceConfigSetPropRequest.bind(this));
+		this.handle(lib.InstanceConfigResetFieldRequest, this.handleInstanceConfigResetFieldRequest.bind(this));
 		this.handle(lib.InstanceConfigInheritFieldRequest, this.handleInstanceConfigInheritFieldRequest.bind(this));
 		this.handle(lib.InstanceAssignRequest, this.handleInstanceAssignRequest.bind(this));
 		this.handle(lib.InstanceSaveDetailsListRequest, this.handleInstanceSaveDetailsListRequest.bind(this));
@@ -251,6 +253,15 @@ export default class ControlConnection extends BaseConnection {
 		this._controller.config.setProp(field as keyof lib.ControllerConfigFields, prop, value, "control");
 	}
 
+	async handleControllerConfigResetFieldRequest(request: lib.ControllerConfigResetFieldRequest) {
+		const field = request.field as keyof lib.ControllerConfigFields;
+		if (request.prop !== undefined) {
+			this._controller.config.resetProp(field, request.prop, "control");
+		} else {
+			this._controller.config.reset(field, "control");
+		}
+	}
+
 	async handleHostRevokeRequest(request: lib.HostRevokeRequest) {
 		await this._controller.hosts.revokeHost(request.hostId, this.user.name);
 	}
@@ -364,10 +375,18 @@ export default class ControlConnection extends BaseConnection {
 	async handleInstanceConfigSetFieldRequest(request: lib.InstanceConfigSetFieldRequest) {
 		const instance = this._controller.instances.getForRequest(request.instanceId);
 		const field = request.field as keyof lib.InstanceConfigFields;
+		await this.changeInstanceField(
+			instance, field, request.value, () => instance.config.set(field, request.value, "control")
+		);
+	}
+
+	private async changeInstanceField(
+		instance: InstanceRecord, field: keyof lib.InstanceConfigFields, value: any, change: () => void,
+	) {
 		ControlConnection.validateInstanceConfigSetField(field);
 		if (["instance.is_template", "instance.template_id"].includes(field)) {
 			try {
-				instance.config.stage(field, request.value, "control");
+				instance.config.stage(field, value, "control");
 				this.checkStagedInheritance(instance);
 			} finally {
 				instance.config.revertStaging();
@@ -377,7 +396,7 @@ export default class ControlConnection extends BaseConnection {
 		const inherited = instance.config.get("instance.inherited_fields");
 		this._controller.instances.overrideField(instance, field);
 		try {
-			instance.config.set(field, request.value, "control");
+			change();
 		} catch (err) {
 			instance.config.set("instance.inherited_fields", inherited);
 			throw err;
@@ -386,14 +405,41 @@ export default class ControlConnection extends BaseConnection {
 	}
 
 	async handleInstanceConfigSetPropRequest(request: lib.InstanceConfigSetPropRequest) {
-		let instance = this._controller.instances.getForRequest(request.instanceId);
-		let { field, prop, value } = request;
+		const instance = this._controller.instances.getForRequest(request.instanceId);
+		await this.changeInstanceProp(instance, request.field, request.prop, request.value);
+	}
+
+	private async changeInstanceProp(instance: InstanceRecord, field: string, prop: string, value: unknown) {
 		ControlConnection.validateInstanceConfigSetField(field);
 		instance.config.setProp(field as keyof lib.InstanceConfigFields, prop, value, "control");
 		if (value !== undefined) {
 			this._controller.instances.overrideField(instance, field, [prop]);
 		}
 		await this._controller.instanceConfigUpdated(instance);
+	}
+
+	async handleInstanceConfigResetFieldRequest(request: lib.InstanceConfigResetFieldRequest) {
+		const instance = this._controller.instances.getForRequest(request.instanceId);
+		const field = request.field as keyof lib.InstanceConfigFields;
+		// The default server name and description are only known here
+		const isSettings = field === "factorio.settings";
+		const value = isSettings
+			? this._controller.instances.defaultSettings(instance.config)
+			: instance.config.getDefault(field);
+		if (request.prop !== undefined) {
+			const props = value as Record<string, unknown> ?? {};
+			await this.changeInstanceProp(
+				instance, field, request.prop, Object.hasOwn(props, request.prop) ? props[request.prop] : undefined
+			);
+			return;
+		}
+		await this.changeInstanceField(instance, field, value, () => {
+			if (isSettings) {
+				instance.config.set("factorio.settings", value as Record<string, unknown>, "control");
+			} else {
+				instance.config.reset(field, "control");
+			}
+		});
 	}
 
 	async handleInstanceConfigInheritFieldRequest(request: lib.InstanceConfigInheritFieldRequest) {

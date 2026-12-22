@@ -961,6 +961,118 @@ t.test("Config", async t1 => {
 		});
 	});
 
+	t1.test("getDefault()", async t2 => {
+		t2.test("returns the initialValue whatever the current value is", async t3 => {
+			const config = makeConfig("controller", full);
+			for (const [name, value] of Object.entries(defaults)) {
+				t3.strictSame(config.getDefault(name), value, name);
+			}
+		});
+		t2.test("calls initialValue functions with the config", async t3 => {
+			const config = makeConfig("controller", { "test.base": 7 });
+			t3.intercept(TestConfig.fieldDefinitions["test.func"], "initialValue", {
+				value: (from: any) => from.get("test.base"),
+			});
+			t3.equal(config.getDefault("test.func"), 7);
+		});
+		t2.test("returns a copy", async t3 => {
+			const config = makeConfig();
+			(config.getDefault("beta.bar") as any).changed = true;
+			t3.strictSame(config.getDefault("beta.bar"), {});
+		});
+		t2.test("throws if the field does not exist", async t3 => {
+			t3.throws(() => makeConfig().getDefault("bar"), new lib.InvalidFieldError("No field named 'bar'"));
+		});
+	});
+
+	t1.test("reset()", async t2 => {
+		t2.test("sets every field back to its default", async t3 => {
+			const config = makeConfig("controller", full);
+			for (const name of ["test.objDependent", ...Object.keys(defaults)]) {
+				config.reset(name);
+			}
+			for (const [name, value] of Object.entries(defaults)) {
+				t3.strictSame(config.get(name), value, name);
+			}
+		});
+		t2.test("has the same effects as setting the default", async t3 => {
+			const effects = [
+				(config: TestConfig) => config.set("test.enum", "b"),
+				(config: TestConfig) => config.reset("test.enum"),
+			].map(change => {
+				const config = makeConfig("controller", { "test.enum": "a" });
+				const changes = fieldChanges(config);
+				change(config);
+				return { changes, dirty: config.dirty, restartRequired: config.restartRequired };
+			});
+			t3.strictSame(effects[1], effects[0]);
+			t3.strictSame(effects[1], {
+				changes: [["test.enum", "b", "a"]], dirty: true, restartRequired: true,
+			});
+		});
+		t2.test("does nothing when the field has its default", async t3 => {
+			const config = makeConfig();
+			const changes = fieldChanges(config);
+			config.reset("test.enum");
+			t3.strictSame(changes, []);
+			t3.equal(config.dirty, false);
+		});
+		t2.test("keeps an empty string default", async t3 => {
+			t3.intercept(TestConfig.fieldDefinitions, "test.test", {
+				value: { type: "string", optional: true, initialValue: "" }, enumerable: true,
+			});
+			const config = makeConfig("controller", { "test.test": "a" });
+			config.reset("test.test");
+			t3.equal(config.get("test.test"), "");
+		});
+		t2.test("throws if a dependent validator fails", async t3 => {
+			const config = makeConfig("controller", { "test.base": 5, "test.dependent": 6 });
+			t3.throws(() => config.reset("test.dependent"), new lib.InvalidValueError(
+				"Failed validation of test.dependent: dependent must be >= base"
+			));
+			t3.equal(config.get("test.dependent"), 6);
+		});
+		t2.test("throws if the field does not exist", async t3 => {
+			t3.throws(() => makeConfig().reset("bar"), new lib.InvalidFieldError("No field named 'bar'"));
+		});
+		t2.test("throws if the field is not accessible", async t3 => {
+			t3.throws(
+				() => makeConfig("controller").reset("test.priv", "host"),
+				new lib.InvalidAccessError("Field 'test.priv' is not accessible from host"),
+			);
+			t3.throws(
+				() => makeConfig("host").reset("test.priv", "controller"),
+				new lib.InvalidAccessError("Field 'test.priv' is not accessible from host"),
+			);
+		});
+	});
+
+	t1.test("resetProp()", async t2 => {
+		t2.test("sets a property to its default and removes others", async t3 => {
+			t3.intercept(TestConfig.fieldDefinitions["beta.bar"], "initialValue", {
+				value: () => ({ a: 1, b: { c: 2 } }),
+			});
+			const config = makeConfig("controller", { "beta.bar": { a: 5, b: 6, toString: 7 } });
+			const changes = fieldChanges(config);
+			config.resetProp("beta.bar", "b");
+			t3.strictSame(config.get("beta.bar"), { a: 5, b: { c: 2 }, toString: 7 });
+			t3.equal(changes.length, 1);
+			config.resetProp("beta.bar", "toString");
+			t3.strictSame(config.get("beta.bar"), { a: 5, b: { c: 2 } });
+		});
+		t2.test("removes the property when the default is null", async t3 => {
+			t3.intercept(TestConfig.fieldDefinitions["test.json"], "initialValue", { value: () => null });
+			const config = makeConfig("controller", { "test.json": { a: 5 } });
+			config.resetProp("test.json", "a");
+			t3.strictSame(config.get("test.json"), {});
+		});
+		t2.test("throws if the field is remotely inaccessible or not an object", async t3 => {
+			const config = makeConfig();
+			t3.throws(() => config.resetProp("test.priv", "a", "host"), { name: "InvalidAccessError" });
+			t3.throws(() => config.resetProp("test.enum", "a"), { name: "InvalidValueError" });
+		});
+	});
+
 	t1.test("staging", async t2 => {
 		t2.test("is reused until invalidated", async t3 => {
 			const config = makeConfig();

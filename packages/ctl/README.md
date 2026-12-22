@@ -100,6 +100,11 @@ If the config entry is of type object the value must be a valid JSON serializati
 See docs/configuration.md in the main repositiory for the available configuration.
 
 
+#### `config reset <config-entry>`
+
+Set a config entry to its default value.
+
+
 #### `config show <config-entry>`
 
 Shows the value for a single config entry.
