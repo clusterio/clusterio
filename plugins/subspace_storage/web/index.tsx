@@ -27,12 +27,7 @@ class StorageSubscriber {
 	}
 
 	offUpdate(callback: () => void) {
-		let index = this.callbacks.lastIndexOf(callback);
-		if (index === -1) {
-			throw new Error("callback is not registered");
-		}
-
-		this.callbacks.splice(index, 1);
+		this.callbacks.splice(this.callbacks.lastIndexOf(callback), 1);
 		if (!this.callbacks.length) {
 			this.updateSubscription();
 		}
