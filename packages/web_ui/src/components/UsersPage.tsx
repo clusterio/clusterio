@@ -398,7 +398,9 @@ export default function UsersPage() {
 						disabled={false}
 					/>}
 				{account.hasPermission("core.user.create") && <CreateUserButton />}
-				{account.hasAnyPermission("core.user.bulk_import", "core.user.bulk_export")
+				{account.hasAnyPermission(
+					"core.user.bulk_import", "core.user.bulk_export", "core.user.bulk_restore"
+				)
 					&& <BulkUserActionButton />}
 			</Space>}
 		/>

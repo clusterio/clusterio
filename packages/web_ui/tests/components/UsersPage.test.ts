@@ -137,6 +137,13 @@ t.test("components/UsersPage", async t1 => {
 			t3.equal(actions(), 1);
 			t3.ok(dialog.getByRole("radio", { name: "Export" }));
 		});
+		t2.test("can be used with only permission to restore", async t3 => {
+			const { getByRole } = await setupPage(t3, UsersPage, {}, {
+				permissions: ["core.user.bulk_restore"], updates,
+			});
+			fireEvent.click(getByRole("button", { name: "Bulk Actions" }));
+			t3.ok(getByRole("radio", { name: "Restore" }));
+		});
 		t2.test("only offers the lists the account may change", async t3 => {
 			const { dialog, setPermissions } = await setupBulkAction(t3, "Import");
 			const enabled = () => dialog.getAllByRole<HTMLInputElement>("radio")
