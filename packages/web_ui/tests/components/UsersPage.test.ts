@@ -328,5 +328,16 @@ t.test("components/UsersPage", async t1 => {
 				{ name: "admins-backup.json", text: JSON.stringify(["Old admin"], null, 2) },
 			]);
 		});
+		t2.test("does not clear the list when no file is chosen", async t3 => {
+			captureConsole(t3);
+			const { apply, dialog, sendTo } = await setupBulkAction(t3, "Restore", "Admins");
+			await apply();
+			await chooseFiles([makeFile("a.json", ["Alice"])]);
+			fireEvent.click(dialog.getByTitle("Remove file"));
+			await settlePage(3);
+			await apply();
+			t3.strictSame(sendTo.of(lib.UserBulkImportRequest), []);
+			t3.strictSame(await waitForNotifications(2), Array(2).fill("Error running restoreNo file chosen"));
+		});
 	});
 });

@@ -176,6 +176,10 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 		let backup: object | undefined;
 		const values = form.getFieldsValue();
 		const importType = restore ? values.restoreType : values.importType;
+		if (!values.fileList?.length) {
+			// Restoring an empty list would clear it for every user
+			throw new Error("No file chosen");
+		}
 		switch (importType) {
 			case "mixed": {
 				// Parse and combine multiple json types then send
