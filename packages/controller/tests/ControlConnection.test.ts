@@ -1723,6 +1723,14 @@ t.test("ControlConnection", async t1 => {
 				t3.equal(userFlags(controller, "New")[flag], true);
 				t3.equal(userFlags(controller, "Tester")[flag], false);
 			});
+			t2.test(`takes the names from a banlist for ${type}`, async t3 => {
+				const { controller, connection } = importing(t3);
+				addUser(controller, "Old");
+				await bulkImport(connection, type, [{ username: "Old", reason: "grief" }]);
+				t3.match(userFlags(controller, "Old"), { [flag]: true, banned: false });
+				await bulkImport(connection, type, [{ username: "Old", reason: "grief" }], true);
+				t3.equal(userFlags(controller, "Old")[flag], true);
+			});
 		}
 		t2.test("adds bans with and without a reason", async t3 => {
 			const { controller, connection } = importing(t3);
