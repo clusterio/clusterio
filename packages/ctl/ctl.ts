@@ -377,7 +377,7 @@ async function connectAndRun(
 			message = `Error sending request: ${err.message}`;
 
 		} else if (err instanceof lib.ServerError) {
-			message = `Error sending request:\n${err.stack ?? err.message}`;
+			message = `Error sending request:\n${err.stack}`;
 
 		} else {
 			throw err;
@@ -392,9 +392,9 @@ async function connectAndRun(
 	}
 }
 
-export function bootstrap() {
+export async function bootstrap() {
 	const logger = lib.createLogger();
-	startCtl(logger).catch(err => {
+	await startCtl(logger).catch(err => {
 		process.exitCode = 1;
 		if (err.errors) {
 			logger.fatal(JSON.stringify(err.errors, null, "\t"));
@@ -402,7 +402,7 @@ export function bootstrap() {
 		if (!(err instanceof lib.StartupError)) {
 			logger.fatal(`
 +---------------------------------------------------------------+
-| Unexpected error occured while starting clussterioctl, please |
+| Unexpected error occurred while starting clusterioctl, please |
 | report it to https://github.com/clusterio/clusterio/issues    |
 +---------------------------------------------------------------+
 ${err.stack}`
@@ -410,7 +410,7 @@ ${err.stack}`
 		} else {
 			logger.fatal(`
 +---------------------------------+
-| Unable to to start clusterioctl |
+| Unable to start clusterioctl    |
 +---------------------------------+
 ${err.stack}`
 			);

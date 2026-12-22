@@ -59,6 +59,26 @@ t.test("Ctl", async t1 => {
 		});
 	});
 
+	t1.test("shutdown()", async t2 => {
+		t2.test("ignores the session being lost", async t3 => {
+			const { control } = await setupCtl(t3);
+			const connector = control.connector as unknown as { disconnect?: () => Promise<void> };
+			connector.disconnect = async () => { throw new lib.SessionLost("Gone"); };
+			await t3.resolves(control.shutdown());
+			connector.disconnect = async () => { throw new Error("Unexpected"); };
+			await t3.rejects(control.shutdown(), new Error("Unexpected"));
+		});
+	});
+
+	t1.test("setLogSubscriptions()", async t2 => {
+		t2.test("follows nothing by default", async t3 => {
+			const { control, sendTo } = await setupCtl(t3);
+			sendTo.reply(lib.LogSetSubscriptionsRequest, undefined);
+			await control.setLogSubscriptions({});
+			t3.strictSame(sendTo.messages(), [new lib.LogSetSubscriptionsRequest(false, false, [], [])]);
+		});
+	});
+
 	t1.test("handleDebugWsMessageEvent()", async t2 => {
 		const event = new lib.DebugWsMessageEvent("in", "content");
 
