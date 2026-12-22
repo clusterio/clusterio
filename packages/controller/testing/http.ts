@@ -4,7 +4,7 @@ import type net from "node:net";
 import type { Test } from "tap";
 import { listen } from "@clusterio/lib/testing";
 import type Controller from "../src/Controller.js";
-import { httpServerOptions } from "../src/routes.js";
+import { addRouteHandlers, httpServerOptions } from "../src/routes.js";
 
 /**
  * Serve a controller's web app and WebSocket on a free localhost port until
@@ -12,9 +12,13 @@ import { httpServerOptions } from "../src/routes.js";
  *
  * @param t - Test to close the server after.
  * @param controller - Controller to serve.
+ * @param options.routes - Add the HTTP API routes to its app, defaults to false.
  * @returns the base URL, the port, the server and each connection made to it.
  */
-export async function serveController(t: Test, controller: Controller) {
+export async function serveController(t: Test, controller: Controller, options: { routes?: boolean } = {}) {
+	if (options.routes) {
+		addRouteHandlers(controller.app);
+	}
 	const server = http.createServer(httpServerOptions, controller.app);
 	server.on("upgrade", (req, socket, head) => controller.wsServer.handleUpgrade(req, socket, head));
 	const sockets: net.Socket[] = [];

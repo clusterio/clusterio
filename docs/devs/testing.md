@@ -191,7 +191,7 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
   `addUser(controller, name, permissions)` gives the user a role with those permissions.
 - `addHostConnection(t, controller, id)` adds a stand-in host connection and returns the `sendTo` interceptor every message to the host goes through.
 - `connectControl(controller, id)` and `connectHost(controller, id)` add a real `ControlConnection` or `HostConnection` with a `Link` on the other end, `controllerPeer(dst)` makes the connector pair under them.
-- `serveController(t, controller)` serves the web app and WebSocket on a free localhost port and returns its `url`, `postJson(url, body)` posts to it.
+- `serveController(t, controller)` serves the web app and WebSocket on a free localhost port and returns its `url`, `{ routes: true }` adds the HTTP API to it, `postJson(url, body)` posts to it.
 - `MockServerSocket` stands in for the `ws` socket a `WsServerConnector` reads from.
 - `setupControllerPlugin(t, { plugin, entrypoint })`, see above.
 
