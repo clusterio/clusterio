@@ -19,11 +19,15 @@ function statistics_exporter.export()
 	}
 
 	for _, surface in pairs(game.surfaces) do
+		-- Factorio 1.1 only has pollution statistics for the whole game
+		--- @type LuaFlowStatistics
+		--- @diagnostic disable-next-line: undefined-field
+		local pollution = v2_stats and game.get_pollution_statistics(surface.index) or game.pollution_statistics
 		local surface_stats = {
 			game_flow_statistics = {
 				pollution_statistics = {
-					input = (v2_stats and game.get_pollution_statistics(surface.index) or surface.pollution_statistics).input_counts,
-					output = (v2_stats and game.get_pollution_statistics(surface.index) or surface.pollution_statistics).output_counts,
+					input = pollution.input_counts,
+					output = pollution.output_counts,
 				},
 			},
 			force_flow_statistics = {}
