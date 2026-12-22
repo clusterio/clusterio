@@ -2,7 +2,7 @@ import t from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole } from "@clusterio/lib/testing";
 import {
-	chooseOption, fireEvent, notifications, setupPage, settlePage, tableRows, within,
+	chooseOption, fireEvent, setupPage, settlePage, tableRows, waitForNotifications, within,
 } from "@clusterio/web_ui/testing";
 import InstancesPage from "../../dist/browser/src/components/InstancesPage.js";
 
@@ -42,10 +42,9 @@ t.test("components/InstancesPage", async t1 => {
 	t1.test("shows errors from starting instances", async t2 => {
 		captureConsole(t2);
 		const { getByRole, sendTo } = await setupPage(t2, InstancesPage, {}, { updates });
-		sendTo.error = new Error("Host is offline");
+		sendTo.reply(lib.InstanceStartRequest, () => { throw new Error("Host is offline"); });
 		fireEvent.click(getByRole("button", { name: "Start all" }));
-		await settlePage();
-		t2.strictSame(notifications(), ["Error starting instanceHost is offline"]);
+		t2.strictSame(await waitForNotifications(), ["Error starting instanceHost is offline"]);
 	});
 	t1.test("hides the actions the account has no permission for", async t2 => {
 		const { queryByRole, setPermissions } = await setupPage(t2, InstancesPage, {}, {

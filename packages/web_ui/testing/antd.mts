@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { settle } from "@clusterio/lib/testing";
+import { settle, waitFor } from "@clusterio/lib/testing";
 
 /**
  * Pick an option in an antd Select.
@@ -28,7 +28,15 @@ export function tableRows(table: HTMLElement = screen.getByRole("table")) {
 	);
 }
 
-/** Text of the notifications shown by notify and notifyErrorHandler */
-export function notifications() {
-	return [...document.querySelectorAll(".ant-notification-notice")].map(notice => notice.textContent);
+/**
+ * Wait for notifications from notify or notifyErrorHandler. antd mounts them
+ * some time after the call.
+ *
+ * @param count - Number of notifications to wait for.
+ * @returns text of each notification shown.
+ */
+export async function waitForNotifications(count = 1) {
+	const notices = () => [...document.querySelectorAll(".ant-notification-notice")];
+	await waitFor(() => notices().length >= count, `${count} notification(s)`);
+	return notices().map(notice => notice.textContent);
 }
