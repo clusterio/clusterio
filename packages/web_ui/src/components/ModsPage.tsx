@@ -323,7 +323,7 @@ function SearchModsButton() {
 			setSort(sorter.field);
 			setSortOrder(sorter.order === "ascend" ? "asc" : "desc");
 			setPage(1); // Reset to first page on sort change
-		} else if (!sorter.field && sort !== "name") { // Reset only if not already default
+		} else if (!sorter.field && (sort !== "name" || sortOrder !== "asc")) { // Reset only if not already default
 			// Clear sort if column header clicked without order - default to name ascending
 			setSort("name");
 			setSortOrder("asc");

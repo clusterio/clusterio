@@ -304,6 +304,13 @@ t.test("components/ModsPage", async t1 => {
 				});
 			}
 		});
+		t2.test("sorts by name in both directions", async t3 => {
+			const { names, sort } = await setupSearch(t3);
+			await sort("Name");
+			t3.strictSame(names(), ["zoo", "farm", "bank"]);
+			await sort("Name");
+			t3.strictSame(names(), ["bank", "farm", "zoo"]);
+		});
 		t2.test("filters by name and title from the first page", async t3 => {
 			const { dialog, names } = await setupSearch(t3, [...portalMods, ...makeMany(20)]);
 			fireEvent.click(dialog.getByRole("listitem", { name: "2" }));
