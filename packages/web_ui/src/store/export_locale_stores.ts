@@ -21,15 +21,20 @@ class ExportLocaleStore {
 			return;
 		}
 
-		let response = await fetch(`${staticRoot}${cacheEntry.localePath}`);
-		if (response.ok) {
-			cacheEntry.data = new Map(await response.json() as ExportLocale);
+		const { localePath } = cacheEntry;
+		let response = await fetch(`${staticRoot}${localePath}`);
+		const locale = response.ok ? await response.json() as ExportLocale : undefined;
+		if (cacheEntry.localePath !== localePath) {
+			return; // Replaced by a newer export while loading
+		}
+		if (locale) {
+			cacheEntry.data = new Map(locale);
 		} else {
 			if (response.status === 404) {
 				logger.warn(`Locale for mod pack ${modPackId} is missing on the controller`);
 			} else {
 				notify(
-					`Failed to locale for mod pack ${modPackId}, server returned: ` +
+					`Failed to fetch locale for mod pack ${modPackId}, server returned: ` +
 					`${response.status} ${response.statusText}`
 				);
 			}

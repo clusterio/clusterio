@@ -1,5 +1,5 @@
 import t, { type Test } from "tap";
-import { jsonResponse, mockFetch, recordingLogger, settle } from "@clusterio/lib/testing";
+import { deferred, jsonResponse, mockFetch, recordingLogger, settle } from "@clusterio/lib/testing";
 import { setupPage, waitForNotifications } from "@clusterio/web_ui/testing";
 import { exportLocaleStore } from "../../dist/browser/src/store/export_locale_stores.js";
 
@@ -53,6 +53,19 @@ t.test("store/export_locale_stores", async t1 => {
 		subscribe(undefined);
 		t2.strictSame(locale(), {}, "the export was removed");
 	});
+	t1.test("ignores an older export that finishes loading last", async t2 => {
+		const slow = deferred<Response>();
+		const { subscribe, locale } = setupLocale(t2, {
+			"locale.1.json": () => slow.promise,
+			"locale.2.json": () => jsonResponse([["a", "New"]]),
+		});
+		subscribe("locale.1.json");
+		subscribe("locale.2.json");
+		await settle();
+		slow.resolve(jsonResponse([["a", "Old"]]));
+		await settle();
+		t2.strictSame(locale(), { a: "New" });
+	});
 	t1.test("has nothing without a mod pack or export", async t2 => {
 		const { subscribe, locale, fetch, log } = setupLocale(t2);
 		subscribe(undefined);
@@ -71,12 +84,12 @@ t.test("store/export_locale_stores", async t1 => {
 	});
 	t1.test("shows a notification for other errors", async t2 => {
 		await setupPage(t2, () => null, {});
-		const { subscribe, updates } = setupLocale(t2, {
+		const { id, subscribe, updates } = setupLocale(t2, {
 			"locale.1.json": () => new Response("", { status: 502, statusText: "Bad Gateway" }),
 		});
 		subscribe("locale.1.json");
 		const [notification] = await waitForNotifications();
-		t2.match(notification, /server returned: 502 Bad Gateway$/);
+		t2.equal(notification, `Failed to fetch locale for mod pack ${id}, server returned: 502 Bad Gateway`);
 		t2.equal(updates(), 1);
 	});
 	t1.test("logs an error if the controller can't be reached", async t2 => {

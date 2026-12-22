@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { jsonResponse, mockFetch, recordingLogger, settle } from "@clusterio/lib/testing";
+import { deferred, jsonResponse, mockFetch, recordingLogger, settle } from "@clusterio/lib/testing";
 import { mockStyleSheets, setupPage, waitForNotifications } from "@clusterio/web_ui/testing";
 import {
 	exportPrototypeMetadataStore,
@@ -90,6 +90,20 @@ t.test("store/export_prototype_metadata_store", async t1 => {
 		subscribe();
 		t2.strictSame(names(), [], "the export was removed");
 		t2.equal(rules().size, 0);
+	});
+	t1.test("ignores an older export that finishes loading last", async t2 => {
+		const slow = deferred<Response>();
+		const { subscribe, names, rules, selector } = setupMetadata(t2, {
+			"metadata.1.json": () => slow.promise,
+			"metadata.2.json": () => jsonResponse({ item: [makeIcon("new", 0, 0)] }),
+		});
+		subscribe(1);
+		subscribe(2);
+		await settle();
+		slow.resolve(jsonResponse({ item: [makeIcon("old", 0, 0)] }));
+		await settle();
+		t2.strictSame(names(), ["new"]);
+		t2.ok(rules().has(selector("item", "new")));
 	});
 	t1.test("has nothing without a mod pack or export", async t2 => {
 		const { subscribe, names, fetch, log, sheets } = setupMetadata(t2);
