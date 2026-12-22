@@ -95,6 +95,7 @@ t.test("components/HostsPage", async t1 => {
 			["Cores", ["Off", "Mid", "Zeta", "Alpha"]],
 			["Mem%", ["Off", "Mid", "Zeta", "Alpha"]],
 			["Memory", ["Off", "Mid", "Zeta", "Alpha"]],
+			["Disk%", ["Off", "Mid", "Alpha", "Zeta"]],
 			["Disk", ["Off", "Mid", "Zeta", "Alpha"]],
 			["Version", ["Off", "Mid", "Alpha", "Zeta"]],
 			["Public address", ["Off", "Mid", "Alpha", "Zeta"]],

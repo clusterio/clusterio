@@ -371,7 +371,7 @@ export default function HostsPage() {
 				{
 					title: "Disk%",
 					key: "diskPct",
-					sorter: (a, b) => (systems.get(a.id)?.diskAvailable ?? 0) - (systems.get(b.id)?.diskAvailable ?? 0),
+					sorter: (a, b) => (systems.get(a.id)?.diskRatio ?? 0) - (systems.get(b.id)?.diskRatio ?? 0),
 					sortOrder: tableState.sortOrder("diskPct"),
 					render: (_, host) => <MetricDiskRatio system={systems.get(host.id)} />,
 					hidden: !showRatios,
