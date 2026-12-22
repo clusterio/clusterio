@@ -105,6 +105,10 @@ export class ModDependency {
 	toJSON() {
 		return this.spec;
 	}
+
+	toString() {
+		return this.spec;
+	}
 }
 
 /**

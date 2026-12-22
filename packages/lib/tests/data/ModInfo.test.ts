@@ -108,6 +108,12 @@ t.test("ModDependency", async t1 => {
 			}
 		});
 	});
+
+	t1.test("toString()", async t2 => {
+		t2.test("returns the specification", async t3 => {
+			t3.equal(String(new ModDependency("? other >= 1.2.3")), "? other >= 1.2.3");
+		});
+	});
 });
 
 t.test("ModInfo", async t1 => {

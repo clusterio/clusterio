@@ -2,6 +2,7 @@ import t from "tap";
 import * as lib from "@clusterio/lib";
 import { connectToController } from "../dist/node/ctl.js";
 import { mockClock, MockSocket, nullLogger, settle, TestClientConnector } from "@clusterio/lib/testing";
+import { setupCtl } from "@clusterio/ctl/testing";
 
 const url = "http://controller.invalid/";
 
@@ -32,6 +33,47 @@ function config(connectTimeout: number) {
 function noConnection(seconds: number) {
 	return new lib.StartupError(`No connection to the controller at ${url} after ${seconds} seconds`);
 }
+
+t.test("Ctl", async t1 => {
+	t1.test("handleLogMessageEvent()", async t2 => {
+		const event = new lib.LogMessageEvent({ level: "info", message: "hello", timestamp: "1" });
+
+		t2.test("logs log events unless streaming the log", async t3 => {
+			const { control, log, printed } = await setupCtl(t3, { format: "json" });
+			await control.handleLogMessageEvent(event);
+			t3.strictSame(log.records, [[event.info, undefined]]);
+			t3.strictSame(printed(), []);
+		});
+		t2.test("prints log events as JSON lines when streaming the log", async t3 => {
+			const { control, log, printed } = await setupCtl(t3, { format: "json" });
+			control.output.streamingLog = true;
+			await control.handleLogMessageEvent(event);
+			t3.strictSame(log.records, []);
+			t3.strictSame(printed(), ['{"level":"info","message":"hello","timestamp":"1"}']);
+		});
+		t2.test("logs log events in human mode", async t3 => {
+			const { control, log } = await setupCtl(t3);
+			control.output.streamingLog = true;
+			await control.handleLogMessageEvent(event);
+			t3.strictSame(log.records, [[event.info, undefined]]);
+		});
+	});
+
+	t1.test("handleDebugWsMessageEvent()", async t2 => {
+		const event = new lib.DebugWsMessageEvent("in", "content");
+
+		t2.test("prints debug WebSocket messages", async t3 => {
+			const { control, printed } = await setupCtl(t3);
+			await control.handleDebugWsMessageEvent(event);
+			t3.strictSame(printed(), ["WS in content"]);
+		});
+		t2.test("prints them as JSON in json mode", async t3 => {
+			const { control, printed } = await setupCtl(t3, { format: "json" });
+			await control.handleDebugWsMessageEvent(event);
+			t3.strictSame(printed(), ['{"direction":"in","content":"content"}']);
+		});
+	});
+});
 
 t.test("connectToController()", async t1 => {
 	t1.test("waits for as long as it takes when the timeout is 0", async t2 => {
