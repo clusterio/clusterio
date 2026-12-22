@@ -227,8 +227,9 @@ t.test("components/HostsPage", async t1 => {
 				t3.strictSame(
 					sendTo.of(lib.HostPairingApproveRequest), [new lib.HostPairingApproveRequest("ABC-123", name)],
 				);
-				// The dialog closes after the notification
-				await waitFor(() => assert.equal(queryByRole("dialog"), null));
+				// The dialog closes after the notification. Comparing the element itself runs out
+				// of memory when it fails, as assert prints all of jsdom.
+				await waitFor(() => assert.equal(Boolean(queryByRole("dialog")), false));
 				t3.equal(location(), "/hosts?host.name=a");
 			});
 		}
