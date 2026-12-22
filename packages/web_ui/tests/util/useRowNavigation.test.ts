@@ -9,7 +9,7 @@ function Row() {
 	const rowNavigation = useRowNavigation();
 	return createElement("div", rowNavigation("/hosts/1/view"),
 		createElement("span", null, "Text"),
-		createElement("a", null, createElement("b", null, "Link")),
+		createElement("a", null, createElement("b", null, "Link"), createElement("svg", { role: "img" })),
 		createElement("button", { onClick: (event: Event) => { event.preventDefault(); } }, "Action"),
 	);
 }
@@ -55,6 +55,13 @@ t.test("util/useRowNavigation", async t1 => {
 		const { getByText, open } = await setupRow(t2);
 		fireEvent.click(getByText("Text"), { ctrlKey: true });
 		t2.equal(open.calls[0][0], "/cluster/hosts/1/view");
+	});
+	t1.test("leaves clicks on icons in links alone", async t2 => {
+		const { getByRole, location, open } = await setupRow(t2);
+		fireEvent.click(getByRole("img"));
+		fireEvent.click(getByRole("img"), { ctrlKey: true });
+		t2.equal(location(), "/hosts");
+		t2.strictSame(open.calls, []);
 	});
 	t1.test("leaves clicks on links and handled clicks alone", async t2 => {
 		const { getByText, location, open } = await setupRow(t2);
