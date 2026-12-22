@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { interceptCalls } from "@clusterio/lib/testing";
-import { act, setupControl, setupHook } from "@clusterio/web_ui/testing";
+import { captureConsole, interceptCalls } from "@clusterio/lib/testing";
+import { act, setupControl, setupHook, waitForNotifications } from "@clusterio/web_ui/testing";
 import { useAccount } from "../../dist/browser/src/model/account.js";
 
 t.test("model/account", async t1 => {
@@ -66,6 +66,13 @@ t.test("model/account", async t1 => {
 			result.current.logOut();
 			t3.equal(control.loggingOut, true);
 			t3.equal(disconnect.calls.length, 1);
+		});
+		t2.test("shows an error if logging out fails", async t3 => {
+			captureConsole(t3);
+			const { result, control } = await setupHook(t3, useAccount);
+			interceptCalls(t3, control.connector, "disconnect").queueError(new Error("Socket is broken"));
+			result.current.logOut();
+			t3.strictSame(await waitForNotifications(), ["Error logging outSocket is broken"]);
 		});
 	});
 });
