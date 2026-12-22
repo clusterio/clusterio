@@ -1,10 +1,11 @@
+import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole, deferred, mockClock } from "@clusterio/lib/testing";
 import {
 	act, fireEvent, makeHost, makeSystemInfo, settlePage, setupControl, setupPage, tableRows,
-	waitForNotifications, within,
+	waitFor, waitForNotifications, within,
 } from "@clusterio/web_ui/testing";
 import HostsPage from "../../dist/browser/src/components/HostsPage.js";
 
@@ -226,8 +227,9 @@ t.test("components/HostsPage", async t1 => {
 				t3.strictSame(
 					sendTo.of(lib.HostPairingApproveRequest), [new lib.HostPairingApproveRequest("ABC-123", name)],
 				);
+				// The dialog closes after the notification
+				await waitFor(() => assert.equal(queryByRole("dialog"), null));
 				t3.equal(location(), "/hosts?host.name=a");
-				t3.equal(queryByRole("dialog"), null);
 			});
 		}
 		t2.test("Enter approves once and only with a name", async t3 => {
@@ -256,7 +258,7 @@ t.test("components/HostsPage", async t1 => {
 			fireEvent.click(dialog.getByRole("button", { name: "Reject" }));
 			t3.strictSame(await waitForNotifications(), ["Rejected host Fresh"]);
 			t3.strictSame(sendTo.of(lib.HostPairingRejectRequest).map(({ code }) => code), ["ABC-123"]);
-			t3.equal(location(), "/hosts?host.name=a");
+			await waitFor(() => assert.equal(location(), "/hosts?host.name=a"));
 		});
 		for (const [name, Request, error] of [
 			["Approve", lib.HostPairingApproveRequest, "Error approving host Fresh"],
