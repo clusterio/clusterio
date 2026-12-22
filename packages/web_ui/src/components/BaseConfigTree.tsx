@@ -227,6 +227,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 					onClick={async () => {
 						setApplying(true);
 						const fields: Record<string, string | Record<string, string>> = {};
+						const newErrors = new Map<string, string>();
 						// Unlinked fields are sent even when unchanged so they stop following the template
 						for (const field of new Set([...changedFields, ...unlinking])) {
 							const value = form.getFieldValue(field);
@@ -237,16 +238,18 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 								try {
 									fieldValue[prop] = value ? JSON.parse(value) : undefined;
 								} catch (err: any) {
-									setErrorFields(errors => {
-										const newErrors = new Map(errors);
-										newErrors.set(fieldName, err.message);
-										return newErrors;
-									});
+									newErrors.set(fieldName, `"${prop}" is not valid JSON: ${err.message}`);
 								}
 
 							} else {
 								fields[field] = String(value ?? "");
 							}
+						}
+
+						setErrorFields(newErrors);
+						if (newErrors.size) {
+							setApplying(false);
+							return;
 						}
 
 						let applied = false;
@@ -453,6 +456,8 @@ function computeTreeData(
 						{def.title || field}
 						{!def.restartRequiredProps && def.restartRequired && restartTip}
 					</>}
+					validateStatus={errorFields.has(fieldName) ? "error" : undefined}
+					help={errorFields.get(fieldName)}
 					tooltip={def.description}
 				/>;
 				for (let prop of Object.keys(value ?? {})) {
@@ -569,8 +574,6 @@ function computeTreeData(
 						{linkButton(fieldName, fieldName)}
 						{def.type !== "object" && resetButton(canWrite, fieldName, def, fieldName)}
 					</>}
-					validateStatus={errorFields.has(fieldName) ? "error" : undefined}
-					help={errorFields.get(fieldName)}
 					tooltip={def.description}
 					dependencies={def.dependsOn}
 					valuePropName={def.type === "boolean" ? "checked" : "value"}

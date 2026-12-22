@@ -231,6 +231,21 @@ t.test("components/BaseConfigTree", async t1 => {
 			t3.strictSame(stored.get("map.sizes"), { max: 30 });
 			t3.notOk(page.queryByLabelText("\"min\""));
 		});
+		t2.test("does not apply properties that are not JSON", async t3 => {
+			const { applied, button, change, click, input, page } = await setupTree(t3, { "map.sizes": { min: 1 } });
+			await change("Name", "Fulgora");
+			await change("\"min\"", "{");
+			await click("Apply");
+			t3.strictSame(applied, []);
+			t3.equal(input("\"min\"").value, "{", "the text is kept");
+			t3.ok(page.getByText(/^"min" is not valid JSON/));
+			t3.equal(button("Apply").disabled, false);
+
+			await change("\"min\"", "2");
+			await click("Apply");
+			t3.strictSame(applied, [{ "test.name": "Fulgora", "map.sizes": { min: 2 } }]);
+			t3.notOk(page.queryByText(/is not valid JSON/));
+		});
 		t2.test("shows errors and keeps the changes", async t3 => {
 			const tree = await setupTree(t3);
 			tree.apply = async () => { throw new Error("Request rejected"); };
