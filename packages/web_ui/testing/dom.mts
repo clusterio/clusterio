@@ -55,6 +55,9 @@ Object.defineProperty(window, "matchMedia", { configurable: true, writable: true
 setGlobal("matchMedia", window.matchMedia);
 setGlobal("ResizeObserver", InertObserver);
 Object.assign(window, { ResizeObserver: InertObserver });
+Object.assign(window.navigator, { permissions: {
+	query: async () => ({ state: "granted", addEventListener() { } }),
+} });
 window.scrollTo = () => { };
 window.Element.prototype.scrollIntoView = () => { };
 

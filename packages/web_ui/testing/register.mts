@@ -3,7 +3,7 @@
  * --import from .taprc.
  *
  * The web sources are written for a bundler. They leave out file extensions
- * and import images, styles and JSON. The hooks only act on imports made by
+ * and import images, styles, JSON and Markdown. The hooks only act on imports made by
  * compiled browser code, everything else resolves as usual.
  *
  * Only tests in web_ui/tests and tests/web get the hooks. On Node.js 22
@@ -40,6 +40,11 @@ const hooks: Parameters<typeof registerHooks>[0] = {
 			// tsc does not copy these to dist
 			return { url: `asset:${path.basename(specifier)}`, format: "module", shortCircuit: true };
 		}
+		if (specifier.endsWith(".md")) {
+			// Not copied to dist either, and the path to it is relative to the source
+			const url = new URL(specifier, parentURL.replace("/dist/browser/", "/"));
+			return { url: url.href, format: "module", shortCircuit: true };
+		}
 		if (specifier.startsWith(".")) {
 			const url = resolveRelative(specifier, parentURL);
 			if (url) {
@@ -66,6 +71,11 @@ const hooks: Parameters<typeof registerHooks>[0] = {
 		if (browserCode.test(url) && url.endsWith(".json")) {
 			// eslint-disable-next-line node/no-sync
 			const source = `export default ${fs.readFileSync(fileURLToPath(url), "utf8")};`;
+			return { format: "module", source, shortCircuit: true };
+		}
+		if (url.endsWith(".md")) {
+			// eslint-disable-next-line node/no-sync
+			const source = `export default ${JSON.stringify(fs.readFileSync(fileURLToPath(url), "utf8"))};`;
 			return { format: "module", source, shortCircuit: true };
 		}
 		return nextLoad(url, context);
