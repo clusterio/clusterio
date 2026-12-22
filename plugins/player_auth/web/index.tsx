@@ -123,11 +123,7 @@ function LoginForm(props: LoginFormProps) {
 			cancelText="Back"
 			onCancel={() => setConnectServer(null)}
 			onOk={() => {
-				if (!connectServer) {
-					return;
-				}
-
-				window.location.href = `steam://run/427520//--mp-connect=${connectServer.address}`;
+				window.location.href = `steam://run/427520//--mp-connect=${connectServer!.address}`;
 				setConnectServer(null);
 			}}
 		>
