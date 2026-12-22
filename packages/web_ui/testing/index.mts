@@ -16,3 +16,4 @@ export * from "./stylesheets.mjs";
 export * from "./plugins.mjs";
 export * from "./screen.mjs";
 export * from "./table.mjs";
+export * from "./upload.mjs";
