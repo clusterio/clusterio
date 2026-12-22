@@ -7,8 +7,10 @@ include:
   - "packages/*/tests/**/*.test.ts"
   - "tests/**/*.test.ts"
   - "plugins/*/tests/**/*.test.ts"
-# Test helpers are not product code
+  - "scripts/tests/**/*.test.ts"
+# Test helpers and repository scripts are not product code
 coverage-exclude:
+  - "scripts/**"
   - "packages/*/testing/**"
   - "packages/*/dist/node/testing/**"
   - "packages/*/dist/browser/testing/**"

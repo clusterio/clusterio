@@ -24,7 +24,7 @@ export async function githubFetch(
 		console.log(response.headers);
 		throw new Error(`GitHub replied with ${response.status} ${response.statusText}: ${await response.text()}`);
 	}
-	const accept = init.headers!["Accept"];
+	const accept = init.headers!["Accept"]!;
 	const contentType = accept === "application/vnd.github+json" ? "application/json" : accept;
 	if (!response.headers.get("Content-Type")?.startsWith(contentType)) {
 		throw new Error(
@@ -40,7 +40,7 @@ export async function githubFetchJson<T>(
 	init: RequestInit & { headers?: Record<string, string> } = {},
 ): Promise<T> {
 	const response = await githubFetch(path, query, init);
-	return await response.json();
+	return await response.json() as T;
 }
 
 export async function githubFetchText(
@@ -66,7 +66,7 @@ export async function githubFetchJsonPaginated<T>(
 	};
 	while (pagesRemaining) {
 		const response = await githubFetch(path, query, init);
-		const responseItems = await response.json();
+		const responseItems = await response.json() as T[];
 		data.push(...responseItems);
 		const linkHeader = response.headers.get("Link");
 		pagesRemaining = linkHeader?.includes(`rel="next"`) ?? false;
