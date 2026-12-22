@@ -724,6 +724,14 @@ function ModsTable(props: ModsTableProps) {
 		return hasFailure;
 	}
 
+	function fixIssues(modsToFix: lib.ModRecord[]) {
+		Promise.all(modsToFix.map(fixDependencyIssues)).then(failures => {
+			if (failures.some(failed => failed)) {
+				notify("Failed to automatically fix all issues", "warning");
+			}
+		}).catch(notifyErrorHandler("Error fixing issues"));
+	}
+
 	function actions(mod: lib.ModRecord) {
 		return <Space>
 			{!deletedMods.has(mod.name) && !props.builtInModNames.includes(mod.name) && <Typography.Link
@@ -746,11 +754,7 @@ function ModsTable(props: ModsTableProps) {
 				}}
 			>revert</Typography.Link>}
 			{(mod.warning && mod.warning !== "wrong_factorio_version") && <Typography.Link
-				onClick={async () => {
-					if (await fixDependencyIssues(mod)) {
-						notify("Failed to automatically fix all issues", "warning");
-					}
-				}}
+				onClick={() => fixIssues([mod])}
 			>fix issues</Typography.Link>}
 		</Space>;
 	}
@@ -789,15 +793,9 @@ function ModsTable(props: ModsTableProps) {
 				<Button
 					icon={<ToolOutlined />}
 					disabled={!mods.some(m => m.enabled && m.warning && m.warning !== "wrong_factorio_version")}
-					onClick={async () => {
-						const hasFailure = await Promise.all(mods
-							.filter(m => m.enabled && m.warning && m.warning !== "wrong_factorio_version")
-							.map(m => fixDependencyIssues(m))
-						);
-						if (hasFailure.some(v => v)) {
-							notify("Failed to automatically fix all issues", "warning");
-						}
-					}}
+					onClick={() => fixIssues(
+						mods.filter(m => m.enabled && m.warning && m.warning !== "wrong_factorio_version")
+					)}
 				>Fix Issues</Button>
 				{account.hasAllPermission("core.mod.search_portal", "core.mod.download_from_portal")
 					&& <DownloadDependenciesButton

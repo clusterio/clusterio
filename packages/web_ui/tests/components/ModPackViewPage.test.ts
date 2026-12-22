@@ -409,6 +409,21 @@ t.test("components/ModPackViewPage", async t1 => {
 				});
 			}
 		});
+		t2.test("shows that Factorio 0.12 is not supported", async t3 => {
+			for (const button of ["one", "all"]) {
+				t3.test(button, async t4 => {
+					captureConsole(t4);
+					await setupPack(t4, {
+						pack: { version: "0.12", mods: [modRecord("a")] },
+						stored: [makeMod("a", "1.0.0", { factorio_version: undefined, dependencies: ["gone"] })],
+					});
+					await (button === "one" ? action("a", "fix issues") : click("Fix Issues"));
+					t4.strictSame(await waitForNotifications(), [
+						"Error fixing issuesFactorio version 0.12 not supported by mod portal",
+					]);
+				});
+			}
+		});
 	});
 
 	t1.test("Add", async t2 => {
