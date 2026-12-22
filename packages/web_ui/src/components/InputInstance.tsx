@@ -16,7 +16,7 @@ function BaseInputInstance(props: BaseInputInstanceProps) {
 		...[...instances.values()].filter(
 			instance => Boolean(instance.isTemplate) === Boolean(props.templates)
 		).map(instance => ({
-			label: instance.name ?? `Instance ${instance.id}`,
+			label: instance.name,
 			value: instance.id,
 		})),
 	];

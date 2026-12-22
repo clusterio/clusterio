@@ -142,10 +142,7 @@ export default function LogConsole(props: LogConsoleProps) {
 	// written back through React. The scroll container is the <code> element
 	// wrapping the anchor.
 	useEffect(() => {
-		const element = anchor.current?.parentElement as HTMLElement | undefined;
-		if (!element) {
-			return undefined;
-		}
+		const element = anchor.current.parentElement as HTMLElement;
 		element.style.height = `${consoleHeightRef.current}px`;
 
 		if (typeof ResizeObserver === "undefined") {

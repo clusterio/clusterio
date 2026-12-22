@@ -32,9 +32,6 @@ function navLink(path: string, label: string) {
 }
 
 function isActiveDropzone(element: HTMLElement | null): boolean {
-	if (!element) {
-		return false;
-	}
 	const checkDepth = 5;
 	let depth = 0;
 	while (element && depth < checkDepth) {
