@@ -11,7 +11,10 @@ class TestConfig extends lib.Config<any> {
 	static fieldDefinitions: lib.ConfigDefs<any> = {
 		"test.name": { type: "string", title: "Name", initialValue: "Nauvis" },
 		"test.enabled": { type: "boolean", title: "Enabled", initialValue: false },
-		"test.limit": { type: "number", title: "Limit", initialValue: 10, restartRequired: true },
+		"test.limit": {
+			type: "number", title: "Limit", initialValue: 10, restartRequired: true,
+			validator: lib.Config.validators.greaterThanZero,
+		},
 		"test.count": {
 			type: "number", title: "Count", initialValue: 5, dependsOn: ["test.limit", "map.sizes.max", "map.sizes"],
 			validator: (value, config) => {
@@ -42,7 +45,14 @@ class TestConfig extends lib.Config<any> {
 		},
 		"map.other": { type: "object", title: "Other", optional: true },
 		"map.locked": { type: "object", title: "Locked", readonly: ["controller"], initialValue: {}, restartRequired: true },
-		"map.custom": { type: "object", title: "Custom", inputComponent: "json", optional: true },
+		"map.custom": {
+			type: "object", title: "Custom", inputComponent: "json", optional: true,
+			validator: (_value, config) => {
+				if (Object.keys(config.get("map.custom")).length > 1) {
+					throw new Error("Only one property is allowed");
+				}
+			},
+		},
 	};
 }
 
@@ -78,17 +88,21 @@ async function setupTree(t1: Test, values: lib.ConfigSchema = {}, props: object 
 		...props,
 	}, options);
 
-	const input = (label: string) => page.getByLabelText<HTMLInputElement>(label);
+	// Queries by role and label are slow in jsdom
+	const input = (label: string) => document.getElementById(
+		page.getByText<HTMLLabelElement>(label, { selector: "label" }).htmlFor
+	) as HTMLInputElement;
+	const button = (name: string) => page.getByText(name).closest("button")!;
 	return Object.assign(tree, {
 		page,
 		input,
-		button: (name: string) => page.getByRole<HTMLButtonElement>("button", { name }),
+		button,
 		async change(label: string, value: string) {
 			fireEvent.change(input(label), { target: { value } });
 			await settlePage();
 		},
 		async click(name: string) {
-			fireEvent.click(page.getByRole("button", { name }));
+			fireEvent.click(button(name));
 			await settlePage(3);
 		},
 	});
@@ -203,7 +217,7 @@ t.test("components/BaseConfigTree", async t1 => {
 			t3.strictSame(applied, [{ "test.name": "Fulgora", "test.enabled": "true", "test.mode": "fast" }]);
 			t3.strictSame(calls, ["onApply"]);
 			t3.equal(input("Name").value, "Fulgora");
-			t3.equal(page.getByRole<HTMLButtonElement>("button", { name: "Apply" }).disabled, true);
+			t3.equal(button("Apply").disabled, true);
 		});
 		t2.test("sends an empty string for cleared fields", async t3 => {
 			const { applied, change, click } = await setupTree(t3);
@@ -324,8 +338,9 @@ t.test("components/BaseConfigTree", async t1 => {
 			fireEvent.change(value, { target: { value: "\"text\"" } });
 			fireEvent.click(other);
 			await settlePage(3);
+			await tree.change("\"key\"", "\"changed\"");
 			await tree.click("Apply");
-			t3.strictSame(tree.stored.get("map.other"), { key: "text" });
+			t3.strictSame(tree.stored.get("map.other"), { key: "changed" });
 		});
 	});
 
@@ -334,6 +349,13 @@ t.test("components/BaseConfigTree", async t1 => {
 			const { change, page } = await setupTree(t3, { "map.sizes": { min: 1 } });
 			await change("\"min\"", "{");
 			t3.ok(await page.findByText("Must be valid json"));
+		});
+		t2.test("works for fields that don't depend on others", async t3 => {
+			const { change, page } = await setupTree(t3, { "map.custom": { a: 1, b: 2 } });
+			await change("Limit", "0");
+			t3.ok(await page.findByText("Value must be greater than 0"));
+			await change("\"a\"", "3");
+			t3.ok(await page.findByText("Only one property is allowed"));
 		});
 		t2.test("rejects values the validator of the field throws for", async t3 => {
 			const { change, page } = await setupTree(t3);
