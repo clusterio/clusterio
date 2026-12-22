@@ -28,6 +28,9 @@ for (const name of Object.getOwnPropertyNames(window)) {
 // Set by the page the controller serves
 setGlobal("webRoot", "/");
 setGlobal("staticRoot", "/static/");
+// rc-overflow, used by antd menus, never closes the channel it opens and that
+// keeps the process running. Without it, it uses requestAnimationFrame.
+setGlobal("MessageChannel", undefined);
 // antd updates from timers, which act() does not cover. React Testing Library
 // turns this on while its own act() runs.
 setGlobal("IS_REACT_ACT_ENVIRONMENT", false);
