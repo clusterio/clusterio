@@ -190,7 +190,7 @@ export default function UsersTable(
 		tablePagination = false;
 	} else {
 		// Controlled current/pageSize from the URL win over the caller's display props.
-		tablePagination = { ...displayPagination, ...pagination, ...(tableState.pagination || {}) };
+		tablePagination = { ...displayPagination, ...pagination, ...tableState.pagination };
 	}
 
 	return (

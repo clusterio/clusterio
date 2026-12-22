@@ -335,10 +335,6 @@ function BulkUserActionButton() {
 	let applyAction: () => Promise<void>;
 	const setApplyAction = (func: () => Promise<void>) => { applyAction = func; };
 	async function onOk() {
-		if (!applyAction) {
-			form.setFields([{ name: "action", errors: ["Action is required"] }]);
-			return;
-		}
 		await applyAction();
 		setFormAction(undefined);
 		setOpen(false);
