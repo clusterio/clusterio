@@ -42,6 +42,7 @@ const metadata: lib.ExportMetadata = {
 		{ name: "iron-plate", type: "item", localised_name: ["item-name.iron-plate"] },
 		{ name: "wood", type: "item", localised_name: "Timber" },
 		{ name: "stone-wall", type: "item" },
+		{ name: "modded", type: "item", localised_name: ["", "Modded ", ["item-name.thing"]] },
 	],
 	fluid: [{ name: "water", type: "fluid", localised_name: ["fluid-name.water"] }],
 };
@@ -67,22 +68,27 @@ t.test("web", async t1 => {
 	});
 
 	t1.test("names", async t2 => {
-		const items = ["iron-plate", "wood", "stone-wall", "water", "unknown"].map(name => new Item(name, 1));
+		const items = ["iron-plate", "wood", "stone-wall", "modded", "water", "unknown"].map(name => new Item(name, 1));
 		const names = () => tableRows().map(([name]) => name);
 		t2.test("uses the names and icons from the default mod pack", async t3 => {
 			const { open } = await setupStorage(t3, items, { locale, metadata });
 			await open();
-			t3.strictSame(names(), ["Iron plate", "Timber", "Wall", "Water", "unknown"]);
+			t3.strictSame(names(), ["Iron plate", "Timber", "Wall", "modded", "Water", "unknown"]);
 			t3.strictSame(
 				[...document.querySelectorAll<HTMLElement>(".factorio-icon")].map(({ dataset }) => dataset.type),
-				["item", "item", "item", "fluid", undefined],
+				["item", "item", "item", "item", "fluid", undefined],
 			);
+		});
+		t2.test("uses internal names when the locale is missing", async t3 => {
+			const { open } = await setupStorage(t3, items, { metadata });
+			await open();
+			t3.strictSame(names(), ["iron-plate", "Timber", "stone-wall", "modded", "water", "unknown"]);
 		});
 		t2.test("sorts by the name shown", async t3 => {
 			const { open } = await setupStorage(t3, [...items, new Item("wood", 5, "rare")], { locale, metadata });
 			const { getByText, location } = await open();
 			fireEvent.click(getByText("Resource"));
-			t3.strictSame(names(), ["Iron plate", "Timber", "Timber", "Wall", "Water", "unknown"]);
+			t3.strictSame(names(), ["Iron plate", "Timber", "Timber", "Wall", "Water", "modded", "unknown"]);
 			t3.equal(location(), "/storage?storage.sort=resource.asc");
 		});
 	});

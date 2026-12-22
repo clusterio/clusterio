@@ -104,7 +104,7 @@ function StoragePage() {
 			if (typeof meta.localised_name === "string") {
 				localeName = meta.localised_name;
 			} else {
-				localeName = locale.get(meta.localised_name[0])!;
+				localeName = locale.get(meta.localised_name[0]) ?? itemName;
 			}
 		} else {
 			for (let section of ["item-name", "entity-name", "fluid-name", "equipment-name"]) {
