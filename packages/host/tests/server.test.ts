@@ -203,7 +203,7 @@ t.test("_downloadAndExtractZip()", async t1 => {
 		const dir = t2.testdir();
 		await t2.rejects(
 			hostServer._downloadAndExtractZip("https://example.invalid/x.zip", path.join(dir, "out")),
-			new Error("Failed to fetch https://example.invalid/x.zip: 404 Not Found"),
+			new Error("Failed to download https://example.invalid/x.zip: 404 Not Found"),
 		);
 	});
 	t1.test("rejects on an empty response", async t2 => {
@@ -211,7 +211,7 @@ t.test("_downloadAndExtractZip()", async t1 => {
 		const dir = t2.testdir();
 		await t2.rejects(
 			hostServer._downloadAndExtractZip("https://example.invalid/x.zip", path.join(dir, "out")),
-			new Error("Failed to fetch https://example.invalid/x.zip: empty response"),
+			new Error("Failed to download https://example.invalid/x.zip: 200 "),
 		);
 	});
 	t1.test("removes the temp file when the archive is invalid", async t2 => {
@@ -308,9 +308,29 @@ t.test("_downloadAndExtractTar()", async t1 => {
 		const dir = t2.testdir();
 		await t2.rejects(
 			hostServer._downloadAndExtractTar("https://example.invalid/x.tar.xz", path.join(dir, "out")),
-			new Error("Failed to fetch https://example.invalid/x.tar.xz: 404 Not Found"),
+			new Error("Failed to download https://example.invalid/x.tar.xz: 404 Not Found"),
 		);
 		t2.same(await fs.readdir(dir), []);
+	});
+	t1.test("removes the partial download when the connection is lost", async t2 => {
+		let sent = false;
+		mockFetch(t2, () => new Response(new ReadableStream({
+			pull(controller) {
+				if (sent) {
+					controller.error(new Error("connection lost"));
+				} else {
+					controller.enqueue(Buffer.from("arch"));
+					sent = true;
+				}
+			},
+		})));
+		const dir = t2.testdir({ out: { "a.txt": "a" } });
+		await t2.rejects(
+			hostServer._downloadAndExtractTar("https://example.invalid/x.tar.xz", path.join(dir, "out")),
+			new Error("connection lost"),
+		);
+		t2.same(await fs.readdir(dir), ["out"]);
+		t2.same(await fs.readdir(path.join(dir, "out")), ["a.txt"]);
 	});
 });
 
@@ -366,7 +386,7 @@ t.test("checkForUpdates()", async t1 => {
 		const dir = t2.testdir({ "0.1.1": install("0.1.1") });
 		await t2.rejects(
 			hostServer.checkForUpdates(dir, "0.1", versions, logger),
-			new Error("Failed to fetch https://www.factorio.com/get-download/0.1.5/headless/linux64: 404 Not Found"),
+			new Error("Failed to download https://www.factorio.com/get-download/0.1.5/headless/linux64: 404 Not Found"),
 		);
 		t2.same(fetches.urls(), ["https://www.factorio.com/get-download/0.1.5/headless/linux64"]);
 		t2.same(info(), ["A newer version of factorio is available (0.1.5), starting download..."]);
@@ -523,8 +543,8 @@ t.test("checkForUpdates()", async t1 => {
 		await Promise.all(checks);
 		t2.equal(fetches.calls.length, 1);
 		t2.match(messages("warn"), [
-			/^Unable to download factorio version 0\.2\.0 again, using the existing install: Failed to fetch/,
-			/^Unable to download factorio version 0\.2\.0 again, using the existing install: Failed to fetch/,
+			/^Unable to download factorio version 0\.2\.0 again, using the existing install: Failed to download/,
+			/^Unable to download factorio version 0\.2\.0 again, using the existing install: Failed to download/,
 		]);
 		t2.same((await fs.readdir(dir)).sort(), ["0.2.0", "0.2.0.tmp"]);
 	});

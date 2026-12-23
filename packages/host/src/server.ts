@@ -4,9 +4,7 @@ import { type FSWatcher, createWriteStream, existsSync, watch as fsWatch, writeF
 import child_process from "child_process";
 import dgram from "dgram";
 import path from "path";
-import stream from "node:stream";
 import { pipeline } from "node:stream/promises";
-import type { ReadableStream } from "node:stream/web";
 import events from "events";
 import util from "util";
 import crypto from "crypto";
@@ -74,26 +72,15 @@ async function listFactorioVersions(factorioDir: string) {
 }
 
 /**
- * Downloads a ZIP file from a URL using native fetch and extracts it
+ * Downloads a ZIP file from a URL and extracts it
  *
  * @param url - The URL of the ZIP file
  * @param targetDir - Directory to extract the ZIP into, created once it is extracted
  * @throws Network error if status of request is not ok
  */
 async function downloadAndExtractZip(url: string, targetDir: string) {
-	const res = await fetch(url);
-	if (!res.ok) {
-		throw new Error(`Failed to fetch ${url}: ${res.status} ${res.statusText}`);
-	}
-
-	if (!res.body) {
-		throw new Error(`Failed to fetch ${url}: empty response`);
-	}
-
-	const body = stream.Readable.fromWeb(res.body as ReadableStream);
 	await unpackToDir(targetDir, async (archivePath, installDir) => {
-		// Write the download to a file, zip files need random access to read
-		await fs.writeFile(archivePath, body);
+		await lib.downloadFile(url, archivePath, "error");
 		const zip = await lib.ZipArchive.fromFile(archivePath);
 		try {
 			for (const entry of zip.entries.values()) {
@@ -118,21 +105,15 @@ async function downloadAndExtractZip(url: string, targetDir: string) {
 }
 
 /**
- * Downloads a tar.gz file from a URL using native fetch and extracts it
+ * Downloads a tar.gz file from a URL and extracts it
  *
  * @param url - The URL of the tar.gz file
  * @param targetDir - Directory to extract the archive into, created once it is extracted
  * @throws Network error if status of request is not ok
  */
 async function downloadAndExtractTar(url: string, targetDir: string) {
-	const res = await fetch(url);
-	if (!res.ok) {
-		throw new Error(`Failed to fetch ${url}: ${res.status} ${res.statusText}`);
-	}
-
-	const buffer = Buffer.from(await res.arrayBuffer());
 	await unpackToDir(targetDir, async (archivePath, installDir) => {
-		await fs.writeFile(archivePath, buffer);
+		await lib.downloadFile(url, archivePath, "error");
 
 		// Execute tar CLI to extract
 		try {
