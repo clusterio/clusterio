@@ -189,7 +189,7 @@ Run the test suite and linter from the repository root:
     pnpm run test
     pnpm run lint
 
-`pnpm test` builds TypeScript and runs every test except the manual ones in `test/manual/`.
+`pnpm test` builds TypeScript and runs every test except the manual ones in `tests/manual/`.
 Type check the tests with `pnpm test:typecheck`, as running them only strips the types.
 See [testing](/docs/devs/testing.md) for the layout, conventions, helpers and the commands that run part of the suite.
 
@@ -207,7 +207,7 @@ Do not run two integration suites at the same time, they use the same ports.
 Factorio is located through `host.factorio_directory` in root `config-host.json`, defaulting to `factorio/`.
 Tests that need Factorio are skipped if there is no installation.
 
-Use the relevant production bundle, mod build, or [manual scenario](../../test/manual/README.md) for changes affecting those surfaces.
+Use the relevant production bundle, mod build, or [manual scenario](../../tests/manual/README.md) for changes affecting those surfaces.
 For documentation changes, check that links, paths, and example commands are correct.
 
 

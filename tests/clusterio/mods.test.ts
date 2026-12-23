@@ -5,10 +5,10 @@ import * as lib from "@clusterio/lib";
 import { exists } from "@clusterio/lib/testing";
 import { collectPrinted, repoRoot, setupCluster, waitForValue } from "../testing/index.ts";
 
-/** Pack one of the mods in test/file into the current directory */
+/** Pack one of the mods in tests/file into the current directory */
 async function buildMod(name: string, modName?: string) {
 	await collectPrinted(() => lib.build({
-		build: true, pack: true, sourceDir: path.join(repoRoot, "test", "file", name), outputDir: ".", modName,
+		build: true, pack: true, sourceDir: path.join(repoRoot, "tests", "file", name), outputDir: ".", modName,
 	}));
 }
 

@@ -19,8 +19,8 @@
 		"test:ci-coverage": "pnpm run build && tap --allow-incomplete-coverage --coverage-report=lcovonly \"packages/!(web_ui)/tests/**/*.test.ts\" packages/web_ui/tests/vite.test.ts \"plugins/*/tests/{,!(web)/**/}*.test.ts\" \"scripts/tests/**/*.test.ts\"",
 		"test:ci-coverage-web": "pnpm run build && tap --allow-incomplete-coverage --coverage-report=lcovonly \"packages/web_ui/tests/**/!(vite).test.ts\" \"plugins/*/tests/web/**/*.test.ts\"",
 		"test:typecheck": "tsc -p packages/controller/tests && tsc -p packages/create/tests && tsc -p packages/ctl/tests && tsc -p packages/host/tests && tsc -p packages/lib/tests && tsc -p packages/web_ui/tests && tsc -p tsconfig.plugin-tests.json && tsc -p tests && tsc -p scripts/tests",
-		"lint": "oxlint packages plugins scripts/tests test tests",
-		"lint-fix": "oxlint --fix packages plugins scripts/tests test tests",
+		"lint": "oxlint packages plugins scripts/tests tests",
+		"lint-fix": "oxlint --fix packages plugins scripts/tests tests",
 		"clean": "node ./scripts/clean.js",
 		"bundle-dependencies": "bundle-dependencies"
 	},

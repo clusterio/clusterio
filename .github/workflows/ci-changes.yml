@@ -53,7 +53,7 @@ jobs:
             syntax:
               - modified: '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}'
               # Source fixtures and templates always receive full validation.
-              - '!test/file/**'
+              - '!tests/file/**'
               - '!packages/create/templates/**'
               - '!.github/**'
               - '!**/{eslint,webpack,babel,rollup,vite,jest}.config.*'

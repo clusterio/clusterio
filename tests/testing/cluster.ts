@@ -9,8 +9,8 @@ import { factorioDir, factorioVersion, repoRoot } from "./factorio.ts";
 import { gamePortRange, getTestPort } from "./ports.ts";
 import { execBin, spawnBin, type TestProcess } from "./process.ts";
 
-/** Plugin in test/file that only exists to test the plugin system with */
-export const testPlugin = path.join("test", "file", "test_plugin");
+/** Plugin in tests/file that only exists to test the plugin system with */
+export const testPlugin = path.join("tests", "file", "test_plugin");
 
 export type SetupClusterOptions = {
 	/** Paths of the plugins to add, relative to the repository root, defaults to none */

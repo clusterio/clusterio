@@ -9,7 +9,7 @@ import {
 } from "../testing/index.ts";
 
 const { ConnectionClosed } = lib;
-const tlsDir = path.join(repoRoot, "test", "file", "tls");
+const tlsDir = path.join(repoRoot, "tests", "file", "tls");
 
 t.test("Integration of lib/link", async t1 => {
 	const tlsPort = await getTestPort();
