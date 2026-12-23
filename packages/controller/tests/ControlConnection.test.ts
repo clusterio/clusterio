@@ -912,11 +912,12 @@ t.test("ControlConnection", async t1 => {
 			t3.equal(controller.app.locals.streams.size, 0);
 		});
 		t2.test("rejects when the push fails", async t3 => {
-			const { connection } = setup(t3);
+			const { controller, connection } = setup(t3);
 			await t3.rejects(
 				connection.handleInstanceDownloadSaveRequest(new lib.InstanceDownloadSaveRequest(1, "a.zip")),
 				new lib.NotFoundError("Instance with ID 1 does not exist"),
 			);
+			t3.equal(controller.app.locals.streams.size, 0);
 		});
 	});
 
@@ -944,7 +945,7 @@ t.test("ControlConnection", async t1 => {
 				.reply(lib.InstancePullSaveRequest, "stored.zip")
 				.reply(lib.InstanceDeleteSaveRequest, undefined)
 				.reply(lib.InstanceTransferSaveRequest, "b.zip");
-			return { ...context, sent: sendTo.calls as [unknown, any][], noSource() { pushSource = false; } };
+			return { ...context, sendTo, sent: sendTo.calls as [unknown, any][], noSource() { pushSource = false; } };
 		}
 		t2.test("rejects the same source and target", async t3 => {
 			const { connection } = hosts(t3);
@@ -1010,6 +1011,24 @@ t.test("ControlConnection", async t1 => {
 			t3.same(sent[2][0], { hostId: 5 });
 			t3.ok(sent[2][1] instanceof lib.InstanceDeleteSaveRequest);
 			t3.match(sent[2][1], { instanceId: 1, name: "a.zip" });
+		});
+		t2.test("closes the stream when the target host rejects the save", async t3 => {
+			const { controller, connection, sendTo, sent } = hosts(t3);
+			sendTo.reply(lib.InstancePullSaveRequest, async () => { throw new lib.ValidationError("bad name"); });
+			await t3.rejects(
+				connection.handleInstanceTransferSaveRequest(transfer(false)), new lib.ValidationError("bad name"),
+			);
+			t3.equal(controller.app.locals.streams.size, 0);
+			t3.equal(sent.length, 2, "source save is not deleted");
+		});
+		t2.test("closes the stream when the source host rejects the save", async t3 => {
+			const { controller, connection, sendTo, sent } = hosts(t3);
+			sendTo.reply(lib.InstancePushSaveRequest, async () => { throw new lib.NotFoundError("no save"); });
+			await t3.rejects(
+				connection.handleInstanceTransferSaveRequest(transfer()), new lib.NotFoundError("no save"),
+			);
+			t3.equal(controller.app.locals.streams.size, 0);
+			t3.equal(sent.length, 1, "no pull was sent");
 		});
 		t2.test("destroys the source and rejects when the stream times out", async t3 => {
 			const clock = mockClock(t3);

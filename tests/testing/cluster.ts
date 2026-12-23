@@ -144,7 +144,7 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 	/** Run a clusterioctl command in its own process */
 	const execCtl = (args: string | string[]) => execBin("ctl", args, { cwd: controllerDir });
 
-	/** Start a new host and approve its request to join the cluster */
+	/** Start a host that has no token yet and approve its request to join the cluster */
 	async function joinHost(name: string, hostDir: string): Promise<TestHost> {
 		const host = await spawnBin("host", "run", /Waiting for approval/, { cwd: hostDir });
 		processes.push(host);
@@ -211,7 +211,7 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 
 	return {
 		dir, controllerDir, url, control, host,
-		ctl, execController, execCtl, startHost, restartHost, createInstance, instanceStatus, signToken,
+		ctl, execController, execCtl, startHost, joinHost, restartHost, createInstance, instanceStatus, signToken,
 		/** Wait for an instance to get to a status */
 		waitForStatus: (t1: Test, instance: TestInstance, status: lib.InstanceStatus) => (
 			waitForValue(t1, () => instanceStatus(instance), status, `${instance.name} is ${status}`)
