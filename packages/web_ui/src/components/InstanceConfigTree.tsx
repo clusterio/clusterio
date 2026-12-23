@@ -63,7 +63,9 @@ export default function InstanceConfigTree(props: InstanceConfigTreeProps) {
 		},
 	};
 
+	// Remount when moving to another instance so changes are never applied to it
 	return <BaseConfigTree
+		key={props.id}
 		ConfigClass={lib.InstanceConfig}
 		retrieveConfig={retrieveConfig}
 		setConfig={setConfig}

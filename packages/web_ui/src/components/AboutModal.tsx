@@ -13,6 +13,7 @@ import { useAccount } from "../model/account";
 import { useHosts } from "../model/host";
 import { useInstances } from "../model/instance";
 import { useUsers } from "../model/user";
+import { notifyErrorHandler } from "../util/notify";
 
 const { Text } = Typography;
 
@@ -110,8 +111,13 @@ export default function AboutModal({ open, onClose, onOpenChangelog }: any) {
 	}, [account, hosts, instances, users, pluginList, browserInfo]);
 
 	async function copyDebug() {
-		await navigator.clipboard.writeText(debugText);
-		message.success("Copied debug info");
+		try {
+			// Browsers only provide the clipboard over https
+			await navigator.clipboard.writeText(debugText);
+			message.success("Copied debug info");
+		} catch (err: any) {
+			notifyErrorHandler("Unable to copy to clipboard")(err);
+		}
 	}
 
 	function forceRefresh() {
