@@ -55,9 +55,15 @@ export async function isHeadless(dataDir: string) {
 	}
 }
 
-// How often the working directories of a download are touched, and the age at which they are left behind
+// How often the working files of a download are touched, and the age at which they are left behind
 const partialTouchIntervalMs = 10e3;
 const stalePartialMs = 120e3;
+
+/** Check if a working file or directory was left behind by a stopped host */
+async function isStale(workPath: string) {
+	const stat = await fs.stat(workPath).catch(() => undefined);
+	return stat !== undefined && stat.mtimeMs < Date.now() - stalePartialMs;
+}
 
 /**
  * Remove working directories of {@link unpackToDir} left behind by a stopped host
@@ -69,15 +75,15 @@ const stalePartialMs = 120e3;
  */
 export async function removeStalePartials(factorioDir: string, logger: lib.Logger) {
 	for (const name of await fs.readdir(factorioDir)) {
-		if (!/\.partial-\w{6}$/.test(name)) {
-			continue;
-		}
-		const partialDir = path.join(factorioDir, name);
-		const stat = await fs.stat(partialDir).catch(() => undefined);
-		if (stat && stat.mtimeMs < Date.now() - stalePartialMs) {
-			await fs.rm(partialDir, { recursive: true, force: true }).catch(err => {
-				logger.warn(`Unable to remove ${partialDir} left behind by an earlier download: ${err.message}`);
-			});
+		const workDir = path.join(factorioDir, name);
+		try {
+			if (name.endsWith(".partial-lock")) {
+				await removeStaleLock(workDir);
+			} else if (/\.partial-\w{6}$/.test(name) && await isStale(workDir)) {
+				await fs.rm(workDir, { recursive: true, force: true });
+			}
+		} catch (err: any) {
+			logger.warn(`Unable to remove ${workDir} left behind by an earlier download: ${err.message}`);
 		}
 	}
 }
@@ -151,25 +157,51 @@ async function moveInstall(installDir: string, targetDir: string, oldDir: string
 }
 
 /**
- * Wait for other hosts to finish moving an install to the same path
+ * Take the lock for moving an install to a path, waiting for other hosts to release it
  *
- * @param lockDir - Directory that exists while a host is moving an install, created by this.
+ * lib.LockFile looks for the process holding the lock, which doesn't work for hosts in different
+ * containers sharing a directory. This lock is a directory with a file named after its holder in
+ * it. Renaming a new one to lockDir fails while another host holds the lock.
+ *
+ * @param lockDir - Path of the lock.
+ * @param newLockDir - Directory with the file of this host in it, moved to lockDir.
  */
-async function acquireMoveLock(lockDir: string) {
+async function acquireMoveLock(lockDir: string, newLockDir: string) {
 	for (;;) {
 		try {
-			await fs.mkdir(lockDir);
+			await fs.rename(newLockDir, lockDir);
 			return;
 		} catch (err: any) {
-			if (err.code !== "EEXIST") {
+			if (err.code !== "ENOTEMPTY" && err.code !== "EEXIST") {
 				throw err;
 			}
 		}
-		const stat = await fs.stat(lockDir).catch(() => undefined);
-		if (stat && stat.mtimeMs < Date.now() - stalePartialMs) {
-			await fs.rm(lockDir, { recursive: true, force: true });
-		} else {
-			await lib.wait(100);
+		await removeStaleLock(lockDir);
+		await lib.wait(100);
+	}
+}
+
+/**
+ * Release a lock taken with {@link acquireMoveLock}, does nothing if another host holds it
+ *
+ * @param lockDir - Path of the lock.
+ * @param holder - Name of the file of the host to release it for.
+ */
+async function releaseMoveLock(lockDir: string, holder: string) {
+	await fs.rm(path.join(lockDir, holder), { force: true });
+	// Fails if another host took the lock in the meantime
+	await fs.rmdir(lockDir).catch(() => {});
+}
+
+/**
+ * Release a lock left behind by a stopped host
+ *
+ * @param lockDir - Path of the lock.
+ */
+async function removeStaleLock(lockDir: string) {
+	for (const holder of await fs.readdir(lockDir).catch(() => [])) {
+		if (await isStale(path.join(lockDir, holder))) {
+			await releaseMoveLock(lockDir, holder);
 		}
 	}
 }
@@ -191,27 +223,28 @@ export async function unpackToDir(
 ) {
 	// Both are found by removeStalePartials if this is stopped before removing them
 	const partialDir = await fs.mkdtemp(`${targetDir}.partial-`);
-	const lockDir = `${targetDir}.partial-locked`;
-	const workDirs = [partialDir];
-	// Shows other hosts that the directories are in use
+	const lockDir = `${targetDir}.partial-lock`;
+	const newLockDir = path.join(partialDir, "lock");
+	const holder = path.basename(partialDir);
+	// Shows other hosts that these are in use, the holder is in one of the two
 	const touchInterval = setInterval(() => {
 		const now = new Date(Date.now());
-		for (const dir of workDirs) {
-			fs.utimes(dir, now, now).catch(() => {});
+		for (const workPath of [partialDir, path.join(newLockDir, holder), path.join(lockDir, holder)]) {
+			fs.utimes(workPath, now, now).catch(() => {});
 		}
 	}, partialTouchIntervalMs);
 	try {
 		const installDir = path.join(partialDir, "install");
 		await fs.mkdir(installDir);
 		await unpack(path.join(partialDir, "archive"), installDir);
-		await acquireMoveLock(lockDir);
-		workDirs.push(lockDir);
+		await fs.mkdir(newLockDir);
+		await fs.writeFile(path.join(newLockDir, holder), "");
+		await acquireMoveLock(lockDir, newLockDir);
 		await moveInstall(installDir, targetDir, path.join(partialDir, "old"));
 	} finally {
 		clearInterval(touchInterval);
 		// Not worth failing for, removeStalePartials tries again later
-		for (const dir of workDirs.reverse()) {
-			await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
-		}
+		await releaseMoveLock(lockDir, holder).catch(() => {});
+		await fs.rm(partialDir, { recursive: true, force: true }).catch(() => {});
 	}
 }

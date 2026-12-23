@@ -16,6 +16,7 @@ import {
 	assertTransitionPath, deferred, errorWithCode, interceptCalls, listen, mockClock, mockFetch, nullLogger,
 	recordingLogger, settle, testTransitionMap, waitFor, zipBuffer,
 } from "@clusterio/lib/testing";
+import { factorioInstall as install } from "@clusterio/host/testing";
 
 const serverPath = "../dist/node/src/server.js";
 // Read before tests replace the platform
@@ -24,16 +25,6 @@ const noSymlinks = process.platform === "win32" && "symlinks need extra rights o
 function setupServer(t1: Test, options: Partial<FactorioServerOptions> = {}) {
 	const dir = t1.testdir();
 	return new FactorioServer(dir, dir, dir, "2.0.0", { logger: nullLogger(), rconPassword: "test", ...options });
-}
-
-// Directory layout of a Factorio install with the given version
-function install(version: string, headless = true) {
-	return {
-		data: {
-			"changelog.txt": `${"-".repeat(10)}\nVersion: ${version}\nDate: 2024-01-01\n`,
-			...(headless ? {} : { base: { graphics: { icons: {} } } }),
-		},
-	};
 }
 
 function factorioVersion(version: lib.FullVersion): lib.ExternalFactorioVersion {
@@ -513,41 +504,6 @@ t.test("checkForUpdates()", async t1 => {
 			"Factorio version 0.2.0 was not completely unpacked, starting download...",
 			"Downloaded factorio version 0.2.0",
 		]);
-	});
-	t1.test("waits for another host that is moving its install in place", async t2 => {
-		const { checkForUpdates } = await importWithExecFile(t2, unpackInstall);
-		const { logger } = setup(t2);
-		const fetches = mockFetch(t2, () => new Response("archive"));
-		const dir = t2.testdir({
-			"0.2.0": install("0.2.0"), "0.2.0.tmp": "archive", "0.2.0.partial-locked": {},
-		});
-		let done = false;
-		const check = checkForUpdates(dir, "latest", versions, logger).then(() => { done = true; });
-		await waitFor(async () => (
-			fetches.calls.length && (await fs.readdir(dir)).some(name => /partial-(?!locked)/.test(name))
-		));
-		await new Promise(resolve => setTimeout(resolve, 200));
-		t2.notOk(done);
-		await fs.writeFile(path.join(dir, "0.2.0", "in-use.txt"), "x");
-		await fs.rm(path.join(dir, "0.2.0.tmp"));
-		await fs.rmdir(path.join(dir, "0.2.0.partial-locked"));
-		await check;
-		t2.same(await fs.readdir(dir), ["0.2.0"]);
-		t2.same((await fs.readdir(path.join(dir, "0.2.0"))).sort(), ["data", "in-use.txt"]);
-	});
-	t1.test("takes over from a host that was killed while moving its install in place", async t2 => {
-		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
-			// Left behind after this host looked for leftovers
-			await fs.mkdir(path.join(dir, "0.2.0.partial-locked"));
-			const old = new Date(Date.now() - 3 * 60 * 1000);
-			await fs.utimes(path.join(dir, "0.2.0.partial-locked"), old, old);
-			await unpackInstall(cmd, args, callback);
-		});
-		const { logger } = setup(t2);
-		mockFetch(t2, () => new Response("archive"));
-		const dir = t2.testdir({});
-		await checkForUpdates(dir, "latest", versions, logger);
-		t2.same(await fs.readdir(dir), ["0.2.0"]);
 	});
 	t1.test("uses the existing install when it can't be downloaded again", async t2 => {
 		const { logger, messages } = recordingLogger();
