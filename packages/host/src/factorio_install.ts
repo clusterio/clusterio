@@ -55,196 +55,159 @@ export async function isHeadless(dataDir: string) {
 	}
 }
 
-// How often the working files of a download are touched, and the age at which they are left behind
-const partialTouchIntervalMs = 10e3;
-const stalePartialMs = 120e3;
-
-/** Check if a working file or directory was left behind by a stopped host */
-async function isStale(workPath: string) {
-	const stat = await fs.stat(workPath).catch(() => undefined);
-	return stat !== undefined && stat.mtimeMs < Date.now() - stalePartialMs;
+/**
+ * Factorio Linux build architecture matching this host
+ *
+ * @returns "arm64" on ARM64 Linux, otherwise "x64".
+ */
+export function factorioArch(): lib.FactorioHeadlessArch {
+	return process.platform === "linux" && process.arch === "arm64" ? "arm64" : "x64";
 }
 
 /**
- * Remove working directories of {@link unpackToDir} left behind by a stopped host
+ * Comparison function for sorting Factorio version strings
  *
- * Recent ones are kept, as another host using the same directory may be unpacking in them.
+ * @param a - Version to compare.
+ * @param b - Version to compare.
+ * @returns 1 if a < b, 0 if a = b and -1 if a > b.
+ */
+export function versionOrder(a: string, b: string) {
+	let aParts = a.split(".").map(s => Number.parseInt(s, 10));
+	let bParts = b.split(".").map(s => Number.parseInt(s, 10));
+
+	for (let i = 0; i < aParts.length; i++) {
+		if (aParts[i] === bParts[i]) {
+			continue;
+		} else if (aParts[i] < bParts[i]) {
+			return 1;
+		} else {
+			return -1;
+		}
+	}
+
+	return 0;
+}
+
+/**
+ * Check if a version is the target or within a partial target
+ *
+ * @param version - Version to check.
+ * @param target - Version to look for, or "latest".
+ * @returns true if version matches the target.
+ */
+export function matchesTargetVersion(version: string, target: lib.TargetVersion) {
+	return target === "latest" || version === target || version.startsWith(`${target}.`);
+}
+
+/**
+ * Find all installed factorio versions and return them as a set
  *
  * @param factorioDir - Path to Factorio installation dirs.
- * @param logger - Logger to report directories that can't be removed on.
+ * @returns Set of installed factorio versions
  */
-export async function removeStalePartials(factorioDir: string, logger: lib.Logger) {
+export async function listFactorioVersions(factorioDir: string) {
+	const versions = new Set<lib.FullVersion>();
+
+	const directVersion = await getFactorioVersion(factorioDir);
+	if (directVersion !== null) {
+		versions.add(directVersion);
+		return { direct: true, versions };
+	}
+
 	for (const name of await fs.readdir(factorioDir)) {
-		const workDir = path.join(factorioDir, name);
-		try {
-			if (name.endsWith(".partial-lock")) {
-				await removeStaleLock(workDir);
-			} else if (/\.partial-\w{6}$/.test(name) && await isStale(workDir)) {
-				await fs.rm(workDir, { recursive: true, force: true });
-			}
-		} catch (err: any) {
-			logger.warn(`Unable to remove ${workDir} left behind by an earlier download: ${err.message}`);
+		// Avoid any fancy directory detection in order to follow symlinks
+		const fullPath = path.join(factorioDir, name);
+		const version = await getFactorioVersion(fullPath);
+		if (version === null) {
+			continue;
+		}
+
+		versions.add(version);
+	}
+
+	return { direct: false, versions };
+}
+
+/**
+ * Find factorio data directory of the given version
+ *
+ * Searches the given factorio dir for an installation of Factorio of
+ * the target version.
+ *
+ * @param factorioDir - Path to Factorio installation dirs.
+ * @param targetVersion -
+ *     Version to look for, supports the special value "latest" for the
+ *     latest version available.
+ * @param headless -
+ *     Only consider headless installs if true, or only full installs if
+ *     false.
+ * @returns Array with path to data dir and version found.
+ */
+export async function findVersion(
+	factorioDir: string,
+	targetVersion: lib.TargetVersion,
+	headless?: boolean,
+): Promise<[string, lib.FullVersion]> {
+	let kind = "";
+	if (headless !== undefined) {
+		kind = headless ? "headless " : "full ";
+	}
+	const checkInstallType = async (dir: string) => (
+		headless === undefined || await isHeadless(path.join(dir, "data")) === headless
+	);
+
+	// Check if this is a direct installation dir
+	const directVersion = await getFactorioVersion(factorioDir);
+	if (directVersion !== null) {
+		if (!await checkInstallType(factorioDir)) {
+			throw new Error(
+				`Unable to find a ${kind}install of Factorio ${targetVersion}: ${factorioDir} is a direct ` +
+				`(single-version) install of the ${headless ? "full" : "headless"} build.`
+			);
+		}
+		if (matchesTargetVersion(directVersion, targetVersion)) {
+			return [path.join(factorioDir, "data"), directVersion];
+		}
+		throw new Error(
+			`Unable to find Factorio version ${targetVersion}: ${factorioDir} is a direct (single-version) ` +
+			`install of ${directVersion}. Use a versioned layout, where ${factorioDir} contains a subdirectory ` +
+			"per version, to run other versions or download them automatically."
+		);
+	}
+
+	// Otherwise assume it is a directory of multiple versions
+	const versions = new Map<lib.FullVersion, string>();
+	for (const name of await fs.readdir(factorioDir)) {
+		// Avoid any fancy directory detection in order to follow symlinks
+		const fullPath = path.join(factorioDir, name);
+		const version = await getFactorioVersion(fullPath);
+		if (version === null || !await checkInstallType(fullPath)) {
+			continue;
+		}
+
+		if (version === targetVersion) {
+			return [path.join(factorioDir, name, "data"), version];
+		}
+
+		versions.set(version, name);
+	}
+
+	if (!versions.size) {
+		throw new Error(`Unable to find any ${kind}Factorio install in ${factorioDir}`);
+	}
+
+	if (lib.isPartialVersion(targetVersion)) {
+		const sorted = [...versions.keys()].sort(versionOrder);
+		const latest = sorted.find(version => matchesTargetVersion(version, targetVersion));
+		if (latest) {
+			return [path.join(factorioDir, versions.get(latest)!, "data"), latest];
 		}
 	}
-}
 
-/**
- * Check if Clusterio 2.1.2 or earlier was stopped while unpacking a headless install
- *
- * Those versions unpacked straight into the install directory and removed the archive next to
- * it afterwards, so an archive still being there means that the install may be incomplete.
- *
- * @param installDir - Path to the install of a single version.
- * @returns true if the install should be downloaded again.
- */
-export async function wasInterrupted(installDir: string) {
-	return await fs.stat(`${installDir}.tmp`).then(stat => stat.isFile(), () => false)
-		&& await getFactorioVersion(installDir) !== null
-		// Only headless builds are downloaded, a full install was put there by the user
-		&& await isHeadless(path.join(installDir, "data"));
-}
-
-/**
- * Copy a Factorio install into an existing directory
- *
- * The changelog is copied last, as the directory counts as an install once it is there.
- *
- * @param installDir - Install to copy.
- * @param targetDir - Directory to copy it into.
- */
-async function copyInstall(installDir: string, targetDir: string) {
-	const changelogPath = path.join("data", "changelog.txt");
-	await fs.rm(path.join(targetDir, changelogPath), { force: true });
-	await fs.cp(installDir, targetDir, {
-		recursive: true,
-		filter: source => path.relative(installDir, source) !== changelogPath,
-	});
-	await fs.copyFile(path.join(installDir, changelogPath), path.join(targetDir, changelogPath));
-}
-
-/**
- * Move an unpacked Factorio install to its final path
- *
- * @param installDir - Complete install to move.
- * @param targetDir - Path to move it to, replaced if it holds an incomplete install.
- * @param oldDir - Unused path to move an incomplete install to.
- */
-async function moveInstall(installDir: string, targetDir: string, oldDir: string) {
-	if (await getFactorioVersion(targetDir) !== null && !await wasInterrupted(targetDir)) {
-		return; // Another host completed it in the meantime and may be running it
+	if (targetVersion === "latest") {
+		const latest = [...versions.keys()].sort(versionOrder)[0];
+		return [path.join(factorioDir, versions.get(latest)!, "data"), latest];
 	}
 
-	try {
-		await fs.rename(installDir, targetDir);
-	} catch (err: any) {
-		if (["EBUSY", "EXDEV", "ENOTDIR"].includes(err.code)) {
-			// A mount point or a symlink to a directory can't be replaced
-			await copyInstall(installDir, await fs.realpath(targetDir));
-		} else {
-			// Fails if targetDir has files in it
-			await fs.rename(targetDir, oldDir);
-			try {
-				await fs.rename(installDir, targetDir);
-			} catch (err2) {
-				await fs.rename(oldDir, targetDir);
-				throw err2;
-			}
-		}
-	}
-
-	// Remove this last, it marks targetDir as incomplete in wasInterrupted
-	await fs.rm(`${targetDir}.tmp`, { force: true }).catch(() => {});
-}
-
-/**
- * Take the lock for moving an install to a path, waiting for other hosts to release it
- *
- * lib.LockFile looks for the process holding the lock, which doesn't work for hosts in different
- * containers sharing a directory. This lock is a directory with a file named after its holder in
- * it. Renaming a new one to lockDir fails while another host holds the lock.
- *
- * @param lockDir - Path of the lock.
- * @param newLockDir - Directory with the file of this host in it, moved to lockDir.
- */
-async function acquireMoveLock(lockDir: string, newLockDir: string) {
-	for (;;) {
-		try {
-			await fs.rename(newLockDir, lockDir);
-			return;
-		} catch (err: any) {
-			if (err.code !== "ENOTEMPTY" && err.code !== "EEXIST") {
-				throw err;
-			}
-		}
-		await removeStaleLock(lockDir);
-		await lib.wait(100);
-	}
-}
-
-/**
- * Release a lock taken with {@link acquireMoveLock}, does nothing if another host holds it
- *
- * @param lockDir - Path of the lock.
- * @param holder - Name of the file of the host to release it for.
- */
-async function releaseMoveLock(lockDir: string, holder: string) {
-	await fs.rm(path.join(lockDir, holder), { force: true });
-	// Fails if another host took the lock in the meantime
-	await fs.rmdir(lockDir).catch(() => {});
-}
-
-/**
- * Release a lock left behind by a stopped host
- *
- * @param lockDir - Path of the lock.
- */
-async function removeStaleLock(lockDir: string) {
-	for (const holder of await fs.readdir(lockDir).catch(() => [])) {
-		if (await isStale(path.join(lockDir, holder))) {
-			await releaseMoveLock(lockDir, holder);
-		}
-	}
-}
-
-/**
- * Unpack a Factorio archive into a directory that only exists once it is complete
- *
- * Works in a new directory next to targetDir. The install is unpacked one level down in it, so
- * that searching the parent of targetDir for Factorio versions doesn't find it.
- *
- * @param targetDir -
- *     Directory to create. Replaced if it holds an incomplete install, kept if another host
- *     completed the install in the meantime.
- * @param unpack - Writes the archive to archivePath and extracts it into the empty installDir.
- */
-export async function unpackToDir(
-	targetDir: string,
-	unpack: (archivePath: string, installDir: string) => Promise<void>,
-) {
-	// Both are found by removeStalePartials if this is stopped before removing them
-	const partialDir = await fs.mkdtemp(`${targetDir}.partial-`);
-	const lockDir = `${targetDir}.partial-lock`;
-	const newLockDir = path.join(partialDir, "lock");
-	const holder = path.basename(partialDir);
-	// Shows other hosts that these are in use, the holder is in one of the two
-	const touchInterval = setInterval(() => {
-		const now = new Date(Date.now());
-		for (const workPath of [partialDir, path.join(newLockDir, holder), path.join(lockDir, holder)]) {
-			fs.utimes(workPath, now, now).catch(() => {});
-		}
-	}, partialTouchIntervalMs);
-	try {
-		const installDir = path.join(partialDir, "install");
-		await fs.mkdir(installDir);
-		await unpack(path.join(partialDir, "archive"), installDir);
-		await fs.mkdir(newLockDir);
-		await fs.writeFile(path.join(newLockDir, holder), "");
-		await acquireMoveLock(lockDir, newLockDir);
-		await moveInstall(installDir, targetDir, path.join(partialDir, "old"));
-	} finally {
-		clearInterval(touchInterval);
-		// Not worth failing for, removeStalePartials tries again later
-		await releaseMoveLock(lockDir, holder).catch(() => {});
-		await fs.rm(partialDir, { recursive: true, force: true }).catch(() => {});
-	}
+	throw new Error(`Unable to find ${kind}Factorio version ${targetVersion}`);
 }

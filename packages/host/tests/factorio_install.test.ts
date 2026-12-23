@@ -1,15 +1,9 @@
-import t, { type Test } from "tap";
-import fs from "node:fs/promises";
+import t from "tap";
 import path from "node:path";
 import {
-	getFactorioVersion, isHeadless, removeStalePartials, unpackToDir,
+	findVersion, getFactorioVersion, isHeadless, listFactorioVersions, versionOrder,
 } from "../dist/node/src/factorio_install.js";
-import { deferred, errorWithCode, mockClock, nullLogger, settle, waitFor } from "@clusterio/lib/testing";
 import { factorioInstall as install } from "@clusterio/host/testing";
-
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60e3);
-// The lock relies on renaming a directory over another one, which Windows doesn't allow
-const noLock = process.platform === "win32" && "hosts only download Factorio on Linux";
 
 t.test("getFactorioVersion()", async t1 => {
 	t1.test("reads the version from the changelog", async t2 => {
@@ -55,133 +49,120 @@ t.test("isHeadless()", async t1 => {
 	});
 });
 
-t.test("removeStalePartials()", async t1 => {
-	t1.test("removes the lock of a stopped host", async t2 => {
-		const dir = t2.testdir({ "1.0.0.partial-lock": { stopped: "" }, "2.0.0.partial-lock": { running: "" } });
-		await fs.utimes(path.join(dir, "1.0.0.partial-lock", "stopped"), minutesAgo(3), minutesAgo(3));
-		await removeStalePartials(dir, nullLogger());
-		t2.same(await fs.readdir(dir), ["2.0.0.partial-lock"]);
+t.test("versionOrder()", async t1 => {
+	t1.test("sorts versions newest first", async t2 => {
+		const versions = ["1.2.3", "0.1.4", "0.1.2", "1.2.3", "0.1.5", "1.10.2"];
+		versions.sort(versionOrder);
+		t2.same(versions, ["1.10.2", "1.2.3", "1.2.3", "0.1.5", "0.1.4", "0.1.2"]);
+	});
+	t1.test("compares versions", async t2 => {
+		t2.equal(versionOrder("1.0.0", "1.0.0"), 0);
+		t2.equal(versionOrder("1.0.0", "1.0.1"), 1);
+		t2.equal(versionOrder("2.0.0", "1.9.9"), -1);
 	});
 });
 
-t.test("unpackToDir()", async t1 => {
-	// Install left incomplete by Clusterio 2.1.2 and earlier
-	const incomplete = { "1.0.0": { ...install("1.0.0"), "old.txt": "x" }, "1.0.0.tmp": "archive" };
-	async function unpack(_archivePath: string, installDir: string) {
-		await fs.mkdir(path.join(installDir, "data"));
-		await fs.writeFile(path.join(installDir, "data", "changelog.txt"), "Version: 1.0.0\n");
-	}
-	// Replace fs.rename with a function getting the original
-	function interceptRename(
-		t2: Test,
-		onRename: (from: string, to: string, rename: typeof fs.rename) => Promise<void>,
-	) {
-		const rename = fs.rename;
-		t2.intercept(fs, "rename", { value: (from: string, to: string) => onRename(from, to, rename) });
-	}
+t.test("listFactorioVersions()", async t1 => {
+	t1.test("lists the version of a direct install", async t2 => {
+		const dir = t2.testdir(install("1.1.1"));
+		t2.same(await listFactorioVersions(dir), { direct: true, versions: new Set(["1.1.1"]) });
+	});
+	t1.test("lists every install in a directory", async t2 => {
+		const dir = t2.testdir({
+			"1.1.1": install("1.1.1"), "a": install("2.0.0"), "not-an-install": {}, "file": "x",
+		});
+		t2.same(
+			await listFactorioVersions(dir),
+			{ direct: false, versions: new Set(["1.1.1", "2.0.0"]) },
+		);
+	});
+});
 
-	t1.test("puts the old install back when the new one can't be moved in place", async t2 => {
-		const dir = t2.testdir(incomplete);
-		const target = path.join(dir, "1.0.0");
-		interceptRename(t2, async (from, to, rename) => {
-			if (to === target && path.basename(from) === "install") {
-				// The first attempt fails as there are files in the target
-				const exists = await fs.access(target).then(() => true, () => false);
-				throw exists ? errorWithCode("not empty", "ENOTEMPTY") : errorWithCode("disk error", "EIO");
+t.test("findVersion()", async t1 => {
+	t1.test("direct install", async t2 => {
+		t2.test("finds the install for latest, a full and a partial version", async t3 => {
+			const dir = t3.testdir(install("0.1.2"));
+			for (const target of ["latest", "0.1.2", "0.1"] as const) {
+				t3.same(await findVersion(dir, target), [path.join(dir, "data"), "0.1.2"]);
 			}
-			await rename(from, to);
 		});
-		await t2.rejects(unpackToDir(target, unpack), { code: "EIO" });
-		t2.same((await fs.readdir(dir)).sort(), ["1.0.0", "1.0.0.tmp"], "still marked as incomplete");
-		t2.same((await fs.readdir(target)).sort(), ["data", "old.txt"]);
-	});
-	t1.test("rejects when the lock can't be taken", async t2 => {
-		const dir = t2.testdir(incomplete);
-		interceptRename(t2, async (from, to, rename) => {
-			if (to.endsWith(".partial-lock")) {
-				throw errorWithCode("permission denied", "EACCES");
-			}
-			await rename(from, to);
+		t2.test("rejects another version", async t3 => {
+			const dir = t3.testdir(install("0.1.1"));
+			await t3.rejects(findVersion(dir, "0.1.2"), new Error(
+				`Unable to find Factorio version 0.1.2: ${dir} is a direct (single-version) install of 0.1.1. ` +
+				`Use a versioned layout, where ${dir} contains a subdirectory per version, to run other ` +
+				"versions or download them automatically."
+			));
 		});
-		await t2.rejects(unpackToDir(path.join(dir, "1.0.0"), unpack), { code: "EACCES" });
-		t2.same((await fs.readdir(dir)).sort(), ["1.0.0", "1.0.0.tmp"]);
-		t2.same((await fs.readdir(path.join(dir, "1.0.0"))).sort(), ["data", "old.txt"]);
+		t2.test("rejects an install of the other build", async t3 => {
+			const headless = t3.testdir(install("0.1.2"));
+			await t3.rejects(findVersion(headless, "0.1.2", false), new Error(
+				`Unable to find a full install of Factorio 0.1.2: ${headless} is a direct ` +
+				"(single-version) install of the headless build."
+			));
+			t3.same(await findVersion(headless, "0.1.2", true), [path.join(headless, "data"), "0.1.2"]);
+		});
+		t2.test("rejects a full install when asked for headless", async t3 => {
+			const full = t3.testdir(install("0.1.2", false));
+			await t3.rejects(findVersion(full, "latest", true), new Error(
+				`Unable to find a headless install of Factorio latest: ${full} is a direct ` +
+				"(single-version) install of the full build."
+			));
+		});
 	});
-	t1.test("waits for another host that is moving its install in place", { skip: noLock }, async t2 => {
-		const clock = mockClock(t2, Date.now());
-		const dir = t2.testdir({ ...incomplete, "1.0.0.partial-lock": { other: "" } });
-		const lockDir = path.join(dir, "1.0.0.partial-lock");
-		let done = false;
-		const unpacked = unpackToDir(path.join(dir, "1.0.0"), unpack).then(() => { done = true; });
-		const findHolder = async () => {
-			const partial = (await fs.readdir(dir)).find(name => /partial-\w{6}$/.test(name))!;
-			return path.join(dir, partial, "lock", partial);
+	t1.test("versioned layout", async t2 => {
+		const layout = {
+			"0.1.1": install("0.1.1", false),
+			"zz": install("0.1.2"),
+			"0.2.0": install("0.2.0"),
+			"broken": {},
 		};
-		await waitFor(async () => fs.access(await findHolder()).then(() => true, () => false));
-		const start = Date.now();
-		for (let i = 0; i < 6; i++) {
-			clock.advance(10e3);
-			await settle(5);
-		}
-		// Otherwise the lock would look left behind as soon as this host gets it
-		await waitFor(async () => (await fs.stat(await findHolder())).mtimeMs > start + 30e3, "holder to be touched");
-		t2.notOk(done);
-		t2.same(await fs.readdir(lockDir), ["other"]);
-
-		await fs.rm(path.join(dir, "1.0.0.tmp"));
-		await fs.rm(lockDir, { recursive: true });
-		await waitFor(() => { clock.advance(100); return done; });
-		await unpacked;
-		t2.same(await fs.readdir(dir), ["1.0.0"]);
-		t2.same((await fs.readdir(path.join(dir, "1.0.0"))).sort(), ["data", "old.txt"], "keeps the other install");
-	});
-	t1.test("gives the lock of a stopped host to one host at a time", { skip: noLock }, async t2 => {
-		const dir = t2.testdir({ ...incomplete, "1.0.0.partial-lock": { stopped: "" } });
-		const target = path.join(dir, "1.0.0");
-		const lockDir = path.join(dir, "1.0.0.partial-lock");
-		await fs.utimes(path.join(lockDir, "stopped"), minutesAgo(3), minutesAgo(3));
-
-		const bothFoundStale = deferred();
-		const firstHasLock = deferred();
-		const releaseFirst = deferred();
-		let removals = 0;
-		const rm = fs.rm;
-		t2.intercept(fs, "rm", { value: async (file: string, options: object) => {
-			if (path.basename(file) === "stopped") {
-				removals += 1;
-				if (removals === 1) {
-					await bothFoundStale.promise;
-				} else {
-					bothFoundStale.resolve();
-					await firstHasLock.promise; // Removes it after the other host took the lock
-				}
-			}
-			await rm(file, options);
-		} });
-		let taken = 0;
-		interceptRename(t2, async (from, to, rename) => {
-			await rename(from, to);
-			if (to === lockDir) {
-				taken += 1;
-				if (taken === 1) {
-					firstHasLock.resolve();
-					await releaseFirst.promise;
-				}
-			}
+		t2.test("finds the exact version", async t3 => {
+			const dir = t3.testdir(layout);
+			t3.same(await findVersion(dir, "0.1.2"), [path.join(dir, "zz", "data"), "0.1.2"]);
 		});
-
-		const unpacks = Promise.all([unpackToDir(target, unpack), unpackToDir(target, unpack)]);
-		await firstHasLock.promise;
-		const holders = await fs.readdir(lockDir);
-		// Long enough for the second host to try again
-		await new Promise(resolve => { setTimeout(resolve, 300); });
-		t2.equal(removals, 2);
-		t2.equal(taken, 1);
-		t2.same(await fs.readdir(lockDir), holders, "keeps the lock of the first host");
-		releaseFirst.resolve();
-		await unpacks;
-		t2.equal(taken, 2);
-		t2.same(await fs.readdir(dir), ["1.0.0"]);
-		t2.same(await fs.readdir(target), ["data"]);
+		t2.test("finds the newest version matching a partial version", async t3 => {
+			const dir = t3.testdir(layout);
+			t3.same(await findVersion(dir, "0.1"), [path.join(dir, "zz", "data"), "0.1.2"]);
+		});
+		t2.test("finds the newest version for latest", async t3 => {
+			const dir = t3.testdir(layout);
+			t3.same(await findVersion(dir, "latest"), [path.join(dir, "0.2.0", "data"), "0.2.0"]);
+		});
+		t2.test("only considers installs of the requested build", async t3 => {
+			const dir = t3.testdir(layout);
+			t3.same(await findVersion(dir, "0.1", false), [path.join(dir, "0.1.1", "data"), "0.1.1"]);
+			t3.same(await findVersion(dir, "latest", true), [path.join(dir, "0.2.0", "data"), "0.2.0"]);
+			await t3.rejects(
+				findVersion(dir, "0.1.2", false),
+				new Error("Unable to find full Factorio version 0.1.2"),
+			);
+		});
+		t2.test("rejects a version that is not installed", async t3 => {
+			const dir = t3.testdir(layout);
+			await t3.rejects(findVersion(dir, "0.1.3"), new Error("Unable to find Factorio version 0.1.3"));
+			await t3.rejects(findVersion(dir, "0.3"), new Error("Unable to find Factorio version 0.3"));
+		});
+		t2.test("rejects when nothing is installed", async t3 => {
+			const dir = t3.testdir({ broken: {} });
+			await t3.rejects(
+				findVersion(dir, "latest"),
+				new Error(`Unable to find any Factorio install in ${dir}`),
+			);
+			const full = t3.testdir({ "0.1.1": install("0.1.1", false) });
+			await t3.rejects(
+				findVersion(full, "latest", true),
+				new Error(`Unable to find any headless Factorio install in ${full}`),
+			);
+		});
+		t2.test("matches partial versions on whole components", async t3 => {
+			const dir = t3.testdir({ "0.17.79": install("0.17.79") });
+			await t3.rejects(findVersion(dir, "0.1"), new Error("Unable to find Factorio version 0.1"));
+			const direct = t3.testdir(install("0.17.79"));
+			await t3.rejects(
+				findVersion(direct, "0.1"),
+				{ message: /^Unable to find Factorio version 0\.1:/ },
+			);
+		});
 	});
 });

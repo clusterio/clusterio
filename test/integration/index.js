@@ -11,7 +11,7 @@ import * as lib from "@clusterio/lib";
 import { LineSplitter } from "@clusterio/lib";
 
 import { runCommand, initialize as initializeCtl } from "@clusterio/ctl";
-import { _listFactorioVersions } from "../../packages/host/dist/node/src/server.js";
+import { listFactorioVersions } from "../../packages/host/dist/node/src/factorio_install.js";
 import { pairHost } from "@clusterio/host";
 
 import { testLogger } from "../setup_logging.js";
@@ -395,7 +395,7 @@ before(async function() {
 
 	controllerProcess = await spawnNode("controller:", "../../packages/controller run", /Started controller/);
 
-	const factorioVersions = (await _listFactorioVersions(factorioDir)).versions;
+	const factorioVersions = (await listFactorioVersions(factorioDir)).versions;
 	latestFactorioVersion = [...factorioVersions.values()]
 		.sort((a, b) => lib.integerFullVersion(b) - lib.integerFullVersion(a))[0];
 	haveFactorioInstall = factorioVersions.size > 0;
