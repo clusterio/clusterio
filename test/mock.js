@@ -42,26 +42,6 @@ export class MockSocket {
 	}
 }
 
-export class MockConnector extends lib.BaseConnector {
-	constructor(src, dst) {
-		super(src, dst);
-
-		this.valid = true;
-		this.connected = true;
-		this.hasSession = true;
-		this.sentMessages = [];
-	}
-
-	send(message) {
-		this.sentMessages.push(message);
-		setImmediate(() => this.emit("send", message));
-	}
-
-	sendDisconnectReady() {
-		this.send(new lib.MessageDisconnect("ready"));
-	}
-}
-
 export class MockServer extends events.EventEmitter {
 	constructor() {
 		super();
@@ -96,5 +76,3 @@ export class MockServer extends events.EventEmitter {
 		return result.response || "";
 	}
 }
-
-export class MockControl extends lib.Link { }

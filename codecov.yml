@@ -1,7 +1,8 @@
 codecov:
   notify:
-    # CI uploads one report, from the TAP unit tests on the oldest Node.js
-    after_n_builds: 1
+    # CI uploads two reports, from the TAP unit tests on the oldest Node.js and
+    # from the web interface tests
+    after_n_builds: 2
 coverage:
   status:
     project:

@@ -11,3 +11,7 @@ include:
 coverage-exclude:
   - "packages/*/testing/**"
   - "packages/*/dist/node/testing/**"
+  - "packages/*/dist/browser/testing/**"
+# Lets Node.js load the compiled web interface
+node-arg:
+  - "--import=@clusterio/web_ui/testing/register"
