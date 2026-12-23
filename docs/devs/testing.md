@@ -1,8 +1,6 @@
 # Testing
 
-The unit tests use [node-tap](https://node-tap.org/) and run next to the Mocha suite in `test/`.
-Mocha is removed once this suite has similar coverage.
-Write new unit tests with tap.
+The tests use [node-tap](https://node-tap.org/).
 
 Tests are TypeScript, run by Node.js directly with type stripping.
 `type-strip-only` in `.taprc` keeps tap from compiling them with ts-node, so only [erasable syntax](https://www.typescriptlang.org/tsconfig/#erasableSyntaxOnly) works: no enums, parameter properties or namespaces.
@@ -22,6 +20,8 @@ tests/
 ├── clusterio/          # Controller, hosts and ctl running together
 ├── factorio/           # Tests that start Factorio
 ├── plugins/            # One test per first-party plugin, with only that plugin loaded
+├── file/               # Fixtures, such as test_plugin and a self-signed certificate
+├── manual/             # Tests to do by hand
 └── testing/            # Helpers for the integration tests
 
 plugins/
@@ -231,9 +231,10 @@ t.test("research", { skip: noFactorio }, async t1 => {
   It loads no plugins unless `plugins` lists them, and core tests only list `testPlugin`, so a broken first-party plugin can't fail them.
   Hosts have no Factorio install unless `factorio` is set.
   `mods` lists mods to build and add to the mod pack.
-- `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command)` runs it in its own process.
+- `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command, env)` runs it in its own process.
   `control` is the control connection used by `ctl`, `control.subscribe(Event)` collects the updates sent for an event.
-- `startHost(name, config)` adds a host, `joinHost(name, dir)` starts one that has to join the cluster again, and `restartHost(host)` stops and starts one.
+- `startHost(name, config, env)` adds a host, `joinHost(name, dir)` starts one that has to join the cluster again, and `restartHost(host)` stops and starts one.
+  `env` adds environment variables, such as `NODE_EXTRA_CA_CERTS`.
 - `createInstance(name, { config, host })` creates an instance and assigns it.
   The instance's `sendRcon(command)` runs a command, `sendJson(channel, data)` sends data to the host like the `send_json` of the clusterio module.
 - `waitForValue(t, get, expected, message)` asserts state that is updated in the background, `waitForStatus(t, instance, status)` does it for the status of an instance.
@@ -292,7 +293,7 @@ jsdom has no layout, so sizes are 0 and `scrollTo` does nothing.
 
 | Command | Runs |
 | --- | --- |
-| `pnpm test:tap` | Every TAP test in one shared worker pool. |
+| `pnpm test` | Every TAP test in one shared worker pool. |
 | `pnpm test:unit` | `packages/<package>/tests/`, except the web interface, and `scripts/tests/`. |
 | `pnpm test:web` | The web interface, `packages/web_ui/tests/` and `plugins/<plugin>/tests/web/`. |
 | `pnpm test:integration` | `tests/`, skipping the tests that need Factorio if it is not installed. |
@@ -326,4 +327,3 @@ The web interface runs in browsers, so its tests only run on the latest Node.js.
 `packages/web_ui/tests/vite.test.ts` covers building plugins, which happens in Node.js, and runs with the unit tests.
 Coverage reported to Codecov comes from the unit tests on the oldest supported Node.js and the web interface tests.
 The integration tests run on the latest Node.js, the ones that start Factorio on every supported Factorio version.
-CI still runs the Mocha integration and CLI tests with `pnpm integration-test`, but not the other Mocha tests.

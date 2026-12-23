@@ -12,7 +12,7 @@ import {
 	settle, waitFor, writeZip,
 } from "@clusterio/lib/testing";
 
-const factorioDir = path.resolve("test", "file", "factorio");
+const factorioDir = path.resolve("tests", "file", "factorio");
 const hostCredentials = { "host.factorio_username": "user", "host.factorio_token": "tok" };
 
 // Plugin with an instance entrypoint, registered before any config is made

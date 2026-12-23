@@ -9,7 +9,7 @@ import {
 import { nullLogger, pluginInfo, readZip, recordingLogger, writeZip } from "@clusterio/lib/testing";
 import { freeplayControl, freeplaySave, modulePlugin, spamModule } from "@clusterio/host/testing";
 
-const testModuleDir = path.join(import.meta.dirname, "..", "..", "..", "test", "file", "modules", "test");
+const testModuleDir = path.join(import.meta.dirname, "..", "..", "..", "tests", "file", "modules", "test");
 const missingControl = new Error("Unable to patch save, missing control.lua file.");
 const loaderHeader = "-- Auto generated scenario module loader created by Clusterio\n";
 

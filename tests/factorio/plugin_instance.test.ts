@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { noFactorio, setupCluster, testPlugin, waitForValue } from "../testing/index.ts";
-import * as testPluginMessages from "../../test/file/test_plugin/messages.js";
+import * as testPluginMessages from "../file/test_plugin/messages.js";
 
 // The plugin is plain JavaScript, so its message classes have no usable types
 const { ControllerEcho, InstanceEcho } = testPluginMessages as Record<string, any>;

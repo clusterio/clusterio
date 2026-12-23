@@ -414,17 +414,6 @@
 		},
 		{
 			"files": [
-				"test/**/*.js"
-			],
-			"rules": {
-				"prefer-arrow-callback": "off"
-			},
-			"env": {
-				"mocha": true
-			}
-		},
-		{
-			"files": [
 				"packages/web_ui/src/**/*.{ts,tsx}",
 				"packages/lib/browser.ts",
 				"packages/create/templates/*/web/**/*.{ts,js,tsx,jsx}",
