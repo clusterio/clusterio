@@ -191,7 +191,7 @@ t.test("components/ModPackViewPage", async t1 => {
 			sendTo.reply(lib.ModPackUpdateRequest, () => { throw new Error("Oops"); });
 			await action("rail", "remove");
 			await apply();
-			t3.strictSame(await waitForNotifications(), ["Error applying changesOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error applying changes\nOops"]);
 			t3.equal(unsaved(), true);
 		});
 	});
@@ -212,7 +212,7 @@ t.test("components/ModPackViewPage", async t1 => {
 			sendTo.reply(lib.ModPackDeleteRequest, () => { throw new Error("Oops"); });
 			await click("Delete");
 			await click("Delete", screen.getByRole("tooltip"));
-			t3.strictSame(await waitForNotifications(), ["Error deleting mod packOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error deleting mod pack\nOops"]);
 		});
 		t2.test("needs permission", async t3 => {
 			const { queryByRole } = await setupPack(t3, {
@@ -273,7 +273,7 @@ t.test("components/ModPackViewPage", async t1 => {
 			const { log, queryByText } = await setupExport(t3, async () => { throw new Error("Not allowed"); });
 			await click("Copy");
 			t3.strictSame(await waitForNotifications(), [
-				"Unable to copy to clipboardUse ordinary select and copy instead.",
+				"Unable to copy to clipboard\nUse ordinary select and copy instead.",
 			]);
 			t3.notOk(queryByText("Copied!"));
 			t3.match(log.messages("error"), [/Writing to clipboard failed:\nError: Not allowed/]);
@@ -447,7 +447,7 @@ t.test("components/ModPackViewPage", async t1 => {
 					});
 					await (button === "one" ? action("a", "fix issues") : click("Fix Issues"));
 					t4.strictSame(await waitForNotifications(), [
-						"Error fixing issuesFactorio version 0.12 not supported by mod portal",
+						"Error fixing issues\nFactorio version 0.12 not supported by mod portal",
 					]);
 				});
 			}
@@ -524,7 +524,7 @@ t.test("components/ModPackViewPage", async t1 => {
 			const { getByPlaceholderText, sendTo } = await setupAdd(t3);
 			sendTo.reply(lib.ModSearchRequest, () => { throw new Error("Oops"); });
 			await type(getByPlaceholderText("Search Mods"), "bot");
-			t3.strictSame(await waitForNotifications(), ["Error searching for modsOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error searching for mods\nOops"]);
 		});
 		t2.test("shows the details of a mod", async t3 => {
 			const { getAllByText, row } = await setupAdd(t3);
@@ -573,7 +573,7 @@ t.test("components/ModPackViewPage", async t1 => {
 				{ name: "lib2", version: new lib.ModVersionEquality("=", "1.2.0") },
 			], "2.0")]);
 			t3.strictSame(await waitForNotifications(), [
-				"Download complete2 mods have been downloaded to the controller.",
+				"Download complete\n2 mods have been downloaded to the controller.",
 			]);
 			const pack = await apply();
 			t3.strictSame(modsOf(pack), {
@@ -625,7 +625,7 @@ t.test("components/ModPackViewPage", async t1 => {
 			t3.notOk(screen.queryByRole("dialog"));
 			sendTo.reply(lib.ModDependencyResolveRequest, () => { throw new Error("Portal is down"); });
 			await click("Download Dependencies");
-			t3.strictSame(await waitForNotifications(), ["Error fetching mods dependenciesPortal is down"]);
+			t3.strictSame(await waitForNotifications(), ["Error fetching mods dependencies\nPortal is down"]);
 			t3.match(within(screen.getByRole("dialog")).getByRole("alert").textContent, "Portal is down");
 		});
 		t2.test("shows the error when downloading fails", async t3 => {
@@ -633,7 +633,7 @@ t.test("components/ModPackViewPage", async t1 => {
 			const { sendTo } = await setupDownload(t3, [lib1]);
 			sendTo.reply(lib.ModPortalDownloadRequest, () => { throw new Error("Disk full"); });
 			await click("Start Download");
-			t3.strictSame(await waitForNotifications(), ["Error starting mod downloadDisk full"]);
+			t3.strictSame(await waitForNotifications(), ["Error starting mod download\nDisk full"]);
 		});
 		t2.test("ignores responses arriving after it was closed", async t3 => {
 			for (const fail of [false, true]) {
@@ -809,7 +809,7 @@ t.test("components/ModPackViewPage", async t1 => {
 			const { emit, fetch } = await setupPack(t3);
 			fetch.error = new Error("Failed to fetch");
 			await emit(new lib.ModPackUpdatesEvent([makePack({ assets: { locale: "locale.json" }, updatedAtMs: 1 })]));
-			t3.strictSame(await waitForNotifications(), ['Loading mod pack asset "locale" failedFailed to fetch']);
+			t3.strictSame(await waitForNotifications(), ['Loading mod pack asset "locale" failed\nFailed to fetch']);
 		});
 	});
 });
