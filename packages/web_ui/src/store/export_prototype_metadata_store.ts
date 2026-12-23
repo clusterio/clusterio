@@ -26,8 +26,13 @@ class ExportPrototypeMetadataStore {
 			return;
 		}
 
-		const response = await fetch(`${staticRoot}${cacheEntry.metadataPath}`);
-		if (!response.ok) {
+		const { metadataPath, spritesheetPath } = cacheEntry;
+		const response = await fetch(`${staticRoot}${metadataPath}`);
+		const metadata = response.ok ? await response.json() as ExportMetadata : undefined;
+		if (cacheEntry.metadataPath !== metadataPath || cacheEntry.spritesheetPath !== spritesheetPath) {
+			return; // Replaced by a newer export while loading
+		}
+		if (!metadata) {
 			if (response.status === 404) {
 				logger.warn(`Prototype metadata for mod pack ${modPackId} is missing on the controller`);
 			} else {
@@ -45,9 +50,7 @@ class ExportPrototypeMetadataStore {
 			return;
 		}
 
-		const metadata = await response.json() as ExportMetadata;
-
-		const spriteUrl = `${staticRoot}${cacheEntry.spritesheetPath}`;
+		const spriteUrl = `${staticRoot}${spritesheetPath}`;
 		const styleContent: string[] = [];
 		styleContent.push(`\
 .factorio-icon\

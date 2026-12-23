@@ -41,10 +41,16 @@ export interface TableQueryState<T> {
 	pagination: false | TablePaginationConfig;
 }
 
+function sortedString(params: URLSearchParams) {
+	const sorted = new URLSearchParams(params);
+	sorted.sort();
+	return sorted.toString();
+}
+
 /**
  * Persist an antd Table's sort, column filters and pagination into the URL
  * query string, so reload, link-sharing and browser back/forward restore the
- * same view (clusterio issue #927).
+ * same view (clusterio issue #927). Changing a filter goes back to the first page.
  */
 export default function useTableQueryState<T>(options: TableQueryStateOptions): TableQueryState<T> {
 	const { defaultSortKey, defaultSortOrder = "ascend" } = options;
@@ -73,6 +79,27 @@ export default function useTableQueryState<T>(options: TableQueryStateOptions): 
 	const sort = parseSort(params, prefix, defaultSortKey, defaultSortOrder);
 	const filters = parseFilters(params, prefix);
 	const page = paginationEnabled ? parsePagination(params, prefix, defaultPageSize) : undefined;
+
+	/** Parameters with a column's filter replaced and back on the first page, or undefined if it's the same filter */
+	function paramsWithFilter(columnKey: string, values: string[] | null) {
+		const next = new URLSearchParams(params);
+		const codec = codecs[columnKey];
+		if (codec) {
+			codec.encode(next, values, prefix);
+		} else {
+			applyFilters(next, prefix, { [columnKey]: values });
+		}
+		// Writing a filter can move its parameters to the end
+		if (sortedString(next) === sortedString(params)) {
+			return undefined;
+		}
+		if (paginationEnabled) {
+			next.delete(`${prefix}page`);
+		}
+		return next;
+	}
+	// The first matches of a search being typed are on the first page
+	const searching = Object.entries(liveFilters).some(([key, values]) => paramsWithFilter(key, values));
 
 	return {
 		onChange(pagination, tableFilters, sorter) {
@@ -103,7 +130,7 @@ export default function useTableQueryState<T>(options: TableQueryStateOptions): 
 		},
 
 		sortOrder(columnKey) {
-			return columnKey === sort.columnKey ? (sort.order ?? null) : null;
+			return columnKey === sort.columnKey ? sort.order! : null;
 		},
 
 		filteredValue(columnKey) {
@@ -130,21 +157,18 @@ export default function useTableQueryState<T>(options: TableQueryStateOptions): 
 			if (effective === undefined) {
 				return;
 			}
-			const next = new URLSearchParams(params);
-			const codec = codecs[columnKey];
-			if (codec) {
-				codec.encode(next, effective, prefix);
-			} else {
-				applyFilters(next, prefix, { [columnKey]: effective });
-			}
+			// Pressing enter commits twice before rendering, the second time there is nothing left to commit.
+			const { [columnKey]: _, ...rest } = liveFiltersRef.current;
+			liveFiltersRef.current = rest;
 			// Avoid pushing a duplicate history entry when nothing actually changed.
-			if (next.toString() !== paramsString) {
+			const next = paramsWithFilter(columnKey, effective);
+			if (next) {
 				setParams(next);
 			}
 		},
 
 		pagination: paginationEnabled && page
-			? { current: page.page, pageSize: page.pageSize }
+			? { current: searching ? 1 : page.page, pageSize: page.pageSize }
 			: false,
 	};
 }

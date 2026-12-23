@@ -7,6 +7,7 @@ t.test("util/mod_settings", async t1 => {
 		const stored = new Map<string, lib.ModSetting>([
 			["kept", { value: true }],
 			["gone-number", { value: 2 }],
+			["gone-bool", { value: false }],
 			["gone-color", { value: { r: 1, g: 0, b: 0, a: 1 } }],
 			["gone-string", { value: "x" }],
 		]);
@@ -35,8 +36,25 @@ t.test("util/mod_settings", async t1 => {
 			t3.strictSame(known[0].localised_description, ["description.first"]);
 			t3.strictSame(
 				unknown.map(field => [field.name, field.type]),
-				[["gone-color", "color-setting"], ["gone-number", "double-setting"], ["gone-string", "string-setting"]],
+				[
+					["gone-bool", "bool-setting"], ["gone-color", "color-setting"],
+					["gone-number", "double-setting"], ["gone-string", "string-setting"],
+				],
 			);
+		});
+		t2.test("sorts by mod, then order, then name", async t3 => {
+			const settings = [
+				["last", "b"], ["b10", "a", "b"], ["b2", "a", "b"], ["zero", "a", "a"],
+				["unordered", "a"], ["also-unordered", "a"],
+			].map(([name, mod, order]) => [
+				name, { type: "int-setting", name, mod, order, setting_type: "startup", default_value: 0 },
+			]);
+			const { known } = modSettingFields(
+				{ "int-setting": Object.fromEntries(settings) } as lib.ExportSettings, "startup", new Map(),
+			);
+			t3.strictSame(known.map(field => field.name), [
+				"also-unordered", "unordered", "zero", "b2", "b10", "last",
+			]);
 		});
 		t2.test("only uses prototypes of the given scope", async t3 => {
 			const kept = new Map([["kept", { value: true }]]);

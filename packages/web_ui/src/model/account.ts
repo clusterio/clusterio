@@ -77,8 +77,7 @@ export function useAccount(): UserAccount {
 		},
 		logOut() {
 			control.loggingOut = true;
-			notifyErrorHandler("Error logging out");
-			control.shutdown();
+			control.shutdown().catch(notifyErrorHandler("Error logging out"));
 		},
 	};
 }
