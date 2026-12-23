@@ -44,7 +44,7 @@ t.test("components/InstancesPage", async t1 => {
 		const { getByRole, sendTo } = await setupPage(t2, InstancesPage, {}, { updates });
 		sendTo.reply(lib.InstanceStartRequest, () => { throw new Error("Host is offline"); });
 		fireEvent.click(getByRole("button", { name: "Start all" }));
-		t2.strictSame(await waitForNotifications(), ["Error starting instanceHost is offline"]);
+		t2.strictSame(await waitForNotifications(), ["Error starting instance\nHost is offline"]);
 	});
 	t1.test("hides the actions the account has no permission for", async t2 => {
 		const { queryByRole, setPermissions } = await setupPage(t2, InstancesPage, {}, {

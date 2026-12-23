@@ -29,14 +29,29 @@ export function tableRows(table: HTMLElement = screen.getByRole("table")) {
 }
 
 /**
+ * Text of an element with a line for each div. textContent joins them without
+ * a separator, and jsdom lacks innerText as it has no layout.
+ */
+function textLines(element: Element) {
+	const lines = new Map<Element | null, string>();
+	const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+	while (walker.nextNode()) {
+		const block = walker.currentNode.parentElement!.closest("div");
+		lines.set(block, (lines.get(block) ?? "") + walker.currentNode.textContent);
+	}
+	return [...lines.values()].join("\n");
+}
+
+/**
  * Wait for notifications from notify or notifyErrorHandler. antd mounts them
  * some time after the call.
  *
  * @param count - Number of notifications to wait for.
- * @returns text of each notification shown.
+ * @returns text of each notification shown, with the title and description on
+ *     separate lines.
  */
 export async function waitForNotifications(count = 1) {
 	const notices = () => [...document.querySelectorAll(".ant-notification-notice")];
 	await waitFor(() => notices().length >= count, `${count} notification(s)`);
-	return notices().map(notice => notice.textContent);
+	return notices().map(textLines);
 }
