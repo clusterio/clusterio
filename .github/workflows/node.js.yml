@@ -114,8 +114,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The integration tests that start Factorio and the Mocha tests run on
-        # the latest Node.js with every supported Factorio version, without coverage.
+        # The integration tests that start Factorio run on the latest Node.js
+        # with every supported Factorio version, without coverage.
         # Supported factorio versions are latest stable and one minor version before stable (even if from a previous major)
         factorio-version: [1.1.110, 2.0.77, 2.1.17]
 
@@ -130,12 +130,6 @@ jobs:
     - name: Run tests
       # One less than the CPUs of the runner, Factorio uses a full one while starting
       run: pnpm run test:factorio --jobs=3
-    - name: Run Mocha tests
-      if: ${{ !cancelled() }}
-      env:
-        # Re-run with debug logging to see output from passing tests
-        TEST_OUTPUT: ${{ runner.debug == '1' && 'verbose' || 'normal' }}
-      run: pnpm run integration-test
     - name: Upload test logs for debugging
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v7

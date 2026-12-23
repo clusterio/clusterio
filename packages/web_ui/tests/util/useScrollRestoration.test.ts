@@ -1,8 +1,8 @@
 import t, { type Test } from "tap";
 import { mockClock } from "@clusterio/lib/testing";
-import "@clusterio/web_ui/testing";
-import { NavigationType } from "react-router-dom";
-import {
+import { act, setupHook } from "@clusterio/web_ui/testing";
+import { NavigationType, useNavigate } from "react-router-dom";
+import useScrollRestoration, {
 	ScrollRestorer, loadScrollPositions, restoreScroll, saveScrollPositions, scrollKey, setScrollPosition,
 } from "../../dist/browser/src/util/useScrollRestoration.js";
 
@@ -202,6 +202,21 @@ t.test("util/useScrollRestoration", async t1 => {
 			cancel!();
 			window.scrollTo(0, 300);
 			t3.equal(restorer.positions.get("a"), 300);
+		});
+	});
+	t1.test("useScrollRestoration()", async t2 => {
+		t2.test("scrolls to the top on a new page and back down when going back", async t3 => {
+			setupScroll(t3, 2000);
+			const { result, location } = await setupHook(t3, () => {
+				useScrollRestoration();
+				return useNavigate();
+			}, { path: "/users" });
+			window.scrollTo(0, 1500);
+			act(() => { result.current("/hosts"); });
+			t3.equal(window.scrollY, 0);
+			act(() => { result.current(-1); });
+			t3.equal(location(), "/users");
+			t3.equal(window.scrollY, 1500);
 		});
 	});
 });

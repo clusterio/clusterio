@@ -6,7 +6,7 @@ import { patch, SaveModule } from "../../packages/host/dist/node/src/patch.js";
 import { FactorioServer } from "../../packages/host/dist/node/src/server.js";
 import { factorioDir, noFactorio, repoRoot } from "../testing/index.ts";
 
-const modulesDir = path.join(repoRoot, "test", "file", "modules");
+const modulesDir = path.join(repoRoot, "tests", "file", "modules");
 
 t.test("patch()", { skip: noFactorio }, async t1 => {
 	const server = await FactorioServer.fromOptions(factorioDir, t1.testdir(), { logger: nullLogger() });

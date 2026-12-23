@@ -8,7 +8,7 @@ function resolvePath(to: string): string {
 }
 
 function isInsideLink(target: EventTarget | null): boolean {
-	return target instanceof HTMLElement && target.closest("a") !== null;
+	return target instanceof Element && target.closest("a") !== null;
 }
 
 /**

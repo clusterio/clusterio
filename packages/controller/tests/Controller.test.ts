@@ -20,7 +20,7 @@ import {
 
 const controllerPackageJson = fileURLToPath(import.meta.resolve("@clusterio/controller/package.json"));
 const controllerVersion: string = (await readJson(controllerPackageJson)).version;
-const tlsDir = path.join(import.meta.dirname, "..", "..", "..", "test", "file", "tls");
+const tlsDir = path.join(import.meta.dirname, "..", "..", "..", "tests", "file", "tls");
 const hostInfo = await lib.gatherSystemInfo(1 as any, false, false, 0);
 
 // Plugin config fields only exist once added, this file runs in its own process

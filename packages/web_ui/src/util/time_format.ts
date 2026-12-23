@@ -15,15 +15,15 @@ export function formatDuration(ms: number): string {
 		ms = -ms;
 	}
 
-	if (ms > 86400e3) {
+	if (ms >= 86400e3) {
 		result += formatDay(Math.floor(ms / 86400e3));
 		ms %= 86400e3;
 	}
-	if (ms > 3600e3) {
+	if (ms >= 3600e3) {
 		result += formatHour(Math.floor(ms / 3600e3));
 		ms %= 3600e3;
 	}
-	if (ms > 60e3) {
+	if (ms >= 60e3) {
 		result += formatMinute(Math.floor(ms / 60e3));
 		ms %= 60e3;
 	}

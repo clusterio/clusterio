@@ -150,7 +150,7 @@ After changing `packages/lib/src/data/messages_core.ts`, run `pnpm -r run prepar
 Establish the controller, host, instance, Factorio version, enabled plugins, and exact reproduction first.
 Enable source maps and confirm the affected process is running rebuilt code.
 Use the contextual logger so host, instance, and plugin metadata remain available.
-Development logs are in `logs/`; integration logs are in `temp/test/logs/` and are uploaded by CI.
+Development logs are in `logs/`; integration logs are in a `logs/` folder per test under `temp/test/` and are uploaded by CI.
 
 For a failing request or event, start with its handler and the input that triggers the failure.
 Handlers are registered with `handle(MessageClass, handler)`; searching for the message class will help you find its handler.
@@ -183,52 +183,31 @@ But it's nice to have its name be somewhat descriptive of what it implements.
 
 ### Checking your code for errors
 
-Tests use Mocha and Node assertions, mostly as JavaScript ESM importing compiled packages.
+Tests use [node-tap](https://node-tap.org/) and are written in TypeScript.
 Run the test suite and linter from the repository root:
 
     pnpm run test
     pnpm run lint
 
-`pnpm test` builds TypeScript and runs root and bundled-plugin tests, excluding `test/manual/`.
-Run tests from the root: individual package `test` scripts are often placeholders that deliberately fail.
-Use `pnpm cover` for the full suite with c8 coverage.
+`pnpm test` builds TypeScript and runs every test except the manual ones in `tests/manual/`.
+Type check the tests with `pnpm test:typecheck`, as running them only strips the types.
+See [testing](/docs/devs/testing.md) for the layout, conventions, helpers and the commands that run part of the suite.
 
-The full test suite can take a while to run.
-Use `pnpm run fast-test` to skip tests marked as slow, or `pnpm run no-external-test` to skip tests that depend on external APIs such as the Factorio mod portal or GitHub.
-These correspond to setting the `FAST_TEST` and `NO_EXTERNAL_TEST` environment variables and can be combined.
-For example, `FAST_TEST=y NO_EXTERNAL_TEST=y pnpm test` combines both exclusions.
-These flags still run the remaining integration setup and tests; neither produces an isolated unit-test run.
-Console and log output is only printed for tests and hooks that fail, just above the failure.
-Set `TEST_OUTPUT=verbose` to print all of it as it happens, or `TEST_OUTPUT=silent` (`pnpm run silent-test`) to print only the results.
-In CI, re-running a job with debug logging enabled gives verbose output.
-When writing slow tests call `slowTest(this)`, and for external API tests call `externalTest(this)`; both are exported from `test/common.js`.
-For tests that need a Factorio installation, call `requiresFactorio(this)` in the test or pass the suite to `requiresFactorio`, imported from `test/integration/index.js`.
-`test/common.js` also provides JSON round-trip/schema helpers, and `test/mock.js` provides shared mocks.
-
-For a focused test, build first and select the file explicitly instead of appending it to the full-suite script:
+For a focused test, build first and select the file:
 
 ```sh
 pnpm build
-NODE_EXTRA_CA_CERTS="$PWD/test/file/tls/cert.pem" pnpm exec mocha \
-  --enable-source-maps --check-leaks test/publish.js
+pnpm exec tap --disable-coverage packages/lib/tests/link/link.test.ts
 ```
 
-Replace the example file with the relevant test; use `--grep` to narrow it further.
+Use `--grep` to narrow it further.
 
-A TAP suite in `packages/*/tests/` is replacing the Mocha suite one area at a time.
-New unit tests go there; see [testing](/docs/devs/testing.md) for layout, conventions and commands.
-CI runs the TAP suite and only the Mocha integration and CLI tests (`pnpm integration-test`), so a change covered only by other Mocha tests is untested in CI.
-Preserve the test TLS CA configuration for HTTPS integration tests.
-Use `--require ./test/setup_logging.js` when an isolated test needs the shared logger configured.
-Some tests import `test/integration/index.js`, which installs root hooks and starts a controller and host even for a targeted invocation.
+The integration tests in `tests/` keep the files and logs of each cluster under `temp/test/`.
+Do not run two integration suites at the same time, they use the same ports.
+Factorio is located through `host.factorio_directory` in root `config-host.json`, defaulting to `factorio/`.
+Tests that need Factorio are skipped if there is no installation.
 
-The integration harness recreates its configs, database, mods, and instances under `temp/test/` and uses HTTP port 8880 and HTTPS port 4443.
-Do not run competing integration suites in the same checkout or on those ports.
-It locates Factorio through `host.factorio_directory` in root `config-host.json`, defaulting to `factorio/`.
-The full harness currently requires a usable Factorio installation: a missing directory fails discovery, and an empty directory fails setup while selecting a version.
-Some individual tests have conditional skips, but these do not make a full run without Factorio succeed.
-
-Use the relevant production bundle, mod build, or [manual scenario](../../test/manual/README.md) for changes affecting those surfaces.
+Use the relevant production bundle, mod build, or [manual scenario](../../tests/manual/README.md) for changes affecting those surfaces.
 For documentation changes, check that links, paths, and example commands are correct.
 
 

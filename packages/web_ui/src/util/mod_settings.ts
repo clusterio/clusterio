@@ -22,10 +22,8 @@ function typeFromValue(value: lib.ModSetting["value"]) {
 		return "double-setting";
 	} else if (typeof value === "string") {
 		return "string-setting";
-	} else if (typeof value === "object" && "r" in value) {
-		return "color-setting";
 	}
-	throw Error(`Unhandled setting type ${typeof value}`);
+	return "color-setting";
 }
 
 /**

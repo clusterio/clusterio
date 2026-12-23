@@ -12,7 +12,7 @@ import * as lib from "@clusterio/lib";
 import ControlContext from "./ControlContext";
 import { InputComponent, InputComponentProps } from "../plugin";
 import type { Control } from "../util/websocket";
-import notify from "../util/notify";
+import notify, { notifyErrorHandler } from "../util/notify";
 
 const { Title } = Typography;
 
@@ -148,7 +148,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 		if (available) {
 			updateConfig().then(updatedConfig => {
 				form.setFieldsValue(getInitialValues(updatedConfig, props));
-			});
+			}).catch(notifyErrorHandler("Error loading config"));
 		}
 	}, [props.id, available]);
 
@@ -165,7 +165,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 		return <>
 			<Title level={5} style={{ marginTop: 16 }}>Config</Title>
 			<Card size="small" className="config-container">
-				<Spin size="large" />;
+				<Spin size="large" />
 			</Card>
 		</>;
 	}
@@ -227,6 +227,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 					onClick={async () => {
 						setApplying(true);
 						const fields: Record<string, string | Record<string, string>> = {};
+						const newErrors = new Map<string, string>();
 						// Unlinked fields are sent even when unchanged so they stop following the template
 						for (const field of new Set([...changedFields, ...unlinking])) {
 							const value = form.getFieldValue(field);
@@ -237,16 +238,18 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 								try {
 									fieldValue[prop] = value ? JSON.parse(value) : undefined;
 								} catch (err: any) {
-									setErrorFields(errors => {
-										const newErrors = new Map(errors);
-										newErrors.set(fieldName, err.message);
-										return newErrors;
-									});
+									newErrors.set(fieldName, `"${prop}" is not valid JSON: ${err.message}`);
 								}
 
 							} else {
 								fields[field] = String(value ?? "");
 							}
+						}
+
+						setErrorFields(newErrors);
+						if (newErrors.size) {
+							setApplying(false);
+							return;
 						}
 
 						let applied = false;
@@ -257,10 +260,14 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 							notify(err.message, "error");
 						}
 
-						const newConfig = await updateConfig();
-						if (applied) {
-							// Linking can change other values
-							form.setFieldsValue(getInitialValues(newConfig, props));
+						try {
+							const newConfig = await updateConfig();
+							if (applied) {
+								// Linking can change other values
+								form.setFieldsValue(getInitialValues(newConfig, props));
+							}
+						} catch (err: any) {
+							notifyErrorHandler("Error loading config")(err);
 						}
 						setApplying(false);
 
@@ -411,6 +418,7 @@ function computeTreeData(
 
 	let treeData = [];
 	const propsMap = new Map<string, [fieldName: string, prop: string]>();
+	const definitions: Record<string, lib.FieldDefinition | undefined> = ConfigClass.fieldDefinitions;
 	const groups = new Map<string, { [name: string]: lib.FieldDefinition }>();
 	for (let [fieldName, def] of Object.entries(ConfigClass.fieldDefinitions)) {
 		const [groupName, field] = lib.splitOn(".", fieldName);
@@ -453,6 +461,8 @@ function computeTreeData(
 						{def.title || field}
 						{!def.restartRequiredProps && def.restartRequired && restartTip}
 					</>}
+					validateStatus={errorFields.has(fieldName) ? "error" : undefined}
+					help={errorFields.get(fieldName)}
 					tooltip={def.description}
 				/>;
 				for (let prop of Object.keys(value ?? {})) {
@@ -486,12 +496,13 @@ function computeTreeData(
 								config.stageProp(fieldName, prop, fieldValue);
 
 								for (const dependsOn of def.dependsOn ?? []) {
-									const dependsOnDef = ConfigClass.fieldDefinitions[dependsOn as any] as typeof def;
+									// Undefined for a property that is not set
+									const dependsOnDef = definitions[dependsOn];
 									try {
 										if (propsMap.has(dependsOn)) {
 											const [name, otherProp] = propsMap.get(dependsOn)!;
 											config.stageProp(name, otherProp, JSON.parse(getFieldValue(dependsOn)));
-										} else if (dependsOnDef.type !== "object") {
+										} else if (dependsOnDef && dependsOnDef.type !== "object") {
 											config.stage(dependsOn, getFieldValue(dependsOn));
 										}
 									} catch (err) {
@@ -531,7 +542,10 @@ function computeTreeData(
 								size="small"
 								onClick={() => {
 									let propName = form.getFieldValue(`${newPropPath}.name`);
-									let propValue = form.getFieldValue(`${newPropPath}.value`);
+									let propValue = form.getFieldValue(`${newPropPath}.value`) ?? "";
+									if (!propName) {
+										return;
+									}
 									if (!value || !Object.prototype.hasOwnProperty.call(value, propName)) {
 										let newConfig = ConfigClass.fromJSON(config!.toJSON(), "control");
 										(newConfig as lib.Config<any>).setProp(fieldName, propName, null);
@@ -545,7 +559,8 @@ function computeTreeData(
 										[`${newPropPath}.value`]: "",
 										[propPath]: propValue,
 									});
-									form.validateFields([propPath]);
+									// The field shows the error
+									form.validateFields([propPath]).catch(() => {});
 									onValuesChange({ [propPath]: propValue });
 								}}
 							>
@@ -568,8 +583,6 @@ function computeTreeData(
 						{linkButton(fieldName, fieldName)}
 						{def.type !== "object" && resetButton(canWrite, fieldName, def, fieldName)}
 					</>}
-					validateStatus={errorFields.has(fieldName) ? "error" : undefined}
-					help={errorFields.get(fieldName)}
 					tooltip={def.description}
 					dependencies={def.dependsOn}
 					valuePropName={def.type === "boolean" ? "checked" : "value"}
@@ -579,12 +592,12 @@ function computeTreeData(
 							config.stage(fieldName, fieldValue);
 
 							for (const dependsOn of def.dependsOn ?? []) {
-								const dependsOnDef = ConfigClass.fieldDefinitions[dependsOn as any] as typeof def;
+								const dependsOnDef = definitions[dependsOn];
 								try {
 									if (propsMap.has(dependsOn)) {
 										const [name, prop] = propsMap.get(dependsOn)!;
 										config.stageProp(name, prop, JSON.parse(getFieldValue(dependsOn)));
-									} else if (dependsOnDef.type !== "object") {
+									} else if (dependsOnDef && dependsOnDef.type !== "object") {
 										config.stage(dependsOn, getFieldValue(dependsOn));
 									}
 								} catch (err) {

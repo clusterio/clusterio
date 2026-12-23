@@ -16,12 +16,14 @@ t.test("util/locale", async t1 => {
 		["entity-name.inserter", "Inserter"],
 		["uses", "Uses __ITEM__iron-plate__ and __ENTITY__inserter__"],
 		["greeting", "Hello __1__"],
+		["unresolved", "__ITEM__unobtainium__ __CONTROL__build__"],
 	]);
 
 	t1.test("resolveLocalisedString()", async t2 => {
 		t2.test("returns plain strings and numbers as is", async t3 => {
 			t3.equal(resolveLocalisedString(locale, "text"), "text");
 			t3.equal(resolveLocalisedString(locale, 5 as any), "5");
+			t3.equal(resolveLocalisedString(locale, true as any), "true");
 		});
 		t2.test("substitutes parameters", async t3 => {
 			t3.equal(resolveLocalisedString(locale, ["greeting", "world"]), "Hello world");
@@ -32,6 +34,9 @@ t.test("util/locale", async t1 => {
 		});
 		t2.test("substitutes prototype names", async t3 => {
 			t3.equal(resolveLocalisedString(locale, ["uses"]), "Uses Iron plate and Inserter");
+		});
+		t2.test("uses the internal name of prototypes without a name", async t3 => {
+			t3.equal(resolveLocalisedString(locale, ["unresolved"]), "unobtainium __CONTROL__build__");
 		});
 		t2.test("concatenates with an empty key", async t3 => {
 			t3.equal(resolveLocalisedString(locale, ["", "a", ["greeting", "b"], 3 as any]), "aHello b3");

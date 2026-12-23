@@ -103,10 +103,16 @@ export class Control extends lib.Link {
 			this.accountName = data.account.name;
 			this.accountRoles = data.account.roles;
 			this.emitAccountUpdate();
-			this.updateLogSubscriptions().catch(err => this.logger.error(
-				`Unexpected error updating log subscriptions:\n${err.stack}`
-			));
 		});
+
+		// Changes made while the connection is down are not sent
+		for (let event of ["connect", "resume"] as const) {
+			this.connector.on(event, () => {
+				this.updateLogSubscriptions().catch(err => this.logger.error(
+					`Unexpected error updating log subscriptions:\n${err.stack}`
+				));
+			});
+		}
 
 		this.connector.on("close", () => {
 			this.accountName = null;
@@ -132,7 +138,7 @@ export class Control extends lib.Link {
 	}
 
 	async handleAccountUpdateEvent(event: lib.AccountUpdateEvent) {
-		this.accountRoles = event.roles??null;
+		this.accountRoles = event.roles!;
 		this.emitAccountUpdate();
 	}
 

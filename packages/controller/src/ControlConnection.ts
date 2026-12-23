@@ -474,11 +474,16 @@ export default class ControlConnection extends BaseConnection {
 		});
 		ready.catch(() => {});
 
-		await this._controller.sendToHostByInstanceId(new lib.InstancePushSaveRequest(
-			instanceId,
-			stream.id,
-			name,
-		));
+		try {
+			await this._controller.sendToHostByInstanceId(new lib.InstancePushSaveRequest(
+				instanceId,
+				stream.id,
+				name,
+			));
+		} catch (err) {
+			routes.closeProxyStream(stream);
+			throw err;
+		}
 
 		await ready;
 		return stream.id;
@@ -527,21 +532,28 @@ export default class ControlConnection extends BaseConnection {
 		// Ignore errors if not listening for them to avoid crash.
 		stream.events.on("error", () => { /* ignore */ });
 
-		// Establish push from source host to stream, this is done first to
-		// ensure the file size is known prior to the target host pull.
-		await Promise.all([
-			this._controller.sendTo(
-				{ hostId: sourceHostId },
-				new lib.InstancePushSaveRequest(request.sourceInstanceId, stream.id, request.sourceName),
-			),
-			events.once(stream.events, "source"),
-		]);
+		let storedName: string;
+		try {
+			// Establish push from source host to stream, this is done first to
+			// ensure the file size is known prior to the target host pull.
+			await Promise.all([
+				this._controller.sendTo(
+					{ hostId: sourceHostId },
+					new lib.InstancePushSaveRequest(request.sourceInstanceId, stream.id, request.sourceName),
+				),
+				events.once(stream.events, "source"),
+			]);
 
-		// Establish pull from target host to stream and wait for completion.
-		let storedName = await this._controller.sendTo(
-			{ hostId: targetHostId },
-			new lib.InstancePullSaveRequest(request.targetInstanceId, stream.id, request.targetName),
-		);
+			// Establish pull from target host to stream and wait for completion.
+			storedName = await this._controller.sendTo(
+				{ hostId: targetHostId },
+				new lib.InstancePullSaveRequest(request.targetInstanceId, stream.id, request.targetName),
+			);
+		} catch (err) {
+			// The source host would otherwise be left sending until the stream times out
+			routes.closeProxyStream(stream);
+			throw err;
+		}
 
 		// Delete source save if this is not a copy
 		if (!request.copy) {

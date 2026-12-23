@@ -9,8 +9,8 @@ import { factorioDir, factorioVersion, repoRoot } from "./factorio.ts";
 import { gamePortRange, getTestPort } from "./ports.ts";
 import { execBin, spawnBin, type TestProcess } from "./process.ts";
 
-/** Plugin in test/file that only exists to test the plugin system with */
-export const testPlugin = path.join("test", "file", "test_plugin");
+/** Plugin in tests/file that only exists to test the plugin system with */
+export const testPlugin = path.join("tests", "file", "test_plugin");
 
 export type SetupClusterOptions = {
 	/** Paths of the plugins to add, relative to the repository root, defaults to none */
@@ -22,6 +22,8 @@ export type SetupClusterOptions = {
 	 * for it with clusterio_lib the default. Without it hosts have no Factorio.
 	 */
 	factorio?: boolean,
+	/** Paths from the repository root of mods to build and add to the mod pack, besides clusterio_lib */
+	mods?: string[],
 };
 
 export type CreateInstanceOptions = {
@@ -37,6 +39,8 @@ export type TestHost = {
 	id: number,
 	/** Directory it runs in */
 	dir: string,
+	/** Variables added to its environment */
+	env?: Record<string, string>,
 	process: TestProcess,
 };
 
@@ -48,6 +52,8 @@ export type TestInstance = {
 	dir: string,
 	/** Run a command over RCON */
 	sendRcon(command: string): Promise<string>,
+	/** Send data to the host over IPC, as send_json in the clusterio module does */
+	sendJson(channel: string, data: object): Promise<void>,
 };
 
 /** Cluster returned by setupCluster */
@@ -57,6 +63,16 @@ async function pluginAdd(bin: "controller" | "host", cwd: string, plugins: strin
 	for (const plugin of plugins) {
 		await execBin(bin, ["plugin", "add", path.resolve(repoRoot, plugin)], { cwd });
 	}
+}
+
+/** Build a mod into a directory, returns its name:version for the Factorio version tested with */
+async function buildMod(mod: string, outputDir: string) {
+	const sourceDir = path.join(repoRoot, mod);
+	await collectPrinted(() => lib.build({ build: true, pack: true, sourceDir, outputDir }));
+	const { name, variants } = JSON.parse(await fs.readFile(path.join(sourceDir, "info.json"), "utf8"));
+	const majorMinor = lib.normaliseMajorMinorVersion(factorioVersion);
+	const variant = variants.find((info: { factorio_version: string }) => info.factorio_version === majorMinor);
+	return `${name}:${variant.version}`;
 }
 
 /** Set config fields with the config set command */
@@ -127,13 +143,11 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 	await pluginAdd("controller", controllerDir, plugins);
 	await execController("bootstrap create-admin test");
 	await execController("bootstrap create-ctl-config test");
+	const mods: string[] = [];
 	if (options.factorio) {
-		await collectPrinted(() => lib.build({
-			build: true,
-			pack: true,
-			sourceDir: path.join(repoRoot, "packages", "host", "lua", "clusterio_lib"),
-			outputDir: path.join(controllerDir, "mods"),
-		}));
+		for (const mod of [path.join("packages", "host", "lua", "clusterio_lib"), ...options.mods ?? []]) {
+			mods.push(await buildMod(mod, path.join(controllerDir, "mods")));
+		}
 	}
 	processes.push(await spawnBin("controller", "run", /Started controller/, { cwd: controllerDir }));
 	control = await TestControl.connect(url);
@@ -142,36 +156,37 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 	/** Run a clusterioctl command in this process, see TestControl.run */
 	const ctl = (command: string | string[]) => connected.run(command);
 	/** Run a clusterioctl command in its own process */
-	const execCtl = (args: string | string[]) => execBin("ctl", args, { cwd: controllerDir });
+	const execCtl = (args: string | string[], env?: Record<string, string>) => (
+		execBin("ctl", args, { cwd: controllerDir, env })
+	);
 
-	/** Start a new host and approve its request to join the cluster */
-	async function joinHost(name: string, hostDir: string): Promise<TestHost> {
-		const host = await spawnBin("host", "run", /Waiting for approval/, { cwd: hostDir });
+	/** Start a host that has no token yet and approve its request to join the cluster */
+	async function joinHost(name: string, hostDir: string, env?: Record<string, string>): Promise<TestHost> {
+		const host = await spawnBin("host", "run", /Waiting for approval/, { cwd: hostDir, env });
 		processes.push(host);
 		const requests = await connected.send(new lib.HostPairingListRequest());
 		const id = await connected.send(
 			new lib.HostPairingApproveRequest(requests.find(request => request.name === name)!.code)
 		);
 		await host.waitForLine(/Started host/);
-		return { name, id, dir: hostDir, process: host };
+		return { name, id, dir: hostDir, env, process: host };
 	}
 	/** Add another host to the cluster and start it */
-	async function startHost(name: string, config: Record<string, string> = {}) {
-		return await joinHost(name, await prepareHost(name, config));
+	async function startHost(name: string, config: Record<string, string> = {}, env?: Record<string, string>) {
+		return await joinHost(name, await prepareHost(name, config), env);
 	}
 	/** Stop a host if it is running and start it again */
 	async function restartHost(restarted: TestHost) {
 		await restarted.process.stop();
-		restarted.process = await spawnBin("host", "run", /Started host/, { cwd: restarted.dir });
+		restarted.process = await spawnBin("host", "run", /Started host/, { cwd: restarted.dir, env: restarted.env });
 		processes.push(restarted.process);
 	}
 	const host = await joinHost("host", await preparing);
 
 	if (options.factorio) {
-		const [major, minor] = lib.normaliseMajorMinorVersion(factorioVersion).split(".");
 		const { id } = JSON.parse(await ctl([
 			"--output", "json", "mod-pack", "create", "test-pack", factorioVersion,
-			"--mods", `clusterio_lib:2.1.${major}${minor}`,
+			"--mods", ...mods,
 		]));
 		await ctl(`controller config set controller.default_mod_pack_id ${id}`);
 	}
@@ -190,11 +205,18 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 		if (assignTo) {
 			await ctl(`instance assign ${name} ${assignTo.id}`);
 		}
+		const sendRcon = (command: string) => (
+			connected.sendTo({ instanceId: id }, new lib.InstanceSendRconRequest(command))
+		);
 		return {
 			name,
 			id,
 			dir: assignTo ? path.join(assignTo.dir, "instances", name) : "",
-			sendRcon: command => connected.sendTo({ instanceId: id }, new lib.InstanceSendRconRequest(command)),
+			sendRcon,
+			async sendJson(channel, data) {
+				const json = lib.escapeString(JSON.stringify(data));
+				await sendRcon(`/sc print("\\f$ipc:${channel}?j" .. "${json}")`);
+			},
 		};
 	}
 
@@ -211,7 +233,7 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 
 	return {
 		dir, controllerDir, url, control, host,
-		ctl, execController, execCtl, startHost, restartHost, createInstance, instanceStatus, signToken,
+		ctl, execController, execCtl, startHost, joinHost, restartHost, createInstance, instanceStatus, signToken,
 		/** Wait for an instance to get to a status */
 		waitForStatus: (t1: Test, instance: TestInstance, status: lib.InstanceStatus) => (
 			waitForValue(t1, () => instanceStatus(instance), status, `${instance.name} is ${status}`)

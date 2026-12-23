@@ -1,12 +1,12 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { setupCluster, testPlugin, waitForValue } from "../testing/index.ts";
-import * as testPluginMessages from "../../test/file/test_plugin/messages.js";
+import * as testPluginMessages from "../file/test_plugin/messages.js";
 
 // The plugin is plain JavaScript, so its message classes have no usable types
 const { ControllerEcho, HostEchoReceived } = testPluginMessages as Record<string, any>;
 
-// Exercised with test/file/test_plugin, which is a plugin that exists only
+// Exercised with tests/file/test_plugin, which is a plugin that exists only
 // to be loaded by these tests, see #342.
 t.test("plugin system", async t1 => {
 	const { control, execCtl, host } = await setupCluster(t1, { plugins: [testPlugin] });

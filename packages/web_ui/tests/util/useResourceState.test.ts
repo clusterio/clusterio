@@ -1,5 +1,6 @@
-import t from "tap";
-import { getResourceStatus } from "../../dist/browser/src/util/useResourceState.js";
+import t, { type Test } from "tap";
+import { setupHook } from "@clusterio/web_ui/testing";
+import useResourceState, { getResourceStatus } from "../../dist/browser/src/util/useResourceState.js";
 
 t.test("util/useResourceState", async t1 => {
 	t1.test("getResourceStatus()", async t2 => {
@@ -31,6 +32,31 @@ t.test("util/useResourceState", async t1 => {
 		t2.test("ignores the error of an earlier attempt once synced", async t3 => {
 			t3.equal(getResourceStatus(false, false, true, error), "missing");
 			t3.equal(getResourceStatus(false, true, true, error), "deleted");
+		});
+	});
+	t1.test("useResourceState()", async t2 => {
+		type Props = { value: unknown, synced: boolean, id: number };
+		async function setupStatus(t3: Test, props: Props) {
+			const { result, rerender } = await setupHook(
+				t3, ({ value, synced, id }: Props) => useResourceState(value, synced, null, id), { props },
+			);
+			return {
+				status: () => result.current,
+				update(next: Props) {
+					rerender(next);
+					return result.current;
+				},
+			};
+		}
+		t2.test("is deleted once a resource that was shown is gone", async t3 => {
+			const { status, update } = await setupStatus(t3, { value: undefined, synced: false, id: 1 });
+			t3.equal(status(), "loading");
+			t3.equal(update({ value: {}, synced: true, id: 1 }), "ok");
+			t3.equal(update({ value: undefined, synced: true, id: 1 }), "deleted");
+		});
+		t2.test("is missing after navigating from a resource to one that doesn't exist", async t3 => {
+			const { update } = await setupStatus(t3, { value: {}, synced: true, id: 1 });
+			t3.equal(update({ value: null, synced: true, id: 2 }), "missing");
 		});
 	});
 });

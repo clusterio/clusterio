@@ -1,8 +1,6 @@
 # Testing
 
-The unit tests use [node-tap](https://node-tap.org/) and run next to the Mocha suite in `test/`.
-Mocha is removed once this suite has similar coverage.
-Write new unit tests with tap.
+The tests use [node-tap](https://node-tap.org/).
 
 Tests are TypeScript, run by Node.js directly with type stripping.
 `type-strip-only` in `.taprc` keeps tap from compiling them with ts-node, so only [erasable syntax](https://www.typescriptlang.org/tsconfig/#erasableSyntaxOnly) works: no enums, parameter properties or namespaces.
@@ -21,11 +19,17 @@ packages/
 tests/
 ├── clusterio/          # Controller, hosts and ctl running together
 ├── factorio/           # Tests that start Factorio
+├── plugins/            # One test per first-party plugin, with only that plugin loaded
+├── file/               # Fixtures, such as test_plugin and a self-signed certificate
+├── manual/             # Tests to do by hand
 └── testing/            # Helpers for the integration tests
 
 plugins/
 └── <plugin>/
     └── tests/          # Plugin unit tests, named *.test.ts
+
+scripts/
+└── tests/              # Unit tests of the scripts for releases and CI
 ```
 
 Only files ending in `.test.ts` are run.
@@ -207,7 +211,7 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 
 ## Integration tests
 
-Files in `tests/` run the real controller, host and ctl as separate processes, and Factorio in `tests/factorio/`.
+Files in `tests/` run the real controller, host and ctl as separate processes, and Factorio in `tests/factorio/` and `tests/plugins/`.
 Their helpers are in `tests/testing/` and imported with a relative path.
 
 ```ts
@@ -222,19 +226,27 @@ t.test("research", { skip: noFactorio }, async t1 => {
 });
 ```
 
-- `setupCluster(t, { plugins, config, factorio })` configures and starts a controller and a host with the commands a user would run, and stops them when the test ends.
+- `setupCluster(t, { plugins, config, factorio, mods })` configures and starts a controller and a host with the commands a user would run, and stops them when the test ends.
   Set up one cluster per file.
   It loads no plugins unless `plugins` lists them, and core tests only list `testPlugin`, so a broken first-party plugin can't fail them.
   Hosts have no Factorio install unless `factorio` is set.
-- `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command)` runs it in its own process.
+  `mods` lists mods to build and add to the mod pack.
+- `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command, env)` runs it in its own process.
   `control` is the control connection used by `ctl`, `control.subscribe(Event)` collects the updates sent for an event.
-- `startHost(name, config)` adds a host, `restartHost(host)` stops and starts it, `createInstance(name, { config, host })` creates an instance and assigns it.
+- `startHost(name, config, env)` adds a host, `joinHost(name, dir)` starts one that has to join the cluster again, and `restartHost(host)` stops and starts one.
+  `env` adds environment variables, such as `NODE_EXTRA_CA_CERTS`.
+- `createInstance(name, { config, host })` creates an instance and assigns it.
+  The instance's `sendRcon(command)` runs a command, `sendJson(channel, data)` sends data to the host like the `send_json` of the clusterio module.
 - `waitForValue(t, get, expected, message)` asserts state that is updated in the background, `waitForStatus(t, instance, status)` does it for the status of an instance.
 - `getTestPort()` returns a free port from the block of the tap worker, so files running in parallel don't use the same ones.
 - `noFactorio` is the skip reason if there is no Factorio install in `factorio/`, `factorioAtLeast(version)` compares the version tested with.
 
 The tests in a file share its cluster and can share a running instance, as starting Factorio for each would take minutes.
 Tests that change the state of an instance in ways others would notice create their own.
+Nothing here can join a game, so what a plugin does for an online player is only tested up to the request the save would send or get.
+
+`tests/plugins/<plugin>.test.ts` starts a cluster with only that plugin, so a broken plugin fails its own file and nothing else.
+
 The files and logs of each cluster are kept in `temp/test/<path of the test>/`, and CI uploads the logs.
 
 #### From web_ui
@@ -281,8 +293,8 @@ jsdom has no layout, so sizes are 0 and `scrollTo` does nothing.
 
 | Command | Runs |
 | --- | --- |
-| `pnpm test:tap` | Every TAP test in one shared worker pool. |
-| `pnpm test:unit` | `packages/<package>/tests/`, except the web interface. |
+| `pnpm test` | Every TAP test in one shared worker pool. |
+| `pnpm test:unit` | `packages/<package>/tests/`, except the web interface, and `scripts/tests/`. |
 | `pnpm test:web` | The web interface, `packages/web_ui/tests/` and `plugins/<plugin>/tests/web/`. |
 | `pnpm test:integration` | `tests/`, skipping the tests that need Factorio if it is not installed. |
 | `pnpm test:clusterio` | The tests in `tests/` that don't need Factorio. |
@@ -291,7 +303,7 @@ jsdom has no layout, so sizes are 0 and `scrollTo` does nothing.
 | `pnpm test:coverage` | Every TAP test with a text and HTML coverage report in `.tap/report/`. |
 | `pnpm test:ci-coverage` | `test:unit` and `test:plugins` with the lcov report CI uploads to Codecov, `.tap/report/lcov.info`. |
 | `pnpm test:ci-coverage-web` | `test:web` with the same report. |
-| `pnpm test:typecheck` | `tsc` over each `packages/<package>/tests/tsconfig.json`, the plugin tests and `tests/`. |
+| `pnpm test:typecheck` | `tsc` over each `packages/<package>/tests/tsconfig.json`, the plugin tests, `tests/` and `scripts/tests/`. |
 
 These scripts build first.
 For a single package or file, build and call tap directly.
@@ -315,4 +327,3 @@ The web interface runs in browsers, so its tests only run on the latest Node.js.
 `packages/web_ui/tests/vite.test.ts` covers building plugins, which happens in Node.js, and runs with the unit tests.
 Coverage reported to Codecov comes from the unit tests on the oldest supported Node.js and the web interface tests.
 The integration tests run on the latest Node.js, the ones that start Factorio on every supported Factorio version.
-CI still runs the Mocha integration and CLI tests with `pnpm integration-test`, but not the other Mocha tests.
