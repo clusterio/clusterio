@@ -103,7 +103,7 @@ t.test("components/HostViewPage", async t1 => {
 			sendTo.reply(lib.HostRestartRequest, () => { throw new Error("Oops"); });
 			fireEvent.click(button("Restart"));
 			fireEvent.click(within(await findByRole("dialog")).getByRole("button", { name: "Restart" }));
-			t3.strictSame(await waitForNotifications(), ["Error restarting hostOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error restarting host\nOops"]);
 		});
 		t2.test("marks the host as requiring a restart", async t3 => {
 			const { getAllByRole, sendTo } = await setupHost(t3, { permissions: ["core.host.restart"] });
@@ -121,7 +121,7 @@ t.test("components/HostViewPage", async t1 => {
 			t3.equal(queryByRole("button", { name: "Restart" }), null);
 			sendTo.reply(lib.HostMarkRestartRequiredRequest, () => { throw new Error("Oops"); });
 			fireEvent.click(button("Mark Restart Required"));
-			t3.strictSame(await waitForNotifications(), ["Error marking hostOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error marking host\nOops"]);
 		});
 		t2.test("points out a required restart", async t3 => {
 			const { getAllByRole } = await setupHost(t3, {
@@ -138,7 +138,7 @@ t.test("components/HostViewPage", async t1 => {
 			await settlePage();
 			t3.equal(sendTo.of(lib.HostStopRequest).length, 0);
 			fireEvent.click(confirm("Stop"));
-			t3.strictSame(await waitForNotifications(), ["Error stopping hostOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error stopping host\nOops"]);
 			t3.equal(sendTo.of(lib.HostStopRequest).length, 1);
 		});
 	});
@@ -169,7 +169,7 @@ t.test("components/HostViewPage", async t1 => {
 			fireEvent.click(button("Revoke host access"));
 			await settlePage();
 			fireEvent.click(confirm("Revoke"));
-			t3.strictSame(await waitForNotifications(), ["Error revoking access for host AlphaOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error revoking access for host Alpha\nOops"]);
 			t3.equal(location(), "/hosts/1/view");
 		});
 	});

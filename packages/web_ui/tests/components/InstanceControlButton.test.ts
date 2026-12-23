@@ -45,7 +45,7 @@ t.test("components/InstanceControlButton", async t1 => {
 			const { getByRole, sendTo } = await setupButton(t2, status);
 			sendTo.reply(Request, () => { throw new Error("Oops"); });
 			fireEvent.click(getByRole("button", { name: label }));
-			t2.strictSame(await waitForNotifications(), [`${error}Oops`]);
+			t2.strictSame(await waitForNotifications(), [`${error}\nOops`]);
 		});
 	}
 	t1.test("restarts a running instance from the menu", async t2 => {
@@ -61,7 +61,7 @@ t.test("components/InstanceControlButton", async t1 => {
 		const { getByRole, sendTo } = await setupButton(t2, "running", ["core.instance.restart"]);
 		sendTo.reply(lib.InstanceRestartRequest, () => { throw new Error("Oops"); });
 		fireEvent.click(getByRole("button", { name: "Restart" }));
-		t2.strictSame(await waitForNotifications(), ["Error restarting instanceOops"]);
+		t2.strictSame(await waitForNotifications(), ["Error restarting instance\nOops"]);
 	});
 	t1.test("asks before killing", async t2 => {
 		captureConsole(t2);
@@ -75,7 +75,7 @@ t.test("components/InstanceControlButton", async t1 => {
 
 		fireEvent.click(getByRole("button", { name: "Kill" }));
 		fireEvent.click(within(getByRole("tooltip")).getByRole("button", { name: "Kill" }));
-		t2.strictSame(await waitForNotifications(), ["Error killing instanceOops"]);
+		t2.strictSame(await waitForNotifications(), ["Error killing instance\nOops"]);
 		t2.strictSame(sendTo.calls.filter(([, m]) => m instanceof lib.InstanceKillRequest).map(([dst]) => dst), [
 			{ instanceId: 1 },
 		]);

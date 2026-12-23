@@ -163,7 +163,7 @@ t.test("components/SavesList", async t1 => {
 				sendTo.reply(Request, () => { throw new Error("Oops"); });
 				await press(expand("beta.zip"), action);
 				await press(dialog(), action);
-				t3.strictSame(await waitForNotifications(), [`${error}Oops`]);
+				t3.strictSame(await waitForNotifications(), [`${error}\nOops`]);
 				await press(dialog(), "Cancel");
 				t3.equal(queryByRole("dialog"), null);
 			});
@@ -196,7 +196,7 @@ t.test("components/SavesList", async t1 => {
 				if (action === "Delete") {
 					await press(within(getByRole("tooltip")), "Delete");
 				}
-				t3.strictSame(await waitForNotifications(), [`${error}Oops`]);
+				t3.strictSame(await waitForNotifications(), [`${error}\nOops`]);
 			});
 		}
 	});
@@ -249,7 +249,7 @@ t.test("components/SavesList", async t1 => {
 			await press(expand("beta.zip"), "Transfer");
 			await chooseOption(dialog().getByLabelText("Target Instance"), "Vulcanus");
 			await press(dialog(), "Transfer");
-			t3.strictSame(await waitForNotifications(), ["Error transferring beta.zipDisk full"]);
+			t3.strictSame(await waitForNotifications(), ["Error transferring beta.zip\nDisk full"]);
 			t3.equal(screen.queryByText("Transfer complete"), null);
 		});
 	});
@@ -279,7 +279,7 @@ t.test("components/SavesList", async t1 => {
 			await press(within(getByRole("tooltip")), "Delete");
 			await settlePage(3);
 			t3.equal(sendTo.of(lib.InstanceDeleteSaveRequest).length, 3);
-			t3.strictSame(await waitForNotifications(), ["Error deleting beta.zipIn use"]);
+			t3.strictSame(await waitForNotifications(), ["Error deleting beta.zip\nIn use"]);
 			t3.ok(getByText("1 selected"));
 
 			await emit(new lib.InstanceSaveDetailsUpdatesEvent([

@@ -245,7 +245,7 @@ t.test("components/InstanceViewPage", async t1 => {
 				const { sendTo } = await setupInstance(t3, { instance: { status } });
 				sendTo.reply(Request, () => { throw new Error("Oops"); });
 				fireEvent.click((await openMenu(button(/More/))).getByRole("menuitem", { name }));
-				t3.strictSame(await waitForNotifications(), [`${error}Oops`]);
+				t3.strictSame(await waitForNotifications(), [`${error}\nOops`]);
 			});
 		}
 		t2.test("opens a dialog for creating a template from the instance", async t3 => {
@@ -348,7 +348,7 @@ t.test("components/InstanceViewPage", async t1 => {
 			sendTo.reply(lib.InstanceDeleteRequest, () => { throw new Error("In use"); });
 			fireEvent.click(button(/Delete/));
 			fireEvent.click(within(await findByRole("dialog")).getByRole("button", { name: "Delete" }));
-			t3.strictSame(await waitForNotifications(), ["Error deleting instanceIn use"]);
+			t3.strictSame(await waitForNotifications(), ["Error deleting instance\nIn use"]);
 			t3.equal(location(), "/instances/2/view");
 		});
 		t2.test("has the actions of plugins", async t3 => {

@@ -40,7 +40,7 @@ t.test("components/LoadScenarioModal", async t1 => {
 		const { closed, dialog, sendTo } = await setupModal(t2);
 		sendTo.reply(lib.InstanceLoadScenarioRequest, () => { throw new Error("No such scenario"); });
 		fireEvent.click(dialog.getByRole("button", { name: "Load" }));
-		t2.strictSame(await waitForNotifications(), ["Error loading scenarioNo such scenario"]);
+		t2.strictSame(await waitForNotifications(), ["Error loading scenario\nNo such scenario"]);
 		t2.equal(closed(), 0);
 	});
 });

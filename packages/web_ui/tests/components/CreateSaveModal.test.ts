@@ -39,7 +39,7 @@ t.test("components/CreateSaveModal", async t1 => {
 		const { dialog, sendTo } = await setupModal(t2);
 		sendTo.reply(lib.InstanceCreateSaveRequest, () => { throw new Error("Disk full"); });
 		fireEvent.click(dialog.getByRole("button", { name: "Create" }));
-		t2.strictSame(await waitForNotifications(), ["Error creating saveDisk full"]);
+		t2.strictSame(await waitForNotifications(), ["Error creating save\nDisk full"]);
 		t2.ok(dialog.getByLabelText("Save Name"));
 	});
 	t1.test("closes when cancelled", async t2 => {

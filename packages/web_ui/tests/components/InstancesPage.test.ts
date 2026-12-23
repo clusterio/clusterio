@@ -64,7 +64,7 @@ t.test("components/InstancesPage", async t1 => {
 			const { getByRole, sendTo } = await setupPage(t2, InstancesPage, {}, { updates });
 			sendTo.reply(Request, () => { throw new Error("Host is offline"); });
 			fireEvent.click(getByRole("button", { name: button }));
-			t2.strictSame(await waitForNotifications(), [`${error}Host is offline`]);
+			t2.strictSame(await waitForNotifications(), [`${error}\nHost is offline`]);
 		});
 	}
 	t1.test("hides the actions the account has no permission for", async t2 => {
@@ -300,7 +300,7 @@ t.test("components/InstancesPage", async t1 => {
 			sendTo.reply(lib.InstanceCreateRequest, () => { throw new Error("Name taken"); });
 			fill("Name", "Gleba");
 			await create();
-			t3.strictSame(await waitForNotifications(), ["Error creating instanceName taken"]);
+			t3.strictSame(await waitForNotifications(), ["Error creating instance\nName taken"]);
 			t3.equal(location(), "/");
 			t3.ok(dialog.getByLabelText("Name"));
 		});
@@ -311,7 +311,7 @@ t.test("components/InstancesPage", async t1 => {
 			fill("Name", "Gleba");
 			await choose("Host", "Beta");
 			await create();
-			t3.strictSame(await waitForNotifications(), ["Error creating instanceHost went away"]);
+			t3.strictSame(await waitForNotifications(), ["Error creating instance\nHost went away"]);
 			t3.equal(location(), `/instances/${config()["instance.id"]}/view`);
 		});
 		t2.test("only offers templates if there are any", async t3 => {

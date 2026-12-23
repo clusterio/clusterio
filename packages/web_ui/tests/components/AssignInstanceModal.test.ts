@@ -66,7 +66,7 @@ t.test("components/AssignInstanceModal", async t1 => {
 		sendTo.reply(lib.InstanceAssignRequest, () => { throw new Error("Host is full"); });
 		const dialog = await open();
 		fireEvent.click(dialog.getByRole("button", { name: "Assign" }));
-		t2.strictSame(await waitForNotifications(), ["Error assigning instanceHost is full"]);
+		t2.strictSame(await waitForNotifications(), ["Error assigning instance\nHost is full"]);
 		t2.ok(dialog.getByLabelText("Host"));
 	});
 	t1.test("has a default button text", async t2 => {

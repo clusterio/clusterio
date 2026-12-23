@@ -185,7 +185,7 @@ t.test("components/HostsPage", async t1 => {
 			t3.equal(warns(), true);
 			fireEvent.click(button);
 			t3.strictSame(
-				await waitForNotifications(), ["Unable to copy to clipboardUse ordinary select and copy instead."],
+				await waitForNotifications(), ["Unable to copy to clipboard\nUse ordinary select and copy instead."],
 			);
 			permission.state = "granted";
 			await act(async () => { permission.onchange!(); });
@@ -270,7 +270,7 @@ t.test("components/HostsPage", async t1 => {
 				const { dialog, sendTo } = await setupApprove(t3);
 				sendTo.reply(Request, () => { throw new Error("Oops"); });
 				fireEvent.click(dialog.getByRole("button", { name }));
-				t3.strictSame(await waitForNotifications(), [`${error}Oops`]);
+				t3.strictSame(await waitForNotifications(), [`${error}\nOops`]);
 				await settlePage();
 				t3.equal((dialog.getByRole("button", { name }) as HTMLButtonElement).disabled, false);
 			});

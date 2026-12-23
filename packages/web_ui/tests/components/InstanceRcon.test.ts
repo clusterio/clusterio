@@ -39,7 +39,7 @@ t.test("components/InstanceRcon", async t1 => {
 		sendTo.reply(lib.InstanceSendRconRequest, () => { throw new Error("Not running"); });
 		fireEvent.change(getByPlaceholderText("Send RCON Command"), { target: { value: "/time" } });
 		fireEvent.click(getByRole("button", { name: "Send" }));
-		t2.strictSame(await waitForNotifications(), ["Error sending commandNot running"]);
+		t2.strictSame(await waitForNotifications(), ["Error sending command\nNot running"]);
 	});
 	t1.test("is disabled when the instance is not running", async t2 => {
 		const { getByPlaceholderText } = await setupPage(t2, InstanceRcon, { id: 7, disabled: true });
