@@ -1,9 +1,7 @@
 // Downloads of the Factorio headless build
 import fs from "node:fs/promises";
-import { createWriteStream } from "node:fs";
 import child_process from "child_process";
 import path from "path";
-import { pipeline } from "node:stream/promises";
 import util from "util";
 
 import * as lib from "@clusterio/lib";
@@ -208,39 +206,6 @@ async function unpackToDir(
 }
 
 /**
- * Downloads a ZIP file from a URL and extracts it
- *
- * @param url - The URL of the ZIP file
- * @param targetDir - Directory to extract the ZIP into, created once it is extracted
- * @throws Network error if status of request is not ok
- */
-async function downloadAndExtractZip(url: string, targetDir: string) {
-	await unpackToDir(targetDir, async (archivePath, installDir) => {
-		await lib.downloadFile(url, archivePath, "error");
-		const zip = await lib.ZipArchive.fromFile(archivePath);
-		try {
-			for (const entry of zip.entries.values()) {
-				const parts = entry.fileName.split("/").filter(Boolean);
-				const strippedPath = parts.slice(1).join("/");
-				if (!strippedPath) {
-					continue; // This copies the behaviour of tar --strip-components 1
-				}
-
-				const entryPath = path.join(installDir, strippedPath);
-				if (entry.fileName.endsWith("/")) {
-					await fs.mkdir(entryPath, { recursive: true });
-				} else {
-					await fs.mkdir(path.dirname(entryPath), { recursive: true });
-					await pipeline(await zip.openStream(entry), createWriteStream(entryPath));
-				}
-			}
-		} finally {
-			zip.close();
-		}
-	});
-}
-
-/**
  * Downloads a tar.gz file from a URL and extracts it
  *
  * @param url - The URL of the tar.gz file
@@ -369,5 +334,4 @@ export async function checkForUpdates(
 // For testing only
 export const _removeStalePartials = removeStalePartials;
 export const _unpackToDir = unpackToDir;
-export const _downloadAndExtractZip = downloadAndExtractZip;
 export const _downloadAndExtractTar = downloadAndExtractTar;
