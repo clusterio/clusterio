@@ -131,6 +131,32 @@ t.test("util/useTableQueryState", async t1 => {
 			act(() => { table().commitFilter("name", ["b"]); });
 			t3.equal(location(), "/users?user.joined=b");
 		});
+		t2.test("goes back to the first page when the filter changes", async t3 => {
+			const path = "/users?user.name=bob&user.page=3&user.size=20";
+			const { table, location, back } = await setupTable(t3, path, { pagination: {} });
+			act(() => { table().setFilter("name", ["bo"]); });
+			t3.strictSame(table().pagination, { current: 1, pageSize: 20 });
+			act(() => { table().commitFilter("name"); });
+			t3.equal(location(), "/users?user.size=20&user.name=bo");
+			t3.strictSame(table().pagination, { current: 1, pageSize: 20 });
+			back();
+			t3.equal(location(), path);
+			t3.strictSame(table().pagination, { current: 3, pageSize: 20 });
+		});
+		t2.test("stays on the page when the filter ends up the same", async t3 => {
+			const path = "/users?user.name=bob&user.page=3";
+			const { table, location } = await setupTable(t3, path, { pagination: {} });
+			act(() => { table().setFilter("name", ["bo"]); });
+			act(() => { table().setFilter("name", ["bob"]); });
+			t3.strictSame(table().pagination, { current: 3, pageSize: 10 });
+			act(() => { table().commitFilter("name"); });
+			t3.equal(location(), path);
+		});
+		t2.test("leaves the page of a table it does not paginate", async t3 => {
+			const { table, location } = await setupTable(t3, "/users?user.page=3");
+			act(() => { table().commitFilter("instance", ["1"]); });
+			t3.equal(location(), "/users?user.page=3&user.instance=1");
+		});
 		t2.test("does not add to the history when nothing changed", async t3 => {
 			const { table, location, back } = await setupTable(t3);
 			act(() => { table().commitFilter("name", ["bob"]); });

@@ -13,15 +13,16 @@ type FruitsProps = { placeholder?: string, onNavigate: (navigate: NavigateFuncti
 
 function Fruits({ placeholder, onNavigate }: FruitsProps) {
 	onNavigate(useNavigate());
-	const state = useTableQueryState<Fruit>({ namespace: "fruit" });
+	const state = useTableQueryState<Fruit>({ namespace: "fruit", pagination: { defaultPageSize: 3 } });
 	const search = useColumnSearch<Fruit>(state, "name", fruit => fruit.name, placeholder);
 	return createElement(Table<Fruit>, {
 		rowKey: "name",
-		dataSource: ["Apple", "Pineapple", "Pear"].map(name => ({ name })),
+		dataSource: ["Apple", "Pineapple", "Pear", "Crabapple", "Custard apple"].map(name => ({ name })),
 		columns: [{
 			title: "Name", key: "name", dataIndex: "name", filteredValue: state.filteredValue("name"), ...search,
 		}],
 		onChange: state.onChange,
+		pagination: state.pagination,
 	});
 }
 
@@ -45,12 +46,12 @@ t.test("util/useColumnSearch", async t1 => {
 		const { names, openSearch, location } = await setupFruits(t2);
 		const input = await openSearch();
 		fireEvent.change(input, { target: { value: "APPLE" } });
-		t2.strictSame(names(), ["Apple", "Pineapple"]);
+		t2.strictSame(names(), ["Apple", "Pineapple", "Crabapple"]);
 		t2.equal(location(), "/");
 		fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
 		await settlePage();
 		t2.equal(location(), "/?fruit.name=APPLE");
-		t2.strictSame(names(), ["Apple", "Pineapple"]);
+		t2.strictSame(names(), ["Apple", "Pineapple", "Crabapple"]);
 	});
 	t1.test("goes back to the unfiltered table in one step after pressing enter", async t2 => {
 		const { openSearch, location, back } = await setupFruits(t2);
@@ -72,6 +73,19 @@ t.test("util/useColumnSearch", async t1 => {
 		fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
 		await settlePage();
 		t2.equal(location(), "/");
+	});
+	t1.test("shows the first matches when searching from a later page", async t2 => {
+		const { names, openSearch, location, back } = await setupFruits(t2, "/?fruit.page=2");
+		t2.strictSame(names(), ["Crabapple", "Custard apple"]);
+		const input = await openSearch();
+		fireEvent.change(input, { target: { value: "apple" } });
+		t2.strictSame(names(), ["Apple", "Pineapple", "Crabapple"]);
+		fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+		await settlePage();
+		t2.equal(location(), "/?fruit.name=apple");
+		t2.strictSame(names(), ["Apple", "Pineapple", "Crabapple"]);
+		back();
+		t2.strictSame(names(), ["Crabapple", "Custard apple"]);
 	});
 	t1.test("stores the search when clicking outside of it", async t2 => {
 		const { openSearch, location } = await setupFruits(t2);
