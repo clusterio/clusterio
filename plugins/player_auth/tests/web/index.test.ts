@@ -215,6 +215,19 @@ t.test("web", async t1 => {
 			await enterCode("pLayer");
 			await waitFor(() => !queryByText("Invalid Code"), "the error to clear");
 		});
+		t2.test("removes the previous verify code when the next code is invalid", async t3 => {
+			const { api, enterCode, findByText, verifyCode } = await setupLoginForm(t3, {
+				player_code: accepted, verify: () => jsonResponse({ verified: false }),
+			});
+			await enterCode("pLayer");
+			t3.equal(verifyCode().value, "vErify");
+
+			api.player_code = () => jsonResponse({ error: true, message: "invalid player_code" });
+			await enterCode("wrong");
+			t3.ok(await findByText("Invalid Code"));
+			t3.equal(verifyCode().value, "");
+			t3.ok(verifyCode().disabled);
+		});
 		t2.test("shows an error from the controller", async t3 => {
 			captureConsole(t3);
 			const { enterCode, verifyCode } = await setupLoginForm(t3, {
@@ -252,13 +265,18 @@ t.test("web", async t1 => {
 			await advance(2e3);
 			t3.strictSame(tokens, ["user token"]);
 		});
-		t2.test("stops when the code expires", async t3 => {
-			const { advance, getByText, sent } = await setupVerification(t3, () => jsonResponse({
-				error: true, message: "jwt expired",
-			}));
+		t2.test("stops and removes the verify code when the code expires", async t3 => {
+			const { api, advance, getByText, sent, verifyCode } = await setupVerification(
+				t3, () => jsonResponse({ verified: false }),
+			);
+			t3.equal(verifyCode().value, "vErify");
+			api.verify = () => jsonResponse({ error: true, message: "jwt expired" });
+			await advance(2e3);
 			t3.ok(getByText("Code expired"));
+			t3.equal(verifyCode().value, "");
+			t3.ok(verifyCode().disabled);
 			await advance(10e3);
-			t3.equal(sent("verify").length, 1);
+			t3.equal(sent("verify").length, 2);
 		});
 		t2.test("stops with a notification when the controller fails", async t3 => {
 			captureConsole(t3);

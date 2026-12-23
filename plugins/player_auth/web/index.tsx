@@ -83,6 +83,7 @@ function LoginForm(props: LoginFormProps) {
 
 				if (json.error) {
 					setPlayerCodeError("Code expired");
+					setVerifyCode(undefined);
 					setVerifyToken(null);
 					clearInterval(interval);
 					return;
@@ -218,6 +219,7 @@ function LoginForm(props: LoginFormProps) {
 								let json = await response.json();
 								if (json.error) {
 									setPlayerCodeError("Invalid Code");
+									setVerifyCode(undefined);
 									setVerifyToken(null);
 									return;
 								}
