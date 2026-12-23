@@ -18,6 +18,8 @@ import {
 } from "@clusterio/lib/testing";
 
 const serverPath = "../dist/node/src/server.js";
+// Read before tests replace the platform
+const noSymlinks = process.platform === "win32" && "symlinks need extra rights on Windows";
 
 function setupServer(t1: Test, options: Partial<FactorioServerOptions> = {}) {
 	const dir = t1.testdir();
@@ -279,7 +281,7 @@ t.test("_downloadAndExtractZip()", async t1 => {
 		});
 		await hostServer._downloadAndExtractZip("https://example.invalid/file.zip", path.join(dir, "out"));
 		t2.same(await fs.readdir(dir), ["out"]);
-		t2.same(await fs.readdir(path.join(dir, "out")), ["a.txt"]);
+		t2.same((await fs.readdir(path.join(dir, "out"))).sort(), ["a.txt"]);
 	});
 });
 
@@ -300,7 +302,7 @@ t.test("_downloadAndExtractTar()", async t1 => {
 		t2.match(archive, /out\.partial-\w{6}[\\/]archive$/);
 		t2.same(calls, [["tar", ["-xf", archive, "-C", installDir, "--strip-components", "1"], "archive"]]);
 		t2.same(await fs.readdir(dir), ["out"]);
-		t2.same(await fs.readdir(target), ["a.txt"]);
+		t2.same((await fs.readdir(target)).sort(), ["a.txt"]);
 	});
 	t1.test("replaces an incomplete target and its leftover archive", async t2 => {
 		const { _downloadAndExtractTar } = await importWithExecFile(t2, async (_cmd, args, callback) => {
@@ -314,7 +316,7 @@ t.test("_downloadAndExtractTar()", async t1 => {
 		});
 		await _downloadAndExtractTar("https://example.invalid/x.tar.xz", path.join(dir, "out"));
 		t2.same(await fs.readdir(dir), ["out"]);
-		t2.same(await fs.readdir(path.join(dir, "out")), ["a.txt"]);
+		t2.same((await fs.readdir(path.join(dir, "out"))).sort(), ["a.txt"]);
 	});
 	t1.test("explains a missing tar command", async t2 => {
 		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, callback) => {
@@ -508,7 +510,7 @@ t.test("checkForUpdates()", async t1 => {
 			"keeps recent leftovers, another host may be using them",
 		);
 
-		const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+		const old = new Date(Date.now() - 3 * 60 * 1000);
 		await fs.utimes(path.join(dir, "0.1.1.partial-bbbbbb"), old, old);
 		await fs.utimes(path.join(dir, "0.2.0.partial-aaaaaa"), old, old);
 		await checkForUpdates(dir, "latest", versions, logger);
@@ -538,11 +540,151 @@ t.test("checkForUpdates()", async t1 => {
 		await checkForUpdates(dir, "latest", versions, logger);
 		t2.equal(fetches.calls.length, 1, "downloads it once");
 		t2.same(await fs.readdir(dir), ["0.2.0"]);
-		t2.same(await fs.readdir(path.join(dir, "0.2.0")), ["data"]);
+		t2.same((await fs.readdir(path.join(dir, "0.2.0"))).sort(), ["data"]);
 		t2.same(info(), [
 			"Factorio version 0.2.0 was not completely unpacked, starting download...",
 			"Downloaded factorio version 0.2.0",
 		]);
+	});
+	t1.test("waits for another host that is moving its install in place", async t2 => {
+		const { checkForUpdates } = await importWithExecFile(t2, unpackInstall);
+		const { logger } = setup(t2);
+		const fetches = mockFetch(t2, () => new Response("archive"));
+		const dir = t2.testdir({
+			"0.2.0": install("0.2.0"), "0.2.0.tmp": "archive", "0.2.0.partial-locked": {},
+		});
+		let done = false;
+		const check = checkForUpdates(dir, "latest", versions, logger).then(() => { done = true; });
+		await waitFor(async () => (
+			fetches.calls.length && (await fs.readdir(dir)).some(name => /partial-(?!locked)/.test(name))
+		));
+		await new Promise(resolve => setTimeout(resolve, 200));
+		t2.notOk(done);
+		await fs.writeFile(path.join(dir, "0.2.0", "in-use.txt"), "x");
+		await fs.rm(path.join(dir, "0.2.0.tmp"));
+		await fs.rmdir(path.join(dir, "0.2.0.partial-locked"));
+		await check;
+		t2.same(await fs.readdir(dir), ["0.2.0"]);
+		t2.same((await fs.readdir(path.join(dir, "0.2.0"))).sort(), ["data", "in-use.txt"]);
+	});
+	t1.test("takes over from a host that was killed while moving its install in place", async t2 => {
+		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
+			// Left behind after this host looked for leftovers
+			await fs.mkdir(path.join(dir, "0.2.0.partial-locked"));
+			const old = new Date(Date.now() - 3 * 60 * 1000);
+			await fs.utimes(path.join(dir, "0.2.0.partial-locked"), old, old);
+			await unpackInstall(cmd, args, callback);
+		});
+		const { logger } = setup(t2);
+		mockFetch(t2, () => new Response("archive"));
+		const dir = t2.testdir({});
+		await checkForUpdates(dir, "latest", versions, logger);
+		t2.same(await fs.readdir(dir), ["0.2.0"]);
+	});
+	t1.test("uses the existing install when it can't be downloaded again", async t2 => {
+		const { logger, messages } = recordingLogger();
+		setup(t2);
+		const released = deferred();
+		const fetches = mockFetch(t2, async () => {
+			await released.promise;
+			return new Response("", { status: 404, statusText: "Not Found" });
+		});
+		const dir = t2.testdir({ "0.2.0": install("0.2.0"), "0.2.0.tmp": "archive" });
+		const checks = [
+			hostServer.checkForUpdates(dir, "latest", versions, logger),
+			hostServer.checkForUpdates(dir, "latest", versions, logger),
+		];
+		await waitFor(() => messages("info").length === 2);
+		released.resolve();
+		await Promise.all(checks);
+		t2.equal(fetches.calls.length, 1);
+		t2.match(messages("warn"), [
+			/^Unable to download factorio version 0\.2\.0 again, using the existing install: Failed to fetch/,
+			/^Unable to download factorio version 0\.2\.0 again, using the existing install: Failed to fetch/,
+		]);
+		t2.same((await fs.readdir(dir)).sort(), ["0.2.0", "0.2.0.tmp"]);
+	});
+	t1.test("ignores a directory named like a leftover archive", async t2 => {
+		const { logger } = setup(t2);
+		const fetches = failedFetch(t2);
+		const dir = t2.testdir({ "0.2.0": install("0.2.0"), "0.2.0.tmp": { "backup.txt": "x" } });
+		await hostServer.checkForUpdates(dir, "latest", versions, logger);
+		t2.equal(fetches.calls.length, 0);
+	});
+	t1.test("downloads next to a directory named like a leftover archive", async t2 => {
+		const { checkForUpdates } = await importWithExecFile(t2, unpackInstall);
+		const { logger } = setup(t2);
+		mockFetch(t2, () => new Response("archive"));
+		const dir = t2.testdir({ "0.2.0.tmp": { "backup.txt": "x" } });
+		await checkForUpdates(dir, "latest", versions, logger);
+		t2.same((await fs.readdir(dir)).sort(), ["0.2.0", "0.2.0.tmp"]);
+	});
+	t1.test("starts when a leftover can't be removed", async t2 => {
+		const { logger, messages } = recordingLogger();
+		setup(t2);
+		const dir = t2.testdir({ "0.2.0": install("0.2.0"), "0.2.0.partial-aaaaaa": {} });
+		const partial = path.join(dir, "0.2.0.partial-aaaaaa");
+		const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+		await fs.utimes(partial, old, old);
+		t2.intercept(fs, "rm", { value: async () => { throw errorWithCode("not permitted", "EACCES"); } });
+		await hostServer.checkForUpdates(dir, "latest", versions, logger);
+		t2.same(messages("warn"), [`Unable to remove ${partial} left behind by an earlier download: not permitted`]);
+	});
+	t1.test("installs into a mounted directory", async t2 => {
+		const { checkForUpdates } = await importWithExecFile(t2, unpackInstall);
+		const { logger } = setup(t2);
+		mockFetch(t2, () => new Response("archive"));
+		const dir = t2.testdir({ "0.2.0": { "lost+found": {} } });
+		const target = path.join(dir, "0.2.0");
+		const rename = fs.rename;
+		t2.intercept(fs, "rename", { value: async (from: string, to: string) => {
+			if (from === target || to === target) {
+				throw errorWithCode("resource busy or locked", "EBUSY");
+			}
+			await rename(from, to);
+		} });
+		await checkForUpdates(dir, "latest", versions, logger);
+		t2.same(await fs.readdir(dir), ["0.2.0"]);
+		t2.same((await hostServer._listFactorioVersions(dir)).versions, new Set(["0.2.0"]));
+		t2.ok((await fs.readdir(target)).includes("lost+found"));
+	});
+	t1.test("installs through a symlink to an empty directory", { skip: noSymlinks }, async t2 => {
+		const { checkForUpdates } = await importWithExecFile(t2, unpackInstall);
+		const { logger } = setup(t2);
+		mockFetch(t2, () => new Response("archive"));
+		const dir = t2.testdir({ versions: { "0.2.0": t2.fixture("symlink", "../other") }, other: {} });
+		await checkForUpdates(path.join(dir, "versions"), "latest", versions, logger);
+		t2.same(await fs.readdir(path.join(dir, "versions")), ["0.2.0"]);
+		t2.same(await fs.readdir(path.join(dir, "other")), ["data"]);
+	});
+	t1.test("keeps the working directory recent while unpacking", async t2 => {
+		const clock = mockClock(t2, Date.now());
+		const unpacked = deferred();
+		const release = deferred();
+		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
+			await unpackInstall(cmd, args, async () => {
+				unpacked.resolve();
+				await release.promise;
+				callback(null, "", "");
+			});
+		});
+		const { logger } = setup(t2);
+		mockFetch(t2, () => new Response("archive"));
+		const dir = t2.testdir({ "0.1.5": install("0.1.5") });
+		const download = checkForUpdates(dir, "latest", versions, logger);
+		await unpacked.promise;
+		const partial = (await fs.readdir(dir)).find(name => name.includes("partial"))!;
+		for (let i = 0; i < 30; i++) {
+			clock.advance(10e3);
+			await settle();
+		}
+		await waitFor(async () => (await fs.stat(path.join(dir, partial))).mtimeMs > Date.now() - 60e3);
+		// Starting another instance removes the directories of stopped downloads
+		await hostServer.checkForUpdates(dir, "0.1", versions, logger);
+		release.resolve();
+		await download;
+		t2.same((await fs.readdir(dir)).sort(), ["0.1.5", "0.2.0"]);
+		t2.same(clock.intervals(), []);
 	});
 	t1.test("keeps a full install next to a leftover archive", async t2 => {
 		const { logger } = setup(t2);
