@@ -93,6 +93,32 @@ t.test("web", async t1 => {
 			t3.strictSame(await waitForNotifications(), ["Error fetching servers\nBad server response: 500"]);
 			t3.ok(getByText(/There are no running servers available/));
 		});
+		t2.test("clears the list when a refresh fails before entering a code", async t3 => {
+			captureConsole(t3);
+			const clock = mockClock(t3);
+			const { api, getByText, servers } = await setupLoginForm(t3);
+			api.servers = () => new Response("", { status: 500 });
+			await act(async () => { clock.advance(15e3); });
+			await settlePage();
+			t3.ok(getByText(/There are no running servers available/));
+
+			api.servers = () => jsonResponse([vulcanus]);
+			await act(async () => { clock.advance(15e3); });
+			await settlePage();
+			t3.strictSame(servers(), ["Vulcanus"]);
+		});
+		t2.test("keeps the form when a refresh fails after starting on the code", async t3 => {
+			captureConsole(t3);
+			const clock = mockClock(t3);
+			const { api, getAllByRole, servers } = await setupLoginForm(t3);
+			fireEvent.change(getAllByRole("textbox")[0], { target: { value: "pLay" } });
+			api.servers = () => new Response("", { status: 500 });
+			await act(async () => { clock.advance(15e3); });
+			await settlePage();
+			t3.strictSame(await waitForNotifications(), ["Error fetching servers\nBad server response: 500"]);
+			t3.strictSame(servers(), ["Nauvis (2.0.72)Connect", "Vulcanus"]);
+			t3.equal((getAllByRole("textbox")[0] as HTMLInputElement).value, "pLay");
+		});
 		t2.test("removes stopped servers sharing a name with others", async t3 => {
 			const clock = mockClock(t3);
 			const unnamed = { name: "unnamed server" };
