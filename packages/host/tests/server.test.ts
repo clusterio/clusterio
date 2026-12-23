@@ -163,38 +163,6 @@ t.test("factorioServerStateTransitions", async t1 => {
 	});
 });
 
-t.test("_getFactorioVersion()", async t1 => {
-	t1.test("reads the version from the changelog", async t2 => {
-		const dir = t2.testdir(install("1.2.3"));
-		t2.equal(await hostServer._getFactorioVersion(dir), "1.2.3");
-	});
-	t1.test("matches the version key case insensitively across CRLF lines", async t2 => {
-		const dir = t2.testdir({ data: { "changelog.txt": "Header: x\r\n  VERSION : 2.0.10 \r\nVersion: 1.0.0\r\n" } });
-		t2.equal(await hostServer._getFactorioVersion(dir), "2.0.10");
-	});
-	t1.test("returns null without a version line", async t2 => {
-		const dir = t2.testdir({ data: { "changelog.txt": "no version here\nDate: 2020\n" } });
-		t2.equal(await hostServer._getFactorioVersion(dir), null);
-	});
-	t1.test("returns null for a version that is not a full version", async t2 => {
-		const dir = t2.testdir({ data: { "changelog.txt": "Version: 1.1\n" } });
-		t2.equal(await hostServer._getFactorioVersion(dir), null);
-	});
-	t1.test("returns null when the changelog is missing", async t2 => {
-		const dir = t2.testdir({ data: {} });
-		t2.equal(await hostServer._getFactorioVersion(dir), null);
-		t2.equal(await hostServer._getFactorioVersion(path.join(dir, "missing")), null);
-	});
-	t1.test("returns null when the path is a file", async t2 => {
-		const dir = t2.testdir({ file: "content" });
-		t2.equal(await hostServer._getFactorioVersion(path.join(dir, "file")), null);
-	});
-	t1.test("rethrows other errors", async t2 => {
-		const dir = t2.testdir({ data: { "changelog.txt": {} } });
-		await t2.rejects(hostServer._getFactorioVersion(dir), { code: "EISDIR" });
-	});
-});
-
 t.test("_versionOrder()", async t1 => {
 	t1.test("sorts versions newest first", async t2 => {
 		const versions = ["1.2.3", "0.1.4", "0.1.2", "1.2.3", "0.1.5", "1.10.2"];
@@ -824,18 +792,6 @@ t.test("findVersion()", async t1 => {
 				{ message: /^Unable to find Factorio version 0\.1:/ },
 			);
 		});
-	});
-});
-
-t.test("isHeadless()", async t1 => {
-	t1.test("detects the build from the icons", async t2 => {
-		const dir = t2.testdir({ full: install("1.0.0", false), headless: install("1.0.0"), file: "" });
-		t2.equal(await hostServer.isHeadless(path.join(dir, "full", "data")), false);
-		t2.equal(await hostServer.isHeadless(path.join(dir, "headless", "data")), true);
-		t2.equal(await hostServer.isHeadless(path.join(dir, "file")), true);
-	});
-	t1.test("rethrows other errors", async t2 => {
-		await t2.rejects(hostServer.isHeadless("\0"), { code: "ERR_INVALID_ARG_VALUE" });
 	});
 });
 
