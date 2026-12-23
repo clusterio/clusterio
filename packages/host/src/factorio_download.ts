@@ -15,10 +15,22 @@ const execFileAsync = util.promisify(child_process.execFile);
 const partialTouchIntervalMs = 10e3;
 const stalePartialMs = 120e3;
 
+// Working directories and locks of downloads, named after the version being installed
+const partialDirRegExp = /^\d+\.\d+\.\d+\.partial-[A-Za-z0-9]{6}$/;
+const partialLockRegExp = /^\d+\.\d+\.\d+\.partial-lock$/;
+// What unpackToDir puts in a working directory
+const partialDirContents = ["archive", "install", "lock", "old"];
+
 /** Check if a working file or directory was left behind by a stopped host */
 async function isStale(workPath: string) {
 	const stat = await fs.stat(workPath).catch(() => undefined);
 	return stat !== undefined && stat.mtimeMs < Date.now() - stalePartialMs;
+}
+
+/** Check if a directory is a working directory of a download, and not one named alike by a user */
+async function isPartialDir(workDir: string) {
+	return partialDirRegExp.test(path.basename(workDir))
+		&& (await fs.readdir(workDir)).every(name => partialDirContents.includes(name));
 }
 
 /**
@@ -33,9 +45,9 @@ async function removeStalePartials(factorioDir: string, logger: lib.Logger) {
 	for (const name of await fs.readdir(factorioDir)) {
 		const workDir = path.join(factorioDir, name);
 		try {
-			if (name.endsWith(".partial-lock")) {
+			if (partialLockRegExp.test(name)) {
 				await removeStaleLock(workDir);
-			} else if (/\.partial-\w{6}$/.test(name) && await isStale(workDir)) {
+			} else if (await isPartialDir(workDir) && await isStale(workDir)) {
 				await fs.rm(workDir, { recursive: true, force: true });
 			}
 		} catch (err: any) {
@@ -61,6 +73,18 @@ async function wasInterrupted(installDir: string) {
 }
 
 /**
+ * Write the files in a directory to disk
+ *
+ * Otherwise a power loss can leave an install that looks complete but has empty files. Not worth
+ * failing for, some systems have no sync command that can do this.
+ *
+ * @param dir - Directory to write to disk, along with the rest of its file system.
+ */
+async function syncToDisk(dir: string) {
+	await execFileAsync("sync", ["-f", dir]).catch(() => {});
+}
+
+/**
  * Copy a Factorio install into an existing directory
  *
  * The changelog is copied last, as the directory counts as an install once it is there.
@@ -75,6 +99,7 @@ async function copyInstall(installDir: string, targetDir: string) {
 		recursive: true,
 		filter: source => path.relative(installDir, source) !== changelogPath,
 	});
+	await syncToDisk(targetDir);
 	await fs.copyFile(path.join(installDir, changelogPath), path.join(targetDir, changelogPath));
 }
 
@@ -193,6 +218,7 @@ async function unpackToDir(
 		const installDir = path.join(partialDir, "install");
 		await fs.mkdir(installDir);
 		await unpack(path.join(partialDir, "archive"), installDir);
+		await syncToDisk(installDir);
 		await fs.mkdir(newLockDir);
 		await fs.writeFile(path.join(newLockDir, holder), "");
 		await acquireMoveLock(lockDir, newLockDir);
@@ -304,7 +330,7 @@ export async function checkForUpdates(
 		// Download the newer version, or wait for another server already downloading it
 		download ??= downloadsInProgress.get(dst);
 		if (download) {
-			logger.info(`A newer version of factorio is available (${v}), waiting for download...`);
+			logger.info(`Waiting for the download of factorio version ${v}...`);
 		} else {
 			logger.info(interrupted
 				? `Factorio version ${v} was not completely unpacked, starting download...`

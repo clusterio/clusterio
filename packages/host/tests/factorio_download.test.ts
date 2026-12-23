@@ -31,8 +31,13 @@ async function writeInstall(dir: string, version: lib.FullVersion) {
 	await fs.writeFile(path.join(dir, "data", "changelog.txt"), `Version: ${version}\n`);
 }
 
-// Copy of the module with child_process.execFile replaced
-async function importWithExecFile(t1: Test, execFile: (...args: any[]) => void): Promise<typeof downloads> {
+// Copy of the module with child_process.execFile replaced, for tar and for sync
+async function importWithExecFile(
+	t1: Test,
+	tar: (...args: any[]) => void,
+	sync: (...args: any[]) => void = (_cmd, _args, callback) => { callback(null, "", ""); },
+): Promise<typeof downloads> {
+	const execFile = (cmd: string, ...args: any[]) => (cmd === "sync" ? sync : tar)(cmd, ...args);
 	const mocked = { ...child_process, execFile };
 	return await t1.mockImport(downloadPath, {
 		"@clusterio/lib": lib,
@@ -46,6 +51,19 @@ t.test("_removeStalePartials()", async t1 => {
 		await fs.utimes(path.join(dir, "1.0.0.partial-lock", "stopped"), minutesAgo(3), minutesAgo(3));
 		await downloads._removeStalePartials(dir, nullLogger());
 		t2.same(await fs.readdir(dir), ["2.0.0.partial-lock"]);
+	});
+	t1.test("keeps directories it did not create", async t2 => {
+		const names = ["1.0.0.partial-backup", "backup.partial-lock", "my.partial-backup", "v1.0.0.partial-aaaaaa"];
+		const dir = t2.testdir({
+			"1.0.0.partial-aaaaaa": {}, ...Object.fromEntries(names.map(name => [name, { "a.txt": "a" }])),
+		});
+		for (const name of await fs.readdir(dir)) {
+			await fs.utimes(path.join(dir, name), minutesAgo(3), minutesAgo(3));
+		}
+		await fs.utimes(path.join(dir, "backup.partial-lock", "a.txt"), minutesAgo(3), minutesAgo(3));
+		await downloads._removeStalePartials(dir, nullLogger());
+		t2.same((await fs.readdir(dir)).sort(), names);
+		t2.same(await fs.readdir(path.join(dir, "backup.partial-lock")), ["a.txt"]);
 	});
 });
 
@@ -201,6 +219,23 @@ t.test("_downloadAndExtractTar()", async t1 => {
 		t2.same(await fs.readdir(dir), ["out"]);
 		t2.same((await fs.readdir(path.join(dir, "out"))).sort(), ["a.txt"]);
 	});
+	t1.test("writes the install to disk before moving it in place", async t2 => {
+		const dir = t2.testdir();
+		const target = path.join(dir, "out");
+		const synced: [string, string[], boolean][] = [];
+		const { _downloadAndExtractTar } = await importWithExecFile(t2, async (_cmd, args, callback) => {
+			await fs.writeFile(path.join(args[3], "a.txt"), "a");
+			callback(null, "", "");
+		}, async (_cmd, [flag, syncedDir], callback) => {
+			const moved = await fs.access(target).then(() => true, () => false);
+			synced.push([flag, await fs.readdir(syncedDir), moved]);
+			callback(errorWithCode("spawn sync ENOENT", "ENOENT"));
+		});
+		mockFetch(t2, () => new Response("archive"));
+		await _downloadAndExtractTar("https://example.invalid/x.tar.xz", target);
+		t2.same(synced, [["-f", ["a.txt"], false]]);
+		t2.same(await fs.readdir(target), ["a.txt"], "installs without a sync command");
+	});
 	t1.test("explains a missing tar command", async t2 => {
 		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, callback) => {
 			callback(errorWithCode("spawn tar ENOENT", "ENOENT"));
@@ -346,7 +381,7 @@ t.test("checkForUpdates()", async t1 => {
 		t2.equal(fetches.calls.length, 1);
 		t2.same(info(), [
 			"A newer version of factorio is available (0.2.0), starting download...",
-			"A newer version of factorio is available (0.2.0), waiting for download...",
+			"Waiting for the download of factorio version 0.2.0...",
 		]);
 	});
 	// Stand-in for tar that unpacks a headless install of 0.2.0
