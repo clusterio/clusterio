@@ -30,8 +30,8 @@ Use the detailed guides for the affected area:
   It does not regenerate validators or production web bundles; use the appropriate package's `prepare` script.
   Edit sources, not generated outputs.
 - Start validation with focused tests, then run `pnpm test` and `pnpm lint` for code changes when possible.
-  Root tests include integration setup even with fast/external exclusions.
-  The harness needs Factorio, recreates `temp/test/`, and shares ports 8880/4443; do not run competing suites.
+  Tests that need Factorio are skipped if it is not installed, so report which were skipped.
+  Integration tests recreate `temp/test/` and use fixed port ranges; do not run competing suites.
 - Report checks, failures, skips, and unverified behavior precisely.
   Documentation-only changes need path, command, and formatting checks.
 - Preview cleanup with `node scripts/clean.js --dry-run`; see the [cleanup scopes](CONTRIBUTING.md#cleaning-generated-and-runtime-files).

@@ -50,7 +50,7 @@ If there is a particular issue or concern you would like the team to comment on 
 9. Testing
     - [Continuous Integration](#continuous-integration)
     - [Continuous Deployment](#continuous-deployment)
-    - [Mocha](#mocha)
+    - [Node-tap](#node-tap)
     - [Version Matrix](#version-matrix)
 
 > [!note]
@@ -480,14 +480,15 @@ Running clusters are updated by their operators.
 See the [release workflow](release-workflow.md) for the publication procedure.
 
 
-### Mocha
+### Node-tap
 
-🧾 Time Immemorial
+🧾 25th November 2026 | [Github PR #1266](https://github.com/clusterio/clusterio/pull/1266)
 
-> We use Mocha for testing and CodeCov for coverage.
+> We use node-tap for testing and CodeCov for coverage.
 
-We chose Mocha because it was a good fit when we selected it.
-However, we are always looking for a better framework which is worth the effort of switching.
+We used Mocha from the start, as it was a good fit when we selected it.
+Its integration tests shared one cluster and depended on each other, so they could not run in parallel and one failure could fail the tests after it.
+Node-tap runs each test file in its own process, in parallel with the others.
 
 
 ### Version Matrix

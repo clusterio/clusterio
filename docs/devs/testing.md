@@ -1,8 +1,6 @@
 # Testing
 
-The unit tests use [node-tap](https://node-tap.org/) and run next to the Mocha suite in `test/`.
-Mocha is removed once this suite has similar coverage.
-Write new unit tests with tap.
+The tests use [node-tap](https://node-tap.org/).
 
 Tests are TypeScript, run by Node.js directly with type stripping.
 `type-strip-only` in `.taprc` keeps tap from compiling them with ts-node, so only [erasable syntax](https://www.typescriptlang.org/tsconfig/#erasableSyntaxOnly) works: no enums, parameter properties or namespaces.
@@ -292,7 +290,7 @@ jsdom has no layout, so sizes are 0 and `scrollTo` does nothing.
 
 | Command | Runs |
 | --- | --- |
-| `pnpm test:tap` | Every TAP test in one shared worker pool. |
+| `pnpm test` | Every TAP test in one shared worker pool. |
 | `pnpm test:unit` | `packages/<package>/tests/`, except the web interface, and `scripts/tests/`. |
 | `pnpm test:web` | The web interface, `packages/web_ui/tests/` and `plugins/<plugin>/tests/web/`. |
 | `pnpm test:integration` | `tests/`, skipping the tests that need Factorio if it is not installed. |
@@ -326,4 +324,3 @@ The web interface runs in browsers, so its tests only run on the latest Node.js.
 `packages/web_ui/tests/vite.test.ts` covers building plugins, which happens in Node.js, and runs with the unit tests.
 Coverage reported to Codecov comes from the unit tests on the oldest supported Node.js and the web interface tests.
 The integration tests run on the latest Node.js, the ones that start Factorio on every supported Factorio version.
-CI still runs the Mocha integration and CLI tests with `pnpm integration-test`, but not the other Mocha tests.

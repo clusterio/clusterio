@@ -8,14 +8,7 @@
 		"build": "tsc --build",
 		"watch": "tsc --build --watch",
 		"build-mod": "pnpm run -r build-mod --output-dir ../../dist",
-		"test": "pnpm run build && NODE_EXTRA_CA_CERTS=$(pwd)/test/file/tls/cert.pem mocha --enable-source-maps --check-leaks -R ./test/reporter.cjs --recursive test --exclude \"test/manual/**\"",
-		"silent-test": "TEST_OUTPUT=silent pnpm test",
-		"fast-test": "FAST_TEST=y pnpm test",
-		"integration-test": "pnpm run build && NODE_EXTRA_CA_CERTS=$(pwd)/test/file/tls/cert.pem mocha --enable-source-maps --check-leaks -R ./test/reporter.cjs --recursive test/integration",
-		"no-external-test": "NO_EXTERNAL_TEST=y pnpm test",
-		"cover": "c8 pnpm test",
-		"fast-cover": "FAST_TEST=y c8 pnpm test",
-		"test:tap": "pnpm run build && tap --disable-coverage",
+		"test": "pnpm run build && tap --disable-coverage",
 		"test:unit": "pnpm run build && tap --disable-coverage \"packages/!(web_ui)/tests/**/*.test.ts\" packages/web_ui/tests/vite.test.ts \"scripts/tests/**/*.test.ts\"",
 		"test:web": "pnpm run build && tap --disable-coverage \"packages/web_ui/tests/**/!(vite).test.ts\" \"plugins/*/tests/web/**/*.test.ts\"",
 		"test:integration": "pnpm run build && tap --disable-coverage \"tests/**/*.test.ts\"",
@@ -30,12 +23,6 @@
 		"lint-fix": "oxlint --fix packages plugins scripts/tests test tests",
 		"clean": "node ./scripts/clean.js",
 		"bundle-dependencies": "bundle-dependencies"
-	},
-	"c8": {
-		"exclude": [
-			"test/**",
-			"temp/**"
-		]
 	},
 	"engines": {
 		"node": "^22.18.0 || >=24.2.0"
@@ -56,9 +43,7 @@
 		"@types/jsonwebtoken": "catalog:",
 		"@types/node": "catalog:",
 		"@types/yargs": "catalog:",
-		"c8": "^12.0.0",
 		"jsonwebtoken": "catalog:",
-		"mocha": "^12.0.3",
 		"oxlint": "^1.88.0",
 		"tap": "catalog:",
 		"typescript": "catalog:",
