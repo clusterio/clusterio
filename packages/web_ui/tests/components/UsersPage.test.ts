@@ -112,7 +112,7 @@ t.test("components/UsersPage", async t1 => {
 			const { create, location, sendTo } = await setupCreate(t3);
 			sendTo.reply(lib.UserCreateRequest, () => { throw new Error("User exists"); });
 			await create("Alice");
-			t3.strictSame(await waitForNotifications(), ["Error creating userUser exists"]);
+			t3.strictSame(await waitForNotifications(), ["Error creating user\nUser exists"]);
 			t3.equal(location(), "/users");
 		});
 		t2.test("closes without creating when cancelled", async t3 => {
@@ -196,7 +196,7 @@ t.test("components/UsersPage", async t1 => {
 			const { apply, getByRole, sendTo } = await setupBulkAction(t3, "Export");
 			sendTo.reply(lib.UserBulkExportRequest, () => { throw new Error("Permission denied"); });
 			await apply();
-			t3.strictSame(await waitForNotifications(), ["Error running exportPermission denied"]);
+			t3.strictSame(await waitForNotifications(), ["Error running export\nPermission denied"]);
 			t3.ok(getByRole("dialog"));
 		});
 	});
@@ -294,7 +294,7 @@ t.test("components/UsersPage", async t1 => {
 			const { importFiles } = await setupBulkAction(t3, "Import");
 			t3.strictSame(await importFiles(makeFile("list.json", ["Alice"])), []);
 			t3.strictSame(await waitForNotifications(), [
-				"Error running importUnknown json (could not guess by file name): list.json",
+				"Error running import\nUnknown json (could not guess by file name): list.json",
 			]);
 		});
 		t2.test("imports files added one after the other", async t3 => {
@@ -337,7 +337,7 @@ t.test("components/UsersPage", async t1 => {
 			await settlePage(3);
 			await apply();
 			t3.strictSame(sendTo.of(lib.UserBulkImportRequest), []);
-			t3.strictSame(await waitForNotifications(2), Array(2).fill("Error running restoreNo file chosen"));
+			t3.strictSame(await waitForNotifications(2), Array(2).fill("Error running restore\nNo file chosen"));
 		});
 	});
 });

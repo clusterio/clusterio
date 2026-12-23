@@ -105,7 +105,7 @@ t.test("components/ModsPage", async t1 => {
 			fill("Name", "My pack");
 			await chooseVersion("2.0");
 			await submit();
-			t3.strictSame(await waitForNotifications(), ["Error creating mod packOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error creating mod pack\nOops"]);
 			t3.equal(location(), "/mods");
 		});
 		t2.test("closes when cancelled", async t3 => {
@@ -147,7 +147,7 @@ t.test("components/ModsPage", async t1 => {
 			const { sendTo, submit } = await setupImport(t3);
 			sendTo.reply(lib.ModPackCreateRequest, () => { throw new Error("Oops"); });
 			await submit(makePack(5, "Shared", "2.0").toModPackString());
-			t3.strictSame(await waitForNotifications(), ["Error creating mod packOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error creating mod pack\nOops"]);
 		});
 		t2.test("closes when cancelled", async t3 => {
 			const { click, queryByRole } = await setupImport(t3);
@@ -200,7 +200,7 @@ t.test("components/ModsPage", async t1 => {
 			const { getAllByText, sendTo } = await setupMods(t3);
 			sendTo.reply(lib.ModDownloadRequest, () => { throw new Error("Oops"); });
 			fireEvent.click(getAllByText("download")[0]);
-			t3.strictSame(await waitForNotifications(), ["Error downloading modOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error downloading mod\nOops"]);
 		});
 		t2.test("deletes a mod after confirming", async t3 => {
 			const { click, getAllByText, getByText, sendTo } = await setupMods(t3);
@@ -221,7 +221,7 @@ t.test("components/ModsPage", async t1 => {
 			fireEvent.click(getAllByText("delete")[0]);
 			await settlePage();
 			await click("Delete");
-			t3.strictSame(await waitForNotifications(), ["Error deleting modOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error deleting mod\nOops"]);
 		});
 		t2.test("uploads mods from the button and by dropping them", async t3 => {
 			const uploads = mockUploads(t3);
@@ -364,21 +364,21 @@ t.test("components/ModsPage", async t1 => {
 			);
 			t3.strictSame(sendTo.of(lib.ModPortalDownloadRequest), [request, request]);
 			const [first] = await waitForNotifications(2);
-			t3.equal(first, "Download completeCoins v0.1.0 has been downloaded to the controller.");
+			t3.equal(first, "Download complete\nCoins v0.1.0 has been downloaded to the controller.");
 		});
 		t2.test("shows the error when downloading fails", async t3 => {
 			captureConsole(t3);
 			const { dialog, sendTo } = await setupSearch(t3);
 			sendTo.reply(lib.ModPortalDownloadRequest, () => { throw new Error("Oops"); });
 			fireEvent.click(dialog.getAllByRole("button", { name: "download" })[0]);
-			t3.strictSame(await waitForNotifications(), ["Error starting mod downloadOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error starting mod download\nOops"]);
 		});
 		t2.test("names mods without a title by their name", async t3 => {
 			const { dialog, sendTo } = await setupSearch(t3, [{ ...portalMods[0], title: "" }]);
 			sendTo.reply(lib.ModPortalDownloadRequest, []);
 			fireEvent.click(dialog.getByRole("button", { name: "download" }));
 			t3.strictSame(await waitForNotifications(), [
-				"Download completezoo v1.2.3 has been downloaded to the controller.",
+				"Download complete\nzoo v1.2.3 has been downloaded to the controller.",
 			]);
 		});
 		t2.test("can't download without permission", async t3 => {
@@ -414,7 +414,7 @@ t.test("components/ModsPage", async t1 => {
 			const { dialog, sendTo } = await setupSearch(t3);
 			sendTo.reply(lib.ModPortalGetAllRequest, () => { throw new Error("Portal is down"); });
 			await chooseOption(dialog.getAllByRole("combobox")[0], "1.0");
-			t3.strictSame(await waitForNotifications(), ["Error fetching mods from portalPortal is down"]);
+			t3.strictSame(await waitForNotifications(), ["Error fetching mods from portal\nPortal is down"]);
 			t3.match(dialog.getByRole("alert").textContent, "Portal is down");
 		});
 		t2.test("closes", async t3 => {

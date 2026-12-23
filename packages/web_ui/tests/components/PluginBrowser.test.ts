@@ -97,7 +97,7 @@ t.test("components/PluginBrowser", async t1 => {
 			const { search, sendTo } = await setupBrowser(t3);
 			sendTo.reply(lib.PluginSearchRequest, () => { throw new Error("npm is down"); });
 			await search(/Search npm/, "chat");
-			t3.strictSame(await waitForNotifications(), ["Error searching for pluginsnpm is down"]);
+			t3.strictSame(await waitForNotifications(), ["Error searching for plugins\nnpm is down"]);
 		});
 		t2.test("does not search until opened again", async t3 => {
 			const { click, getByRole, getAllByRole, queryByRole, sendTo } = await setupBrowser(t3);

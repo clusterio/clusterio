@@ -165,7 +165,7 @@ t.test("components/RoleViewPage", async t1 => {
 			sendTo.reply(lib.RoleUpdateRequest, () => { throw new Error("Oops"); });
 			fireEvent.click(checkbox("core.host.list"));
 			await click("Apply");
-			t3.strictSame(await waitForNotifications(), ["Error applying changesOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error applying changes\nOops"]);
 			t3.equal(unsaved(), true);
 		});
 	});
@@ -186,7 +186,7 @@ t.test("components/RoleViewPage", async t1 => {
 			sendTo.reply(lib.RoleDeleteRequest, () => { throw new Error("Oops"); });
 			await click("delete");
 			await click("Delete");
-			t3.strictSame(await waitForNotifications(), ["Error deleting roleOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error deleting role\nOops"]);
 			t3.equal(location(), "/roles/1/view");
 		});
 	});

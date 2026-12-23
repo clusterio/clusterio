@@ -158,7 +158,7 @@ t.test("components/PluginClusterStatus", async t1 => {
 				await settlePage();
 			}
 			t3.equal(control.sendTo.of(lib.PluginLatestVersionsRequest).length, 4);
-			t3.strictSame(await waitForNotifications(), ["Failed to look up latest plugin versionsnpm is down"]);
+			t3.strictSame(await waitForNotifications(), ["Failed to look up latest plugin versions\nnpm is down"]);
 		});
 		t2.test("ignores responses arriving after it is done", async t3 => {
 			for (const fail of [false, true]) {
@@ -398,7 +398,7 @@ t.test("components/PluginClusterStatus", async t1 => {
 			await click("Restart pending (3)");
 			await click("Restart");
 			t3.strictSame((await waitForNotifications(3)).sort(), [
-				"Failed to restart aHost failed", "Failed to restart the controllerController failed",
+				"Failed to restart a\nHost failed", "Failed to restart the controller\nController failed",
 				"Restarting 1 machine",
 			]);
 		});
@@ -408,7 +408,7 @@ t.test("components/PluginClusterStatus", async t1 => {
 			sendTo.reply(lib.HostRestartRequest, () => { throw new Error("Host failed"); });
 			await click("Restart pending (1)");
 			await click("Restart");
-			t3.strictSame(await waitForNotifications(), ["Failed to restart aHost failed"]);
+			t3.strictSame(await waitForNotifications(), ["Failed to restart a\nHost failed"]);
 		});
 		t2.test("restarts nothing when cancelled", async t3 => {
 			const { restarts } = await setupRestart(t3, { a: { plugins: updated } });

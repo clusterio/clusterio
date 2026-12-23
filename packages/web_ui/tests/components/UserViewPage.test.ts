@@ -125,7 +125,7 @@ t.test("components/UserViewPage", async t1 => {
 				const { getByLabelText, sendTo } = await setupUser(t3);
 				sendTo.reply(Request, () => { throw new Error("Oops"); });
 				fireEvent.click(getByLabelText(label));
-				t3.strictSame(await waitForNotifications(), [`Error toggling user ${status} statusOops`]);
+				t3.strictSame(await waitForNotifications(), [`Error toggling user ${status} status\nOops`]);
 			});
 		}
 	});
@@ -181,7 +181,7 @@ t.test("components/UserViewPage", async t1 => {
 			sendTo.reply(lib.UserSetBannedRequest, () => { throw new Error("Oops"); });
 			fireEvent.click(getByLabelText("Banned"));
 			await click("Apply");
-			t3.strictSame(await waitForNotifications(), ["Error applying changesOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error applying changes\nOops"]);
 			t3.equal(unsaved(), true);
 			t3.equal(isChecked("Banned"), true);
 		});
@@ -251,7 +251,7 @@ t.test("components/UserViewPage", async t1 => {
 			const { click, sendTo } = await setupUser(t3);
 			sendTo.reply(lib.UserRevokeTokenRequest, () => { throw new lib.SessionLost("Session lost"); });
 			await click("Revoke token");
-			t3.strictSame(await waitForNotifications(), ["Error revoking tokenSession lost"]);
+			t3.strictSame(await waitForNotifications(), ["Error revoking token\nSession lost"]);
 		});
 	});
 
@@ -285,7 +285,7 @@ t.test("components/UserViewPage", async t1 => {
 			const { click, location, sendTo } = await setupDelete(t3);
 			sendTo.reply(lib.UserDeleteRequest, () => { throw new Error("Oops"); });
 			await click("Delete");
-			t3.strictSame(await waitForNotifications(), ["Error deleting userOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error deleting user\nOops"]);
 			t3.equal(location(), "/users/Alice/view");
 		});
 	});

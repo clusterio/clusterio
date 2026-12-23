@@ -72,7 +72,7 @@ t.test("components/PluginInstall", async t1 => {
 				const control = setupControl(t4);
 				control.sendTo.reply(lib.ControllerConfigGetRequest, () => { throw new Error("Oops"); });
 				await setupHook(t4, () => usePluginInstaller(), { control });
-				t4.strictSame(await waitForNotifications(), ["Failed to fetch controller configOops"]);
+				t4.strictSame(await waitForNotifications(), ["Failed to fetch controller config\nOops"]);
 			});
 		});
 
@@ -92,7 +92,7 @@ t.test("components/PluginInstall", async t1 => {
 			t3.equal(result.current.installing, false);
 			t3.strictSame(done, [["controller", { hostId: 1 }]]);
 			t3.strictSame(await waitForNotifications(), [
-				`Completed 2 plugin changesInstalled foo on ControllerInstalled foo on alpha${restartNotice}`,
+				`Completed 2 plugin changes\nInstalled foo on Controller\nInstalled foo on alpha\n${restartNotice}`,
 			]);
 		});
 		t2.test("continues with the other machines when one fails", async t3 => {
@@ -105,8 +105,8 @@ t.test("components/PluginInstall", async t1 => {
 				{ kind: "update", target, packageSpec: "foo@2.0.0" }
 			))));
 			t3.strictSame((await waitForNotifications(2)).sort(), [
-				"Failed to update foo@2.0.0 on Controllernpm failed",
-				`Updated foo@2.0.0 on alpha${restartNotice}`,
+				"Failed to update foo@2.0.0 on Controller\nnpm failed",
+				`Updated foo@2.0.0 on alpha\n${restartNotice}`,
 			]);
 			t3.equal(done.length, 1);
 		});
@@ -115,7 +115,7 @@ t.test("components/PluginInstall", async t1 => {
 			const { result, sendTo } = await setupInstaller(t3);
 			sendTo.reply(lib.PluginInstallRequest, () => { throw new Error("npm failed"); });
 			await act(() => result.current.install("foo", [alpha]));
-			t3.strictSame(await waitForNotifications(), ["Failed to install foo on alphanpm failed"]);
+			t3.strictSame(await waitForNotifications(), ["Failed to install foo on alpha\nnpm failed"]);
 		});
 		t2.test("refuses to install while machines restart", async t3 => {
 			const { result, sendTo } = await setupInstaller(t3);

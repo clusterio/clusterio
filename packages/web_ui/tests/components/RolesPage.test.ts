@@ -84,7 +84,7 @@ t.test("components/RolesPage", async t1 => {
 			const { create, location, sendTo } = await setupCreate(t3);
 			sendTo.reply(lib.RoleCreateRequest, () => { throw new Error("Oops"); });
 			await create({ Name: "Mod" });
-			t3.strictSame(await waitForNotifications(), ["Error creating roleOops"]);
+			t3.strictSame(await waitForNotifications(), ["Error creating role\nOops"]);
 			t3.equal(location(), "/roles");
 		});
 		t2.test("closes when cancelled", async t3 => {
