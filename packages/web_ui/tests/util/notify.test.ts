@@ -12,7 +12,7 @@ t.test("util/notify", async t1 => {
 			const calls = captureConsole(t3);
 			await setupNotifications(t3);
 			notify("Saved", "success", "config.json");
-			t3.strictSame(await waitForNotifications(), ["Savedconfig.json"]);
+			t3.strictSame(await waitForNotifications(), ["Saved\nconfig.json"]);
 			t3.strictSame(calls, []);
 		});
 		t2.test("logs the stack of an error", async t3 => {
@@ -30,7 +30,7 @@ t.test("util/notify", async t1 => {
 			await setupNotifications(t3);
 			const error = new Error("Host is offline");
 			await Promise.reject(error).catch(notifyErrorHandler("Error starting instance"));
-			t3.strictSame(await waitForNotifications(), ["Error starting instanceHost is offline"]);
+			t3.strictSame(await waitForNotifications(), ["Error starting instance\nHost is offline"]);
 			t3.strictSame(calls, [["error", error.stack]]);
 		});
 	});

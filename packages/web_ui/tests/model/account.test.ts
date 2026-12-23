@@ -72,7 +72,7 @@ t.test("model/account", async t1 => {
 			const { result, control } = await setupHook(t3, useAccount);
 			interceptCalls(t3, control.connector, "disconnect").queueError(new Error("Socket is broken"));
 			result.current.logOut();
-			t3.strictSame(await waitForNotifications(), ["Error logging outSocket is broken"]);
+			t3.strictSame(await waitForNotifications(), ["Error logging out\nSocket is broken"]);
 		});
 	});
 });
