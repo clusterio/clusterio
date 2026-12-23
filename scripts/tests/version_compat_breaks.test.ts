@@ -1,11 +1,10 @@
-import assert from "node:assert/strict";
+import t from "tap";
 
 import {
 	loadBreaks, matchBreaks, selectBreaks, validateBreaks,
-} from "../scripts/version-compat-breaks.js";
+} from "../version-compat-breaks.js";
 
-
-describe("scripts/version-compat-breaks", function() {
+t.test("scripts/version-compat-breaks", async t1 => {
 	const breaks = {
 		"2.0.3": {
 			messages: {
@@ -19,79 +18,79 @@ describe("scripts/version-compat-breaks", function() {
 		},
 	};
 
-	describe("validateBreaks()", function() {
-		it("should accept the committed file", async function() {
-			await loadBreaks();
+	t1.test("validateBreaks()", async t2 => {
+		t2.test("accepts the committed file", async t3 => {
+			await t3.resolves(loadBreaks());
 		});
-		it("should accept a valid file", function() {
-			validateBreaks(breaks);
-			validateBreaks({});
+		t2.test("accepts a valid file", async t3 => {
+			t3.doesNotThrow(() => validateBreaks(breaks));
+			t3.doesNotThrow(() => validateBreaks({}));
 		});
-		it("should require a pr number, reason and impact", function() {
-			assert.throws(
+		t2.test("requires a pr number, reason and impact", async t3 => {
+			t3.throws(
 				() => validateBreaks({ "1.0.0": { messages: { "request A": { reason: "A." } } } }),
 				/must have a pr number/
 			);
-			assert.throws(
+			t3.throws(
 				() => validateBreaks({ "1.0.0": { messages: { "request A": { pr: 1, reason: " " } } } }),
 				/is missing reason/
 			);
-			assert.throws(
+			t3.throws(
 				() => validateBreaks({ "1.0.0": { messages: { "request A": { pr: 1, reason: "A." } } } }),
 				/is missing impact/
 			);
-			assert.throws(
+			t3.throws(
 				() => validateBreaks({ "1.0.0": { connect: { pr: 1 } } }),
 				/connect is missing reason/
 			);
 		});
-		it("should reject unknown properties and bad message names", function() {
-			assert.throws(() => validateBreaks({ "1.0.0": { connected: false } }), /unknown properties connected/);
-			assert.throws(
+		t2.test("rejects unknown properties and bad message names", async t3 => {
+			t3.throws(() => validateBreaks({ "1.0.0": { connected: false } }), /unknown properties connected/);
+			t3.throws(
 				() => validateBreaks({
 					"1.0.0": { messages: { "request A": { pr: 1, reason: "A.", impact: "A.", x: 1 } } },
 				}),
 				/unknown properties x/
 			);
-			assert.throws(
+			t3.throws(
 				() => validateBreaks({ "1.0.0": { messages: { "A": { pr: 1, reason: "A." } } } }),
 				/must be named/
 			);
 		});
 	});
 
-	describe("selectBreaks()", function() {
-		it("should pick the entry for the published version", function() {
+	t1.test("selectBreaks()", async t2 => {
+		t2.test("picks the entry for the published version", async t3 => {
 			const selected = selectBreaks(breaks, "2.0.3");
-			assert.deepEqual([...selected.messages.keys()], ["request ListedRequest", "event UnchangedEvent"]);
-			assert.deepEqual(selected.connect, { pr: 3, reason: "Cannot connect.", impact: "None." });
-			assert.deepEqual(selected.ignored, ["2.0.2"]);
+			t3.same([...selected.messages.keys()], ["request ListedRequest", "event UnchangedEvent"]);
+			t3.same(selected.connect, { pr: 3, reason: "Cannot connect.", impact: "None." });
+			t3.same(selected.ignored, ["2.0.2"]);
 		});
-		it("should ignore every entry when the version is not listed", function() {
+		t2.test("ignores every entry when the version is not listed", async t3 => {
 			const selected = selectBreaks(breaks, "2.0.4");
-			assert.equal(selected.messages.size, 0);
-			assert.equal(selected.connect, undefined);
-			assert.deepEqual(selected.ignored, ["2.0.3", "2.0.2"]);
+			t3.equal(selected.messages.size, 0);
+			t3.equal(selected.connect, undefined);
+			t3.same(selected.ignored, ["2.0.3", "2.0.2"]);
 		});
 	});
 
-	describe("matchBreaks()", function() {
+	t1.test("matchBreaks()", async t2 => {
 		const { messages } = selectBreaks(breaks, "2.0.3");
-		it("should split changed messages into known and unknown", function() {
+		t2.test("splits changed messages into known and unknown", async t3 => {
 			const result = matchBreaks(messages, ["request ListedRequest", "event UnchangedEvent", "event OtherEvent"]);
-			assert.deepEqual(result, {
+			t3.same(result, {
 				known: ["request ListedRequest", "event UnchangedEvent"],
 				unknown: ["event OtherEvent"],
 				stale: [],
 			});
 		});
-		it("should report listed messages that did not change as stale", function() {
+		t2.test("reports listed messages that did not change as stale", async t3 => {
 			const result = matchBreaks(messages, ["request ListedRequest"]);
-			assert.deepEqual(result.stale, ["event UnchangedEvent"]);
+			t3.same(result.stale, ["event UnchangedEvent"]);
 		});
-		it("should not match messages listed for another version", function() {
+		t2.test("does not match messages listed for another version", async t3 => {
 			const result = matchBreaks(selectBreaks(breaks, "2.0.3").messages, ["request OldRequest"]);
-			assert.deepEqual(result.unknown, ["request OldRequest"]);
+			t3.same(result.unknown, ["request OldRequest"]);
 		});
 	});
 });
