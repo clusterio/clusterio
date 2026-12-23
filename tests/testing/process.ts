@@ -1,6 +1,7 @@
 import child_process from "node:child_process";
 import events from "node:events";
 import { createWriteStream } from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 import util from "node:util";
@@ -49,6 +50,23 @@ process.on("exit", killRunning);
 // which is too soon for the teardown to stop the processes.
 if (process.platform !== "win32") {
 	process.on("SIGALRM", killRunning);
+}
+
+/**
+ * Run a command that removes the lock file of a running process with
+ * --bypass-lock-file, and put the lock file back for the process to remove.
+ *
+ * @param configPath - Path of the config that is locked.
+ * @param run - Runs the command.
+ */
+export async function bypassLock(configPath: string, run: () => Promise<unknown>) {
+	const lockPath = `${configPath}.lock`;
+	const content = await fs.readFile(lockPath);
+	try {
+		await run();
+	} finally {
+		await fs.writeFile(lockPath, content);
+	}
 }
 
 /** Controller or host running in the background */

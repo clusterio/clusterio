@@ -13,7 +13,7 @@ import { execBin, spawnBin, type TestProcess } from "./process.ts";
 export const testPlugin = path.join("test", "file", "test_plugin");
 
 export type SetupClusterOptions = {
-	/** Paths from the repository root of the plugins to add, defaults to none */
+	/** Paths of the plugins to add, relative to the repository root, defaults to none */
 	plugins?: string[],
 	/** Controller config fields to set before it starts */
 	config?: Record<string, string>,
@@ -55,7 +55,7 @@ export type TestCluster = Awaited<ReturnType<typeof setupCluster>>;
 
 async function pluginAdd(bin: "controller" | "host", cwd: string, plugins: string[]) {
 	for (const plugin of plugins) {
-		await execBin(bin, ["plugin", "add", path.join(repoRoot, plugin)], { cwd });
+		await execBin(bin, ["plugin", "add", path.resolve(repoRoot, plugin)], { cwd });
 	}
 }
 
@@ -159,6 +159,12 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 	async function startHost(name: string, config: Record<string, string> = {}) {
 		return await joinHost(name, await prepareHost(name, config));
 	}
+	/** Stop a host if it is running and start it again */
+	async function restartHost(restarted: TestHost) {
+		await restarted.process.stop();
+		restarted.process = await spawnBin("host", "run", /Started host/, { cwd: restarted.dir });
+		processes.push(restarted.process);
+	}
 	const host = await joinHost("host", await preparing);
 
 	if (options.factorio) {
@@ -205,7 +211,7 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 
 	return {
 		dir, controllerDir, url, control, host,
-		ctl, execController, execCtl, startHost, createInstance, instanceStatus, signToken,
+		ctl, execController, execCtl, startHost, restartHost, createInstance, instanceStatus, signToken,
 		/** Wait for an instance to get to a status */
 		waitForStatus: (t1: Test, instance: TestInstance, status: lib.InstanceStatus) => (
 			waitForValue(t1, () => instanceStatus(instance), status, `${instance.name} is ${status}`)
