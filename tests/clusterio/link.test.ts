@@ -1,25 +1,17 @@
 import events from "node:events";
-import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { pairHost } from "@clusterio/host";
 import { captureEvents, nullLogger } from "@clusterio/lib/testing";
-import {
-	execBin, getTestPort, repoRoot, setupCluster, TestControlConnector, TestHostConnector,
-} from "../testing/index.ts";
+import { setupCluster, TestControlConnector, TestHostConnector } from "../testing/index.ts";
 
 const { ConnectionClosed } = lib;
-const tlsDir = path.join(repoRoot, "tests", "file", "tls");
 
 t.test("Integration of lib/link", async t1 => {
-	const tlsPort = await getTestPort();
-	const { control, controllerDir, url, signToken } = await setupCluster(t1, {
+	const { control, url, signToken } = await setupCluster(t1, {
 		config: {
 			"controller.heartbeat_interval": "0.25",
 			"controller.session_timeout": "2",
-			"controller.https_port": String(tlsPort),
-			"controller.tls_certificate": path.join(tlsDir, "cert.pem"),
-			"controller.tls_private_key": path.join(tlsDir, "key.pem"),
 		},
 	});
 	const userToken = await signToken({ aud: "user", user: "test" });
@@ -54,14 +46,6 @@ t.test("Integration of lib/link", async t1 => {
 		const { connector } = setupControl(t2);
 		await connector.connect();
 		t2.equal(connector.connected, true);
-	});
-
-	t1.test("connects over TLS", async t2 => {
-		// The ctl config made by the controller uses HTTPS if it is enabled
-		const { stdout } = await execBin("ctl", "host list", {
-			cwd: controllerDir, env: { NODE_EXTRA_CA_CERTS: path.join(tlsDir, "cert.pem") },
-		});
-		t2.match(stdout, "link-test");
 	});
 
 	for (const [name, code, error] of [

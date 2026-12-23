@@ -39,6 +39,8 @@ export type TestHost = {
 	id: number,
 	/** Directory it runs in */
 	dir: string,
+	/** Variables added to its environment */
+	env?: Record<string, string>,
 	process: TestProcess,
 };
 
@@ -154,27 +156,29 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 	/** Run a clusterioctl command in this process, see TestControl.run */
 	const ctl = (command: string | string[]) => connected.run(command);
 	/** Run a clusterioctl command in its own process */
-	const execCtl = (args: string | string[]) => execBin("ctl", args, { cwd: controllerDir });
+	const execCtl = (args: string | string[], env?: Record<string, string>) => (
+		execBin("ctl", args, { cwd: controllerDir, env })
+	);
 
 	/** Start a host that has no token yet and approve its request to join the cluster */
-	async function joinHost(name: string, hostDir: string): Promise<TestHost> {
-		const host = await spawnBin("host", "run", /Waiting for approval/, { cwd: hostDir });
+	async function joinHost(name: string, hostDir: string, env?: Record<string, string>): Promise<TestHost> {
+		const host = await spawnBin("host", "run", /Waiting for approval/, { cwd: hostDir, env });
 		processes.push(host);
 		const requests = await connected.send(new lib.HostPairingListRequest());
 		const id = await connected.send(
 			new lib.HostPairingApproveRequest(requests.find(request => request.name === name)!.code)
 		);
 		await host.waitForLine(/Started host/);
-		return { name, id, dir: hostDir, process: host };
+		return { name, id, dir: hostDir, env, process: host };
 	}
 	/** Add another host to the cluster and start it */
-	async function startHost(name: string, config: Record<string, string> = {}) {
-		return await joinHost(name, await prepareHost(name, config));
+	async function startHost(name: string, config: Record<string, string> = {}, env?: Record<string, string>) {
+		return await joinHost(name, await prepareHost(name, config), env);
 	}
 	/** Stop a host if it is running and start it again */
 	async function restartHost(restarted: TestHost) {
 		await restarted.process.stop();
-		restarted.process = await spawnBin("host", "run", /Started host/, { cwd: restarted.dir });
+		restarted.process = await spawnBin("host", "run", /Started host/, { cwd: restarted.dir, env: restarted.env });
 		processes.push(restarted.process);
 	}
 	const host = await joinHost("host", await preparing);

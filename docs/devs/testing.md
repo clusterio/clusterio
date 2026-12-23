@@ -20,6 +20,8 @@ tests/
 ├── clusterio/          # Controller, hosts and ctl running together
 ├── factorio/           # Tests that start Factorio
 ├── plugins/            # One test per first-party plugin, with only that plugin loaded
+├── file/               # Fixtures, such as test_plugin and a self-signed certificate
+├── manual/             # Tests to do by hand
 └── testing/            # Helpers for the integration tests
 
 plugins/
@@ -229,9 +231,10 @@ t.test("research", { skip: noFactorio }, async t1 => {
   It loads no plugins unless `plugins` lists them, and core tests only list `testPlugin`, so a broken first-party plugin can't fail them.
   Hosts have no Factorio install unless `factorio` is set.
   `mods` lists mods to build and add to the mod pack.
-- `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command)` runs it in its own process.
+- `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command, env)` runs it in its own process.
   `control` is the control connection used by `ctl`, `control.subscribe(Event)` collects the updates sent for an event.
-- `startHost(name, config)` adds a host, `joinHost(name, dir)` starts one that has to join the cluster again, and `restartHost(host)` stops and starts one.
+- `startHost(name, config, env)` adds a host, `joinHost(name, dir)` starts one that has to join the cluster again, and `restartHost(host)` stops and starts one.
+  `env` adds environment variables, such as `NODE_EXTRA_CA_CERTS`.
 - `createInstance(name, { config, host })` creates an instance and assigns it.
   The instance's `sendRcon(command)` runs a command, `sendJson(channel, data)` sends data to the host like the `send_json` of the clusterio module.
 - `waitForValue(t, get, expected, message)` asserts state that is updated in the background, `waitForStatus(t, instance, status)` does it for the status of an instance.
