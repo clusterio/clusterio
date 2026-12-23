@@ -60,6 +60,7 @@ function LoginForm(props: LoginFormProps) {
 		}
 
 		let cancelled = false;
+		let failing = false;
 		async function verify() {
 			try {
 				const response = await fetch(`${webRoot}api/player_auth/verify`, {
@@ -80,6 +81,7 @@ function LoginForm(props: LoginFormProps) {
 				if (cancelled) {
 					return;
 				}
+				failing = false;
 
 				if (json.error) {
 					setPlayerCodeError("Code expired");
@@ -93,8 +95,9 @@ function LoginForm(props: LoginFormProps) {
 					props.setToken(json.token);
 				}
 			} catch (err) {
-				if (!cancelled && err instanceof Error) {
-					clearInterval(interval);
+				// Polling continues, so only the first of several failures is shown
+				if (!cancelled && !failing && err instanceof Error) {
+					failing = true;
 					notifyErrorHandler("Error verifying code")(err);
 				}
 			}

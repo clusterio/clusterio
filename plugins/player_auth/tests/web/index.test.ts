@@ -278,12 +278,25 @@ t.test("web", async t1 => {
 			await advance(10e3);
 			t3.equal(sent("verify").length, 2);
 		});
-		t2.test("stops with a notification when the controller fails", async t3 => {
+		t2.test("continues after failures and shows the first of them", async t3 => {
 			captureConsole(t3);
-			const { advance, sent } = await setupVerification(t3, () => new Response("", { status: 500 }));
-			await advance(10e3);
-			t3.equal(sent("verify").length, 1);
-			t3.strictSame(await waitForNotifications(), ["Error verifying code\nBad server response: 500"]);
+			const failed = () => new Response("", { status: 500 });
+			const { api, advance, sent, tokens } = await setupVerification(t3, failed);
+			const error = "Error verifying code\nBad server response: 500";
+			await advance(2e3);
+			await advance(2e3);
+			t3.equal(sent("verify").length, 3);
+			t3.strictSame(await waitForNotifications(), [error]);
+
+			api.verify = () => jsonResponse({ verified: false });
+			await advance(2e3);
+			api.verify = failed;
+			await advance(2e3);
+			t3.strictSame(await waitForNotifications(2), [error, error]);
+
+			api.verify = () => jsonResponse({ verified: true, token: "user token" });
+			await advance(2e3);
+			t3.strictSame(tokens, ["user token"]);
 		});
 		t2.test("stops when the form is closed", async t3 => {
 			const response = deferred<Response>();
