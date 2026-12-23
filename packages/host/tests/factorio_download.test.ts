@@ -25,6 +25,12 @@ function failedFetch(t1: Test) {
 	return mockFetch(t1, () => new Response("", { status: 404, statusText: "Not Found" }));
 }
 
+/** Write what tells the version of a headless install */
+async function writeInstall(dir: string, version: lib.FullVersion) {
+	await fs.mkdir(path.join(dir, "data"), { recursive: true });
+	await fs.writeFile(path.join(dir, "data", "changelog.txt"), `Version: ${version}\n`);
+}
+
 // Copy of the module with child_process.execFile replaced
 async function importWithExecFile(t1: Test, execFile: (...args: any[]) => void): Promise<typeof downloads> {
 	const mocked = { ...child_process, execFile };
@@ -46,10 +52,7 @@ t.test("_removeStalePartials()", async t1 => {
 t.test("_unpackToDir()", async t1 => {
 	// Install left incomplete by Clusterio 2.1.2 and earlier
 	const incomplete = { "1.0.0": { ...install("1.0.0"), "old.txt": "x" }, "1.0.0.tmp": "archive" };
-	async function unpack(_archivePath: string, installDir: string) {
-		await fs.mkdir(path.join(installDir, "data"));
-		await fs.writeFile(path.join(installDir, "data", "changelog.txt"), "Version: 1.0.0\n");
-	}
+	const unpack = (_archivePath: string, installDir: string) => writeInstall(installDir, "1.0.0");
 	// Replace fs.rename with a function getting the original
 	function interceptRename(
 		t2: Test,
@@ -334,8 +337,7 @@ t.test("checkForUpdates()", async t1 => {
 		const first = downloads.checkForUpdates(dir, "latest", versions, logger);
 		await waitFor(() => fetches.calls.length);
 		// An incomplete install of the version being downloaded can look installed
-		await fs.mkdir(path.join(dir, "0.2.0", "data"), { recursive: true });
-		await fs.writeFile(path.join(dir, "0.2.0", "data", "changelog.txt"), "Version: 0.2.0\n");
+		await writeInstall(path.join(dir, "0.2.0"), "0.2.0");
 		const second = downloads.checkForUpdates(dir, "latest", versions, logger);
 		await waitFor(() => info().length === 2);
 		released.resolve();
@@ -349,11 +351,11 @@ t.test("checkForUpdates()", async t1 => {
 	});
 	// Stand-in for tar that unpacks a headless install of 0.2.0
 	async function unpackInstall(_cmd: string, args: string[], callback: (...args: any[]) => void) {
-		await fs.mkdir(path.join(args[3], "data"));
-		await fs.writeFile(path.join(args[3], "data", "changelog.txt"), "Version: 0.2.0\n");
+		await writeInstall(args[3], "0.2.0");
 		callback(null, "", "");
 	}
-	t1.test("does not find a version until it is completely unpacked", async t2 => {
+	// Copy of the module with a tar that unpacks everything, then doesn't exit until released
+	async function importWithHeldTar(t2: Test) {
 		const unpacked = deferred();
 		const release = deferred();
 		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
@@ -363,6 +365,10 @@ t.test("checkForUpdates()", async t1 => {
 				callback(null, "", "");
 			});
 		});
+		return { checkForUpdates, unpacked, release };
+	}
+	t1.test("does not find a version until it is completely unpacked", async t2 => {
+		const { checkForUpdates, unpacked, release } = await importWithHeldTar(t2);
 		const { logger } = setup(t2);
 		mockFetch(t2, () => new Response("archive"));
 		const dir = t2.testdir({});
@@ -377,15 +383,7 @@ t.test("checkForUpdates()", async t1 => {
 		t2.same(await findVersion(dir, "0.2.0"), [path.join(dir, "0.2.0", "data"), "0.2.0"]);
 	});
 	t1.test("does not download again when a download finishes during the check", async t2 => {
-		const unpacked = deferred();
-		const release = deferred();
-		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
-			await unpackInstall(cmd, args, async () => {
-				unpacked.resolve();
-				await release.promise;
-				callback(null, "", "");
-			});
-		});
+		const { checkForUpdates, unpacked, release } = await importWithHeldTar(t2);
 		const { logger } = setup(t2);
 		const fetches = mockFetch(t2, () => new Response("archive"));
 		// Other directories to search make the check take longer than finishing the download
@@ -410,7 +408,7 @@ t.test("checkForUpdates()", async t1 => {
 			"keeps recent leftovers, another host may be using them",
 		);
 
-		const old = new Date(Date.now() - 3 * 60 * 1000);
+		const old = minutesAgo(3);
 		await fs.utimes(path.join(dir, "0.1.1.partial-bbbbbb"), old, old);
 		await fs.utimes(path.join(dir, "0.2.0.partial-aaaaaa"), old, old);
 		await checkForUpdates(dir, "latest", versions, logger);
@@ -420,8 +418,7 @@ t.test("checkForUpdates()", async t1 => {
 	t1.test("keeps an install completed by another host during the download", async t2 => {
 		const dir = t2.testdir({});
 		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
-			await fs.mkdir(path.join(dir, "0.2.0", "data"), { recursive: true });
-			await fs.writeFile(path.join(dir, "0.2.0", "data", "changelog.txt"), "Version: 0.2.0\n");
+			await writeInstall(path.join(dir, "0.2.0"), "0.2.0");
 			await fs.writeFile(path.join(dir, "0.2.0", "other.txt"), "x");
 			await unpackInstall(cmd, args, callback);
 		});
@@ -489,7 +486,7 @@ t.test("checkForUpdates()", async t1 => {
 		setup(t2);
 		const dir = t2.testdir({ "0.2.0": install("0.2.0"), "0.2.0.partial-aaaaaa": {} });
 		const partial = path.join(dir, "0.2.0.partial-aaaaaa");
-		const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+		const old = minutesAgo(120);
 		await fs.utimes(partial, old, old);
 		t2.intercept(fs, "rm", { value: async () => { throw errorWithCode("not permitted", "EACCES"); } });
 		await downloads.checkForUpdates(dir, "latest", versions, logger);
@@ -524,15 +521,7 @@ t.test("checkForUpdates()", async t1 => {
 	});
 	t1.test("keeps the working directory recent while unpacking", async t2 => {
 		const clock = mockClock(t2, Date.now());
-		const unpacked = deferred();
-		const release = deferred();
-		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
-			await unpackInstall(cmd, args, async () => {
-				unpacked.resolve();
-				await release.promise;
-				callback(null, "", "");
-			});
-		});
+		const { checkForUpdates, unpacked, release } = await importWithHeldTar(t2);
 		const { logger } = setup(t2);
 		mockFetch(t2, () => new Response("archive"));
 		const dir = t2.testdir({ "0.1.5": install("0.1.5") });

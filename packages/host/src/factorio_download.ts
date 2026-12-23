@@ -206,9 +206,9 @@ async function unpackToDir(
 }
 
 /**
- * Downloads a tar.gz file from a URL and extracts it
+ * Downloads a tar.xz file from a URL and extracts it
  *
- * @param url - The URL of the tar.gz file
+ * @param url - The URL of the tar.xz file
  * @param targetDir - Directory to extract the archive into, created once it is extracted
  * @throws Network error if status of request is not ok
  */
@@ -276,8 +276,9 @@ export async function checkForUpdates(
 	const dst = path.join(factorioDir, latestVersion.version);
 	let download = downloadsInProgress.get(dst);
 	const installedVersions = await listFactorioVersions(factorioDir);
-	const interrupted = process.platform === "linux" && await wasInterrupted(dst);
+	let interrupted = false;
 	if (process.platform === "linux") {
+		interrupted = await wasInterrupted(dst);
 		await removeStalePartials(factorioDir, logger);
 	}
 	if (download || interrupted || !installedVersions.versions.has(latestVersion.version)) {
