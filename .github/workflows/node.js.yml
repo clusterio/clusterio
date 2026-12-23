@@ -15,7 +15,7 @@ concurrency:
 
 env:
   NODE_VERSION: 24.x
-  # Latest supported Node.js, used by the integration tests
+  # Latest supported Node.js, used by the web and integration tests
   LATEST_NODE_VERSION: 26.x
 
 jobs:
@@ -55,6 +55,28 @@ jobs:
       run: pnpm run test:ci-coverage
     - name: Upload coverage to Codecov
       if: ${{ matrix.coverage }}
+      uses: codecov/codecov-action@v7
+      with:
+        files: ./.tap/report/lcov.info
+        disable_search: true
+        token: ${{ secrets.CODECOV_TOKEN }}
+
+  web:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build_and_test != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # The web interface runs in browsers, so one Node.js version is enough.
+    steps:
+    - uses: actions/checkout@v7
+    - name: Prepare and install
+      uses: ./.github/actions/pnpm-install
+      with:
+        node-version: ${{ env.LATEST_NODE_VERSION }}
+    - name: Run coverage
+      run: pnpm run test:ci-coverage-web
+    - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v7
       with:
         files: ./.tap/report/lcov.info

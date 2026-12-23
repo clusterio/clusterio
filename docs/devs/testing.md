@@ -282,13 +282,15 @@ jsdom has no layout, so sizes are 0 and `scrollTo` does nothing.
 | Command | Runs |
 | --- | --- |
 | `pnpm test:tap` | Every TAP test in one shared worker pool. |
-| `pnpm test:unit` | `packages/<package>/tests/`. |
+| `pnpm test:unit` | `packages/<package>/tests/`, except the web interface. |
+| `pnpm test:web` | The web interface, `packages/web_ui/tests/` and `plugins/<plugin>/tests/web/`. |
 | `pnpm test:integration` | `tests/`, skipping the tests that need Factorio if it is not installed. |
 | `pnpm test:clusterio` | The tests in `tests/` that don't need Factorio. |
 | `pnpm test:factorio` | The tests in `tests/` that need Factorio. |
-| `pnpm test:plugins` | `plugins/*/tests/`. |
+| `pnpm test:plugins` | `plugins/<plugin>/tests/`, except `web/`. |
 | `pnpm test:coverage` | Every TAP test with a text and HTML coverage report in `.tap/report/`. |
-| `pnpm test:ci-coverage` | The unit tests of packages and plugins with the lcov report CI uploads to Codecov, `.tap/report/lcov.info`. |
+| `pnpm test:ci-coverage` | `test:unit` and `test:plugins` with the lcov report CI uploads to Codecov, `.tap/report/lcov.info`. |
+| `pnpm test:ci-coverage-web` | `test:web` with the same report. |
 | `pnpm test:typecheck` | `tsc` over each `packages/<package>/tests/tsconfig.json`, the plugin tests and `tests/`. |
 
 These scripts build first.
@@ -309,6 +311,8 @@ Keep tap's default plugins.
 Changing the plugin list in `.taprc` makes tap rebuild itself with `tap build`, which needs an admin terminal on Windows.
 
 CI runs the unit tests in `.github/workflows/node.js.yml` on every supported Node.js.
-Coverage reported to Codecov comes from the unit tests on the oldest supported Node.js.
+The web interface runs in browsers, so its tests only run on the latest Node.js.
+`packages/web_ui/tests/vite.test.ts` covers building plugins, which happens in Node.js, and runs with the unit tests.
+Coverage reported to Codecov comes from the unit tests on the oldest supported Node.js and the web interface tests.
 The integration tests run on the latest Node.js, the ones that start Factorio on every supported Factorio version.
 CI still runs the Mocha integration and CLI tests with `pnpm integration-test`, but not the other Mocha tests.
