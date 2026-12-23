@@ -21,6 +21,7 @@ packages/
 tests/
 ├── clusterio/          # Controller, hosts and ctl running together
 ├── factorio/           # Tests that start Factorio
+├── plugins/            # One test per first-party plugin, with only that plugin loaded
 └── testing/            # Helpers for the integration tests
 
 plugins/
@@ -210,7 +211,7 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 
 ## Integration tests
 
-Files in `tests/` run the real controller, host and ctl as separate processes, and Factorio in `tests/factorio/`.
+Files in `tests/` run the real controller, host and ctl as separate processes, and Factorio in `tests/factorio/` and `tests/plugins/`.
 Their helpers are in `tests/testing/` and imported with a relative path.
 
 ```ts
@@ -225,20 +226,26 @@ t.test("research", { skip: noFactorio }, async t1 => {
 });
 ```
 
-- `setupCluster(t, { plugins, config, factorio })` configures and starts a controller and a host with the commands a user would run, and stops them when the test ends.
+- `setupCluster(t, { plugins, config, factorio, mods })` configures and starts a controller and a host with the commands a user would run, and stops them when the test ends.
   Set up one cluster per file.
   It loads no plugins unless `plugins` lists them, and core tests only list `testPlugin`, so a broken first-party plugin can't fail them.
   Hosts have no Factorio install unless `factorio` is set.
+  `mods` lists mods to build and add to the mod pack.
 - `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command)` runs it in its own process.
   `control` is the control connection used by `ctl`, `control.subscribe(Event)` collects the updates sent for an event.
 - `startHost(name, config)` adds a host, `joinHost(name, dir)` starts one that has to join the cluster again, and `restartHost(host)` stops and starts one.
 - `createInstance(name, { config, host })` creates an instance and assigns it.
+  The instance's `sendRcon(command)` runs a command, `sendJson(channel, data)` sends data to the host like the `send_json` of the clusterio module.
 - `waitForValue(t, get, expected, message)` asserts state that is updated in the background, `waitForStatus(t, instance, status)` does it for the status of an instance.
 - `getTestPort()` returns a free port from the block of the tap worker, so files running in parallel don't use the same ones.
 - `noFactorio` is the skip reason if there is no Factorio install in `factorio/`, `factorioAtLeast(version)` compares the version tested with.
 
 The tests in a file share its cluster and can share a running instance, as starting Factorio for each would take minutes.
 Tests that change the state of an instance in ways others would notice create their own.
+Nothing here can join a game, so what a plugin does for an online player is only tested up to the request the save would send or get.
+
+`tests/plugins/<plugin>.test.ts` starts a cluster with only that plugin, so a broken plugin fails its own file and nothing else.
+
 The files and logs of each cluster are kept in `temp/test/<path of the test>/`, and CI uploads the logs.
 
 #### From web_ui
