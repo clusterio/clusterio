@@ -74,7 +74,7 @@ t.test("components/UploadProgress", async t1 => {
 			captureConsole(t2);
 			const { events, request, queryByText } = await setupUpload(t2);
 			act(() => request().onError!(err as any, body as any));
-			t2.strictSame(await waitForNotifications(), [`Error uploading world.zip${shown}`]);
+			t2.strictSame(await waitForNotifications(), [`Error uploading world.zip\n${shown}`]);
 			t2.notOk(queryByText("world.zip"));
 			t2.strictSame(events, [["error", err, body]]);
 		});

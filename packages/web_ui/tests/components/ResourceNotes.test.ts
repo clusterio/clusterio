@@ -137,7 +137,7 @@ t.test("components/ResourceNotes", async t1 => {
 			await click("Edit");
 			write("new");
 			await click("Save");
-			t3.strictSame(await waitForNotifications(), ["Error saving noteToo long"]);
+			t3.strictSame(await waitForNotifications(), ["Error saving note\nToo long"]);
 			t3.equal(editor().value, "new");
 		});
 		t2.test("drops the draft when cancelled", async t3 => {

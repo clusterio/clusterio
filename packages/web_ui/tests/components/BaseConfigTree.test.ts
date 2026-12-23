@@ -151,7 +151,7 @@ t.test("components/BaseConfigTree", async t1 => {
 	t1.test("shows errors from loading the config", async t2 => {
 		captureConsole(t2);
 		await setupTree(t2, {}, { retrieveConfig: async () => { throw new Error("Host is offline"); } });
-		t2.strictSame(await waitForNotifications(), ["Error loading configHost is offline"]);
+		t2.strictSame(await waitForNotifications(), ["Error loading config\nHost is offline"]);
 	});
 	t1.test("leaves out hidden and inaccessible fields", async t2 => {
 		const { page } = await setupTree(t2);
@@ -260,7 +260,7 @@ t.test("components/BaseConfigTree", async t1 => {
 			await tree.change("Name", "Fulgora");
 			tree.retrieve = async () => { throw new Error("Host is offline"); };
 			await tree.click("Apply");
-			t3.strictSame(await waitForNotifications(), ["Error loading configHost is offline"]);
+			t3.strictSame(await waitForNotifications(), ["Error loading config\nHost is offline"]);
 			await tree.change("Name", "Gleba");
 			t3.equal(tree.button("Apply").disabled, false, "no longer busy");
 			await tree.click("Apply");

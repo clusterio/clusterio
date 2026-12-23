@@ -75,7 +75,7 @@ for (const { target, dst, name, config } of targets) {
 			control.sendTo.reply(config, () => { throw new Error("Timed out"); });
 			await setupPage(t2, NpmButton, { target }, { control });
 			t2.strictSame(
-				await waitForNotifications(), [`Failed to fetch ${key} config for remote updatesTimed out`],
+				await waitForNotifications(), [`Failed to fetch ${key} config for remote updates\nTimed out`],
 			);
 		});
 		t1.test("only offers to restart with permission", async t2 => {
@@ -111,7 +111,7 @@ t.test("components/NpmButton", async t1 => {
 		sendTo.reply(lib.ControllerUpdateRequest, () => { throw new Error("npm failed"); });
 		await click("Update Clusterio");
 		await click("Update");
-		t2.strictSame(await waitForNotifications(), ["Error updating Clusterionpm failed"]);
+		t2.strictSame(await waitForNotifications(), ["Error updating Clusterio\nnpm failed"]);
 		t2.ok(getByRole("dialog"));
 	});
 	t1.test("hasNpmButtonPermission() checks the permission for the machine", async t2 => {

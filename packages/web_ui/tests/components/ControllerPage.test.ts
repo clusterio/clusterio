@@ -80,7 +80,7 @@ t.test("components/ControllerPage", async t1 => {
 		const control = setupControl(t2, { permissions: ["core.controller.get_config"] });
 		control.sendTo.reply(lib.ControllerConfigGetRequest, () => { throw new Error("Timed out"); });
 		await setupPage(t2, ControllerPage, {}, { control });
-		t2.ok((await waitForNotifications(2)).includes("Error loading controller configTimed out"));
+		t2.ok((await waitForNotifications(2)).includes("Error loading controller config\nTimed out"));
 	});
 	t1.test("ignores the config if permission to it is lost before it arrives", async t2 => {
 		const control = setupControl(t2, { permissions: ["core.controller.get_config"] });
@@ -151,13 +151,13 @@ t.test("components/ControllerPage", async t1 => {
 				page.sendTo.reply(Request, () => { throw new Error("Not now"); });
 			}
 			await page.pick("Mark Restart Required");
-			t3.strictSame(await waitForNotifications(), ["Error marking controllerNot now"]);
+			t3.strictSame(await waitForNotifications(), ["Error marking controller\nNot now"]);
 			fireEvent.click(page.getByText("Restart"));
 			fireEvent.click(within(await page.findByRole("dialog")).getByRole("button", { name: "Restart" }));
-			t3.ok((await waitForNotifications(2)).includes("Error restarting controllerNot now"));
+			t3.ok((await waitForNotifications(2)).includes("Error restarting controller\nNot now"));
 			await page.pick("Stop");
 			fireEvent.click(within(await page.findByRole("tooltip")).getByRole("button", { name: "Stop" }));
-			t3.ok((await waitForNotifications(3)).includes("Error stopping controllerNot now"));
+			t3.ok((await waitForNotifications(3)).includes("Error stopping controller\nNot now"));
 		});
 		t2.test("puts the actions from plugins before stop", async t3 => {
 			const control = setupControl(t3, { permissions: ["core.controller.stop"] });
