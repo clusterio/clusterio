@@ -268,6 +268,18 @@ t.test("_downloadAndExtractZip()", async t1 => {
 			new Error("invalid relative path: root/../../evil.txt"),
 		);
 		t2.same(await fs.readdir(dir), ["sub"]);
+		t2.same(await fs.readdir(path.join(dir, "sub")), [], "leaves no partial install");
+	});
+	t1.test("replaces an incomplete target and its leftover archive", async t2 => {
+		const zip = await zipBuffer([["root/a.txt", "a"]]);
+		mockFetch(t2, () => new Response(zip));
+		const dir = t2.testdir({
+			"out": { "stale.txt": "x" },
+			"out.tmp": "archive",
+		});
+		await hostServer._downloadAndExtractZip("https://example.invalid/file.zip", path.join(dir, "out"));
+		t2.same(await fs.readdir(dir), ["out"]);
+		t2.same(await fs.readdir(path.join(dir, "out")), ["a.txt"]);
 	});
 });
 
@@ -276,14 +288,33 @@ t.test("_downloadAndExtractTar()", async t1 => {
 		const calls: [string, string[], string][] = [];
 		const { _downloadAndExtractTar } = await importWithExecFile(t2, async (cmd, args, callback) => {
 			calls.push([cmd, args, await fs.readFile(args[1], "utf8")]);
+			await fs.writeFile(path.join(args[3], "a.txt"), "a");
 			callback(null, "", "");
 		});
 		mockFetch(t2, () => new Response("archive"));
 		const dir = t2.testdir();
 		const target = path.join(dir, "out");
 		await _downloadAndExtractTar("https://example.invalid/x.tar.xz", target);
-		t2.same(calls, [["tar", ["-xf", `${target}.tmp`, "-C", target, "--strip-components", "1"], "archive"]]);
+		const archive = calls[0][1][1];
+		const installDir = path.join(path.dirname(archive), "install");
+		t2.match(archive, /out\.partial-\w{6}[\\/]archive$/);
+		t2.same(calls, [["tar", ["-xf", archive, "-C", installDir, "--strip-components", "1"], "archive"]]);
 		t2.same(await fs.readdir(dir), ["out"]);
+		t2.same(await fs.readdir(target), ["a.txt"]);
+	});
+	t1.test("replaces an incomplete target and its leftover archive", async t2 => {
+		const { _downloadAndExtractTar } = await importWithExecFile(t2, async (_cmd, args, callback) => {
+			await fs.writeFile(path.join(args[3], "a.txt"), "a");
+			callback(null, "", "");
+		});
+		mockFetch(t2, () => new Response("archive"));
+		const dir = t2.testdir({
+			"out": { "stale.txt": "x" },
+			"out.tmp": "archive",
+		});
+		await _downloadAndExtractTar("https://example.invalid/x.tar.xz", path.join(dir, "out"));
+		t2.same(await fs.readdir(dir), ["out"]);
+		t2.same(await fs.readdir(path.join(dir, "out")), ["a.txt"]);
 	});
 	t1.test("explains a missing tar command", async t2 => {
 		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, callback) => {
@@ -295,18 +326,21 @@ t.test("_downloadAndExtractTar()", async t1 => {
 			_downloadAndExtractTar("https://example.invalid/x.tar.xz", path.join(dir, "out")),
 			new Error("error executing tar command, do you have 'xz-utils' installed?"),
 		);
-		t2.same(await fs.readdir(dir), ["out"]);
+		t2.same(await fs.readdir(dir), []);
 	});
-	t1.test("rethrows other tar errors", async t2 => {
-		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, callback) => {
+	t1.test("rethrows other tar errors and keeps the existing target", async t2 => {
+		const { _downloadAndExtractTar } = await importWithExecFile(t2, async (_cmd, args, callback) => {
+			await fs.writeFile(path.join(args[3], "partial.txt"), "x");
 			callback(Object.assign(new Error("tar failed"), { code: 2 }));
 		});
 		mockFetch(t2, () => new Response("archive"));
-		const dir = t2.testdir();
+		const dir = t2.testdir({ out: { "a.txt": "a" } });
 		await t2.rejects(
 			_downloadAndExtractTar("https://example.invalid/x.tar.xz", path.join(dir, "out")),
 			new Error("tar failed"),
 		);
+		t2.same(await fs.readdir(dir), ["out"]);
+		t2.same(await fs.readdir(path.join(dir, "out")), ["a.txt"]);
 	});
 	t1.test("rejects on a bad status", async t2 => {
 		failedFetch(t2);
@@ -397,7 +431,7 @@ t.test("checkForUpdates()", async t1 => {
 		const dir = t2.testdir({});
 		const first = hostServer.checkForUpdates(dir, "latest", versions, logger);
 		await waitFor(() => fetches.calls.length);
-		// The extraction has written the changelog of the version being downloaded
+		// An incomplete install of the version being downloaded can look installed
 		await fs.mkdir(path.join(dir, "0.2.0", "data"), { recursive: true });
 		await fs.writeFile(path.join(dir, "0.2.0", "data", "changelog.txt"), "Version: 0.2.0\n");
 		const second = hostServer.checkForUpdates(dir, "latest", versions, logger);
@@ -410,6 +444,112 @@ t.test("checkForUpdates()", async t1 => {
 			"A newer version of factorio is available (0.2.0), starting download...",
 			"A newer version of factorio is available (0.2.0), waiting for download...",
 		]);
+	});
+	// Stand-in for tar that unpacks a headless install of 0.2.0
+	async function unpackInstall(_cmd: string, args: string[], callback: (...args: any[]) => void) {
+		await fs.mkdir(path.join(args[3], "data"));
+		await fs.writeFile(path.join(args[3], "data", "changelog.txt"), "Version: 0.2.0\n");
+		callback(null, "", "");
+	}
+	t1.test("does not find a version until it is completely unpacked", async t2 => {
+		const unpacked = deferred();
+		const release = deferred();
+		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
+			await unpackInstall(cmd, args, async () => {
+				unpacked.resolve();
+				await release.promise;
+				callback(null, "", "");
+			});
+		});
+		const { logger } = setup(t2);
+		mockFetch(t2, () => new Response("archive"));
+		const dir = t2.testdir({});
+		const download = checkForUpdates(dir, "latest", versions, logger);
+		await unpacked.promise;
+		const { versions: installed } = await hostServer._listFactorioVersions(dir);
+		const found = await hostServer.findVersion(dir, "0.2.0").catch(err => err.message);
+		release.resolve();
+		await download;
+		t2.same(installed, new Set());
+		t2.equal(found, `Unable to find any Factorio install in ${dir}`);
+		t2.same(await hostServer.findVersion(dir, "0.2.0"), [path.join(dir, "0.2.0", "data"), "0.2.0"]);
+	});
+	t1.test("does not download again when a download finishes during the check", async t2 => {
+		const unpacked = deferred();
+		const release = deferred();
+		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
+			await unpackInstall(cmd, args, async () => {
+				unpacked.resolve();
+				await release.promise;
+				callback(null, "", "");
+			});
+		});
+		const { logger } = setup(t2);
+		const fetches = mockFetch(t2, () => new Response("archive"));
+		// Other directories to search make the check take longer than finishing the download
+		const dir = t2.testdir(Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`other-${i}`, {}])));
+		const first = checkForUpdates(dir, "latest", versions, logger);
+		await unpacked.promise;
+		const second = checkForUpdates(dir, "latest", versions, logger);
+		release.resolve();
+		await Promise.all([first, second]);
+		t2.equal(fetches.calls.length, 1);
+	});
+	t1.test("downloads again after the host was killed while unpacking", async t2 => {
+		const { checkForUpdates } = await importWithExecFile(t2, unpackInstall);
+		const { logger } = setup(t2);
+		const fetches = mockFetch(t2, () => new Response("archive"));
+		const partial = () => ({ archive: "archive", install: install("0.2.0") });
+		const dir = t2.testdir({ "0.2.0.partial-aaaaaa": partial(), "0.1.1.partial-bbbbbb": partial() });
+		await checkForUpdates(dir, "latest", versions, logger);
+		t2.equal(fetches.calls.length, 1);
+		t2.same(
+			(await fs.readdir(dir)).sort(), ["0.1.1.partial-bbbbbb", "0.2.0", "0.2.0.partial-aaaaaa"],
+			"keeps recent leftovers, another host may be using them",
+		);
+
+		const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+		await fs.utimes(path.join(dir, "0.1.1.partial-bbbbbb"), old, old);
+		await fs.utimes(path.join(dir, "0.2.0.partial-aaaaaa"), old, old);
+		await checkForUpdates(dir, "latest", versions, logger);
+		t2.equal(fetches.calls.length, 1);
+		t2.same(await fs.readdir(dir), ["0.2.0"]);
+	});
+	t1.test("keeps an install completed by another host during the download", async t2 => {
+		const dir = t2.testdir({});
+		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
+			await fs.mkdir(path.join(dir, "0.2.0", "data"), { recursive: true });
+			await fs.writeFile(path.join(dir, "0.2.0", "data", "changelog.txt"), "Version: 0.2.0\n");
+			await fs.writeFile(path.join(dir, "0.2.0", "other.txt"), "x");
+			await unpackInstall(cmd, args, callback);
+		});
+		const { logger } = setup(t2);
+		mockFetch(t2, () => new Response("archive"));
+		await checkForUpdates(dir, "latest", versions, logger);
+		t2.same(await fs.readdir(dir), ["0.2.0"]);
+		t2.same((await fs.readdir(path.join(dir, "0.2.0"))).sort(), ["data", "other.txt"]);
+	});
+	t1.test("replaces an install left incomplete by Clusterio 2.1.2 and earlier", async t2 => {
+		const { checkForUpdates } = await importWithExecFile(t2, unpackInstall);
+		const { logger, info } = setup(t2);
+		const fetches = mockFetch(t2, () => new Response("archive"));
+		const dir = t2.testdir({ "0.2.0": { ...install("0.2.0"), "stale.txt": "x" }, "0.2.0.tmp": "archive" });
+		await checkForUpdates(dir, "latest", versions, logger);
+		await checkForUpdates(dir, "latest", versions, logger);
+		t2.equal(fetches.calls.length, 1, "downloads it once");
+		t2.same(await fs.readdir(dir), ["0.2.0"]);
+		t2.same(await fs.readdir(path.join(dir, "0.2.0")), ["data"]);
+		t2.same(info(), [
+			"Factorio version 0.2.0 was not completely unpacked, starting download...",
+			"Downloaded factorio version 0.2.0",
+		]);
+	});
+	t1.test("keeps a full install next to a leftover archive", async t2 => {
+		const { logger } = setup(t2);
+		const fetches = failedFetch(t2);
+		const dir = t2.testdir({ "0.2.0": install("0.2.0", false), "0.2.0.tmp": "archive" });
+		await hostServer.checkForUpdates(dir, "latest", versions, logger);
+		t2.equal(fetches.calls.length, 0);
 	});
 	t1.test("matches partial versions on whole components", async t2 => {
 		const { logger } = setup(t2);

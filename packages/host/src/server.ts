@@ -102,11 +102,86 @@ async function listFactorioVersions(factorioDir: string) {
 	return { direct: false, versions };
 }
 
+// Age at which the working directory of a download is taken as left behind by a stopped host
+const stalePartialMs = 60 * 60 * 1000;
+
+/**
+ * Remove working directories of {@link unpackToDir} left behind by a stopped host
+ *
+ * Recent ones are kept, as another host using the same directory may be unpacking in them.
+ *
+ * @param factorioDir - Path to Factorio installation dirs.
+ */
+async function removeStalePartials(factorioDir: string) {
+	for (const name of await fs.readdir(factorioDir)) {
+		if (!/\.partial-\w{6}$/.test(name)) {
+			continue;
+		}
+		const partialDir = path.join(factorioDir, name);
+		const stat = await fs.stat(partialDir).catch(() => undefined);
+		if (stat && stat.mtimeMs < Date.now() - stalePartialMs) {
+			await fs.rm(partialDir, { recursive: true, force: true });
+		}
+	}
+}
+
+/**
+ * Check if Clusterio 2.1.2 or earlier was stopped while unpacking a headless install
+ *
+ * Those versions unpacked straight into the install directory and removed the archive next to
+ * it afterwards, so an archive still being there means that the install may be incomplete.
+ *
+ * @param installDir - Path to the install of a single version.
+ * @returns true if the install should be downloaded again.
+ */
+async function wasInterrupted(installDir: string) {
+	return await fs.access(`${installDir}.tmp`).then(() => true, () => false)
+		&& await getFactorioVersion(installDir) !== null
+		// Only headless builds are downloaded, a full install was put there by the user
+		&& await isHeadless(path.join(installDir, "data"));
+}
+
+/**
+ * Unpack a Factorio archive into a directory that only exists once it is complete
+ *
+ * Works in a new directory next to targetDir. The install is unpacked one level down in it, so
+ * that searching the parent of targetDir for Factorio versions doesn't find it.
+ *
+ * @param targetDir -
+ *     Directory to create. Replaced if it holds an incomplete install, kept if another host
+ *     completed the install in the meantime.
+ * @param unpack - Writes the archive to archivePath and extracts it into the empty installDir.
+ */
+async function unpackToDir(
+	targetDir: string,
+	unpack: (archivePath: string, installDir: string) => Promise<void>,
+) {
+	const partialDir = await fs.mkdtemp(`${targetDir}.partial-`);
+	try {
+		const installDir = path.join(partialDir, "install");
+		await fs.mkdir(installDir);
+		await unpack(path.join(partialDir, "archive"), installDir);
+		try {
+			await fs.rename(installDir, targetDir);
+		} catch {
+			// Fails if targetDir has files in it, only replace those if they are not a complete install
+			if (await getFactorioVersion(targetDir) === null || await wasInterrupted(targetDir)) {
+				await fs.rm(targetDir, { recursive: true, force: true });
+				await fs.rename(installDir, targetDir);
+			}
+		}
+	} finally {
+		await fs.rm(partialDir, { recursive: true, force: true });
+	}
+	// Remove this last, it marks targetDir as incomplete in wasInterrupted
+	await fs.rm(`${targetDir}.tmp`, { force: true });
+}
+
 /**
  * Downloads a ZIP file from a URL using native fetch and extracts it
  *
  * @param url - The URL of the ZIP file
- * @param targetDir - Directory to extract the ZIP into
+ * @param targetDir - Directory to extract the ZIP into, created once it is extracted
  * @throws Network error if status of request is not ok
  */
 async function downloadAndExtractZip(url: string, targetDir: string) {
@@ -119,13 +194,12 @@ async function downloadAndExtractZip(url: string, targetDir: string) {
 		throw new Error(`Failed to fetch ${url}: empty response`);
 	}
 
-	// Write the download to a temp file, zip files need random access to read
-	const tmpFilePath = `${targetDir}.tmp`;
-	await fs.writeFile(tmpFilePath, stream.Readable.fromWeb(res.body as ReadableStream));
-	try {
-		const zip = await lib.ZipArchive.fromFile(tmpFilePath);
+	const body = stream.Readable.fromWeb(res.body as ReadableStream);
+	await unpackToDir(targetDir, async (archivePath, installDir) => {
+		// Write the download to a file, zip files need random access to read
+		await fs.writeFile(archivePath, body);
+		const zip = await lib.ZipArchive.fromFile(archivePath);
 		try {
-			await fs.mkdir(targetDir, { recursive: true });
 			for (const entry of zip.entries.values()) {
 				const parts = entry.fileName.split("/").filter(Boolean);
 				const strippedPath = parts.slice(1).join("/");
@@ -133,7 +207,7 @@ async function downloadAndExtractZip(url: string, targetDir: string) {
 					continue; // This copies the behaviour of tar --strip-components 1
 				}
 
-				const entryPath = path.join(targetDir, strippedPath);
+				const entryPath = path.join(installDir, strippedPath);
 				if (entry.fileName.endsWith("/")) {
 					await fs.mkdir(entryPath, { recursive: true });
 				} else {
@@ -144,16 +218,14 @@ async function downloadAndExtractZip(url: string, targetDir: string) {
 		} finally {
 			zip.close();
 		}
-	} finally {
-		await fs.rm(tmpFilePath);
-	}
+	});
 }
 
 /**
  * Downloads a tar.gz file from a URL using native fetch and extracts it
  *
- * @param url - The URL of the ZIP file
- * @param targetDir - Directory to extract the ZIP into
+ * @param url - The URL of the tar.gz file
+ * @param targetDir - Directory to extract the archive into, created once it is extracted
  * @throws Network error if status of request is not ok
  */
 async function downloadAndExtractTar(url: string, targetDir: string) {
@@ -162,24 +234,20 @@ async function downloadAndExtractTar(url: string, targetDir: string) {
 		throw new Error(`Failed to fetch ${url}: ${res.status} ${res.statusText}`);
 	}
 
-	// Write the buffer to a temp file
-	const tmpFilePath = `${targetDir}.tmp`;
 	const buffer = Buffer.from(await res.arrayBuffer());
-	await fs.writeFile(tmpFilePath, buffer);
-	await fs.mkdir(targetDir, { recursive: true });
+	await unpackToDir(targetDir, async (archivePath, installDir) => {
+		await fs.writeFile(archivePath, buffer);
 
-	// Execute tar CLI to extract
-	try {
-		await execFileAsync("tar", ["-xf", tmpFilePath, "-C", targetDir, "--strip-components", "1"]);
-	} catch (err: any) {
-		if (err.code === "ENOENT") {
-			throw new Error("error executing tar command, do you have 'xz-utils' installed?");
+		// Execute tar CLI to extract
+		try {
+			await execFileAsync("tar", ["-xf", archivePath, "-C", installDir, "--strip-components", "1"]);
+		} catch (err: any) {
+			if (err.code === "ENOENT") {
+				throw new Error("error executing tar command, do you have 'xz-utils' installed?");
+			}
+			throw err;
 		}
-		throw err;
-	} finally {
-		// Clean up temp file
-		await fs.rm(tmpFilePath);
-	}
+	});
 }
 
 /**
@@ -246,10 +314,15 @@ export async function checkForUpdates(
 		return;
 	}
 
-	// A version that is still being extracted can already look installed
+	// Look for a download first, it may finish while looking for installed versions
 	const dst = path.join(factorioDir, latestVersion.version);
+	let download = downloadsInProgress.get(dst);
 	const installedVersions = await listFactorioVersions(factorioDir);
-	if (!installedVersions.versions.has(latestVersion.version) || downloadsInProgress.has(dst)) {
+	const interrupted = process.platform === "linux" && await wasInterrupted(dst);
+	if (process.platform === "linux") {
+		await removeStalePartials(factorioDir);
+	}
+	if (download || interrupted || !installedVersions.versions.has(latestVersion.version)) {
 		const v = latestVersion.version;
 		// Can't download if not linux or this is a direct install
 		if (installedVersions.direct) {
@@ -270,11 +343,14 @@ export async function checkForUpdates(
 		}
 
 		// Download the newer version, or wait for another server already downloading it
-		let download = downloadsInProgress.get(dst);
+		download ??= downloadsInProgress.get(dst);
 		if (download) {
 			logger.info(`A newer version of factorio is available (${v}), waiting for download...`);
 		} else {
-			logger.info(`A newer version of factorio is available (${v}), starting download...`);
+			logger.info(interrupted
+				? `Factorio version ${v} was not completely unpacked, starting download...`
+				: `A newer version of factorio is available (${v}), starting download...`
+			);
 			download = downloadAndExtractTar(lib.factorioHeadlessUrl(v, "linux", arch), dst).finally(() => {
 				downloadsInProgress.delete(dst);
 			});
