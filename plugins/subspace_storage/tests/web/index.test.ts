@@ -177,7 +177,7 @@ t.test("web", async t1 => {
 			sendTo.reply(GetStorageRequest, () => { throw new Error("Not loaded"); });
 			await open();
 			t3.strictSame((await waitForNotifications(2)).sort(), [
-				"Error subscribing to storageNot subscribed", "Error updating storageNot loaded",
+				"Error subscribing to storage\nNot subscribed", "Error updating storage\nNot loaded",
 			]);
 		});
 	});

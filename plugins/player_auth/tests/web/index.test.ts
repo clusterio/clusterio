@@ -90,7 +90,7 @@ t.test("web", async t1 => {
 		t2.test("shows an error from loading them", async t3 => {
 			captureConsole(t3);
 			const { getByText } = await setupLoginForm(t3, { servers: () => new Response("", { status: 500 }) });
-			t3.strictSame(await waitForNotifications(), ["Error fetching serversBad server response: 500"]);
+			t3.strictSame(await waitForNotifications(), ["Error fetching servers\nBad server response: 500"]);
 			t3.ok(getByText(/There are no running servers available/));
 		});
 		t2.test("removes stopped servers sharing a name with others", async t3 => {
@@ -195,7 +195,7 @@ t.test("web", async t1 => {
 				player_code: () => new Response("", { status: 502 }),
 			});
 			await enterCode("pLayer");
-			t3.strictSame(await waitForNotifications(), ["Error verifying codeBad server response: 502"]);
+			t3.strictSame(await waitForNotifications(), ["Error verifying code\nBad server response: 502"]);
 			t3.ok(verifyCode().disabled);
 		});
 	});
@@ -239,7 +239,7 @@ t.test("web", async t1 => {
 			const { advance, sent } = await setupVerification(t3, () => new Response("", { status: 500 }));
 			await advance(10e3);
 			t3.equal(sent("verify").length, 1);
-			t3.strictSame(await waitForNotifications(), ["Error verifying codeBad server response: 500"]);
+			t3.strictSame(await waitForNotifications(), ["Error verifying code\nBad server response: 500"]);
 		});
 		t2.test("stops when the form is closed", async t3 => {
 			const response = deferred<Response>();

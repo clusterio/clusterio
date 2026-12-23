@@ -136,7 +136,7 @@ t.test("web", async t1 => {
 			control.sendTo.reply(ListPlayersRequest, () => { throw new Error("No list"); });
 			await setupPage(t3, control.page("/inventory"), {}, { control });
 			t3.strictSame((await waitForNotifications(2)).sort(), [
-				"Error loading player listNo list", "Error loading player sync statisticsNo statistics",
+				"Error loading player list\nNo list", "Error loading player sync statistics\nNo statistics",
 			]);
 		});
 	});
@@ -185,7 +185,7 @@ t.test("web", async t1 => {
 			const { sendTo } = await setupPlayers(t3);
 			sendTo.reply(GetPlayerDataRequest, () => { throw new Error("Database is gone"); });
 			const drawer = await openPlayer("alice");
-			t3.strictSame(await waitForNotifications(), ["Error loading player dataDatabase is gone"]);
+			t3.strictSame(await waitForNotifications(), ["Error loading player data\nDatabase is gone"]);
 			t3.notOk(drawer.queryByText("Generation"));
 		});
 		t2.test("ignores a response for the player shown before", async t3 => {
@@ -274,7 +274,7 @@ t.test("web", async t1 => {
 			const { sendTo } = await setupPlayer(t3);
 			await importFile("{");
 			const [notification] = await waitForNotifications();
-			t3.match(notification, /^Invalid JSON.*JSON/);
+			t3.match(notification, /^Invalid JSON\n.*JSON/);
 			t3.strictSame(sendTo.of(SetPlayerDataRequest), []);
 		});
 		t2.test("shows errors from the controller", async t3 => {
@@ -285,7 +285,7 @@ t.test("web", async t1 => {
 			await importFile("{}");
 			await clickAndConfirm(drawer.getByTitle("Delete"), "Delete");
 			t3.strictSame((await waitForNotifications(2)).sort(), [
-				"Error deleting player dataFailed", "Error storing player dataFailed",
+				"Error deleting player data\nFailed", "Error storing player data\nFailed",
 			]);
 		});
 		t2.test("shows an error from releasing", async t3 => {
@@ -293,7 +293,7 @@ t.test("web", async t1 => {
 			const { drawer, sendTo } = await setupPlayer(t3, new GetPlayerDataResponse(makePlayerData(), 1));
 			sendTo.reply(ForceReleaseRequest, () => { throw new Error("Failed"); });
 			await clickAndConfirm(drawer.getByRole("button", { name: "Release" }), "OK");
-			t3.strictSame(await waitForNotifications(), ["Error releasing lockFailed"]);
+			t3.strictSame(await waitForNotifications(), ["Error releasing lock\nFailed"]);
 		});
 	});
 
