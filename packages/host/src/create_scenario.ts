@@ -8,7 +8,7 @@ import yazl from "yazl";
 import * as lib from "@clusterio/lib";
 
 import { loadModules, patch, SaveModule } from "./patch.js";
-import { findVersion } from "./server.js";
+import { findVersion } from "./factorio_install.js";
 
 
 /**

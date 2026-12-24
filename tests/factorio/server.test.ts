@@ -3,7 +3,8 @@ import fs from "node:fs/promises";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { nullLogger } from "@clusterio/lib/testing";
-import { _getFactorioVersion, FactorioServer } from "../../packages/host/dist/node/src/server.js";
+import { getFactorioVersion } from "../../packages/host/dist/node/src/factorio_install.js";
+import { FactorioServer } from "../../packages/host/dist/node/src/server.js";
 import {
 	factorioAtLeast, factorioDir, factorioVersion, getTestPort, noFactorio, waitForValue,
 } from "../testing/index.ts";
@@ -54,9 +55,9 @@ t.test("FactorioServer", { skip: noFactorio }, async t1 => {
 	}));
 	await setup.create("test.zip", undefined, { width: 50, height: 50 });
 
-	t1.test("_getFactorioVersion()", async t2 => {
+	t1.test("getFactorioVersion()", async t2 => {
 		t2.test("gets the version from changelog.txt", async t3 => {
-			t3.equal(await _getFactorioVersion(setup.dataPath("..")), factorioVersion);
+			t3.equal(await getFactorioVersion(setup.dataPath("..")), factorioVersion);
 		});
 	});
 

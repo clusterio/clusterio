@@ -9,7 +9,8 @@ import type {} from "@jimp/types"; // needed to name jimp types in export.d.ts
 import yazl from "yazl";
 
 import * as lib from "@clusterio/lib";
-import { findVersion, isHeadless, type FactorioServer } from "./server.js";
+import { findVersion, isHeadless } from "./factorio_install.js";
+import type { FactorioServer } from "./server.js";
 import { definesPrototypesFallback } from "./export_fallback.js";
 
 interface SimpleIconSpecification {
