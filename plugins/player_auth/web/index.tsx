@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { notifyErrorHandler, type WebPluginContext } from "@clusterio/web_ui";
 import { Alert, Button, Form, Input, Modal, Space, Spin, Typography } from "antd";
@@ -19,6 +19,7 @@ function LoginForm(props: LoginFormProps) {
 	let [verifyCode, setVerifyCode] = useState<string | undefined>();
 	let [verifyToken, setVerifyToken] = useState<string | null>(null);
 	const [connectServer, setConnectServer] = useState<{ name: string, address: string } | null>(null);
+	const codeStarted = useRef(false);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -35,7 +36,10 @@ function LoginForm(props: LoginFormProps) {
 				}
 			} catch (err) {
 				if (!cancelled && err instanceof Error) {
-					setServers([]);
+					// Replacing the form would lose a login in progress
+					if (!codeStarted.current) {
+						setServers([]);
+					}
 					notifyErrorHandler("Error fetching servers")(err);
 				}
 			}
@@ -56,6 +60,7 @@ function LoginForm(props: LoginFormProps) {
 		}
 
 		let cancelled = false;
+		let failing = false;
 		async function verify() {
 			try {
 				const response = await fetch(`${webRoot}api/player_auth/verify`, {
@@ -76,9 +81,11 @@ function LoginForm(props: LoginFormProps) {
 				if (cancelled) {
 					return;
 				}
+				failing = false;
 
 				if (json.error) {
 					setPlayerCodeError("Code expired");
+					setVerifyCode(undefined);
 					setVerifyToken(null);
 					clearInterval(interval);
 					return;
@@ -88,8 +95,9 @@ function LoginForm(props: LoginFormProps) {
 					props.setToken(json.token);
 				}
 			} catch (err) {
-				if (!cancelled && err instanceof Error) {
-					clearInterval(interval);
+				// Polling continues, so only the first of several failures is shown
+				if (!cancelled && !failing && err instanceof Error) {
+					failing = true;
 					notifyErrorHandler("Error verifying code")(err);
 				}
 			}
@@ -123,11 +131,7 @@ function LoginForm(props: LoginFormProps) {
 			cancelText="Back"
 			onCancel={() => setConnectServer(null)}
 			onOk={() => {
-				if (!connectServer) {
-					return;
-				}
-
-				window.location.href = `steam://run/427520//--mp-connect=${connectServer.address}`;
+				window.location.href = `steam://run/427520//--mp-connect=${connectServer!.address}`;
 				setConnectServer(null);
 			}}
 		>
@@ -162,8 +166,8 @@ function LoginForm(props: LoginFormProps) {
 				</Paragraph>
 				<div style={{ maxHeight: 160, overflowY: "auto", paddingLeft: 16, padding: "8px 0" }}>
 					<ul style={{ margin: 0, paddingLeft: 16 }}>
-						{servers.map(server => (
-							<li key={server.name} style={{ marginBottom: 6 }}>
+						{servers.map((server, index) => (
+							<li key={index} style={{ marginBottom: 6 }}>
 								<div style={{
 									display: "grid",
 									gridTemplateColumns: "1fr auto",
@@ -201,6 +205,7 @@ function LoginForm(props: LoginFormProps) {
 				<Paragraph>
 					<Form
 						layout="inline"
+						onValuesChange={() => { codeStarted.current = true; }}
 						onFinish={values => {
 							(async () => {
 								let response = await fetch(`${webRoot}api/player_auth/player_code`, {
@@ -217,6 +222,7 @@ function LoginForm(props: LoginFormProps) {
 								let json = await response.json();
 								if (json.error) {
 									setPlayerCodeError("Invalid Code");
+									setVerifyCode(undefined);
 									setVerifyToken(null);
 									return;
 								}

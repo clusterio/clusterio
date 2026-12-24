@@ -1,0 +1,12 @@
+// Type checks the TAP tests in plugins/*/tests/web, see tsconfig.tests.json
+{
+	"extends": "./tsconfig.tests.json",
+	"compilerOptions": {
+		"lib": ["dom", "es2024", "es2025.collection"],
+		// The compiled browser code has imports without file extensions
+		"module": "es2022",
+		"moduleResolution": "bundler",
+		"rootDir": "${configDir}",
+	},
+	"include": ["plugins/*/tests/web/**/*.ts"],
+}

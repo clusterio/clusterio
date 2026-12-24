@@ -27,12 +27,7 @@ class StorageSubscriber {
 	}
 
 	offUpdate(callback: () => void) {
-		let index = this.callbacks.lastIndexOf(callback);
-		if (index === -1) {
-			throw new Error("callback is not registered");
-		}
-
-		this.callbacks.splice(index, 1);
+		this.callbacks = this.callbacks.filter(entry => entry !== callback);
 		if (!this.callbacks.length) {
 			this.updateSubscription();
 		}
@@ -59,6 +54,8 @@ class StorageSubscriber {
 		if (this.callbacks.length) {
 			this.control.send(new GetStorageRequest()).then(
 				items => {
+					// Items used up before a controller restart are not in the response
+					this.storage.clear();
 					this.updateStorage(items);
 				}
 			).catch(notifyErrorHandler("Error updating storage"));
@@ -109,7 +106,7 @@ function StoragePage() {
 			if (typeof meta.localised_name === "string") {
 				localeName = meta.localised_name;
 			} else {
-				localeName = locale.get(meta.localised_name[0])!;
+				localeName = locale.get(meta.localised_name[0]) ?? itemName;
 			}
 		} else {
 			for (let section of ["item-name", "entity-name", "fluid-name", "equipment-name"]) {

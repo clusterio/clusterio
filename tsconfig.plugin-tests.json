@@ -5,4 +5,6 @@
 		"rootDir": "${configDir}",
 	},
 	"include": ["plugins/*/tests/**/*.ts"],
+	// Checked by tsconfig.plugin-web-tests.json
+	"exclude": ["plugins/*/tests/web/**"],
 }

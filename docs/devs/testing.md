@@ -261,6 +261,9 @@ Import it before React, antd or a component, as they check for a DOM when they l
 - `setupControl(t, { account, permissions, updates })` makes the web interface's `Control`, logged in and with `sendTo` intercepted.
   Subscriptions sync with the matching event in `updates`, or with no data.
   `emit(event)` delivers an event from the controller and `setPermissions(permissions)` changes the account.
+- `setupWebPlugin(t, { plugin, entrypoint, ...options })` loads a plugin's web entrypoint into the control from `setupControl`.
+  Pass what it returns as the `control` option of `setupPage` to render `page(path)`, a component from `loginForms`, `inputComponents` or `extensionComponents`, or a core page the plugin adds to.
+- `mockDefaultModPack(t, sendTo, { locale, metadata })` answers with a default mod pack and serves its export, for item names and icons.
 - `settlePage()` waits for responses and the updates they cause.
 - `chooseOption(select, option)` picks an option in an antd select, `tableRows(table?)` reads the cell text of an antd table and `waitForNotifications(count?)` waits for notifications and returns their text.
 - `mockStyleSheets(t)` adds what jsdom lacks for the icons of exported prototypes, `rules()` reads their styles.
@@ -281,8 +284,26 @@ t.test("opens an instance when its row is clicked", async t1 => {
 });
 ```
 
+Tests for the web part of a plugin go in `plugins/<plugin>/tests/web/`.
+They load the compiled `dist/browser/`, so import the plugin and its messages from there too:
+
+```ts
+import t from "tap";
+import { setupPage, setupWebPlugin } from "@clusterio/web_ui/testing";
+import { plugin } from "../../dist/browser/index.js";
+import { ItemsRequest } from "../../dist/browser/messages.js";
+import entrypoint from "../../dist/browser/web/index.js";
+
+t.test("shows the items", async t1 => {
+	const control = await setupWebPlugin(t1, { plugin, entrypoint });
+	control.sendTo.reply(ItemsRequest, ["iron"]);
+	const { getByText } = await setupPage(t1, control.page("/items"), {}, { control });
+	t1.ok(getByText("iron"));
+});
+```
+
 The tests load the output of `tsc`, which is written for a bundler.
-`@clusterio/web_ui/testing/register`, loaded with `node-arg` in `.taprc`, resolves its imports in Node.js.
+`@clusterio/web_ui/testing/register`, loaded with `node-arg` in `.taprc` or the `tap` field of a plugin's package.json, resolves its imports in Node.js.
 It only does so for tests in `packages/web_ui/tests/` and `plugins/<plugin>/tests/web/`.
 Don't use `t.mockImport` in those, it hangs on Node.js 22. Add a query such as `?copy=1` to the import to load a new copy of a module.
 Images and stylesheets import as their file name.
