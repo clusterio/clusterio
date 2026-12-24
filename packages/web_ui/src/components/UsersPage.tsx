@@ -4,7 +4,7 @@ import { Static } from "@sinclair/typebox";
 
 import {
 	Button, Form, FormInstance, Input, Modal,
-	Radio, Space, Upload, UploadProps,
+	Radio, Space, Upload, UploadFile, UploadProps,
 } from "antd";
 
 import { InboxOutlined } from "@ant-design/icons";
@@ -37,7 +37,7 @@ function CreateUserButton() {
 
 		await control.send(new lib.UserCreateRequest(values.userName));
 		setOpen(false);
-		navigate(`/users/${values.userName}/view`);
+		navigate(`/users/${encodeURIComponent(values.userName)}/view`);
 	}
 
 	return <>
@@ -87,8 +87,9 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 					existingUser.ban_reason = existingUser.ban_reason ? existingUser.ban_reason : user.reason;
 				} else {
 					usersToSend.set(user.username, {
+						username: user.username,
 						is_banned: true,
-						...user,
+						ban_reason: user.reason,
 					});
 				}
 			} else {
@@ -112,14 +113,6 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 		usersToSend: Map<string, Static<typeof lib.ClusterioUserExport.clusterioUserSchema>>
 	) {
 		for (const user of users) {
-			const existingUser = usersToSend.get(user.username);
-			// Combine all fields with an existing user
-			if (existingUser) {
-				existingUser.is_admin ||= user.is_admin;
-				existingUser.is_banned ||= user.is_banned;
-				existingUser.is_whitelisted ||= user.is_whitelisted;
-				existingUser.ban_reason = existingUser.ban_reason ? existingUser.ban_reason : user.ban_reason;
-			}
 			// We do not send false values
 			if (user.is_admin === false) {
 				delete user.is_admin;
@@ -130,6 +123,20 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 			}
 			if (user.is_whitelisted === false) {
 				delete user.is_whitelisted;
+			}
+			// Combine all fields with an existing user
+			const existingUser = usersToSend.get(user.username);
+			if (existingUser?.is_admin) {
+				user.is_admin = true;
+			}
+			if (existingUser?.is_banned) {
+				user.is_banned = true;
+			}
+			if (existingUser?.is_whitelisted) {
+				user.is_whitelisted = true;
+			}
+			if (existingUser?.ban_reason) {
+				user.ban_reason = existingUser.ban_reason;
 			}
 			usersToSend.set(user.username, user);
 		}
@@ -169,6 +176,10 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 		let backup: object | undefined;
 		const values = form.getFieldsValue();
 		const importType = restore ? values.restoreType : values.importType;
+		if (!values.fileList?.length) {
+			// Restoring an empty list would clear it for every user
+			throw new Error("No file chosen");
+		}
 		switch (importType) {
 			case "mixed": {
 				// Parse and combine multiple json types then send
@@ -240,7 +251,10 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 		}
 	});
 
-	const normaliseFiles = (e: any) => (Array.isArray(e) ? e : e.fileList).map((f: any) => f.originFileObj);
+	const normaliseFiles = ({ fileList }: { fileList: UploadFile[] }) => fileList.map(
+		// Files chosen earlier are already unwrapped
+		file => file.originFileObj ?? file
+	);
 	const uploadProps: UploadProps = {
 		accept: ".json",
 		multiple: true,
@@ -325,10 +339,6 @@ function BulkUserActionButton() {
 	let applyAction: () => Promise<void>;
 	const setApplyAction = (func: () => Promise<void>) => { applyAction = func; };
 	async function onOk() {
-		if (!applyAction) {
-			form.setFields([{ name: "action", errors: ["Action is required"] }]);
-			return;
-		}
 		await applyAction();
 		setFormAction(undefined);
 		setOpen(false);
@@ -345,7 +355,7 @@ function BulkUserActionButton() {
 			open={open}
 			okButtonProps={{ disabled: formAction === undefined }}
 			onOk={() => { onOk().catch(notifyErrorHandler(`Error running ${formAction}`)); }}
-			onCancel={() => { setOpen(false); }}
+			onCancel={() => { setFormAction(undefined); setOpen(false); }}
 			destroyOnHidden
 		>
 			<Form form={form} onValuesChange={onValuesChange} clearOnDestroy>
@@ -388,7 +398,9 @@ export default function UsersPage() {
 						disabled={false}
 					/>}
 				{account.hasPermission("core.user.create") && <CreateUserButton />}
-				{account.hasAnyPermission("core.user.bulk_import", "core.user.bulk_export")
+				{account.hasAnyPermission(
+					"core.user.bulk_import", "core.user.bulk_export", "core.user.bulk_restore"
+				)
 					&& <BulkUserActionButton />}
 			</Space>}
 		/>
