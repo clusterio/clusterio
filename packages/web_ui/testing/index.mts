@@ -8,6 +8,8 @@ import "./dom.mjs";
 export { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 export * from "./antd.mjs";
 export * from "./control.mjs";
+export * from "./details.mjs";
+export * from "./menu.mjs";
 export * from "./mod_pack.mjs";
 export * from "./page.mjs";
 export * from "./plugin.mjs";

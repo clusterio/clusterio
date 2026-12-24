@@ -22,6 +22,7 @@ import {
 import { useHostPairings, useHosts } from "../model/host";
 import { useSystems } from "../model/system";
 import notify, { notifyErrorHandler } from "../util/notify";
+import copyText from "../util/copyText";
 import { formatDuration } from "../util/time_format";
 import useTableQueryState from "../util/useTableQueryState";
 import useColumnSearch from "../util/useColumnSearch";
@@ -150,33 +151,31 @@ function ApproveHostModal(props: { code: string, onClose: () => void }) {
 	const permitted = account.hasPermission("core.host.approve");
 	const hostName = (name ?? request?.name ?? "").trim();
 
-	function approve() {
-		if (!request) {
+	function approve(pairing: lib.HostPairingDetails) {
+		// Pressing Enter in the name field gets here while the button is disabled
+		if (busy || !hostName) {
 			return;
 		}
 		setBusy(true);
 		control.send(
-			new lib.HostPairingApproveRequest(request.code, hostName !== request.name ? hostName : undefined)
+			new lib.HostPairingApproveRequest(pairing.code, hostName !== pairing.name ? hostName : undefined)
 		).then(() => {
 			notify(`Approved host ${hostName}`, "success");
 			props.onClose();
 		}).catch(
-			notifyErrorHandler(`Error approving host ${request.name}`)
+			notifyErrorHandler(`Error approving host ${pairing.name}`)
 		).finally(() => {
 			setBusy(false);
 		});
 	}
 
-	function reject() {
-		if (!request) {
-			return;
-		}
+	function reject(pairing: lib.HostPairingDetails) {
 		setBusy(true);
-		control.send(new lib.HostPairingRejectRequest(request.code)).then(() => {
-			notify(`Rejected host ${request.name}`);
+		control.send(new lib.HostPairingRejectRequest(pairing.code)).then(() => {
+			notify(`Rejected host ${pairing.name}`);
 			props.onClose();
 		}).catch(
-			notifyErrorHandler(`Error rejecting host ${request.name}`)
+			notifyErrorHandler(`Error rejecting host ${pairing.name}`)
 		).finally(() => {
 			setBusy(false);
 		});
@@ -223,7 +222,7 @@ function ApproveHostModal(props: { code: string, onClose: () => void }) {
 				aria-label="Host name"
 				value={name ?? request.name}
 				onChange={event => { setName(event.target.value); }}
-				onPressEnter={approve}
+				onPressEnter={() => { approve(request); }}
 				style={{ margin: "4px 0 24px" }}
 			/>
 			<Button
@@ -232,10 +231,10 @@ function ApproveHostModal(props: { code: string, onClose: () => void }) {
 				block
 				disabled={busy || !hostName}
 				loading={busy}
-				onClick={approve}
+				onClick={() => { approve(request); }}
 			>Approve</Button>
 			<Flex justify="center" style={{ marginTop: 12 }}>
-				<Button type="link" danger disabled={busy} onClick={reject}>Reject</Button>
+				<Button type="link" danger disabled={busy} onClick={() => { reject(request); }}>Reject</Button>
 			</Flex>
 		</>;
 	}
@@ -260,37 +259,21 @@ function CopyButton({ text, message }: { text: string, message: string }) {
 	let [clipboardPermision, setClipboardPermission] = useState<PermissionState>("granted");
 	useEffect(() => {
 		(async () => {
-			// @ts-expect-error missing API https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/write
-			let result = await navigator.permissions.query({ name: "clipboard-write" });
-			setClipboardPermission(result.state);
-			result.onchange = function () {
+			try {
+				const result = await navigator.permissions.query({ name: "clipboard-write" as PermissionName });
 				setClipboardPermission(result.state);
-			};
+				result.onchange = () => { setClipboardPermission(result.state); };
+			} catch {
+				// Some browsers do not support querying "clipboard-write"
+			}
 		})();
 	}, []);
-
-	async function checkClipboardPermission() {
-		try {
-			// @ts-expect-error missing API https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/write
-			let result = await navigator.permissions.query({ name: "clipboard-write" });
-			setClipboardPermission(result.state);
-			result.onchange = function () {
-				setClipboardPermission(result.state);
-			};
-			return result.state === "granted";
-
-		} catch (err: any) {
-			// If it fail because "clipboard-write" is not supported.
-			return err.name === "TypeError";
-		}
-	}
 
 	return <Button
 		className="copy-button"
 		danger={clipboardPermision !== "granted"}
 		onClick={async () => {
-			if (await checkClipboardPermission()) {
-				navigator.clipboard.writeText(text);
+			if (await copyText(text)) {
 				notify(message);
 			}
 		}}
@@ -392,7 +375,7 @@ export default function HostsPage() {
 				{
 					title: "Disk%",
 					key: "diskPct",
-					sorter: (a, b) => (systems.get(a.id)?.diskAvailable ?? 0) - (systems.get(b.id)?.diskAvailable ?? 0),
+					sorter: (a, b) => (systems.get(a.id)?.diskRatio ?? 0) - (systems.get(b.id)?.diskRatio ?? 0),
 					sortOrder: tableState.sortOrder("diskPct"),
 					render: (_, host) => <MetricDiskRatio system={systems.get(host.id)} />,
 					hidden: !showRatios,
@@ -422,7 +405,7 @@ export default function HostsPage() {
 				{
 					title: "Public address",
 					dataIndex: "publicAddress",
-					sorter: (a, b) => strcmp(a.publicAddress??"", b.publicAddress??""),
+					sorter: (a, b) => strcmp(a.publicAddress, b.publicAddress),
 					sortOrder: tableState.sortOrder("publicAddress"),
 				},
 				{

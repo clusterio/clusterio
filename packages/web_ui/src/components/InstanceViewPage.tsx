@@ -34,6 +34,7 @@ import Link from "./Link";
 import { instanceModPack, instancePublicAddress } from "../util/instance";
 import { useDefaultModPack, useModPacks } from "../model/mod_pack";
 import InstanceModPack from "./InstanceModPack";
+import copyText from "../util/copyText";
 import useLocalStorage from "../util/useLocalStorage";
 import useResourceState from "../util/useResourceState";
 import usePluginActions from "../util/usePluginActions";
@@ -118,9 +119,10 @@ function InstanceDescription(props: InstanceDescriptionProps) {
 						type="text"
 						size="small"
 						icon={<CopyOutlined />}
-						onClick={() => {
-							navigator.clipboard.writeText(publicAddress);
-							message.success("Copied public address!");
+						onClick={async () => {
+							if (await copyText(publicAddress)) {
+								message.success("Copied public address!");
+							}
 						}}
 					/>
 				</Space>
@@ -263,9 +265,7 @@ function InstanceButtons(props: { instance: lib.InstanceDetails }) {
 		<Button
 			onClick={() => {
 				const address = instancePublicAddress(instance, host);
-				if (address) {
-					window.location.href = `steam://run/427520//--mp-connect=${address}`;
-				}
+				window.location.href = `steam://run/427520//--mp-connect=${address}`;
 			}}
 			disabled={instance.status !== "running" || !instancePublicAddress(instance, host)}
 		>
@@ -311,7 +311,7 @@ export default function InstanceViewPage() {
 
 	return <PageLayout nav={nav}>
 		<PageHeader
-			title={instance.name ?? ""}
+			title={instance.name}
 			status={instance.isTemplate
 				? <Tag color="purple">Template</Tag>
 				: <InstanceStatusTag status={instance.status} />}
@@ -338,7 +338,7 @@ export default function InstanceViewPage() {
 					&& <Flex align="center" gap="middle">
 						<Tooltip
 							title={
-								"Game filters to in-game actions and errors: player chat, joins, leaves, etc." +
+								"Game filters to in-game actions and errors: player chat, joins, leaves, etc. " +
 								"Instance is the full unfiltered log including the engine log."
 							}
 						>

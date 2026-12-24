@@ -27,15 +27,8 @@ export default function AssignInstanceModal(props: AssignInstanceModalProps) {
 	let control = useContext(ControlContext);
 
 	function handleAssign() {
-		let hostId: number | string | undefined = form.getFieldValue("host");
-		if (hostId === undefined) {
-			setOpen(false);
-			return;
-		}
-
-		if (typeof hostId === "string") {
-			hostId = undefined;
-		}
+		const host: number | "null" = form.getFieldValue("host");
+		const hostId = host === "null" ? undefined : host;
 
 		setApplying(true);
 		control.send(
@@ -75,7 +68,7 @@ export default function AssignInstanceModal(props: AssignInstanceModalProps) {
 				the instance.  Note that reassigning an instance from
 				one host to another will not move the server save over.
 			</Paragraph>
-			<Form form={form} initialValues={{ host: props.hostId ?? "null" }}>
+			<Form form={form} clearOnDestroy initialValues={{ host: props.hostId ?? "null" }}>
 				<Form.Item name="host" label="Host">
 					<Select showSearch optionFilterProp="name">
 						<Select.Option value={"null"}>

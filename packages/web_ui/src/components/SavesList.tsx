@@ -162,7 +162,7 @@ function TransferModal(props: TransferModalProps) {
 			values.targetInstanceId,
 			(single && values.transferredName) || save.name,
 			values.copy,
-		)), "Error transfering");
+		)), "Error transferring");
 	}
 
 	return <>
@@ -177,6 +177,7 @@ function TransferModal(props: TransferModalProps) {
 		>
 			<Form
 				form={form}
+				clearOnDestroy
 				labelCol={{ span: 6 }}
 				wrapperCol={{ span: 18 }}
 				initialValues={{ transferredName: single?.name, copy: !single && canCopy }}

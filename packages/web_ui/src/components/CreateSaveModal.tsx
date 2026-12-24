@@ -20,7 +20,7 @@ export default function CreateSaveModal(props: CreateSaveModalProps) {
 	function createSave() {
 		let values = form.getFieldsValue();
 		let name = values.saveName || "world.zip";
-		let seed = values.seed === undefined ? undefined : Number.parseInt(values.seed, 10);
+		let seed = values.seed ? Number.parseInt(values.seed, 10) : undefined;
 		let mapGenSettings;
 		let mapSettings;
 		if (values.exchangeString && values.exchangeString.trim()) {
@@ -69,7 +69,7 @@ export default function CreateSaveModal(props: CreateSaveModalProps) {
 	}
 
 	function convertExchangeString() {
-		let exchangeString = form.getFieldValue("exchangeString");
+		let exchangeString = form.getFieldValue("exchangeString") ?? "";
 		let result;
 		try {
 			result = lib.readMapExchangeString(exchangeString);
