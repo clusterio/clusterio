@@ -87,36 +87,25 @@ function SearchModsTable(props: SearchModsTableProps) {
 	const [modResultPageSize, setModResultPageSize] = useState<number>(10);
 	const [modResultCount, setModResultCount] = useState<number>(2);
 	const [modResultSelectedVersion, setModResultSelectedVersion] = useState<Map<string, number>>(new Map());
-	const [factorioVersion, setFactorioVersion] = useState<lib.MajorMinorVersion | null>(null);
-
-	// Get a valid factorio version
-	useEffect(() => {
-		try {
-			setFactorioVersion(lib.normaliseMajorMinorVersion(props.modPack.factorioVersion));
-		} catch (err) {
-			setFactorioVersion(null);
-		}
-	}, [props.modPack.factorioVersion]);
+	const factorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
 
 	useEffect(() => {
 		let canceled = false;
-		if (factorioVersion) {
-			control.send(new lib.ModSearchRequest(
-				searchText,
-				factorioVersion,
-				modResultPage,
-				modResultPageSize,
-				modResultSort,
-				modResultSortOrder,
-			)).then(response => {
-				if (canceled) {
-					return;
-				}
-				setModResults(response.results);
-				setModResultSelectedVersion(new Map(response.results.map(({ name, versions }) => [name, 0])));
-				setModResultCount(response.resultCount);
-			});
-		}
+		control.send(new lib.ModSearchRequest(
+			searchText,
+			factorioVersion,
+			modResultPage,
+			modResultPageSize,
+			modResultSort,
+			modResultSortOrder,
+		)).then(response => {
+			if (canceled) {
+				return;
+			}
+			setModResults(response.results);
+			setModResultSelectedVersion(new Map(response.results.map(({ name, versions }) => [name, 0])));
+			setModResultCount(response.resultCount);
+		}).catch(notifyErrorHandler("Error searching for mods"));
 
 		return () => {
 			canceled = true;
@@ -280,7 +269,7 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 	const [open, setOpen] = useState(false);
 	const [error, setError] = useState<Error | null>(null);
 	const [loading, setLoading] = useState<boolean>(false);
-	const [factorioVersion, setFactorioVersion] = useState<lib.MajorMinorVersion | null>(null);
+	const factorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
 
 	const [mods, setMods] = useState<lib.ModInfo[]>([]); // All resolved mods and dependencies
 	const [missing, setMissing] = useState<lib.ModInfo[]>([]); // Missing mods and dependencies, excluding builtin
@@ -301,20 +290,10 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 		});
 	}
 
-	// Get a valid factorio version
-	useEffect(() => {
-		try {
-			setFactorioVersion(lib.normaliseMajorMinorVersion(props.modPack.factorioVersion));
-		} catch (err) {
-			setError(new Error(`Invalid factorio version: ${props.modPack.factorioVersion}`));
-			setFactorioVersion(null);
-		}
-	}, [props.modPack.factorioVersion]);
-
 	// Resolve dependencies of the enabled mods when the modal opens or the version changes
 	useEffect(() => {
-		if (!open || !factorioVersion) {
-			// Clear if closed or no version
+		if (!open) {
+			// Clear if closed
 			setMods([]);
 			setMissing([]);
 			resetModErrors();
@@ -363,10 +342,6 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 
 	// Fix any mod errors found after resolving dependencies
 	function fixModErrors() {
-		if (!factorioVersion) {
-			return;
-		}
-
 		// Enable any required builtins, they will be within the not found list
 		for (const modName of modErrors.notFound) {
 			if (props.builtInModNames.includes(modName)) {
@@ -501,19 +476,19 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 						title: "Name",
 						dataIndex: "name",
 						key: "name",
-						sorter: true,
+						sorter: (a, b) => strcmp(a.name, b.name),
 					},
 					{
 						title: "Title",
 						dataIndex: "title",
 						key: "title",
-						sorter: true,
+						sorter: (a, b) => strcmp(a.title, b.title),
 					},
 					{
 						title: "Author",
 						dataIndex: "author",
 						key: "author",
-						sorter: true,
+						sorter: (a, b) => strcmp(a.author, b.author),
 					},
 					{
 						title: "Selected Version",
@@ -568,49 +543,37 @@ function ModsTable(props: ModsTableProps) {
 	let mods = [...props.modPack.mods.values(), ...deletedMods.values()].map(
 		(mod: lib.ModRecord): lib.ModRecord => {
 			if (props.builtInModNames.includes(mod.name)) {
-				return {
-					...mod,
-					enabled: mod.enabled ?? false,
-				};
+				return { ...mod };
 			}
 			const modInfo = modInfos.get(`${mod.name}_${mod.version}`);
 			if (!modInfo) {
 				return {
 					...mod,
-					enabled: mod.enabled ?? false,
 					error: "missing",
 				};
 			} else if (mod.sha1 && modInfo.sha1 !== mod.sha1) {
 				return {
 					...mod,
-					enabled: mod.enabled ?? false,
 					error: "bad_checksum",
 				};
 			}
 			return {
 				...mod,
-				enabled: mod.enabled ?? false,
 				info: modInfo,
 			};
 		}
 	);
 
+	const packFactorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
 	for (const mod of mods) {
 		if (mod.enabled && mod.info) {
 			mod.warning = mod.info.checkDependencySatisfaction(mods.filter(m => m.enabled));
-			try {
-				const packFactorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
-				const modFactorioVersion = mod.info.factorioVersion;
-				if (packFactorioVersion !== modFactorioVersion) {
-					mod.warning = "wrong_factorio_version";
-				}
-			} catch {
-				// Hit if the mod or mod pack version is not a valid api version
+			if (packFactorioVersion !== mod.info.factorioVersion) {
 				mod.warning = "wrong_factorio_version";
 			}
 		}
 	}
-	mods = lib.applyModRecordAdvisories(mods, lib.getInstalledModUpdates(mods, modInfos.values()));
+	mods = lib.applyModRecordAdvisories(mods, lib.getInstalledModUpdates(mods, [...modInfos.values()]));
 
 	const versionsByName = new Map<string, lib.ModInfo[]>();
 	for (const info of modInfos.values()) {
@@ -620,12 +583,6 @@ function ModsTable(props: ModsTableProps) {
 	}
 	for (const versions of versionsByName.values()) {
 		versions.sort((a, b) => b.integerVersion - a.integerVersion);
-	}
-	let packFactorioVersion: lib.MajorMinorVersion | undefined;
-	try {
-		packFactorioVersion = lib.normaliseMajorMinorVersion(props.modPack.factorioVersion);
-	} catch {
-		// Invalid pack version, every mod already shows wrong_factorio_version
 	}
 
 	function versionSelect(mod: lib.ModRecord) {
@@ -724,6 +681,14 @@ function ModsTable(props: ModsTableProps) {
 		return hasFailure;
 	}
 
+	function fixIssues(modsToFix: lib.ModRecord[]) {
+		Promise.all(modsToFix.map(fixDependencyIssues)).then(failures => {
+			if (failures.some(failed => failed)) {
+				notify("Failed to automatically fix all issues", "warning");
+			}
+		}).catch(notifyErrorHandler("Error fixing issues"));
+	}
+
 	function actions(mod: lib.ModRecord) {
 		return <Space>
 			{!deletedMods.has(mod.name) && !props.builtInModNames.includes(mod.name) && <Typography.Link
@@ -746,11 +711,7 @@ function ModsTable(props: ModsTableProps) {
 				}}
 			>revert</Typography.Link>}
 			{(mod.warning && mod.warning !== "wrong_factorio_version") && <Typography.Link
-				onClick={async () => {
-					if (await fixDependencyIssues(mod)) {
-						notify("Failed to automatically fix all issues", "warning");
-					}
-				}}
+				onClick={() => fixIssues([mod])}
 			>fix issues</Typography.Link>}
 		</Space>;
 	}
@@ -789,15 +750,9 @@ function ModsTable(props: ModsTableProps) {
 				<Button
 					icon={<ToolOutlined />}
 					disabled={!mods.some(m => m.enabled && m.warning && m.warning !== "wrong_factorio_version")}
-					onClick={async () => {
-						const hasFailure = await Promise.all(mods
-							.filter(m => m.enabled && m.warning && m.warning !== "wrong_factorio_version")
-							.map(m => fixDependencyIssues(m))
-						);
-						if (hasFailure.some(v => v)) {
-							notify("Failed to automatically fix all issues", "warning");
-						}
-					}}
+					onClick={() => fixIssues(
+						mods.filter(m => m.enabled && m.warning && m.warning !== "wrong_factorio_version")
+					)}
 				>Fix Issues</Button>
 				{account.hasAllPermission("core.mod.search_portal", "core.mod.download_from_portal")
 					&& <DownloadDependenciesButton
@@ -1169,11 +1124,11 @@ function CopyButton(props: { content: string }) {
 		setCopiedVisible(false);
 	}, []);
 
-	let denied = clipboard.readPermissionState === "denied";
+	let denied = clipboard.writePermissionState === "denied";
 	return <Tooltip title={denied ? clipboard.deniedReason : "Copied!"} open={denied ? undefined : copiedVisible}>
-		<Button disabled={denied} onClick={() => {
+		<Button disabled={denied} onClick={async () => {
 			try {
-				clipboard.writeText(props.content);
+				await clipboard.writeText(props.content);
 				clearTimeout(copiedTimeout.current);
 				setCopiedVisible(undefined);
 				copiedTimeout.current = setTimeout(() => {
@@ -1323,10 +1278,13 @@ export default function ModPackViewPage() {
 	let locale: Map<any, any> = useExportedAsset(modPack, "locale");
 	let [changes, setChanges] = useState<ModChange[]>([]);
 	let syncTimeout = useRef<ReturnType<typeof setTimeout>|undefined>();
+	// Deferred syncs must see changes made after they were scheduled
+	const syncPackRef = useRef(syncPack);
+	syncPackRef.current = syncPack;
 
 	const modifiedModPack = modPack ? applyModPackChanges(modPack, changes) : undefined;
 
-	useEffect(() => () => { clearTimeout(syncTimeout.current); });
+	useEffect(() => () => { clearTimeout(syncTimeout.current); }, []);
 
 	const pushChange = useCallback((change: ModChange) => {
 		setChanges(oldChanges => {
@@ -1362,7 +1320,7 @@ export default function ModPackViewPage() {
 
 	function syncPack(fields: FieldData[]) {
 		for (let field of fields) {
-			if (!field.touched || field.validating || (field.errors?.length??false)) {
+			if (!field.touched || field.validating || field.errors?.length) {
 				continue;
 			}
 			if (["name", "description", "factorioVersion"].includes(field.name[0])) {
@@ -1405,13 +1363,11 @@ export default function ModPackViewPage() {
 					okText="Delete"
 					okButtonProps={{ danger: true }}
 					onConfirm={() => {
-						if (modPack.id !== undefined) {
-							control.send(
-								new lib.ModPackDeleteRequest(modPack.id)
-							).then(() => {
-								navigate("/mods");
-							}).catch(notifyErrorHandler("Error deleting mod pack"));
-						}
+						control.send(
+							new lib.ModPackDeleteRequest(modPackId)
+						).then(() => {
+							navigate("/mods");
+						}).catch(notifyErrorHandler("Error deleting mod pack"));
 					}}
 				>
 					<Button danger icon={<DeleteOutlined />}>Delete</Button>
@@ -1426,7 +1382,7 @@ export default function ModPackViewPage() {
 					syncPack(allFields);
 				} else {
 					// Defer sync if this is not a checkbox to make the UI responsive.
-					syncTimeout.current = setTimeout(syncPack.bind(undefined, allFields), 500);
+					syncTimeout.current = setTimeout(() => syncPackRef.current(allFields), 500);
 				}
 			}}
 			// Mod settings get their value on each field instead, the form only applies initialValues when it is
@@ -1510,6 +1466,7 @@ export default function ModPackViewPage() {
 					<Space>
 						<Button
 							onClick={() => {
+								clearTimeout(syncTimeout.current);
 								form.resetFields();
 								setChanges([]);
 							}}
@@ -1520,9 +1477,10 @@ export default function ModPackViewPage() {
 								control.send(
 									new lib.ModPackUpdateRequest(modifiedModPack)
 								).then(() => {
+									clearTimeout(syncTimeout.current);
 									form.resetFields();
 									setChanges([]);
-								}).catch(notifyErrorHandler("Error deleting mod pack"));
+								}).catch(notifyErrorHandler("Error applying changes"));
 							}}
 						>Apply</Button>
 					</Space>

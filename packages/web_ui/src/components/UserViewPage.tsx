@@ -103,7 +103,7 @@ export default function UserViewPage() {
 	const banned = bannedEdit ?? user.isBanned;
 	const banReason = banned ? banReasonEdit ?? user.banReason : "";
 	const rolesChanged = rolesEdit !== undefined && !sameIds(rolesEdit, user.roleIds);
-	const banChanged = banned !== user.isBanned || banReason !== user.banReason;
+	const banChanged = banned !== user.isBanned || banned && banReason !== user.banReason;
 
 	function revertChanges() {
 		setRolesEdit(undefined);
@@ -249,10 +249,10 @@ export default function UserViewPage() {
 		<SectionHeader title="Player stats" />
 		<Descriptions size="small" bordered column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}>
 			<Descriptions.Item label="Total online time">
-				{formatDuration(user.playerStats?.onlineTimeMs ?? 0)}
+				{formatDuration(user.playerStats.onlineTimeMs)}
 			</Descriptions.Item>
 			<Descriptions.Item label="Total join count">
-				{user.playerStats?.joinCount ?? 0}
+				{user.playerStats.joinCount}
 			</Descriptions.Item>
 			<Descriptions.Item label="First seen">
 				{formatFirstSeen(user) || " "}
@@ -278,15 +278,15 @@ export default function UserViewPage() {
 				{
 					title: "Online time",
 					key: "onlineTime",
-					render: (_, [, stats]) => formatDuration(stats.onlineTimeMs || 0),
-					sorter: (a, b) => (a[1].onlineTimeMs || 0) - (b[1].onlineTimeMs || 0),
+					render: (_, [, stats]) => formatDuration(stats.onlineTimeMs),
+					sorter: (a, b) => a[1].onlineTimeMs - b[1].onlineTimeMs,
 					sortOrder: statsTable.sortOrder("onlineTime"),
 				},
 				{
 					title: "Join count",
 					key: "joinCoint",
-					render: (_, [, stats]) => stats.joinCount || 0,
-					sorter: (a, b) => (a[1].joinCount || 0) - (b[1].joinCount || 0),
+					render: (_, [, stats]) => stats.joinCount,
+					sorter: (a, b) => a[1].joinCount - b[1].joinCount,
 					sortOrder: statsTable.sortOrder("joinCoint"),
 					responsive: ["sm"],
 				},
@@ -305,7 +305,7 @@ export default function UserViewPage() {
 					sortOrder: statsTable.sortOrder("lastSeen"),
 				},
 			]}
-			dataSource={[...(user.instanceStats || []).entries()]}
+			dataSource={[...user.instanceStats.entries()]}
 			pagination={statsTable.pagination}
 			onChange={statsTable.onChange}
 			rowKey={([id]) => id}

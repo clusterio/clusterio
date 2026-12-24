@@ -267,6 +267,12 @@ Import it before React, antd or a component, as they check for a DOM when they l
 - `settlePage()` waits for responses and the updates they cause.
 - `chooseOption(select, option)` picks an option in an antd select, `tableRows(table?)` reads the cell text of an antd table and `waitForNotifications(count?)` waits for notifications and returns their text.
 - `mockStyleSheets(t)` adds what jsdom lacks for the icons of exported prototypes, `rules()` reads their styles.
+- `clickColumn(title)` sorts an antd table and `toggleColumnFilter(title)` opens or closes the filter of a column.
+- `chooseFiles(files, input?)` picks files in a file input and `captureDownloads(t)` returns a function that reads the files saved so far.
+- `mockUploads(t)` lists the files uploaded with an antd Upload, each waits for `respond(status, body)`.
+- `mockSmallScreen(t)` lays pages out as on a phone.
+- `setupPluginCluster(t, { controller, hosts, latest })` makes a control for a cluster where machines have plugins, to pass to `setupPage` as `control`.
+  `makePlugin` and `makeSystem` build the plugins and system metrics it uses.
 - `act`, `fireEvent`, `screen`, `waitFor` and `within` are the ones from React Testing Library.
 
 ```ts
