@@ -331,8 +331,38 @@ t.test("ipc-player_sync_release", async t1 => {
 		loaded.hostConnector.connected = true;
 		loaded.sendTo.error = new Error("broken");
 		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
-		await waitFor(() => loaded.log.messages("error").length > 0);
-		t2.match(loaded.log.messages("error"), [/^Unexpected error releasing queued up players:\n/]);
+		await waitFor(() => loaded.log.messages("error").length === 2);
+		t2.match(loaded.log.messages("error"), [
+			/^Unexpected error releasing player a:\n/, /^Unexpected error releasing player b:\n/,
+		]);
+		t2.strictSame(released(loaded), ["a", "b"]);
+	});
+	t1.test("keeps a queued release when the session is lost sending it", async t2 => {
+		const loaded = await queued(t2);
+		loaded.hostConnector.connected = true;
+		loaded.sendTo.reply(msg.ReleaseRequest, () => {
+			loaded.hostConnector.connected = false;
+			throw new lib.SessionLost("Session lost");
+		});
+		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
+		await waitFor(() => loaded.sendTo.calls.length === 1);
+		await lib.wait(20);
+
+		loaded.hostConnector.connected = true;
+		loaded.sendTo.reply(msg.ReleaseRequest, undefined);
+		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
+		await waitFor(() => loaded.sendTo.calls.length === 3);
+		t2.strictSame(released(loaded), ["a", "b", "a"]);
+	});
+	t1.test("does not queue a release delivered by a resumed session", async t2 => {
+		const loaded = await setup(t2);
+		loaded.hostConnector.connected = false;
+		loaded.sendTo.reply(msg.ReleaseRequest, undefined);
+		loaded.ipc("player_sync_release", { player_name: "a" });
+		await waitFor(() => loaded.sendTo.calls.length === 1);
+		loaded.hostConnector.connected = true;
+		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
+		await lib.wait(20);
 		t2.strictSame(released(loaded), ["a"]);
 	});
 });

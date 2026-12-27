@@ -177,10 +177,6 @@ export default async function(context: InstancePluginContext) {
 	}
 
 	async function handleRelease(request: IpcPlayerName) {
-		if (!host.connector.connected) {
-			playersToRelease.add(request.player_name);
-		}
-
 		try {
 			await instance.sendTo(
 				"controller",
@@ -192,6 +188,17 @@ export default async function(context: InstancePluginContext) {
 			} else {
 				logger.error(`Unexpected error releasing player ${request.player_name}:\n${err.stack}`);
 			}
+		}
+	}
+
+	async function releaseQueuedPlayers() {
+		// Copied as handleRelease puts players back when the session is lost
+		for (const player_name of [...playersToRelease]) {
+			if (!host.connector.connected || disconnecting) {
+				return;
+			}
+			playersToRelease.delete(player_name);
+			await handleRelease({ player_name });
 		}
 	}
 
@@ -344,20 +351,7 @@ export default async function(context: InstancePluginContext) {
 	instance.hooks.controllerConnectionEvent.attach(plugin.name, async (event) => {
 		if (event === "connect") {
 			disconnecting = false;
-			(async () => {
-				for (let player_name of playersToRelease) {
-					if (!host.connector.connected || disconnecting) {
-						return;
-					}
-					playersToRelease.delete(player_name);
-					await instance.sendTo(
-						"controller",
-						new ReleaseRequest(instance.id, player_name)
-					);
-				}
-			})().catch(
-				err => logger.error(`Unexpected error releasing queued up players:\n${err.stack}`)
-			);
+			releaseQueuedPlayers();
 		}
 	});
 }
