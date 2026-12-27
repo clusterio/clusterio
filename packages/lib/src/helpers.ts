@@ -163,9 +163,7 @@ export class AsyncSerialCallback<
 	 * Invoke the assosiated callback.
 	 *
 	 * If the callback is currently running then this will wait until the
-	 * existing invocation finishes and then invoke it again. If called
-	 * multiple times while an invocation is running the calls will be
-	 * merged into one call.
+	 * existing invocation and those queued before this one finish.
 	 */
 	async invoke(...args: Parameters<Callback>) {
 		if (this._currentlyRunning) {
@@ -178,8 +176,12 @@ export class AsyncSerialCallback<
 		try {
 			return await this.callback(...args);
 		} finally {
-			this._currentlyRunning = false;
-			this._currentlyWaiting.shift()?.();
+			const next = this._currentlyWaiting.shift();
+			if (next) {
+				next(); // Still marked as running, so no other call can start before it
+			} else {
+				this._currentlyRunning = false;
+			}
 		}
 	}
 }
