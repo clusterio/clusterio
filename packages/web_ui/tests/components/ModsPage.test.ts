@@ -248,6 +248,8 @@ t.test("components/ModsPage", async t1 => {
 		}
 		t2.notOk(queryByText("download"));
 		t2.notOk(queryByText("delete"));
+		t2.notOk(document.querySelector(".dropzone"), "does not offer to drop files");
+		t2.ok(queryByText("Loaders"), "still lists the mods");
 	});
 
 	t1.test("Search", async t2 => {
