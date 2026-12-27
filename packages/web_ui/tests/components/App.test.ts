@@ -120,7 +120,7 @@ t.test("components/App", async t1 => {
 			path: "/", sidebarName: "Broken", permission: () => { throw new Error("Broken permission"); },
 		}];
 		await emitConnector("connect", connected);
-		t2.ok(getByRole("heading", { name: "An unexpected error occured" }));
+		t2.ok(getByRole("heading", { name: "An unexpected error occurred" }));
 		t2.ok(getByText(/^Error: Broken permission/));
 	});
 });

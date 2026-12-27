@@ -32,7 +32,7 @@ export default function ErrorPage(props: ErrorProps & { throw?: boolean }) {
 		<h2>An Unexpected Error Occurred</h2>
 		<Paragraph code className="error-traceback">{props.error.message}</Paragraph>
 		<Paragraph>
-			Further details can found by saving the console log in dev tools
+			Further details can be found by saving the console log in dev tools
 			(F12, "Console", "Save as", see example below).
 			If this is an issue with a plugin then please report it to the plugin creator;
 			otherwise, please reach out to the Clusterio team via Github or Discord.

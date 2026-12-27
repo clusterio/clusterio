@@ -20,7 +20,7 @@ export type ErrorProps = {
 function ErrorCard(props: ErrorProps) {
 	return <div className="login-container">
 		<Card>
-			<h1>An unexpected error occured</h1>
+			<h1>An unexpected error occurred</h1>
 			<Paragraph code className="error-traceback">{props.error.stack}</Paragraph>
 		</Card>
 	</div>;

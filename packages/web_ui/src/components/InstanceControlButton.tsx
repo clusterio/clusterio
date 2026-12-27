@@ -113,7 +113,7 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 		/>
 		<Popconfirm
 			title={<>
-				Killing this instance may leave you save and player data corrupted.
+				Killing this instance may leave your save and player data corrupted.
 				Are you sure you want to kill the instance?
 			</>}
 			open={popconfirm === "kill"}
