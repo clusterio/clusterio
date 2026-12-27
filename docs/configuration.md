@@ -882,7 +882,7 @@ Defaults to null meaning complain about it not being set and exit.
 
 Max duration in seconds to wait before attempting to reconnect with the controller after the connection is dropped.
 The actual delay on each reconnect will be a random number between 0 and this configured value to avoid all clients trying to reconnect at the same time.
-Must be 0 or greater.
+Must be greater than 0.
 
 Defaults to 60.
 

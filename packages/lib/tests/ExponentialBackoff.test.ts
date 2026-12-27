@@ -33,6 +33,16 @@ t.test("ExponentialBackoff", async t1 => {
 		t2.test("defaults reset to twice the given max", async t3 => {
 			t3.equal(new lib.ExponentialBackoff({ max: 10 }).reset, 20);
 		});
+		t2.test("throws for values that are not greater than 0", async t3 => {
+			for (const name of ["base", "max", "reset"]) {
+				for (const value of [0, -1, NaN]) {
+					t3.throws(
+						() => new lib.ExponentialBackoff({ [name]: value }),
+						new Error(`${name} must be greater than 0, not ${value}`),
+					);
+				}
+			}
+		});
 	});
 
 	t1.test("delay()", async t2 => {

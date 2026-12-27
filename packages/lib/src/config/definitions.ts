@@ -51,6 +51,14 @@ export interface ControllerConfigFields {
 	[key: `${string}.version`]: string;
 }
 
+/** Drop delays that are not greater than 0, so the default they used to be treated as applies */
+function dropInvalidDelay(config: classes.ConfigSchema, name: string) {
+	if (typeof config[name] === "number" && config[name] <= 0) {
+		delete config[name];
+	}
+	return config;
+}
+
 /**
  * Controller Config class
  * @extends classes.Config
@@ -396,6 +404,10 @@ export class HostConfig extends classes.Config<HostConfigFields> {
 	declare static fromJSON: configFromJSON<HostConfig>;
 	declare static fromFile: configFromFile<HostConfig>;
 	static pluginMigrations = new SyncHook<classes.ConfigSchema>();
+	static migrations(config: Static<typeof this.jsonSchema>) {
+		return dropInvalidDelay(config, "host.max_reconnect_delay");
+	}
+
 	static fieldDefinitions: classes.ConfigDefs<HostConfigFields> = {
 		"host.version": {
 			type: "string",
@@ -900,6 +912,10 @@ export interface CtlConfigFields {
 export class CtlConfig extends classes.Config<CtlConfigFields> {
 	declare static fromJSON: configFromJSON<CtlConfig>;
 	declare static fromFile: configFromFile<CtlConfig>;
+	static migrations(config: Static<typeof this.jsonSchema>) {
+		return dropInvalidDelay(config, "ctl.max_reconnect_delay");
+	}
+
 	static fieldDefinitions: classes.ConfigDefs<CtlConfigFields> = {
 		"ctl.controller_url": {
 			description: "URL to connect to the controller at",
@@ -917,7 +933,7 @@ export class CtlConfig extends classes.Config<CtlConfigFields> {
 			description: "Maximum delay to wait before attempting to reconnect WebSocket",
 			type: "number",
 			initialValue: 60,
-			validator: validators.greaterThanEqualZero,
+			validator: validators.greaterThanZero,
 		},
 		"ctl.connect_timeout": {
 			title: "Connect Timeout",
