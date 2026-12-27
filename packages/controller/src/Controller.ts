@@ -623,6 +623,7 @@ export default class Controller {
 		this._events.emit("stop");
 	}
 
+	/** Runs every step even if some fail, then throws the first error once the data is saved */
 	async _stopInternal() {
 		let error: unknown;
 		const attempt = async (step: () => unknown) => {
@@ -681,11 +682,11 @@ export default class Controller {
 		await Promise.all(stopTasks);
 
 		this.logger.info("Saving data");
+		await this.saveData();
 		error ??= this._saveError;
 		if (error) {
 			throw error;
 		}
-		await this.saveData();
 		this.logger.info("Goodbye");
 	}
 
@@ -740,7 +741,6 @@ export default class Controller {
 	}
 
 	async updateSystems() {
-		try {
 		const hostConnections = [...this.wsServer.hostConnections.values()].filter(host => host.connected);
 		await Promise.all([
 			this.updateControllerSystem(),
@@ -749,6 +749,7 @@ export default class Controller {
 	}
 
 	private async updateControllerSystem() {
+		try {
 			this.systems.set(await this.gatherSystemInfo());
 		} catch (err: any) {
 			this.logger.error(`Unexpected error updating system info of controller:\n${err.stack ?? err.message}`);
@@ -883,15 +884,15 @@ export default class Controller {
 			this.saves.save(),
 			this.modPacks.save(),
 			this.roles.save(),
+			this.users.records.save(),
+			this.hooks.save.invoke(),
+			this.notes.save(),
+		]);
 		const errors = results.flatMap(result => (result.status === "rejected" ? [result.reason] : []));
 		for (const err of errors) {
 			this.logger.error(`Unexpected error during saveData:\n${err.stack}`);
 		}
 		this._saveError = errors[0];
-			this.users.records.save(),
-			this.hooks.save.invoke(),
-			this.notes.save(),
-		]);
 	}
 
 	static migrateSystems(rawJson: unknown[]): Static<typeof lib.SystemInfo.jsonSchema>[] {
@@ -1267,13 +1268,14 @@ export default class Controller {
 			} catch (error: any) {
 				this.logger.error(`Error downloading mods from portal: ${error.message}`);
 				const errorMessage = "Mod portal download failed";
-				if (error.message.includes("401") || error.message.includes("Unauthorized")) {
+				const errors: Error[] = error instanceof AggregateError ? error.errors : [error];
+				if (errors.some(err => err instanceof lib.ForbiddenError)) {
 					throw new lib.ConflictError(
 						`${errorMessage}: Authentication failed. Check Factorio username/token in controller config.`
 					);
 				}
-				if (error.message.includes("404") || error.message.includes("Not Found")) {
-					throw new lib.NotFoundError(`${errorMessage}: Mod version not found on the portal.`);
+				if (errors.every(err => err instanceof lib.NotFoundError)) {
+					throw new lib.NotFoundError(`${errorMessage}: ${error.message}`);
 				}
 				throw new lib.InternalServerError(`${errorMessage}: ${error.message}`);
 			}
@@ -1311,7 +1313,7 @@ export default class Controller {
 				try {
 					releases = await lib.ModStore.fetchModReleases(modName);
 				} catch (error: any) {
-					if (!error.message.includes("404") && !error.message.includes("Not Found")) {
+					if (!(error instanceof lib.NotFoundError)) {
 						logger.error(`Error fetching mod from portal: ${error.message}`);
 						throw new lib.InternalServerError(`Dependency resolution failed: ${error.message}`);
 					} else {

@@ -413,7 +413,7 @@ t.test("ModStore", async t1 => {
 
 		t2.test("skips space age built in mods for 2.0", async t3 => {
 			const store = await setupStore(t3);
-			const fetch = portal(t3, {});
+			const fetch = portal(t3, { a: { releases: [release("a", "1.0.0")] } });
 			await store.downloadMods(
 				[pair("space-age", "2.0.0"), pair("quality", "2.0.0"), pair("a", "1.0.0")], "user", "secret", "2.0",
 			);
@@ -432,45 +432,74 @@ t.test("ModStore", async t1 => {
 			const store = await setupStore(t3);
 			const fetch = portal(t3, {});
 			const mods = Array.from({ length: 1001 }, (_, i) => pair(`m${i}`, "1.0.0"));
-			await store.downloadMods(mods, "user", "secret");
+			const error = await store.downloadMods(mods, "user", "secret").catch((e: any) => e);
 			const namelists = fetch.calls.map(([, init]) => namelist(init).split(","));
 			t3.strictSame(namelists.map(n => n.length), [500, 500, 1]);
 			t3.strictSame(namelists.flat(), mods.map(m => m.name));
+			t3.equal(error.errors.length, 1001);
 		});
 
-		t2.test("warns when no release matches the version", async t3 => {
+		t2.test("rejects when no release matches the version", async t3 => {
 			const store = await setupStore(t3);
 			const fetch = portal(t3, { a: { releases: [release("a", "1.0.0")] } });
-			const warnings = t3.capture(store.logger, "warn");
-			await store.downloadMods([pair("a", ">= 2.0.0")], "user", "secret");
-			t3.strictSame(warnings().map(c => c.args[0]), ["Mod release matching version >= 2.0.0 not found."]);
+			await t3.rejects(
+				store.downloadMods([pair("a", ">= 2.0.0")], "user", "secret"),
+				new lib.NotFoundError("No release of mod a matching version >= 2.0.0 found"),
+			);
 			t3.equal(fetch.calls.length, 1);
 			t3.equal(store.files.size, 0);
 		});
 
-		t2.test("logs a failed download and continues with other mods", async t3 => {
+		t2.test("rejects a mod that is not on the portal", async t3 => {
+			const store = await setupStore(t3);
+			portal(t3, {});
+			await t3.rejects(
+				store.downloadMods([pair("a", "1.0.0")], "user", "secret"),
+				new lib.NotFoundError("Mod a for Factorio 1.1 not found on the mod portal"),
+			);
+		});
+
+		t2.test("rejects with every failed download after trying the other mods", async t3 => {
 			const store = await setupStore(t3);
 			const broken = { ...release("a", "1.0.0"), download_url: "/missing" };
 			portal(t3, { a: { releases: [broken] }, b: { releases: [release("b", "1.0.0")] } });
-			const errors = t3.capture(store.logger, "error");
-			await store.downloadMods([pair("a", "1.0.0"), pair("b", "1.0.0")], "user", "secret");
-			const messages = errors().map(c => c.args[0]);
-			t3.match(messages, [/^Failed to download or load mod a_1\.0\.0\.zip \(= 1\.0\.0\): /]);
-			t3.notMatch(messages[0], "secret", "does not log the token");
+			const error = await store.downloadMods(
+				[pair("a", "1.0.0"), pair("c", "1.0.0"), pair("b", "1.0.0")], "user", "secret",
+			).catch((e: any) => e);
+			t3.type(error, AggregateError);
+			t3.match(error.errors.map((e: Error) => e.message), [
+				/^Failed to download or load mod a_1\.0\.0\.zip \(= 1\.0\.0\): .*404/,
+				"Mod c for Factorio 1.1 not found on the mod portal",
+			]);
+			t3.equal(error.message, error.errors.map((e: Error) => e.message).join("\n"));
+			t3.notMatch(error.message, "secret", "does not include the token");
 			t3.strictSame([...store.files.keys()], ["b_1.0.0.zip"]);
 		});
 
-		t2.test("logs a downloaded file that fails to load", async t3 => {
+		for (const [status, Class] of [
+			[401, lib.ForbiddenError], [403, lib.ForbiddenError], [404, lib.NotFoundError], [500, Error],
+		] as const) {
+			t2.test(`rejects a download with status ${status} with ${Class.name}`, async t3 => {
+				const store = await setupStore(t3);
+				const results = [portalMod("a", { releases: [release("a", "1.0.0")] })];
+				mockFetch(t3, href => (new URL(href).pathname === "/api/mods"
+					? jsonResponse({ pagination: null, results })
+					: new Response("", { status })
+				));
+				const error = await store.downloadMods([pair("a", "1.0.0")], "user", "secret").catch((e: any) => e);
+				t3.equal(error.constructor, Class);
+			});
+		}
+
+		t2.test("rejects a downloaded file that fails to load", async t3 => {
 			const store = await setupStore(t3);
 			// Portal file name does not match the mod inside the zip
 			const mismatched = { ...release("a", "1.0.0"), file_name: "other_1.0.0.zip" };
 			portal(t3, { a: { releases: [mismatched] } });
-			const errors = t3.capture(store.logger, "error");
-			await store.downloadMods([pair("a", "1.0.0")], "user", "secret");
-			t3.strictSame(errors().map(c => c.args[0]), [
+			await t3.rejects(store.downloadMods([pair("a", "1.0.0")], "user", "secret"), new Error(
 				"Failed to download or load mod other_1.0.0.zip (= 1.0.0): " +
-				"filename does not match the expected name a_1.0.0.zip.",
-			]);
+				"filename does not match the expected name a_1.0.0.zip."
+			));
 			t3.equal(store.files.size, 0);
 		});
 
@@ -589,7 +618,7 @@ t.test("ModStore", async t1 => {
 			mockFetch(t3, () => new Response("", { status: 404, statusText: "Not Found" }));
 			await t3.rejects(
 				ModStore.fetchModReleases("a"),
-				new Error("Fetch: https://mods.factorio.com/api/mods/a/full returned 404 Not Found"),
+				new lib.NotFoundError("Fetch: https://mods.factorio.com/api/mods/a/full returned 404 Not Found"),
 			);
 		});
 	});

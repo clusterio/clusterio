@@ -301,7 +301,10 @@ export async function downloadFile(
 	try {
 		const response = await fetch(url);
 		if (!response.ok || !response.body) {
-			throw new Error(`Failed to download ${redactUrl(url)}: ${response.status} ${response.statusText}`);
+			throw new Error(
+				`Failed to download ${redactUrl(url)}: ${response.status} ${response.statusText}`,
+				{ cause: { status: response.status } },
+			);
 		}
 		const writer = stream.Writable.toWeb(writeStream);
 		await response.body.pipeTo(writer);
