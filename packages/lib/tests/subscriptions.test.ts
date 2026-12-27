@@ -960,6 +960,34 @@ t.test("EventSubscriber", async t1 => {
 		}
 
 		t2.test("resends on connect from the connector", async t3 => {
+		t2.test("sends nothing without subscriptions", async t3 => {
+			const { control, requests } = recorded();
+			const subscriber = new lib.EventSubscriber(TestEvent, control);
+			subscriber.handleConnectionEvent("connect");
+			subscriber.handleConnectionEvent("resume");
+			await settle();
+			t3.strictSame(requests(), []);
+		});
+
+		t2.test("removes the subscription on resume when unsubscribing was lost", async t3 => {
+			const { control, requests, respond } = recorded();
+			const subscriber = new lib.EventSubscriber(TestEvent, control);
+			subscriber.addFilters("foo");
+			respond(false);
+			await settle();
+			subscriber.removeFilters("foo");
+			control._clearPendingRequests(new lib.SessionLost("Session Lost"));
+			await settle();
+			subscriber.handleConnectionEvent("resume");
+			await settle();
+			t3.strictSame(requests().slice(2), [["TestEvent", "replace", -1, []]]);
+			respond(false);
+			await settle();
+			subscriber.handleConnectionEvent("resume");
+			await settle();
+			t3.equal(requests().length, 3, "sends nothing once removed");
+		});
+
 			const { control, connector, requests } = recorded();
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			subscriber.subscribe(() => {});
