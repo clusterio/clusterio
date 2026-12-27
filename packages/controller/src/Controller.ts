@@ -391,7 +391,8 @@ export default class Controller {
 			await this._startInternal(args);
 
 		} catch (err) {
-			await this._stopInternal();
+			// Errors while stopping are logged, the one that caused the stop is thrown
+			await this._stopInternal().catch(() => {});
 			this._setState("stopped");
 			this._events.emit("stop");
 			throw err;
@@ -611,7 +612,13 @@ export default class Controller {
 			return;
 
 		} else if (this._state === "running") {
-			await this._stopInternal();
+			try {
+				await this._stopInternal();
+			} finally {
+				this._setState("stopped");
+				this._events.emit("stop");
+			}
+			return;
 		}
 
 		this._setState("stopped");
@@ -619,7 +626,16 @@ export default class Controller {
 	}
 
 	async _stopInternal() {
-		// This function should never throw.
+		let error: unknown;
+		const attempt = async (step: () => unknown) => {
+			try {
+				await step();
+			} catch (err: any) {
+				this.logger.error(`Unexpected error while stopping controller:\n${err.stack ?? err.message}`);
+				error ??= err;
+			}
+		};
+
 		this._setState("stopping");
 		if (this.shouldRestart) {
 			this.logger.info("Restarting controller");
@@ -645,28 +661,32 @@ export default class Controller {
 		this.hostPairing.stop();
 
 		if (this.clusterLogIndex) {
-			await this.clusterLogIndex.save();
+			await attempt(() => this.clusterLogIndex!.save());
 		}
 
 		if (this.devServer) {
-			await this.devServer.close();
+			await attempt(() => this.devServer!.close());
 		}
 
-		await this.hooks.shutdown.invoke();
+		await attempt(() => this.hooks.shutdown.invoke());
 
-		await this.wsServer.stop();
+		await attempt(() => this.wsServer.stop());
 
 		let stopTasks = [];
 		this.logger.info("Stopping HTTP(S) server");
 		if (this.httpServer && this.httpServer.listening && this.httpServerCloser) {
-			stopTasks.push(this.httpServerCloser.close());
+			stopTasks.push(attempt(() => this.httpServerCloser!.close()));
 		}
 		if (this.httpsServer && this.httpsServer.listening && this.httpsServerCloser) {
-			stopTasks.push(this.httpsServerCloser.close());
+			stopTasks.push(attempt(() => this.httpsServerCloser!.close()));
 		}
 		await Promise.all(stopTasks);
 
 		this.logger.info("Saving data");
+		error ??= this._saveError;
+		if (error) {
+			throw error;
+		}
 		await this.saveData();
 		this.logger.info("Goodbye");
 	}
@@ -854,16 +874,13 @@ export default class Controller {
 		await this._saveDataAsyncSerial.invoke();
 	}
 
-	private _saveDataAsyncSerial = new lib.AsyncSerialMergingCallback(async () => {
-		try {
-			await this._saveDataInternal();
-		} catch (err: any) {
-			this.logger.error(`Unexpected error during saveData:\n${err.stack}`);
-		}
-	});
+	private _saveDataAsyncSerial = new lib.AsyncSerialMergingCallback(() => this._saveDataInternal());
+	/** First error from the last time data was saved */
+	private _saveError?: Error;
 
 	private async _saveDataInternal() {
-		await Promise.all([
+		// Waits for every save to finish even if some fail, the process may exit after this
+		const results = await Promise.allSettled([
 			this.config.save(),
 			this.systems.save(),
 			this.hosts.records.save(),
@@ -871,6 +888,11 @@ export default class Controller {
 			this.saves.save(),
 			this.modPacks.save(),
 			this.roles.save(),
+		const errors = results.flatMap(result => (result.status === "rejected" ? [result.reason] : []));
+		for (const err of errors) {
+			this.logger.error(`Unexpected error during saveData:\n${err.stack}`);
+		}
+		this._saveError = errors[0];
 			this.users.records.save(),
 			this.hooks.save.invoke(),
 			this.notes.save(),

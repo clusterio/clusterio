@@ -75,7 +75,8 @@ function setupStartable(t1: Test, fields: Record<string, unknown> = {}, plugins:
 			...fields,
 		},
 	});
-	const { controller } = made;
+	const { controller, config } = made;
+	config.filepath = path.join(made.dir, "config-controller.json");
 	const controllerListen = controller.listen;
 	const listens: [number, string][] = [];
 	t1.intercept(controller, "listen", {
@@ -616,7 +617,26 @@ t.test("Controller", async t1 => {
 
 	t1.test("stop()", async t2 => {
 		t2.test("waits for a stop in progress", async t3 => {
+	t1.test("start() throws the startup error when stopping fails too", async t2 => {
+		const { controller, log } = setup(t2);
+		t2.intercept(controller, "_startInternal", { value: async () => { throw new Error("startup"); } });
+		interceptCalls(t2, controller.wsServer, "stop").error = new Error("stopping");
+		await t2.rejects(controller.start({}), new Error("startup"));
+		t2.equal(controller._state, "stopped");
+		t2.match(log.messages("error"), [/^Unexpected error while stopping controller:\nError: stopping/]);
+	});
+
 			const { controller, finishStop } = setupRunningController(t3);
+		t2.test("ends waiting stops and throws when stopping fails", async t3 => {
+			const { controller } = setup(t3);
+			controller._state = "running";
+			interceptCalls(t3, controller.wsServer, "stop").error = new Error("stopping");
+			const first = controller.stop();
+			const second = controller.stop();
+			await t3.rejects(first, new Error("stopping"));
+			await second;
+			t3.equal(controller._state, "stopped");
+		});
 			const order: string[] = [];
 			const first = controller.stop().then(() => order.push("first"));
 			const second = controller.stop().then(() => order.push("second"));
@@ -663,6 +683,34 @@ t.test("Controller", async t1 => {
 		});
 		t2.test("sets the exit code when restarting", async t3 => {
 			keepExitCode(t3);
+		t2.test("saves the data and throws the first error when steps fail", async t3 => {
+			const { controller, config, log, dir } = setup(t3);
+			config.filepath = path.join(dir, "config.json");
+			config.set("controller.name", "Saved");
+			controller._state = "running";
+			controller.clusterLogIndex = new lib.LogIndex(dir, {} as any);
+			interceptCalls(t3, controller.clusterLogIndex, "save").error = new Error("index");
+			interceptCalls(t3, controller.wsServer, "stop").error = noStack();
+			await t3.rejects(controller._stopInternal(), new Error("index"));
+			t3.equal((await readJson(path.join(dir, "config.json")))["controller.name"], "Saved");
+			t3.match(log.messages("error"), [
+				/^Unexpected error while stopping controller:\nError: index/,
+				"Unexpected error while stopping controller:\nno stack",
+			]);
+		});
+		t2.test("throws an error saving data after every other save has finished", async t3 => {
+			const { controller, log } = setup(t3);
+			controller._state = "running";
+			interceptCalls(t3, controller.config, "save").error = new Error("disk full");
+			let saved = false;
+			controller.hooks.save.attach("test", async () => {
+				await settle();
+				saved = true;
+			});
+			await t3.rejects(controller._stopInternal(), new Error("disk full"));
+			t3.equal(saved, true);
+			t3.match(log.messages("error"), [/^Unexpected error during saveData:\nError: disk full/]);
+		});
 			const { controller, log } = setup(t3);
 			controller._state = "running";
 			controller.shouldRestart = true;
