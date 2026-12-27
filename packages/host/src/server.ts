@@ -1670,15 +1670,10 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 */
 	async sendRcon(message: string, expectEmpty?: boolean) {
 		this._check(["running", "stopping"]);
-		if (!this._rconReady) {
-			// Rejects with the reason the server gave for exiting, if there was one.
-			await this.waitForRcon();
-		}
-		if (!this._rconClient) {
-			throw new Error("RCON connection lost");
-		}
+		// Rejects with the reason the server gave for exiting, if there was one.
+		await this.waitForRcon();
 
-		let response = await this._rconClient.send(message);
+		let response = await this._rconClient!.send(message);
 		if (expectEmpty && response !== "") {
 			throw new Error(`Expected empty response but got "${response}"`);
 		}
