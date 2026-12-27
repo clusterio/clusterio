@@ -621,5 +621,14 @@ t.test("ModStore", async t1 => {
 				new lib.NotFoundError("Fetch: https://mods.factorio.com/api/mods/a/full returned 404 Not Found"),
 			);
 		});
+		t2.test("does not take a server error for a mod named 404 as not found", async t3 => {
+			mockFetch(t3, () => new Response("", { status: 500, statusText: "Internal Server Error" }));
+			const error = await ModStore.fetchModReleases("error-404").catch(err => err);
+			t3.equal(
+				error.message,
+				"Fetch: https://mods.factorio.com/api/mods/error-404/full returned 500 Internal Server Error",
+			);
+			t3.notOk(error instanceof lib.NotFoundError);
+		});
 	});
 });
