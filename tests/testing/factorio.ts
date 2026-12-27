@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import { _listFactorioVersions } from "../../packages/host/dist/node/src/server.js";
+import { listFactorioVersions } from "../../packages/host/dist/node/src/factorio_install.js";
 
 export const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 
@@ -20,7 +20,7 @@ async function findFactorioDir() {
 
 async function findLatestVersion(directory: string) {
 	try {
-		const { versions } = await _listFactorioVersions(directory);
+		const { versions } = await listFactorioVersions(directory);
 		return [...versions.values()].sort((a, b) => lib.integerFullVersion(b) - lib.integerFullVersion(a))[0];
 	} catch (err: any) {
 		if (err.code !== "ENOENT") {
