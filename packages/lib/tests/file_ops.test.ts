@@ -173,14 +173,14 @@ t.test("checkFilename()", async t1 => {
 	});
 	t1.test("rejects reserved characters", async t2 => {
 		for (const char of "<>:\"\\/|?*\x00\r\n\t\x1f") {
-			check(t2, char, "cannot contain <>:\"\\/|=* or control characters");
-			check(t2, `a${char}b`, "cannot contain <>:\"\\/|=* or control characters");
+			check(t2, char, "cannot contain <>:\"\\/|?* or control characters");
+			check(t2, `a${char}b`, "cannot contain <>:\"\\/|?* or control characters");
 		}
 	});
 	t1.test("rejects reserved characters on every call", async t2 => {
 		// A global regex keeps lastIndex between test() calls
 		for (let i = 0; i < 3; i++) {
-			check(t2, "ab/", "cannot contain <>:\"\\/|=* or control characters");
+			check(t2, "ab/", "cannot contain <>:\"\\/|?* or control characters");
 		}
 	});
 	t1.test("rejects . and ..", async t2 => {

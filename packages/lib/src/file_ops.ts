@@ -114,6 +114,7 @@ export async function atomicOverwriteFile(
 ) {
 	let { dir, name, ext } = path.parse(file);
 	let temporary = path.join(dir, `${name}.${crypto.randomBytes(8).toString("hex")}.tmp${ext}`);
+	const write = () => fs.writeFile(temporary, data, { ...options, flag: "wx", flush: true });
 	try {
 		try {
 			await write();
@@ -164,7 +165,7 @@ export function checkFilename(name: string) {
 	}
 
 	if (badChars.test(name)) {
-		throw new Error('cannot contain <>:"\\/|=* or control characters');
+		throw new Error('cannot contain <>:"\\/|?* or control characters');
 	}
 
 	if (badNames.includes(name)) {
