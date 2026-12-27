@@ -1,6 +1,6 @@
 -- Library for serializing items in Factorio
 -- Based on code from playerManager and trainTeleports
-local compat = require("modules/clusterio/compat")
+local compat = require("compat")
 local serialize = {}
 
 -- 0.17 compatibility
