@@ -320,6 +320,14 @@ t.test("components/ModsPage", async t1 => {
 			await sort("Name");
 			t3.strictSame(names(), ["bank", "farm", "zoo"]);
 		});
+		t2.test("keeps sorting descending on the next page", async t3 => {
+			const { dialog, names, sort } = await setupSearch(t3, makeMany(20));
+			await sort("Name");
+			t3.equal(names()[0], "mod20");
+			fireEvent.click(dialog.getByRole("listitem", { name: "2" }));
+			await settlePage();
+			t3.equal(names()[0], "mod10");
+		});
 		t2.test("filters by name and title from the first page", async t3 => {
 			const { dialog, names } = await setupSearch(t3, [...portalMods, ...makeMany(20)]);
 			fireEvent.click(dialog.getByRole("listitem", { name: "2" }));
