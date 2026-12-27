@@ -1278,6 +1278,7 @@ export default function ModPackViewPage() {
 	let locale: Map<any, any> = useExportedAsset(modPack, "locale");
 	let [changes, setChanges] = useState<ModChange[]>([]);
 	let syncTimeout = useRef<ReturnType<typeof setTimeout>|undefined>();
+	const unsyncedFields = useRef<FieldData[]>([]);
 	// Deferred syncs must see changes made after they were scheduled
 	const syncPackRef = useRef(syncPack);
 	syncPackRef.current = syncPack;
@@ -1318,15 +1319,18 @@ export default function ModPackViewPage() {
 		});
 	}, []);
 
-	function syncPack(fields: FieldData[]) {
-		for (let field of fields) {
+	/** Turn edited fields into changes, returns the changes added */
+	function syncPack() {
+		clearTimeout(syncTimeout.current);
+		const newChanges: ModChange[] = [];
+		for (let field of unsyncedFields.current) {
 			if (!field.touched || field.validating || field.errors?.length) {
 				continue;
 			}
 			if (["name", "description", "factorioVersion"].includes(field.name[0])) {
 				const name = field.name[0] as "name" | "description" | "factorioVersion";
 				if (modifiedModPack![name] !== field.value) {
-					pushChange({ type: name, value: field.value });
+					newChanges.push({ type: name, value: field.value });
 				}
 			} else if (["startup", "runtime-global", "runtime-per-user"].includes(field.name[0])) {
 				let [scope, settingName]: ["startup"|"runtime-global"|"runtime-per-user", string] = field.name;
@@ -1341,10 +1345,20 @@ export default function ModPackViewPage() {
 					}
 				}
 				if (modifiedModPack!.settings[scope].get(settingName)?.value !== value) {
-					pushChange({ type: "settings.set", scope, name: settingName, value: { value }});
+					newChanges.push({ type: "settings.set", scope, name: settingName, value: { value }});
 				}
 			}
 		}
+		unsyncedFields.current = [];
+		newChanges.forEach(pushChange);
+		return newChanges;
+	}
+
+	function discardChanges() {
+		clearTimeout(syncTimeout.current);
+		unsyncedFields.current = [];
+		form.resetFields();
+		setChanges([]);
 	}
 
 	let nav = [{ name: "Mods", path: "/mods" }, { name: "Mod Packs" }, { name: modPack?.name ?? String(modPackId) }];
@@ -1378,11 +1392,12 @@ export default function ModPackViewPage() {
 			form={form}
 			onFieldsChange={(changedFields, allFields) => {
 				clearTimeout(syncTimeout.current);
+				unsyncedFields.current = allFields;
 				if (typeof changedFields[0].value === "boolean") {
-					syncPack(allFields);
+					syncPack();
 				} else {
 					// Defer sync if this is not a checkbox to make the UI responsive.
-					syncTimeout.current = setTimeout(() => syncPackRef.current(allFields), 500);
+					syncTimeout.current = setTimeout(() => syncPackRef.current(), 500);
 				}
 			}}
 			// Mod settings get their value on each field instead, the form only applies initialValues when it is
@@ -1465,22 +1480,16 @@ export default function ModPackViewPage() {
 				<Col flex="0 0 auto" style={{ marginLeft: "auto" }}>
 					<Space>
 						<Button
-							onClick={() => {
-								clearTimeout(syncTimeout.current);
-								form.resetFields();
-								setChanges([]);
-							}}
+							onClick={discardChanges}
 						>Revert</Button>
 						<Button
 							type="primary"
 							onClick={() => {
+								// Include text typed too recently to be in changes
+								const allChanges = [...changes, ...syncPack()];
 								control.send(
-									new lib.ModPackUpdateRequest(modifiedModPack)
-								).then(() => {
-									clearTimeout(syncTimeout.current);
-									form.resetFields();
-									setChanges([]);
-								}).catch(notifyErrorHandler("Error applying changes"));
+									new lib.ModPackUpdateRequest(applyModPackChanges(modPack, allChanges))
+								).then(discardChanges).catch(notifyErrorHandler("Error applying changes"));
 							}}
 						>Apply</Button>
 					</Space>

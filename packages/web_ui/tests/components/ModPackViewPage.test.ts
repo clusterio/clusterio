@@ -158,16 +158,28 @@ t.test("components/ModPackViewPage", async t1 => {
 			t3.equal(unsaved(), false);
 			t3.ok(getByDisplayValue("Rails"));
 		});
-		t2.test("drop text typed just before applying", async t3 => {
+		t2.test("include text typed just before applying", async t3 => {
 			const { apply, getByDisplayValue, sync, unsaved } = await setupText(t3, {
 				pack: { mods: [modRecord("rail")] },
 			});
 			await action("rail", "remove");
 			await type(getByDisplayValue("Rails"), "Tracks");
-			t3.equal((await apply()).name, "Rails");
+			const pack = await apply();
+			t3.equal(pack.name, "Tracks");
+			t3.strictSame(modsOf(pack), {});
 			await sync();
 			t3.equal(unsaved(), false);
-			t3.ok(getByDisplayValue("Rails"));
+		});
+		t2.test("keep text typed just before applying when it fails", async t3 => {
+			captureConsole(t3);
+			const { apply, getByDisplayValue, sendTo } = await setupText(t3, { pack: { mods: [modRecord("rail")] } });
+			sendTo.reply(lib.ModPackUpdateRequest, () => { throw new Error("Oops"); });
+			await action("rail", "remove");
+			await type(getByDisplayValue("Rails"), "Tracks");
+			await apply();
+			t3.ok(getByDisplayValue("Tracks"));
+			sendTo.reply(lib.ModPackUpdateRequest, undefined);
+			t3.equal((await apply()).name, "Tracks");
 		});
 		t2.test("change the mods that are part of the game with the version", async t3 => {
 			const { apply, getByRole, getByPlaceholderText } = await setupPack(t3, { pack: { version: "2.1" } });
