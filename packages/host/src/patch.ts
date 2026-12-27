@@ -213,6 +213,13 @@ export class PatchInfo {
 		zip: lib.ZipArchive,
 		root: string,
 	) {
+		if (json.version > PatchInfo.currentVersion) {
+			throw new Error(
+				`Save patch version ${json.version} is newer than the patch version this ` +
+				`version of Clusterio supports (${PatchInfo.currentVersion})`
+			);
+		}
+
 		if (json.version === undefined) {
 			interface ScenarioInfoV0 {
 				name: string;
@@ -480,12 +487,6 @@ export async function patch(logger: lib.Logger, savePath: string, modules: SaveM
 		const patchInfoContent = await zip.readFile(rootPath("clusterio.json"));
 		if (patchInfoContent !== null) {
 			patchInfo = await PatchInfo.fromSave(logger, JSON.parse(patchInfoContent.toString("utf8")), zip, root);
-			if (patchInfo.version > PatchInfo.currentVersion) {
-				throw new Error(
-					`Save patch version ${patchInfo.version} is newer than the patch version this ` +
-					`version of Clusterio can load (${PatchInfo.currentVersion})`
-				);
-			}
 
 			// Unpatching put the original control.lua back in place of scenario.lua
 			const scenarioRequired = [...patchInfo.scenario.load, ...patchInfo.scenario.require].includes("scenario");
@@ -564,12 +565,6 @@ export async function unpatch(logger: lib.Logger, savePath: string) {
 			return false;
 		}
 		const patchInfo = await PatchInfo.fromSave(logger, JSON.parse(patchInfoContent.toString("utf8")), zip, root);
-		if (patchInfo.version > PatchInfo.currentVersion) {
-			throw new Error(
-				`Save patch version ${patchInfo.version} is newer than the patch version this ` +
-				`version of Clusterio can unpatch (${PatchInfo.currentVersion})`
-			);
-		}
 		if (patchInfo.version !== 0 && !patchInfo.modules.length) {
 			return false;
 		}

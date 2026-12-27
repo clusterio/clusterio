@@ -468,12 +468,10 @@ t.test("patch()", async t1 => {
 		await t2.rejects(patch(nullLogger(), savePath, []), missingControl);
 	});
 	t1.test("throws on a newer patch version", async t2 => {
-		const scenario = new lib.ModuleInfo("freeplay", "2.0.29", [], ["scenario"]);
-		const savePath = await freeplaySave(t2.testdir(), [
-			["world/clusterio.json", JSON.stringify({ ...new PatchInfo(1, scenario, []).toJSON(), version: 2 })],
-		]);
+		// Only the version is known to be there in a newer format
+		const savePath = await freeplaySave(t2.testdir(), [["world/clusterio.json", JSON.stringify({ version: 2 })]]);
 		await t2.rejects(patch(nullLogger(), savePath, []), new Error(
-			"Save patch version 2 is newer than the patch version this version of Clusterio can load (1)"
+			"Save patch version 2 is newer than the patch version this version of Clusterio supports (1)"
 		));
 	});
 	t1.test("throws on unsatisfiable dependencies and leaves the save as is", async t2 => {
@@ -548,12 +546,10 @@ t.test("unpatch()", async t1 => {
 		t2.equal(files.get("world/control.lua"), generateLoader(new PatchInfo(3, scenario, [])));
 	});
 	t1.test("throws on a newer patch version", async t2 => {
-		const scenario = new lib.ModuleInfo("freeplay", "2.0.29", [], ["scenario"]);
-		const savePath = await freeplaySave(t2.testdir(), [
-			["world/clusterio.json", JSON.stringify({ ...new PatchInfo(1, scenario, []).toJSON(), version: 2 })],
-		]);
+		// Only the version is known to be there in a newer format
+		const savePath = await freeplaySave(t2.testdir(), [["world/clusterio.json", JSON.stringify({ version: 2 })]]);
 		await t2.rejects(unpatch(nullLogger(), savePath), new Error(
-			"Save patch version 2 is newer than the patch version this version of Clusterio can unpatch (1)"
+			"Save patch version 2 is newer than the patch version this version of Clusterio supports (1)"
 		));
 	});
 });
