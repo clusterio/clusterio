@@ -477,7 +477,7 @@ function parseSearchTerm(
 			pos += 1;
 			identifier = identifier.toLowerCase();
 			if (!Object.prototype.hasOwnProperty.call(attributes, identifier)) {
-				issues.push(`Unregonized attribute "${identifier}", use quotes to escape colons`);
+				issues.push(`Unrecognized attribute "${identifier}", use quotes to escape colons`);
 			} else if (attributes[identifier] === "word") {
 				let value: ParsedWord;
 				([pos, value] = parseSearchWord(pos, input));

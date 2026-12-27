@@ -571,15 +571,15 @@ t.test("parseSearchString()", async t1 => {
 	t1.test("reports unrecognised attributes", async t2 => {
 		t2.strictSame(parse("author:Me"), {
 			terms: [word("Me")],
-			issues: ['Unregonized attribute "author", use quotes to escape colons'],
+			issues: ['Unrecognized attribute "author", use quotes to escape colons'],
 		});
 		t2.strictSame(parse("constructor:value"), {
 			terms: [word("value")],
-			issues: ['Unregonized attribute "constructor", use quotes to escape colons'],
+			issues: ['Unrecognized attribute "constructor", use quotes to escape colons'],
 		});
 		t2.strictSame(parse(":value"), {
 			terms: [word("value")],
-			issues: ['Unregonized attribute "", use quotes to escape colons'],
+			issues: ['Unrecognized attribute "", use quotes to escape colons'],
 		});
 	});
 	t1.test("throws on a bad attribute format", async t2 => {
