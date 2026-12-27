@@ -649,7 +649,9 @@ async function promptMissingArgs(args) {
 		} else {
 			try {
 				let result = await fetch("https://api.ipify.org/");
-				myIp = await result.text();
+				if (result.ok) {
+					myIp = await result.text();
+				}
 			} catch (err) { /* ignore */ }
 		}
 		answers.publicAddress ??= await input({

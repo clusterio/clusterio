@@ -504,6 +504,11 @@ t.test("main()", async t1 => {
 			const args = omit(hostArgs, "--public-address");
 			await create.main([...rootFlag, ...args]);
 			t3.equal(asked["input Public DNS/IP address of this server"].default, "localhost");
+
+			fetch.error = undefined;
+			fetch.queue(new Response("Too many requests", { status: 429 }));
+			await create.main([...rootFlag, ...args]);
+			t3.equal(asked["input Public DNS/IP address of this server"].default, "localhost");
 		});
 
 		t2.test("asks for a Factorio path when providing it manually", async t3 => {
@@ -576,11 +581,6 @@ t.test("main()", async t1 => {
 				},
 			});
 			t3.ok(commands().includes(`${bin("clusterioctl")} config set ctl.controller_token token-456`));
-		});
-	});
-
-	t1.test("plugin-template", async t2 => {
-		t2.test("writes the templates given", async t3 => {
 			t3.equal(
 				asked["input Controller URL"].validate!("example.com"),
 				"Controller URL must be a URL like https://example.com/",
@@ -604,6 +604,11 @@ t.test("main()", async t1 => {
 				constructor: create.InstallError, message: "Controller URL must start with http:// or https://",
 			});
 			t3.strictSame(commands(), []);
+		});
+	});
+
+	t1.test("plugin-template", async t2 => {
+		t2.test("writes the templates given", async t3 => {
 			const { commands, dir, output } = await run(t3, [
 				"--plugin-template", "controller", "--plugin-name", "given",
 			], { files: {} });
