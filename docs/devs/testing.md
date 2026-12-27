@@ -264,6 +264,8 @@ Import it before React, antd or a component, as they check for a DOM when they l
 - `setupWebPlugin(t, { plugin, entrypoint, ...options })` loads a plugin's web entrypoint into the control from `setupControl`.
   Pass what it returns as the `control` option of `setupPage` to render `page(path)`, a component from `loginForms`, `inputComponents` or `extensionComponents`, or a core page the plugin adds to.
 - `mockDefaultModPack(t, sendTo, { locale, metadata })` answers with a default mod pack and serves its export, for item names and icons.
+- `openMenu(button)` opens an antd dropdown and returns the queries for its menu.
+- `makeInstance`, `makeHost`, `makeSave` and `makeSystemInfo` build the details the controller sends from the fields that matter to the test.
 - `settlePage()` waits for responses and the updates they cause.
 - `chooseOption(select, option)` picks an option in an antd select, `tableRows(table?)` reads the cell text of an antd table and `waitForNotifications(count?)` waits for notifications and returns their text.
 - `mockStyleSheets(t)` adds what jsdom lacks for the icons of exported prototypes, `rules()` reads their styles.

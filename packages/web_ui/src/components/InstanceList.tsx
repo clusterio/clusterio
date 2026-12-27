@@ -16,6 +16,7 @@ import InstanceControlButton, { InstanceControlButtonPermissions } from "./Insta
 import * as lib from "@clusterio/lib";
 import Link from "./Link";
 import { instanceModPack, instancePublicAddress } from "../util/instance";
+import copyText from "../util/copyText";
 import useTableQueryState from "../util/useTableQueryState";
 import useColumnSearch from "../util/useColumnSearch";
 import useRowNavigation from "../util/useRowNavigation";
@@ -39,7 +40,7 @@ export default function InstanceList(props: InstanceListProps) {
 	const onlineCounts = React.useMemo(() => {
 		const counts = new Map<number, number>();
 		for (const user of users.values()) {
-			for (const instanceId of user.instances ?? []) {
+			for (const instanceId of user.instances) {
 				counts.set(instanceId, (counts.get(instanceId) ?? 0) + 1);
 			}
 		}
@@ -117,10 +118,11 @@ export default function InstanceList(props: InstanceListProps) {
 					<Button
 						type="text"
 						icon={<CopyOutlined />}
-						onClick={(e) => {
+						onClick={async e => {
 							e.stopPropagation();
-							navigator.clipboard.writeText(publicAddress ?? "");
-							message.success("Copied public address!");
+							if (await copyText(publicAddress)) {
+								message.success("Copied public address!");
+							}
 						}}
 					/>
 				</> : "";

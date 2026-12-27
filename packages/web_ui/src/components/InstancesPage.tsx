@@ -225,6 +225,7 @@ export function CreateInstanceModal(props: {
 	>
 		<Form
 			form={form}
+			clearOnDestroy
 			initialValues={{
 				host: "null", instanceClone: -1, saveMode: "none", startAfter: false,
 				template: null, asTemplate: false, linkSource: true, ...props.initial,

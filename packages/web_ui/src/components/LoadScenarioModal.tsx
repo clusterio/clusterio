@@ -19,7 +19,7 @@ export default function LoadScenarioModal(props: LoadScenarioModalProps) {
 	function loadScenario() {
 		let values = form.getFieldsValue();
 		let scenario = values.scenario || "base/freeplay";
-		let seed = values.seed === undefined ? undefined : Number.parseInt(values.seed, 10);
+		let seed = values.seed ? Number.parseInt(values.seed, 10) : undefined;
 		let mapGenSettings;
 		let mapSettings;
 		if (values.exchangeString && values.exchangeString.trim()) {
@@ -67,7 +67,7 @@ export default function LoadScenarioModal(props: LoadScenarioModalProps) {
 	}
 
 	function convertExchangeString() {
-		let exchangeString = form.getFieldValue("exchangeString");
+		let exchangeString = form.getFieldValue("exchangeString") ?? "";
 		let result;
 		try {
 			result = lib.readMapExchangeString(exchangeString);
