@@ -7,7 +7,7 @@ return function(no_early_return)
 		return player_sync
 	end
 
-	-- migrate: inventory_sync was renamed to player_sync in 2.0.0-alpha.28
+	-- migrate: inventory_sync was renamed to player_sync in 2.0.0
 	if not player_sync and compat.script_data.inventory_sync then
 		player_sync = compat.script_data.inventory_sync
 		compat.script_data.inventory_sync = nil

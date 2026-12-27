@@ -18,11 +18,10 @@ Substitute clusteriocontroller with clusteriohost or clusterioctl if this is a d
 
 ## Upgrading from inventory_sync
 
-This plugin was called inventory_sync before 2.0.0-alpha.28.
+This plugin was called inventory_sync before 2.0.0.
 Remove the old package and install the new one in its place:
 
     npm uninstall @clusterio/plugin-inventory_sync
-    npm install @clusterio/plugin-player_sync
     npx clusteriocontroller plugin remove inventory_sync
     npx clusteriocontroller plugin install @clusterio/plugin-player_sync
 
