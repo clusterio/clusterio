@@ -113,7 +113,7 @@ Along with the following events emitted when transition between states:
 Invalidation or closure rejects pending requests with `SessionLost`.
 Plugins must handle lost sessions, stale state, and application retries where required; see [connection handling](writing-plugins.md#handling-connection-events) for the plugin hooks and queueing behavior.
 
-![Conector States](../assets/connector_states.svg)
+![Connector States](../assets/connector_states.svg)
 
 
 ### WsClientConnector
@@ -183,7 +183,7 @@ A host that is revoked while connected is disconnected, is rejected when it trie
 
 #### `registerControl`
 
-Control handshake for enstablishing a new connection session.
+Control handshake for establishing a new connection session.
 
 - `token: string` - Authentication token.
 - `version: string` - The protocol version of the control, e.g. "2.0.0".
@@ -222,7 +222,7 @@ Sent by the controller to signal the connection has been established with a new 
 
 ### Heartbeat message
 
-Once connected as indicated by the `ready` and `continue` messages both sides of the connection starts sending heartbeats at the inverval given in the `ready` and `continue` messages.
+Once connected as indicated by the `ready` and `continue` messages both sides of the connection starts sending heartbeats at the interval given in the `ready` and `continue` messages.
 The heartbeat should contain the `seq` of the last received message, and receiving a heartbeat with a given sequence number means that the other party of the link has received all messages up to that seq number.
 
 

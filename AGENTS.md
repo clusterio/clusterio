@@ -7,7 +7,7 @@ For PR reviews, follow the [review guide](docs/devs/pr-review-guide.md), includi
 Use the detailed guides for the affected area:
 
 - [Communication and routing](docs/devs/communication.md), [wire protocol](docs/devs/protocol.md), and [configuration](docs/devs/config-system.md).
-- [Plugins](docs/devs/writing-plugins.md), [plugin migration](docs/devs/plugin-migration-to-2.0.md), and [Factorio/Lua](docs/devs/developing-for-clusterio.md).
+- [Plugins](docs/devs/writing-plugins.md), plugin migration to [2.0](docs/devs/plugin-migration-to-2.0.md) and [2.1](docs/devs/plugin-migration-to-2.1.md), and [Factorio/Lua](docs/devs/developing-for-clusterio.md).
 - [Compatibility policies](docs/devs/decisions.md) and [releases](docs/devs/release-workflow.md).
 
 

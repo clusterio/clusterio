@@ -23,7 +23,7 @@ Run `node packages/lib/dist/node/build_mod.js --source-dir tests/manual/test_mod
 
 ## Test handling of bad setting values
 
-1.  Create a ModPack with missmatched values with `node tests/manual/test_settings_mod_pack.js` and import it.
+1.  Create a ModPack with mismatched values with `node tests/manual/test_settings_mod_pack.js` and import it.
 2.  Run a data export on an instance with the mod pack assigned, the values will get coerced to the correct types.
 3.  Use ctl to set the settings back to their wrong values:
 

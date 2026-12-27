@@ -48,8 +48,8 @@ Discovery starts with the root package's `dependencies`, not `devDependencies`, 
 It does not search arbitrary nested dependency trees for plugins.
 For tooling that needs the same discovery behavior, reuse [loadPluginList](../../packages/lib/src/load_plugin_list.ts) rather than maintaining another package scanner.
 
-A possible workflow for developing plugins is to place the plugin in a sub-directory of where clusterio has been installed, and rely on Node.js searching up the folder heirarchy for it to find `@clusterio/lib`.
-After creating a directory for your plugin, the boilerplate can be generated automaticlly from a set of tempaltes using `npm exec @clusterio/create -y -- --plugin-template` after which you will be asked which areas your plugin will interact with and your plugin's name.
+A possible workflow for developing plugins is to place the plugin in a sub-directory of where clusterio has been installed, and rely on Node.js searching up the folder hierarchy for it to find `@clusterio/lib`.
+After creating a directory for your plugin, the boilerplate can be generated automatically from a set of templates using `npm exec @clusterio/create -y -- --plugin-template` after which you will be asked which areas your plugin will interact with and your plugin's name.
 To add it to `plugin-list.json` so that it gets loaded use the `plugin add <path>` sub-command to either clusteriocontroller, clusteriohost or clusterioctl.
 Note that it's important that the path starts with ./ or ../ (use .\ or ..\ on Windows).
 
@@ -110,7 +110,7 @@ The following properties are recognized:
 
 **instanceEntrypoint**:
     Path to a Node.js module relative to the plugin directory which exports the instance entrypoint function for this plugin.
-    This is an optional paramater.
+    This is an optional parameter.
     A plugin may have code only for instances but it must still be loaded on the controller in order for it to be possible to load it on an instance.
 
 **instanceConfigFields**:
@@ -134,7 +134,7 @@ The following properties are recognized:
 
 **ctlEntrypoint**:
     Path to a Node.js module relative to the plugin directory which exports the clusterioctl entrypoint function for this plugin.
-    This is an optional paramater.
+    This is an optional parameter.
     A plugin can be made that only runs on the clusterioctl side.
 
 **ctlConfigFields**:
@@ -267,14 +267,14 @@ These levels have roughly the following meanings:
 
 - fatal: Unrecoverable error that prevents continuing execution of the Node.js process.
   Note that Plugins shouldn't have fatal errors.
-- error: An unexpected error condition occured, usually an exception thrown when it wasn't expected.
+- error: An unexpected error condition occurred, usually an exception thrown when it wasn't expected.
   Should be investigated and fixed.
 - warn: An potential error was detected, but operation continued gracefully.
-  These may indicate that something is running sub-optimally, or is not working as intedend.
+  These may indicate that something is running sub-optimally, or is not working as intended.
 - audit: Record of actions performed by users of the cluster.
   This is usually emitted in response to management requests by a control link.
 - info: A general log message.
-  May indicae a status or operation completed.
+  May indicate a status or operation completed.
   This should not be emitted by periodic tasks that run often.
 - verbose: A verbose log message which might be useful when investigating issues, does not show by default.
   Note that logging messages is not a cheap operation even when the messages do not show up and spammy logging should be avoided for the verbose level.
@@ -290,7 +290,7 @@ try {
 }
 ```
 
-For plugin hooks expections thrown are automatically catched and logged, but for event handlers registered on EventEmitters it's critical that exceptions are catched and handled appropriately.
+For plugin hooks exceptions thrown are automatically caught and logged, but for event handlers registered on EventEmitters it's critical that exceptions are caught and handled appropriately.
 
 
 ## Plugin Configuration
@@ -503,7 +503,7 @@ Because data into Factorio is streamed at a rate of 3-6 kB/s by default, it is r
 You can have lua code injected into the game via the module system and call that from RCON to avoid having to send code through the commands.
 
 For getting data out from Factorio there's both RCON and the `send_json` API of the Clusterio module.
-Returning data via RCON is prefered if the action is initiated from the Node.js side.
+Returning data via RCON is preferred if the action is initiated from the Node.js side.
 The `send_json` API allows sending JSON payloads on channels that plugins can listen to.
 From a plugin you listen for an event named `ipc-channel_name` in order to get data sent by `send_json`.
 For example in the plugin code:
@@ -532,7 +532,7 @@ local clusterio_api = require("modules/clusterio/api")
 clusterio_api.send_json("my_plugin_foo", { data = 123 })
 ```
 
-For convience a helper function is exposed on server specifically for handling IPC events.
+For convenience a helper function is exposed on server specifically for handling IPC events.
 
 ```js
 export default async function(context) {
@@ -798,7 +798,7 @@ I.e. the result of `fromJSON(JSON.parse(JSON.stringify(instance)))` should be a 
 
 #### static Response
 
-Optional [JSON sterilisable class](/docs/devs/json-serialisable-classes.md) that specifies the response to the request.
+Optional [JSON serialisable class](/docs/devs/json-serialisable-classes.md) that specifies the response to the request.
 Required properties are `jsonSchema` and `fromJSON`.
 
 Test JSON round trips, invalid payloads, allowed source/destination types, and authorization failures when changing messages.
@@ -909,12 +909,12 @@ A subclass that is not registered is received as its closest registered parent c
 
 ### Handling connection events
 
-There are a few connection related events that plugins neeed to repsond to in order to avoid data loss and connection problems.
+There are a few connection related events that plugins need to respond to in order to avoid data loss and connection problems.
 The most important is the prepare disconnect for the link between controller and host.
 This is signaled to controller plugins via the `prepareHostDisconnect` hook and to instance plugins via the `prepareControllerDisconnect` hook.
 
 After the prepare disconnect the connection will be closed, which will result in pending requests and events being dropped.
-Plugins must respond to the prepare disconnect by stopping any processess it does that send events or requests over the link in question.
+Plugins must respond to the prepare disconnect by stopping any processes that send events or requests over the link in question.
 This can be accomplished either through listening for the prepare disconnect hook, or by checking the `connected` property of the `HostConnection` class and `Host` class on the controller and host respectively.
 For example, an instance plugin can avoid starting a request while the host is disconnected or preparing to disconnect:
 
@@ -935,7 +935,7 @@ Successful resumption replays unacknowledged buffered messages; expiry, invalida
 This is not an application-level exactly-once guarantee; stateful plugins need their own recovery and duplicate-handling strategy.
 However while in the dropped state any requests and events sent gets queued up in memory until the connection is either re-established or the session times out.
 This means that if your plugin sends a lot of events or requests, they can end up being queued up in a buffer and sent out all at once the connection is re-estabished.
-To avoid this you should be throtteling and/or stopping your requests/events after `drop` has been raised, and continue back as normal when `resume` is raised.
+To avoid this you should be throttling and/or stopping your requests/events after `drop` has been raised, and continue back as normal when `resume` is raised.
 
 On the host, `connect` is raised before the controller has sent the host its assigned instances and user lists.
 Host plugins that need those should use the `ready` hook instead.
@@ -1039,7 +1039,7 @@ controller.hooks.metrics.attach(plugin.name, async () => fooRegistry.collect());
 
 ## Adding Custom Commands to clusterioctl
 
-The ctl entrypoint for plugins allows you to extend clustectl with your own commands.
+The ctl entrypoint for plugins allows you to extend clusterioctl with your own commands.
 The creation of custom commands typically starts with defining a command tree for the plugin:
 
 ```js
