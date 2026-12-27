@@ -280,7 +280,7 @@ hostPluginCommands.add(new lib.Command({
 	definition: ["install <host> <plugin>", "Install a plugin on a host", (yargs) => {
 		yargs.positional("host", { describe: "Host to install on", type: "string" });
 		yargs.positional("plugin", { describe: "Plugin to install, optionally as name@version", type: "string" });
-		yargs.option("restart", { alias: "r", type: "boolean", description: "Restart after update" });
+		yargs.option("restart", { alias: "r", type: "boolean", description: "Restart after install" });
 	}],
 	handler: async function(args: { host: string, plugin: string, restart: boolean }, ctl: Ctl) {
 		let hostId = await lib.resolveHost(ctl, args.host);

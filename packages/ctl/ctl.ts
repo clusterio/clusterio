@@ -171,7 +171,7 @@ export function createParser() {
 		})
 		.option("config", {
 			nargs: 1,
-			describe: "config file to get credentails from",
+			describe: "config file to get credentials from",
 			default: "config-ctl.json",
 			defaultDescription: "auto",
 			type: "string",

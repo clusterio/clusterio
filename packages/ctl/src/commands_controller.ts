@@ -181,7 +181,7 @@ controllerPluginCommands.add(new lib.Command({
 controllerPluginCommands.add(new lib.Command({
 	definition: ["install <plugin>", "Install a plugin on the controller", (yargs) => {
 		yargs.positional("plugin", { describe: "Plugin to install, optionally as name@version", type: "string" });
-		yargs.option("restart", { alias: "r", type: "boolean", description: "Restart after update" });
+		yargs.option("restart", { alias: "r", type: "boolean", description: "Restart after install" });
 	}],
 	handler: async function(args: { plugin: string, restart: boolean }, ctl: Ctl) {
 		await ctl.sendTo("controller", new lib.PluginInstallRequest(args.plugin));
