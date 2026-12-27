@@ -1590,9 +1590,9 @@ t.test("POST /api/upload-mod", async t1 => {
 		const response = await post(url, `?filename=${encodeURIComponent("../evil.zip")}`, {
 			"Content-Type": "application/zip", "X-Access-Token": adminToken,
 		}, "x");
-		t2.equal(response.status, 500);
+		t2.equal(response.status, 400);
 		t2.same(await response.json(), {
-			errors: ["Mod name cannot contain <>:\"\\/|=* or control characters"], request_errors: [],
+			request_errors: ["Mod name cannot contain <>:\"\\/|?* or control characters"],
 		});
 		t2.same(await fs.readdir(dir), ["mods"]);
 		t2.same(await fs.readdir(modsDir(dir)), []);
