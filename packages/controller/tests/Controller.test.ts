@@ -821,10 +821,12 @@ t.test("Controller", async t1 => {
 			const { controller, log } = setup(t3);
 			const listPlugins = interceptCalls(t3, controller, "listPlugins").queueError(new Error("unreadable"));
 			await controller.updateSystems();
-			t3.match(log.messages("error"), [/^Unexpected error updating system infos:\nError: unreadable/]);
+			t3.match(log.messages("error"), [
+				/^Unexpected error updating system info of controller:\nError: unreadable/,
+			]);
 			listPlugins.queueError(noStack());
 			await controller.updateSystems();
-			t3.same(log.messages("error")[1], "Unexpected error updating system infos:\nno stack");
+			t3.same(log.messages("error")[1], "Unexpected error updating system info of controller:\nno stack");
 			t3.equal(controller.systems.size, 0);
 		});
 		t2.test("handles a host that fails while the controller info is gathered", async t3 => {
@@ -834,6 +836,8 @@ t.test("Controller", async t1 => {
 			});
 			t3.intercept(controller, "checkRestartRequired", {
 				value: () => new Promise(resolve => { setImmediate(resolve, false); }),
+			const host2Info = await lib.gatherSystemInfo(2 as any, false, false, 0);
+			addHostConnection(t3, controller, 2).sendTo.reply(lib.SystemInfoRequest, host2Info);
 			});
 			t3.intercept(controller, "listPlugins", { value: async () => [] });
 			// The controller process exits on unhandled rejections
@@ -849,7 +853,8 @@ t.test("Controller", async t1 => {
 				},
 			});
 			await controller.updateSystems();
-			t3.match(log.messages("error"), [/^Unexpected error updating system infos:\nError: host gone/]);
+			t3.match(log.messages("error"), [/^Unexpected error updating system info of host 1:\nError: host gone/]);
+			t3.same([...controller.systems.keys()], [2, "controller"], "keeps the info of the others");
 			t3.same(unhandled, []);
 		});
 	});

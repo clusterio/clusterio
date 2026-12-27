@@ -741,20 +741,17 @@ export default class Controller {
 
 	async updateSystems() {
 		try {
-			// Every promise must reach Promise.all before the first await, or an early rejection goes unhandled
-			const requests: Promise<lib.SystemInfo>[] = [this.gatherSystemInfo()];
-			for (let hostConnection of this.wsServer.hostConnections.values()) {
-				if (!hostConnection.connected) {
-					continue;
-				}
-				requests.push(hostConnection.send(new lib.SystemInfoRequest()));
-			}
-			const newMetrics = await Promise.all(requests);
-			for (const metric of newMetrics) {
-				this.systems.set(metric);
-			}
+		const hostConnections = [...this.wsServer.hostConnections.values()].filter(host => host.connected);
+		await Promise.all([
+			this.updateControllerSystem(),
+			...hostConnections.map(host => this.updateHostSystem(host)),
+		]);
+	}
+
+	private async updateControllerSystem() {
+			this.systems.set(await this.gatherSystemInfo());
 		} catch (err: any) {
-			this.logger.error(`Unexpected error updating system infos:\n${err.stack ?? err.message}`);
+			this.logger.error(`Unexpected error updating system info of controller:\n${err.stack ?? err.message}`);
 		}
 	}
 
