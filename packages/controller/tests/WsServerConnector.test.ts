@@ -110,7 +110,7 @@ t.test("WsServerConnector", async t1 => {
 			socket.emit("ping", "a");
 			socket.emit("pong", "b");
 			t3.same(verbose.calls.map(c => c.args[0]), [
-				"Connector | Open", "Connector | Ping (data: a", "Connector | Pong (data: b",
+				"Connector | Open", "Connector | Ping (data: a)", "Connector | Pong (data: b)",
 			]);
 		});
 		t2.test("emits messages received while connected", async t3 => {
