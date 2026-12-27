@@ -190,7 +190,7 @@ t.test("instance create", async t1 => {
 		t2.equal(message.config["instance.name"], "my instance");
 		t2.type(message.config["instance.id"], "number");
 		t2.equal(message.cloneFromId, undefined);
-		t2.strictSame(printed(), []);
+		t2.strictSame(printed(), [`Created instance ID ${message.config["instance.id"]}`]);
 	});
 	t1.test("passes on the options", async t2 => {
 		const { run, sent, accept, printed } = await setupCluster(t2, { format: "json" });

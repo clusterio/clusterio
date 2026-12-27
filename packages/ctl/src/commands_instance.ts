@@ -54,7 +54,8 @@ instanceCommands.add(new lib.Command({
 			instanceConfig.toRemote("controller", fields),
 			args.from
 		));
-		ctl.output.result({ id: instanceConfig.get("instance.id") }, () => {});
+		const id = instanceConfig.get("instance.id");
+		ctl.output.result({ id }, () => print(`Created instance ID ${id}`));
 	},
 }));
 
