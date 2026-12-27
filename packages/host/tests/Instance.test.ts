@@ -326,7 +326,7 @@ t.test("Instance", async t1 => {
 			made.instance.config.set("factorio.enable_whitelist", true);
 			await settle();
 			await settle();
-			t3.same(rcon.commands(), ["/whitelist clear", "/whitelist alice", "/whitelist enable"]);
+			t3.same(rcon.commands(), ["/whitelist clear", "/whitelist add alice", "/whitelist enable"]);
 		});
 		t2.test("logs errors from updating the whitelist", async t3 => {
 			const { instance, server, logs } = setupInstance(t3);

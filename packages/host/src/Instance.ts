@@ -1258,10 +1258,13 @@ end`.replace(/\r?\n/g, " ");
 		}
 
 		if (this.config.get("factorio.sync_whitelist") !== "disabled") {
-			await this.sendRcon("/whitelist clear");
-			for (let player of this._host.whitelist) {
-				await this.sendRcon(`/whitelist ${player}`);
-			}
+			// Clearing the list is not a change to sync to the rest of the cluster
+			await this.server.ignoreWhitelistChanges(async () => {
+				await this.sendRcon("/whitelist clear");
+				for (let player of this._host.whitelist) {
+					await this.sendRcon(`/whitelist add ${player}`);
+				}
+			});
 		}
 
 		if (enable) {

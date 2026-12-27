@@ -1,6 +1,6 @@
 // Factorio Server interface
 import fs from "node:fs/promises";
-import { type FSWatcher, createWriteStream, existsSync, watch as fsWatch, writeFileSync } from "node:fs";
+import { type FSWatcher, createWriteStream, existsSync, readFileSync, watch as fsWatch, writeFileSync } from "node:fs";
 import child_process from "child_process";
 import dgram from "dgram";
 import path from "path";
@@ -831,6 +831,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	// https://forums.factorio.com/viewtopic.php?t=123673
 	_whitelistWatcher: FSWatcher | null = null;
 	_whitelist = new Set<string>();
+	_ignoreWhitelistChanges = false;
 
 	_logger: lib.Logger;
 	_state: FactorioServerState = "new";
@@ -1157,6 +1158,14 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		}
 	}
 
+	_parseWhitelist(content: string): Set<string> {
+		const whitelist = JSON.parse(content);
+		if (!(whitelist instanceof Array) || !whitelist.every(e => typeof e === "string")) {
+			throw new Error("Unexpected whitelist format");
+		}
+		return new Set(whitelist);
+	}
+
 	_watchWhitelist() {
 		if (this._whitelistWatcher !== null) {
 			throw new Error("Whitelist watcher already started");
@@ -1167,6 +1176,16 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		}
 
 		const filePath = this.writePath("server-whitelist.json");
+		// Read before watching, a change in between is then included in the next one instead of missed
+		this._whitelist = new Set();
+		try {
+			this._whitelist = this._parseWhitelist(readFileSync(filePath, "utf8")); // eslint-disable-line node/no-sync
+		} catch (err: any) {
+			if (err.code !== "ENOENT") {
+				this._logger.error(`Unable to read whitelist, treating it as empty:\n${err}`);
+			}
+		}
+
 		try {
 			this._whitelistWatcher = fsWatch(filePath);
 		} catch (err: any) {
@@ -1188,28 +1207,48 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				return;
 			}
 
-			let newWhitelistJson;
+			if (this._ignoreWhitelistChanges) {
+				return;
+			}
+
+			let newWhitelist;
 			try {
-				newWhitelistJson = JSON.parse(await fs.readFile(filePath, "utf8"));
+				newWhitelist = this._parseWhitelist(await fs.readFile(filePath, "utf8"));
 			} catch (err: any) {
-				this._logger.error(`Unable to read whitelist, bidirectional sync will not be available:\n${err}`);
+				this._logger.error(`Unable to read whitelist, this change will not be synced yet:\n${err}`);
 				return;
 			}
 
-			if (!(newWhitelistJson instanceof Array) || !newWhitelistJson.every(e => typeof e === "string")) {
-				// The whitelist must be an array of strings
-				this._logger.error("Unable to read whitelist, bidirectional sync will not be available:" +
-					"Unexpected whitelist format");
-				return;
-			}
-
-			const newWhitelist = new Set(newWhitelistJson);
 			const added = [...newWhitelist.difference(this._whitelist)];
 			const removed = [...this._whitelist.difference(newWhitelist)];
 			this._whitelist = newWhitelist;
 
 			this.emit("whitelist-change", added, removed);
 		});
+	}
+
+	/**
+	 * Change the whitelist without emitting whitelist-change
+	 *
+	 * @param change - Sends the commands changing the whitelist.
+	 */
+	async ignoreWhitelistChanges(change: () => Promise<void>) {
+		this._ignoreWhitelistChanges = true;
+		try {
+			await change();
+		} finally {
+			if (this._whitelistWatcher) {
+				try {
+					// Factorio writes the file before it responds to the commands
+					this._whitelist = this._parseWhitelist(
+						await fs.readFile(this.writePath("server-whitelist.json"), "utf8")
+					);
+				} catch (err: any) {
+					this._logger.error(`Unable to read whitelist after changing it:\n${err}`);
+				}
+			}
+			this._ignoreWhitelistChanges = false;
+		}
 	}
 
 	/** Maximum number of RCON commands transmitted in parallel on the RCON connection  */

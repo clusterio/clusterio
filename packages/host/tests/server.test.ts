@@ -1134,7 +1134,6 @@ t.test("FactorioServer", async t1 => {
 		t2.test("emits the added and removed players on change", async t3 => {
 			const { server, init, write } = whitelistServer(t3);
 			await init();
-			server._whitelist = new Set(["a", "b"]);
 			server._watchWhitelist();
 			const waiter = events.once(server, "whitelist-change");
 			await write(["b", "c", "c"]);
@@ -1153,11 +1152,22 @@ t.test("FactorioServer", async t1 => {
 			t3.throws(() => server._watchWhitelist(), new Error("Whitelist watcher already started"));
 		});
 		t2.test("warns when the file cannot be watched", async t3 => {
-			const { server, warnings } = whitelistServer(t3);
+			const { server, warnings, errors } = whitelistServer(t3);
 			server._watchWhitelist();
 			t3.equal(server._whitelistWatcher, null);
+			t3.same(errors(), []);
 			t3.match(warnings(), [
 				/^Unable to watch whitelist, bidirectional sync will not be available:\nError: ENOENT/,
+			]);
+		});
+		t2.test("starts with an empty whitelist when it cannot be read", async t3 => {
+			const { server, init, errors } = whitelistServer(t3, [1]);
+			await init();
+			server._whitelist = new Set(["old"]);
+			server._watchWhitelist();
+			t3.same([...server._whitelist], []);
+			t3.same(errors(), [
+				"Unable to read whitelist, treating it as empty:\nError: Unexpected whitelist format",
 			]);
 		});
 		t2.test("logs a whitelist that cannot be read", async t3 => {
@@ -1172,12 +1182,38 @@ t.test("FactorioServer", async t1 => {
 				log.records.length = 0;
 			};
 			await fs.writeFile(server.writePath("server-whitelist.json"), "not json");
-			await logged(/^Unable to read whitelist, bidirectional sync will not be available:\nSyntaxError/);
+			await logged(/^Unable to read whitelist, this change will not be synced yet:\nSyntaxError/);
 			await write({ not: "array" });
 			await logged(/Unexpected whitelist format$/);
 			await write([1]);
 			await logged(/Unexpected whitelist format$/);
 			t3.equal(changes, 0);
+		});
+		t2.test("does not emit changes made in ignoreWhitelistChanges()", async t3 => {
+			const { server, init, write, errors } = whitelistServer(t3);
+			await init();
+			server._watchWhitelist();
+			const changes: unknown[][] = [];
+			server.on("whitelist-change", (...args) => { changes.push(args); });
+			await server.ignoreWhitelistChanges(async () => {
+				await write([]);
+				await lib.wait(20);
+				await write(["b", "c"]);
+			});
+			t3.same([...server._whitelist], ["b", "c"]);
+			await write(["b", "c", "d"]);
+			await waitFor(() => changes.length);
+			t3.same(changes.filter(([added, removed]) => (added as string[]).length || (removed as string[]).length), [
+				[["d"], []],
+			]);
+			await server.ignoreWhitelistChanges(() => fs.writeFile(server.writePath("server-whitelist.json"), "{}"));
+			t3.match(errors(), [/^Unable to read whitelist after changing it:\nError: Unexpected whitelist format/]);
+		});
+		t2.test("changes the whitelist when it is not watched", async t3 => {
+			const server = setupServer(t3);
+			let changed = false;
+			await server.ignoreWhitelistChanges(async () => { changed = true; });
+			t3.ok(changed);
 		});
 		t2.test("warns about other watcher events", async t3 => {
 			const { server, init, warnings } = whitelistServer(t3);
