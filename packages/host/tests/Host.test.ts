@@ -93,6 +93,7 @@ function interceptStart(tt: Test, { instance, server }: ReturnType<typeof setupI
 	tt.intercept(instance, "writeServerSettings", { value: async () => ({}) });
 	tt.intercept(instance, "sendSaveListUpdate", { value: async () => {} });
 	tt.intercept(server, "start", { value: async () => { server._state = "running"; } });
+	tt.intercept(server, "waitForRcon", { value: async () => {} });
 	tt.intercept(server, "disableAchievements", { value: async () => false });
 	interceptRcon(tt, server);
 	return tt.intercept(server, "stop", {

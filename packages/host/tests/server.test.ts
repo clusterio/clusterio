@@ -1066,14 +1066,15 @@ t.test("FactorioServer", async t1 => {
 			await server._startRcon();
 			await t3.rejects(server._startRcon(), new Error("RCON client is already started"));
 		});
-		t2.test("logs a failed connection and becomes ready without a client", async t3 => {
+		t2.test("logs a failed connection without becoming ready", async t3 => {
 			const log = recordingLogger();
 			const server = setupServer(t3, { rconPort: await unusedPort(), logger: log.logger });
-			const ready = events.once(server, "rcon-ready");
+			const emitted = t3.capture(server, "emit");
 			await server._startRcon();
-			await ready;
+			t3.same(emitted().map(c => c.args[0]), ["_rcon-failed"]);
 			t3.equal(server._rconClient, null);
-			t3.equal(server._rconReady, true);
+			t3.equal(server._rconReady, false);
+			await t3.rejects(server.waitForRcon(), { message: /^RCON connection failed: connect ECONNREFUSED/ });
 			t3.match(log.messages("error"), [/^Failed to start RCON connection:\nError: connect ECONNREFUSED/]);
 		});
 		t2.test("logs a failed authentication", async t3 => {
@@ -1084,7 +1085,7 @@ t.test("FactorioServer", async t1 => {
 			await server._startRcon();
 			t3.equal(server._rconClient, null);
 			t3.match(log.messages("error"), [/^Failed to start RCON connection:\nError: Authentication failed/]);
-			t3.same(readies().map(c => c.args[0]), ["rcon-ready"], "is ready once");
+			t3.same(readies().map(c => c.args[0]), ["_rcon-failed"], "is never ready");
 		});
 		t2.test("drops the client when the connection ends", async t3 => {
 			const rcon = await mockRconServer(t3);
@@ -1097,22 +1098,17 @@ t.test("FactorioServer", async t1 => {
 			}
 			await ended;
 			t3.equal(server._rconClient, null);
+			t3.equal(server._rconReady, false);
+			await t3.rejects(server.waitForRcon(), new Error("RCON connection lost"));
 		});
-		t2.test("becomes ready when the connection ends or errors before authenticating", async t3 => {
-			for (const event of ["end", "error"] as const) {
-				const rcon = await mockRconServer(t3);
-				const server = setupServer(t3, { rconPort: rcon.port });
-				const starting = server._startRcon();
-				const client = server._rconClient!;
-				const readies = t3.capture(server, "emit");
-				(client.emitter as events.EventEmitter).emit(event, new Error("lost"));
-				t3.equal(server._rconClient, null, event);
-				t3.same(readies().map(c => c.args[0]), ["rcon-ready"], event);
-				(client.emitter as events.EventEmitter).emit(event, new Error("lost again"));
-				t3.same(readies(), [], `${event} is ready once`);
-				await starting;
-				await client.end().catch(() => {});
-			}
+		t2.test("fails when the connection closes before authenticating", async t3 => {
+			const port = await listen(t3, net.createServer(socket => { socket.once("data", () => socket.destroy()); }));
+			const server = setupServer(t3, { rconPort: port });
+			const emitted = t3.capture(server, "emit");
+			await server._startRcon();
+			t3.same(emitted().map(c => c.args[0]), ["_rcon-failed"]);
+			t3.equal(server._rconClient, null);
+			await t3.rejects(server.waitForRcon(), new Error("RCON connection failed: Connection closed"));
 		});
 	});
 	t1.test("_watchWhitelist()", async t2 => {
@@ -1662,7 +1658,7 @@ t.test("FactorioServer", async t1 => {
 			server.rconPort = await unusedPort();
 			const sent = server.sendRcon("/ping");
 			await server._startRcon();
-			await t3.rejects(sent, new Error("RCON connection lost"));
+			await t3.rejects(sent, { message: /^RCON connection failed: connect ECONNREFUSED/ });
 		});
 		t2.test("throws if the process is killed before RCON is ready", async t3 => {
 			const { server, factorio } = setupStartedServer(t3);

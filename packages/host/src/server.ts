@@ -767,6 +767,7 @@ type FactorioServerEvents = {
 	"whitelist-change": [ added: string[], removed: string[] ],
 
 	// Private Events
+	"_rcon-failed": [],
 	"_autosave": [ name: string ]
 	"_saving": [],
 	"_saved": [],
@@ -787,7 +788,7 @@ type FactorioServerEvents = {
  * - stdout - invoked when Factorio outputs a line to stdout
  * - stderr - invoked when Factorio outputs a line to stderr
  * - output - invoked with parsed output from Factorio
- * - rcon-ready - invoked when the RCON client has connected
+ * - rcon-ready - invoked when the RCON client has connected, not if it fails to
  * - game-ready - invoked when the server is finished starting up
  * - autosave-start - invoked when the server starts an autosave
  * - autosave-fnished - invoked when the autosave finished
@@ -837,7 +838,10 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	_state: FactorioServerState = "new";
 	_server: child_process.ChildProcessWithoutNullStreams | null = null;
 	_rconClient: Rcon | null= null;
+	/** True while RCON is connected and authenticated */
 	_rconReady = false;
+	/** Set once connecting to RCON has failed or the connection is lost, it is not reconnected */
+	_rconError: Error | null = null;
 	_udpSocket: dgram.Socket | null = null;
 	_gameReady = false;
 	_stripRegExp?: RegExp;
@@ -1123,25 +1127,19 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		};
 
 		this._rconClient = new Rcon(config);
-		this._rconClient.on("error", () => {
-			// Errors before being authenticated might not emit end
-			this._rconClient = null;
-			if (!this._rconReady) {
-				this._rconReady = true;
-				this.emit("rcon-ready");
-			}
-		});
 		this._rconClient.on("authenticated", () => {
 			this._rconReady = true;
+			this._logger.verbose("RCON connection established");
 			this.emit("rcon-ready");
 		});
-		this._rconClient.on("end", () => {
-			this._rconClient = null;
-			if (!this._rconReady) {
-				this._rconReady = true;
-				this.emit("rcon-ready");
+		// connect() below rejects if either of these happens before being authenticated
+		const onLost = () => {
+			if (this._rconReady) {
+				this._rconFailed(new Error("RCON connection lost"));
 			}
-		});
+		};
+		this._rconClient.on("error", onLost);
+		this._rconClient.on("end", onLost);
 		// XXX: Workaround to suppress bogus event listener warning
 		if (this._rconClient.emitter instanceof events.EventEmitter) {
 			this._rconClient.emitter.setMaxListeners(this.maxConcurrentCommands + 5);
@@ -1150,12 +1148,15 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			await this._rconClient.connect();
 		} catch (err: any) {
 			this._logger.error(`Failed to start RCON connection:\n${err.stack}`);
-			this._rconClient = null;
-			if (!this._rconReady) {
-				this._rconReady = true;
-				this.emit("rcon-ready");
-			}
+			this._rconFailed(new Error(`RCON connection failed: ${err.message}`));
 		}
+	}
+
+	_rconFailed(err: Error) {
+		this._rconClient = null;
+		this._rconReady = false;
+		this._rconError = err;
+		this.emit("_rcon-failed");
 	}
 
 	_parseWhitelist(content: string): Set<string> {
@@ -1318,6 +1319,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._server = null;
 		this._rconClient = null;
 		this._rconReady = false;
+		this._rconError = null;
 		this._udpSocket = null;
 		this._gameReady = false;
 		this._unexpected = [];
@@ -1609,15 +1611,27 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	}
 
 
-	// Not using events.once here as it rejects on error events, which are not
-	// emitted when the process exits while stopping.  Rejects with the error
-	// emitted with the exit, if there was one, for the caller to report.
-	async _waitForRconReadyOrExit() {
-		return await new Promise<void>((resolve, reject) => {
+	/**
+	 * Wait for the RCON connection to be established
+	 *
+	 * @throws {Error} if connecting fails, the connection was lost or the server exits.
+	 */
+	async waitForRcon() {
+		if (this._rconReady) {
+			return;
+		}
+		if (this._rconError) {
+			throw this._rconError;
+		}
+		// Not using events.once here as it rejects on error events, which are not
+		// emitted when the process exits while stopping.  Rejects with the error
+		// emitted with the exit, if there was one, for the caller to report.
+		await new Promise<void>((resolve, reject) => {
 			let exitError: Error | undefined;
 			const cleanup = () => {
 				this.off("error", onError);
 				this.off("rcon-ready", onRconReady);
+				this.off("_rcon-failed", onRconFailed);
 				this.off("exit", onExit);
 			};
 			const onError = (err: Error) => {
@@ -1627,12 +1641,17 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				cleanup();
 				resolve();
 			};
+			const onRconFailed = () => {
+				cleanup();
+				reject(this._rconError);
+			};
 			const onExit = () => {
 				cleanup();
 				reject(exitError ?? new Error("RCON connection lost"));
 			};
 			this.on("error", onError);
 			this.once("rcon-ready", onRconReady);
+			this.once("_rcon-failed", onRconFailed);
 			this.once("exit", onExit);
 		});
 	}
@@ -1653,7 +1672,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._check(["running", "stopping"]);
 		if (!this._rconReady) {
 			// Rejects with the reason the server gave for exiting, if there was one.
-			await this._waitForRconReadyOrExit();
+			await this.waitForRcon();
 		}
 		if (!this._rconClient) {
 			throw new Error("RCON connection lost");
@@ -1747,7 +1766,8 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		// complete before the RCON connection can be used
 		if (!this._rconReady) {
 			// An exit error is not reported here as stopping is done once the process is gone.
-			await this._waitForRconReadyOrExit().catch(() => {});
+			// If connecting failed the server is stopped with a signal instead.
+			await this.waitForRcon().catch(() => {});
 		}
 
 		// The Factorio server may have decided to get ahead of us and

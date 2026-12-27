@@ -1354,11 +1354,12 @@ t.test("Instance", async t1 => {
 			const clock = mockClock(tt);
 			const rcon = interceptRcon(tt, result.server);
 			const start = interceptCalls(tt, result.server, "start", async () => { result.server._state = "running"; });
+			const waitForRcon = interceptCalls(tt, result.server, "waitForRcon");
 			const disableAchievements = interceptCalls(tt, result.server, "disableAchievements", async () => true);
-			return { ...result, clock, rcon, start, disableAchievements };
+			return { ...result, clock, rcon, start, waitForRcon, disableAchievements };
 		}
 		t2.test("starts the server with save patching and script commands", async t3 => {
-			const { instance, server, events, statuses, rcon, start, disableAchievements, clock, logs } =
+			const { instance, server, events, statuses, rcon, start, disableAchievements, clock } =
 				await setupStarting(t3);
 			const order: string[] = [];
 			instance.hooks.start.attach("test", () => { order.push(instance.status); });
@@ -1373,14 +1374,20 @@ t.test("Instance", async t1 => {
 			t3.same(order, ["starting"], "start hook runs before running is reported");
 			t3.same(statuses(), ["running"]);
 
-			server.emit("rcon-ready");
-			t3.same(logs.verbose.args(), [["RCON connection established"]]);
 			server.emit("output", {
 				type: "action", action: "PROMOTE", message: "alice will be promoted upon joining the game.",
 			} as any, "");
 			t3.equal(events(lib.InstanceAdminlistUpdateEvent).length, 1);
 			server.emit("exit");
 			t3.same(statuses(), ["running", "stopped"]);
+		});
+		t2.test("rejects without reporting running when RCON fails to connect", async t3 => {
+			const { instance, waitForRcon, statuses } = await setupStarting(
+				t3, setting("factorio.enable_script_commands", false),
+			);
+			waitForRcon.error = new Error("RCON connection failed: refused");
+			await t3.rejects(instance.start("a.zip"), new Error("RCON connection failed: refused"));
+			t3.same(statuses(), []);
 		});
 		t2.test("passes the host UDP port to the save", async t3 => {
 			const { instance, server, rcon } = await setupStarting(t3);
@@ -1406,9 +1413,10 @@ t.test("Instance", async t1 => {
 
 	t1.test("startScenario()", async t2 => {
 		t2.test("starts the scenario and watches log actions", async t3 => {
-			const { instance, server, statuses, logs } = setupInstance(t3);
+			const { instance, server, statuses } = setupInstance(t3);
 			const clock = mockClock(t3);
 			const startScenario = interceptCalls(t3, server, "startScenario");
+			interceptCalls(t3, server, "waitForRcon");
 			let hooked = false;
 			instance.hooks.start.attach("test", () => { hooked = true; });
 			await instance.startScenario("freeplay", 3, { a: 1 }, { b: 2 });
@@ -1416,10 +1424,15 @@ t.test("Instance", async t1 => {
 			t3.equal(clock.intervals().length, 1);
 			t3.ok(hooked);
 			t3.same(statuses(), ["running"]);
-			server.emit("rcon-ready");
-			t3.same(logs.verbose.args(), [["RCON connection established"]]);
 			server.emit("exit");
 			t3.same(statuses(), ["running", "stopped"]);
+		});
+		t2.test("rejects without reporting running when RCON fails to connect", async t3 => {
+			const { instance, server, statuses } = setupInstance(t3);
+			interceptCalls(t3, server, "startScenario");
+			interceptCalls(t3, server, "waitForRcon").error = new Error("RCON connection failed: refused");
+			await t3.rejects(instance.startScenario("freeplay"), new Error("RCON connection failed: refused"));
+			t3.same(statuses(), []);
 		});
 	});
 
@@ -1474,6 +1487,7 @@ t.test("Instance", async t1 => {
 				instance.handleInstanceStartRequest(new lib.InstanceStartRequest("../escape.zip")),
 				{ name: "ValidationError", message: /^Save name / },
 			);
+			t3.same(statuses(), ["starting", "stopped"]);
 		});
 	});
 
@@ -1487,7 +1501,6 @@ t.test("Instance", async t1 => {
 				value: async (credentials: boolean) => { calls.push(`writeServerSettings ${credentials}`); return {}; },
 			});
 			return { ...result, calls };
-			t3.same(statuses(), ["starting", "stopped"]);
 		}
 		t2.test("rejects when save patching is enabled", async t3 => {
 			const { instance, statuses } = setupInstance(t3);

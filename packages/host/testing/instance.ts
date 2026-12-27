@@ -10,7 +10,7 @@ import { FactorioServer } from "../src/server.js";
 
 // Methods that spawn or talk to the Factorio process
 const processMethods = [
-	"create", "start", "startScenario", "stop", "kill", "sendRcon", "sendUdp", "disableAchievements",
+	"create", "start", "startScenario", "stop", "kill", "waitForRcon", "sendRcon", "sendUdp", "disableAchievements",
 ] as const;
 
 /** Calls to an instance logger method recorded with t.capture */

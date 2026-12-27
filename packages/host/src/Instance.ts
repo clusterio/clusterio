@@ -1174,13 +1174,10 @@ end`.replace(/\r?\n/g, " ");
 	 * @param saveName - Name of save game to load.
 	 */
 	async start(saveName: string) {
-		this.server.on("rcon-ready", () => {
-			this.logger.verbose("RCON connection established");
-		});
-
 		this.server.on("exit", () => this.notifyExit());
 		this._loadedSave = saveName;
 		await this.server.start(saveName);
+		await this.server.waitForRcon();
 
 		if (this.config.get("factorio.enable_script_commands")) {
 			await this.server.disableAchievements();
@@ -1213,12 +1210,9 @@ end`.replace(/\r?\n/g, " ");
 	 * @param mapSettings - MapSettings to use.
 	 */
 	async startScenario(scenario: string, seed?: number, mapGenSettings?: object, mapSettings?: object) {
-		this.server.on("rcon-ready", () => {
-			this.logger.verbose("RCON connection established");
-		});
-
 		this.server.on("exit", () => this.notifyExit());
 		await this.server.startScenario(scenario, seed, mapGenSettings, mapSettings);
+		await this.server.waitForRcon();
 		this._watchServerLogActions();
 
 		await this.hooks.start.invoke();
@@ -1443,12 +1437,12 @@ end`.replace(/\r?\n/g, " ");
 		await this._startSave(request.save);
 	}
 
-				if (saveName !== undefined) {
-					checkRequestSaveName(saveName);
-				}
 	async _startSave(saveName?: string) {
 		try {
 			try {
+				if (saveName !== undefined) {
+					checkRequestSaveName(saveName);
+				}
 				await this.prepare();
 				saveName = await this.prepareSave(saveName);
 			} catch (err: any) {
@@ -1506,10 +1500,10 @@ end`.replace(/\r?\n/g, " ");
 		return await Instance.listSaves(this.id, this.path("saves"), this._loadedSave);
 	}
 
-			checkRequestSaveName(request.name);
 	async handleInstanceCreateSaveRequest(request: lib.InstanceCreateSaveRequest) {
 		this.notifyStatus("creating_save");
 		try {
+			checkRequestSaveName(request.name);
 			this.logger.verbose("Writing server-settings.json");
 			await this.writeServerSettings(false);
 			await this.syncMods();
