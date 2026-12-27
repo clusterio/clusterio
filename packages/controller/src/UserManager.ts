@@ -210,7 +210,9 @@ export default class UserManager {
 	/** Clear all player stats for specific instance */
 	clearStatsOfInstance(instanceId: number) {
 		for (const user of this.values()) {
-			user.clearInstanceStats(instanceId);
+			if (user.instances.has(instanceId) || user.instanceStats.has(instanceId)) {
+				user.clearInstanceStats(instanceId);
+			}
 		}
 	}
 }
