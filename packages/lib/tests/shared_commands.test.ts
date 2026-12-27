@@ -5,7 +5,7 @@ import stream from "node:stream";
 import yargs from "yargs";
 import * as lib from "@clusterio/lib";
 import {
-	inTestdir, keepExitCode, nullLogger, pluginPackage, readJson, recordingLogger, setEnv,
+	inTestdir, keepExitCode, lockContents, nullLogger, pluginPackage, readJson, recordingLogger, setEnv,
 } from "@clusterio/lib/testing";
 
 // Stand-in for npm on PATH. Installs a local package directory the way npm does for a path
@@ -20,6 +20,10 @@ console.error("npm warn something");
 if (mode === "fail") {
 	console.error("npm error failed");
 	process.exit(3);
+}
+if (mode === "lock") {
+	console.log("locked " + fs.existsSync("npm-operation.lock"));
+	process.exit(0);
 }
 if (mode !== "noop") {
 	const spec = process.argv.at(-1);
@@ -232,6 +236,27 @@ t.test("handlePluginCommand()", async t1 => {
 			t3.equal(pluginList.size, 0);
 			t3.strictSame(messages("error"), ["Failed to install some-package: npm install exited with code 3"]);
 			t3.ok(messages("warn").includes("npm error failed"));
+		});
+
+		t2.test("holds the npm operation lock while npm runs", async t3 => {
+			await setup(t3, { "package.json": installPackageJson }, "lock");
+			const logger = nullLogger();
+			const log = t3.capture(logger, "log");
+			await pluginCommand(logger, new Map(), "install", "some-package");
+			t3.ok(log().some(c => c.args[1] === "locked true"));
+			await t3.rejects(fs.access("npm-operation.lock"), { code: "ENOENT" });
+		});
+
+		t2.test("fails while another process holds the npm operation lock", async t3 => {
+			await setup(t3, { "package.json": installPackageJson, "npm-operation.lock": lockContents.other });
+			const { logger, messages } = recordingLogger();
+			await pluginCommand(logger, new Map(), "install", "some-package");
+			t3.equal(process.exitCode, 1);
+			t3.match(messages("error"), [
+				/^Failed to install some-package: Another package operation is already in progress on this machine/,
+			]);
+			t3.strictSame(messages("warn"), []);
+			t3.equal(await fs.readFile("npm-operation.lock", "utf8"), lockContents.other);
 		});
 
 		t2.test("runs npm.cmd through the shell on Windows", async t3 => {

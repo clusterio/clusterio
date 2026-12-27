@@ -15,16 +15,15 @@ const operationInProgressMessage = "Another package operation is already in prog
 let operationInProgress = false;
 
 /**
- * Run an npm command, at most one at a time per installation. npm runs in the working directory,
+ * Run an npm operation, at most one at a time per installation. npm runs in the working directory,
  * which a standalone controller and host share, so a lock file there guards against operations
  * from other processes and other copies of lib. The flag makes concurrent calls through this copy
  * reject without racing a release of the lock.
  *
- * @param logger - Logger to audit the command on
- * @param cmd - Command to run
- * @param check - Called while holding the lock before running the command, may throw to cancel it
+ * @param operation - Called while holding the lock
+ * @internal
  */
-async function logExec(logger: Logger, cmd: string, check?: () => Promise<void>) {
+export async function withNpmLock<T>(operation: () => Promise<T>): Promise<T> {
 	// Checked and set before the first await so concurrent calls in this process can't interleave
 	if (operationInProgress) {
 		throw new ConflictError(operationInProgressMessage);
@@ -50,17 +49,30 @@ async function logExec(logger: Logger, cmd: string, check?: () => Promise<void>)
 			);
 		}
 		try {
-			await check?.();
-			logger.audit(`RCE | ${cmd}`);
-			if (!isDevInstall()) {
-				await execAsync(cmd);
-			}
+			return await operation();
 		} finally {
 			await lock.release();
 		}
 	} finally {
 		operationInProgress = false;
 	}
+}
+
+/**
+ * Run an npm command under the lock of {@link withNpmLock}
+ *
+ * @param logger - Logger to audit the command on
+ * @param cmd - Command to run
+ * @param check - Called while holding the lock before running the command, may throw to cancel it
+ */
+async function logExec(logger: Logger, cmd: string, check?: () => Promise<void>) {
+	await withNpmLock(async () => {
+		await check?.();
+		logger.audit(`RCE | ${cmd}`);
+		if (!isDevInstall()) {
+			await execAsync(cmd);
+		}
+	});
 }
 
 export async function updatePackage(logger: Logger, ...names: string[]) {

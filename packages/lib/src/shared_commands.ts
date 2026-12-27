@@ -13,6 +13,7 @@ import { InvalidFieldError, InvalidValueError } from "./errors.js";
 import type { Logger } from "./logging.js";
 import * as libHelpers from "./helpers.js";
 import { LockFile } from "./LockFile.js";
+import { withNpmLock } from "./rce_ops.js";
 import { LineSplitter } from "./stream.js";
 import { pathToFileURL } from "url";
 
@@ -143,7 +144,7 @@ export async function handlePluginCommand(
 		const packageSpec = args.package as string;
 		const depsBefore = await readDependencies();
 		try {
-			await npmInstall(logger, packageSpec);
+			await withNpmLock(() => npmInstall(logger, packageSpec));
 		} catch (err: any) {
 			logger.error(`Failed to install ${packageSpec}: ${err.message}`);
 			process.exitCode = 1;
