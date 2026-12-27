@@ -267,7 +267,11 @@ export default function RoleViewPage() {
 
 	/** Applies all pending changes */
 	function applyChanges() {
-		const newPermissions = Object.entries(permissionState).filter(([, v]) => v).map(([k]) => k);
+		const newPermissions = [
+			...Object.entries(permissionState).filter(([, v]) => v).map(([k]) => k),
+			// From plugins that aren't loaded in the web interface
+			...[...role!.permissions].filter(k => !lib.permissions.has(k)),
+		];
 		control.send(new lib.RoleUpdateRequest(roleId, name, description, newPermissions))
 			.then(revertChanges)
 			.catch(notifyErrorHandler("Error applying changes"));

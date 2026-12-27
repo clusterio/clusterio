@@ -4,7 +4,7 @@ import CloseCircleFilled from "@ant-design/icons/CloseCircleFilled";
 
 import type { PluginWebApi } from "@clusterio/lib";
 
-import notify from "../util/notify";
+import notify, { notifyErrorHandler } from "../util/notify";
 import { useAccount } from "../model/account";
 import ControlContext from "./ControlContext";
 import { PluginBrowserButton } from "./PluginBrowser";
@@ -73,7 +73,7 @@ export default function PluginsPage() {
 			} else {
 				notify("Failed to load plugin list");
 			}
-		})();
+		})().catch(notifyErrorHandler("Failed to load plugin list"));
 	}, []);
 
 	let tableContents: PluginRow[] = [];

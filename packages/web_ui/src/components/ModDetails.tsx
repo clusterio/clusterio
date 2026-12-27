@@ -87,9 +87,9 @@ export default function ModDetails<T extends lib.ModInfo | lib.ModRecord>(props:
 			&& <Descriptions.Item label="Size">{lib.formatBytes(mod.size)}</Descriptions.Item>
 		}
 		{Boolean(mod.sha1) && <Descriptions.Item label="SHA1" span={2}>{mod.sha1}</Descriptions.Item>}
-		{mod.dependencies && mod.dependencies.length
+		{Boolean(mod.dependencies?.length)
 			&& <Descriptions.Item label="Dependencies" span={2}>
-				{mod.dependencies
+				{mod.dependencies!
 					.filter(e => e.type !== "hidden")
 					.map((e, i) => <Fragment key={i}>
 						<Space>

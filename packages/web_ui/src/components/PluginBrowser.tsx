@@ -47,7 +47,9 @@ function InstallControls(props: { packageSpec: string, installer: PluginInstalle
 				optionFilterProp="label"
 				value={selected.map(machine => machine.key)}
 				onChange={keys => {
-					setDeselected(new Set(machines.filter(machine => !keys.includes(machine.key)).map(m => m.key)));
+					setDeselected(new Set(
+						machines.filter(machine => machine.allowed && !keys.includes(machine.key)).map(m => m.key)
+					));
 				}}
 				options={machines.map(machine => ({
 					value: machine.key,
