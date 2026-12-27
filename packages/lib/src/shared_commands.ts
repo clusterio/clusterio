@@ -34,7 +34,7 @@ function print(...content: any[]) {
 export function pluginCommand(yargs: any) {
 	yargs
 		.command("install <package>", "Install plugin from npm and add it")
-		.command("add <path>", "Add plugin by require path")
+		.command("add <path>", "Add plugin by relative or absolute path")
 		.command("remove <name>", "Remove plugin by name")
 		.command("list", "List all plugins and their path")
 		.demandCommand(1, "You need to specify a command to run")
@@ -131,12 +131,12 @@ export async function handlePluginCommand(
 	pluginListPath: string
 ) {
 	let command = (args._ as string[])[1];
-	const wrongDirHint = `${process.cwd()} is not a Clusterio installation, run this command from the directory ` +
-		"Clusterio was installed in";
-
 	if (command === "install") {
 		if (!await isClusterioInstall()) {
-			logger.error(wrongDirHint);
+			logger.error(
+				`${process.cwd()} is not a Clusterio installation, run this command from the directory ` +
+				"Clusterio was installed in"
+			);
 			process.exitCode = 1;
 			return;
 		}
@@ -179,11 +179,15 @@ export async function handlePluginCommand(
 
 	} else if (command === "add") {
 		let pluginPath = args.path as string;
-		if (/^\.\.?[\/\\]/.test(pluginPath)) {
-			pluginPath = path.resolve(pluginPath);
-		} else if (!path.isAbsolute(pluginPath) && !await isClusterioInstall()) {
-			logger.warn(wrongDirHint);
+		if (!path.isAbsolute(pluginPath) && !/^\.\.?([\/\\]|$)/.test(pluginPath)) {
+			logger.error(
+				`${pluginPath} is not a path to a plugin, relative paths must start with ./ or ../\n` +
+				`Use "plugin install ${pluginPath}" to install a plugin from npm`
+			);
+			process.exitCode = 1;
+			return;
 		}
+		pluginPath = path.resolve(pluginPath);
 
 		let pluginInfo: { name: string };
 		try {
@@ -291,11 +295,11 @@ export async function handleConfigCommand(
 		} catch (err) {
 			if (err instanceof InvalidFieldError) {
 				logger.error(err.message);
+				process.exitCode = 1;
 			} else {
 				throw err;
 			}
 		}
-				process.exitCode = 1;
 
 	} else if (command === "set" || command === "reset") {
 		await lockFile.acquire();
@@ -317,11 +321,11 @@ export async function handleConfigCommand(
 			} catch (err) {
 				if (err instanceof InvalidFieldError || err instanceof InvalidValueError) {
 					logger.error(err.message);
+					process.exitCode = 1;
 				} else {
 					throw err;
 				}
 			}
-					process.exitCode = 1;
 		} finally {
 			await lockFile.release();
 		}

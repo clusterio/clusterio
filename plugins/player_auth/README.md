@@ -7,12 +7,11 @@ Once the player enters the second code into the dialog in-game the web interface
 
 ## Installation
 
-Run the following commands in the folder Clusterio is installed to:
+Run the following command in the folder Clusterio is installed to:
 
-    npm install @clusterio/plugin-player_auth
-    npx clusteriocontroller plugin add @clusterio/plugin-player_auth
+    npx clusteriocontroller plugin install @clusterio/plugin-player_auth
 
-Substitute clusteriocontroller with clusteriohost or clusterioctl if this a dedicate host or ctl installation respectively.
+Substitute clusteriocontroller with clusteriohost or clusterioctl if this is a dedicated host or ctl installation respectively.
 
 
 ## Controller Configuration

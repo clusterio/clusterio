@@ -5,12 +5,11 @@ Plugin for the [Subspace Storage mod](https://github.com/clusterio/subspace_stor
 
 ## Installation
 
-Run the following commands in the folder Clusterio is installed to:
+Run the following command in the folder Clusterio is installed to:
 
-    npm install @clusterio/plugin-subspace_storage
-    npx clusteriocontroller plugin add @clusterio/plugin-subspace_storage
+    npx clusteriocontroller plugin install @clusterio/plugin-subspace_storage
 
-Substitute clusteriocontroller with clusteriohost or clusterioctl if this a dedicate host or ctl installation respectively.
+Substitute clusteriocontroller with clusteriohost or clusterioctl if this is a dedicated host or ctl installation respectively.
 
 The plugin needs the [Subspace Storage mod](https://mods.factorio.com/mod/subspace_storage) in the mod pack of every instance it is loaded on.
 The controller downloads it from the mod portal on start if the Factorio credentials are configured, but you have to add it to the mod packs yourself.

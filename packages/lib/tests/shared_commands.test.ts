@@ -360,26 +360,35 @@ t.test("handlePluginCommand()", async t1 => {
 			t3.strictSame([...pluginList], [["a", path.join(dir, "work", "a")], ["b", path.join(dir, "b")]]);
 		});
 
-		t2.test("warns for a bare path outside a Clusterio installation", async t3 => {
-			await setup(t3, { plugin: pluginPackage("my_plugin_pkg", {}, "my_plugin") });
+		t2.test("resolves . and .. to the plugin directory", async t3 => {
+			const dir = await setup(t3, { a: { ...pluginPackage("a_pkg", {}, "a"), sub: {} } });
 			capturePrint(t3);
-			const { logger, messages } = recordingLogger();
-			const pluginList = new Map();
-			await pluginCommand(logger, pluginList, "add", "plugin");
-			t3.equal(process.exitCode, undefined);
-			t3.match(messages("warn"), [/is not a Clusterio installation/]);
-			t3.strictSame([...pluginList], [["my_plugin", "plugin"]]);
+			for (const [cwd, arg] of [["a", "."], ["a/sub", ".."]]) {
+				process.chdir(path.join(dir, cwd));
+				const pluginList = new Map();
+				await pluginCommand(nullLogger(), pluginList, "add", arg);
+				t3.strictSame([...pluginList], [["a", path.join(dir, "a")]]);
+			}
 		});
 
-		t2.test("does not warn for a bare path inside a Clusterio installation", async t3 => {
+		t2.test("rejects anything that is not a path", async t3 => {
 			await setup(t3, {
 				"package.json": installPackageJson,
 				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
 			});
-			capturePrint(t3);
-			const { logger, messages } = recordingLogger();
-			await pluginCommand(logger, new Map(), "add", "plugin");
-			t3.strictSame(messages("warn"), []);
+			for (const name of ["plugin", "@clusterio/plugin-global_chat", ".hidden", "..."]) {
+				process.exitCode = undefined;
+				const { logger, messages } = recordingLogger();
+				const pluginList = new Map();
+				await pluginCommand(logger, pluginList, "add", name);
+				t3.equal(process.exitCode, 1);
+				t3.strictSame(messages("error"), [
+					`${name} is not a path to a plugin, relative paths must start with ./ or ../\n` +
+					`Use "plugin install ${name}" to install a plugin from npm`,
+				]);
+				t3.equal(pluginList.size, 0);
+			}
+			await t3.rejects(fs.access("plugin-list.json"));
 		});
 
 		t2.test("uses the main field of package.json", async t3 => {
@@ -495,6 +504,7 @@ t.test("configCommand()", async t1 => {
 
 t.test("handleConfigCommand()", async t1 => {
 	async function setupConfig(t2: Test) {
+		keepExitCode(t2);
 		const dir = t2.testdir();
 		const file = path.join(dir, "config.json");
 		const config = new lib.CtlConfig("control", undefined, file);
@@ -504,7 +514,6 @@ t.test("handleConfigCommand()", async t1 => {
 
 	async function run(
 		{ logger, config, lock }: Awaited<ReturnType<typeof setupConfig>>,
-		keepExitCode(t2);
 		command: string,
 		rest: Record<string, unknown> = {},
 	) {
@@ -543,6 +552,7 @@ t.test("handleConfigCommand()", async t1 => {
 			const ctx = await setupConfig(t3);
 			await run(ctx, "show", { field: "ctl.nope" });
 			t3.strictSame(ctx.messages("error"), ["No field named 'ctl.nope'"]);
+			t3.equal(process.exitCode, 1);
 		});
 		t2.test("rethrows other errors", async t3 => {
 			const ctx = await setupConfig(t3);
@@ -552,10 +562,10 @@ t.test("handleConfigCommand()", async t1 => {
 	});
 
 	t1.test("set", async t2 => {
-			t3.equal(process.exitCode, 1);
 		t2.test("sets and saves the field", async t3 => {
 			const ctx = await setupConfig(t3);
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay", value: "5" });
+			t3.equal(process.exitCode, undefined);
 			t3.equal(ctx.config.get("ctl.max_reconnect_delay"), 5);
 			t3.equal((await readJson(ctx.file))["ctl.max_reconnect_delay"], 5);
 			await t3.rejects(fs.access(`${ctx.file}.lock`), "releases the lock");
@@ -565,7 +575,6 @@ t.test("handleConfigCommand()", async t1 => {
 			ctx.config.set("ctl.controller_url", "http://x/");
 			await run(ctx, "set", { field: "ctl.controller_url" });
 			t3.equal(ctx.config.get("ctl.controller_url"), null);
-			t3.equal(process.exitCode, undefined);
 			t3.equal((await readJson(ctx.file))["ctl.controller_url"], null);
 		});
 		t2.test("reads the value from stdin", async t3 => {
@@ -584,6 +593,7 @@ t.test("handleConfigCommand()", async t1 => {
 			const ctx = await setupConfig(t3);
 			await run(ctx, "set", { field: "ctl.nope", value: "1" });
 			t3.strictSame(ctx.messages("error"), ["No field named 'ctl.nope'"]);
+			t3.equal(process.exitCode, 1);
 			await t3.rejects(fs.access(ctx.file));
 			await t3.rejects(fs.access(`${ctx.file}.lock`), "releases the lock");
 		});
@@ -593,9 +603,9 @@ t.test("handleConfigCommand()", async t1 => {
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay" });
 			t3.strictSame(ctx.messages("error"), [
 				"Expected type of ctl.max_reconnect_delay to be number, not string",
-			t3.equal(process.exitCode, 1);
 				"Field ctl.max_reconnect_delay cannot be null",
 			]);
+			t3.equal(process.exitCode, 1);
 			t3.equal(ctx.config.get("ctl.max_reconnect_delay"), 60);
 		});
 		t2.test("rethrows other errors", async t3 => {
@@ -605,7 +615,6 @@ t.test("handleConfigCommand()", async t1 => {
 			await ctx.lock.release().catch(() => {});
 		});
 		t2.test("releases the lock when saving fails", async t3 => {
-			t3.equal(process.exitCode, 1);
 			const ctx = await setupConfig(t3);
 			t3.capture(ctx.config, "save", async () => { throw new Error("disk full"); });
 			await run(ctx, "set", { field: "ctl.controller_url", value: "x" }).catch(() => {});
@@ -639,6 +648,7 @@ t.test("handleConfigCommand()", async t1 => {
 			const ctx = await setupConfig(t3);
 			await run(ctx, "reset", { field: "ctl.nope" });
 			t3.strictSame(ctx.messages("error"), ["No field named 'ctl.nope'"]);
+			t3.equal(process.exitCode, 1);
 		});
 	});
 
@@ -648,5 +658,4 @@ t.test("handleConfigCommand()", async t1 => {
 		await run(ctx, "frob");
 		t2.strictSame(print(), []);
 	});
-			t3.equal(process.exitCode, 1);
 });

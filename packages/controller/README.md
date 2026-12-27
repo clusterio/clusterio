@@ -43,9 +43,9 @@ Since the `plugin-list.json` is shared between controller, host and ctl you usua
 
 #### `plugin add <path>`
 
-Add plugin either by require path or relative/absolute path to the plugin directory.
-A relative path must start with ./ or ../ (or .\ and ..\ on Windows) otherwise it will be assumed to be a require path for an installed package in node_modules.
-This is mainly useful for plugins under development, packages published on npm are better installed with `plugin install`.
+Add plugin by the relative or absolute path to the plugin directory.
+A relative path must start with ./ or ../ (or .\ and ..\ on Windows).
+This is mainly useful for plugins under development, use `plugin install` for packages published on npm.
 
 For example, adding a plugin checked out in the external_plugins directory:
 
