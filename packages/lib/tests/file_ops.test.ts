@@ -135,6 +135,18 @@ t.test("atomicOverwriteFile()", async t1 => {
 		const dir = t2.testdir({ "file": "" });
 		await t2.rejects(lib.atomicOverwriteFile(path.join(dir, "file", "x.txt"), "data"), { code: "ENOTDIR" });
 	});
+	t1.test("removes the temporary file when writing it fails", async t2 => {
+		const dir = t2.testdir();
+		const writeFile = fs.writeFile;
+		t2.intercept(fs, "writeFile", {
+			value: async (...args: Parameters<typeof writeFile>) => {
+				await writeFile(...args);
+				throw errorWithCode("disk full", "ENOSPC");
+			},
+		});
+		await t2.rejects(lib.atomicOverwriteFile(path.join(dir, "target"), "data"), { code: "ENOSPC" });
+		t2.strictSame(await fs.readdir(dir), []);
+	});
 	t1.test("rejects and removes the temporary file when the rename fails", async t2 => {
 		const dir = t2.testdir({ "target": {} });
 		await t2.rejects(lib.atomicOverwriteFile(path.join(dir, "target"), "data"));

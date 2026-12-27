@@ -115,17 +115,16 @@ export async function atomicOverwriteFile(
 	let { dir, name, ext } = path.parse(file);
 	let temporary = path.join(dir, `${name}.${crypto.randomBytes(8).toString("hex")}.tmp${ext}`);
 	try {
-		await fs.writeFile(temporary, data, { ...options, flag: "wx", flush: true });
-	} catch (err: any) {
-		if (err.code === "ENOENT") {
+		try {
+			await write();
+		} catch (err: any) {
+			if (err.code !== "ENOENT") {
+				throw err;
+			}
 			// Try creating the folder and then retry the operation.
 			await fs.mkdir(dir, { recursive: true });
-			await fs.writeFile(temporary, data, { ...options, flag: "wx", flush: true });
-		} else {
-			throw err;
+			await write();
 		}
-	}
-	try {
 		await fs.rename(temporary, file);
 	} catch (err: any) {
 		await fs.unlink(temporary).catch(() => {});
