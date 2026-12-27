@@ -295,6 +295,7 @@ export async function handleConfigCommand(
 				throw err;
 			}
 		}
+				process.exitCode = 1;
 
 	} else if (command === "set" || command === "reset") {
 		await lockFile.acquire();
@@ -320,6 +321,7 @@ export async function handleConfigCommand(
 					throw err;
 				}
 			}
+					process.exitCode = 1;
 		} finally {
 			await lockFile.release();
 		}

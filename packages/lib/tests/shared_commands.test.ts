@@ -504,6 +504,7 @@ t.test("handleConfigCommand()", async t1 => {
 
 	async function run(
 		{ logger, config, lock }: Awaited<ReturnType<typeof setupConfig>>,
+		keepExitCode(t2);
 		command: string,
 		rest: Record<string, unknown> = {},
 	) {
@@ -551,6 +552,7 @@ t.test("handleConfigCommand()", async t1 => {
 	});
 
 	t1.test("set", async t2 => {
+			t3.equal(process.exitCode, 1);
 		t2.test("sets and saves the field", async t3 => {
 			const ctx = await setupConfig(t3);
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay", value: "5" });
@@ -563,6 +565,7 @@ t.test("handleConfigCommand()", async t1 => {
 			ctx.config.set("ctl.controller_url", "http://x/");
 			await run(ctx, "set", { field: "ctl.controller_url" });
 			t3.equal(ctx.config.get("ctl.controller_url"), null);
+			t3.equal(process.exitCode, undefined);
 			t3.equal((await readJson(ctx.file))["ctl.controller_url"], null);
 		});
 		t2.test("reads the value from stdin", async t3 => {
@@ -590,6 +593,7 @@ t.test("handleConfigCommand()", async t1 => {
 			await run(ctx, "set", { field: "ctl.max_reconnect_delay" });
 			t3.strictSame(ctx.messages("error"), [
 				"Expected type of ctl.max_reconnect_delay to be number, not string",
+			t3.equal(process.exitCode, 1);
 				"Field ctl.max_reconnect_delay cannot be null",
 			]);
 			t3.equal(ctx.config.get("ctl.max_reconnect_delay"), 60);
@@ -601,6 +605,7 @@ t.test("handleConfigCommand()", async t1 => {
 			await ctx.lock.release().catch(() => {});
 		});
 		t2.test("releases the lock when saving fails", async t3 => {
+			t3.equal(process.exitCode, 1);
 			const ctx = await setupConfig(t3);
 			t3.capture(ctx.config, "save", async () => { throw new Error("disk full"); });
 			await run(ctx, "set", { field: "ctl.controller_url", value: "x" }).catch(() => {});
@@ -643,4 +648,5 @@ t.test("handleConfigCommand()", async t1 => {
 		await run(ctx, "frob");
 		t2.strictSame(print(), []);
 	});
+			t3.equal(process.exitCode, 1);
 });
