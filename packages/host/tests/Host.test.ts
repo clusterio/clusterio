@@ -409,16 +409,18 @@ t.test("Host", async t1 => {
 
 	t1.test("_createNewInstanceDir()", async t2 => {
 		t2.test("creates a folder with the name cleaned", async t3 => {
-			const { host, dir } = setupHost(t3);
+			const { host, dir, log } = setupHost(t3);
 			const created = await host._createNewInstanceDir("a/b:c");
 			t3.equal(created, path.join(dir, "a_b_c"));
+			t3.same(log.messages("warn"), []);
 			t3.ok((await fs.stat(created)).isDirectory());
 		});
 		t2.test("adds a number when the folder exists", async t3 => {
-			const { host, dir } = setupHost(t3);
+			const { host, dir, log } = setupHost(t3);
 			await fs.mkdir(path.join(dir, "x"));
 			await fs.mkdir(path.join(dir, "x-2"));
 			t3.equal(await host._createNewInstanceDir("x"), path.join(dir, "x-3"));
+			t3.match(log.messages("warn"), [/x-3 for a new instance as .*x already exists/]);
 		});
 		t2.test("rethrows other errors", async t3 => {
 			const { host, dir } = setupHost(t3);
@@ -1812,7 +1814,9 @@ t.test("_discoverInstances()", async t1 => {
 		t2.equal(found.config.get("instance.name"), "a");
 		t2.equal(found.config.filepath, path.join(dir, "a", "instance.json"));
 		t2.equal(found.config.toJSON()._warning, Host.instanceConfigWarning._warning);
-		t2.match(messages("error"), [new RegExp(`^Error occurred while parsing ${lib.escapeRegExp(dir)}`)]);
+		t2.match(messages("error"), [
+			new RegExp(`^Skipping instance in ${lib.escapeRegExp(path.join(dir, "c"))}, unable to load`),
+		]);
 		t2.same(messages("warn"), ["Ignoring instance with duplicate id in folder b"]);
 	});
 });

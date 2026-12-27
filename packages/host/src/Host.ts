@@ -129,10 +129,16 @@ async function discoverInstances(logger: lib.Logger, instancesDir: string) {
 
 			} catch (err: any) {
 				if (err.code === "ENOENT") {
-					continue; // Ignore folders without config.json
+					continue; // Ignore folders without instance.json
 				}
 
-				logger.error(`Error occurred while parsing ${configPath}: ${err.message}`);
+				logger.error(
+					`Skipping instance in ${instancePath}, unable to load its instance.json: ${err.message}\n` +
+					"Its saves are kept in that folder. If the controller assigns this instance again it gets a " +
+					"new folder without them. To recover the instance stop the host, repair or restore " +
+					"instance.json, move the new folder out of the instances directory if there is one and " +
+					"start the host again."
+				);
 				continue;
 			}
 
@@ -552,6 +558,13 @@ export default class Host extends lib.Link {
 		let candidateDir = path.join(instancesDir, name);
 		for (let i = 2; !await createdExclusive(() => fs.mkdir(candidateDir)); i++) {
 			candidateDir = path.join(instancesDir, `${name}-${i}`);
+		}
+		const usualDir = path.join(instancesDir, name);
+		if (candidateDir !== usualDir) {
+			this.logger.warn(
+				`Created ${candidateDir} for a new instance as ${usualDir} already exists. If saves are missing ` +
+				"from this instance look for an error about loading instance.json in that folder."
+			);
 		}
 		return candidateDir;
 	}
