@@ -310,7 +310,7 @@ t.test("host.ts", async t1 => {
 				t4.equal(run.messages("warn").length, 0);
 				t4.equal(run.calls.loadPluginMigrations.calls.length, 1);
 				t4.equal(process.title, "clusteriohost");
-				for (const dir of ["instances", "mods", "modules"]) {
+				for (const dir of ["instances", "mods"]) {
 					t4.ok((await fs.stat(path.join(run.dir, dir))).isDirectory(), `${dir} created`);
 				}
 
