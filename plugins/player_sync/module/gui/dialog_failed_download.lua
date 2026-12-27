@@ -57,7 +57,7 @@ function dialog_failed_download.create(player, acquire_response)
 
 	elseif acquire_response.status == "busy" then
 		reason =
-			"Your synced inventory is in in use on " .. acquire_response.message .. ". " ..
+			"Your synced inventory is in use on " .. acquire_response.message .. ". " ..
 			"If you are logged in there you will have to log out there before you can sync the inventory here. " ..
 			"If you just logged out from there it might take some time before the inventory is available."
 
