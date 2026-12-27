@@ -312,6 +312,21 @@ t.test("_downloadAndExtractTar()", async t1 => {
 		t2.same((await fs.readdir(dir)).sort(), ["out", "out.partial-legacy"]);
 		t2.same((await fs.readdir(path.join(dir, "out"))).sort(), ["a.txt"]);
 	});
+	t1.test("keeps the marker if the recovery destination disappears", async t2 => {
+		const dir = t2.testdir({ "0.2.0": install("0.2.0"), "0.2.0.tmp": "archive" });
+		const target = path.join(dir, "0.2.0");
+		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, done) => done(null, "", ""));
+		mockFetch(t2, () => new Response("archive"));
+		const rename = fs.rename;
+		t2.intercept(fs, "rename", { value: async (from: string, to: string) => {
+			if (from === target) {
+				await fs.rmdir(path.dirname(to));
+			}
+			await rename(from, to);
+		} });
+		await t2.rejects(_downloadAndExtractTar("https://example.invalid/x.tar.xz", target), { code: "ENOENT" });
+		t2.same((await fs.readdir(dir)).sort(), ["0.2.0", "0.2.0.tmp"]);
+	});
 	t1.test("explains a missing tar command", async t2 => {
 		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, callback) => {
 			callback(errorWithCode("spawn tar ENOENT", "ENOENT"));

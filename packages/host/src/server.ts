@@ -180,8 +180,11 @@ async function retireInterrupted(targetDir: string) {
 			}
 		}
 	} catch (err: any) {
-		// No version directory yet, or another host already moved it.
-		if (err.code !== "ENOENT" && await wasInterrupted(targetDir)) {
+		// ENOENT can also mean that the destination vanished. Never clear
+		// the marker while the incomplete source is still in place.
+		const missing = err.code === "ENOENT"
+			&& await fs.lstat(targetDir).then(() => false, e => e.code === "ENOENT");
+		if (!missing && await wasInterrupted(targetDir)) {
 			throw err;
 		}
 	}
@@ -198,8 +201,9 @@ async function removeStalePartials(factorioDir: string, logger: lib.Logger) {
 		const dir = path.join(factorioDir, name);
 		try {
 			const stat = await fs.lstat(dir);
+			const expected = name.endsWith(".partial-legacy") ? ["old"] : ["archive", "install"];
 			if (stat.isDirectory() && stat.mtimeMs < Date.now() - 24 * 60 * 60 * 1000
-				&& (await fs.readdir(dir)).every(file => ["archive", "install", "old"].includes(file))) {
+				&& (await fs.readdir(dir)).every(file => expected.includes(file))) {
 				await fs.rm(dir, { recursive: true, force: true });
 			}
 		} catch (err: any) {
