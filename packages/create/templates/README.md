@@ -111,6 +111,8 @@ console.log("Done.");
 | web | `true` / `false` | `true` if web templates are included |
 | config | `true` / `false` | `true` if config fields are included, needs controller or instance and not no_config |
 | web_build | `true` / `false` | `true` if the plugin has a web bundle |
+| clusterio_version | `2.1.2` | version of `@clusterio/create`, used for the Clusterio dependencies |
+| node_version | `>=24.2.0` | supported Node.js versions |
 | plugin_name | `my_plugin` | name of the plugin |
 | prepare | `tsc --build` | commands to run for the prepare script |
 | ext | `ts` / `js` | file extension of source files |
