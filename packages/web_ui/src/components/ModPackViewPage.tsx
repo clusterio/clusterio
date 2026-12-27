@@ -273,6 +273,8 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 
 	const [mods, setMods] = useState<lib.ModInfo[]>([]); // All resolved mods and dependencies
 	const [missing, setMissing] = useState<lib.ModInfo[]>([]); // Missing mods and dependencies, excluding builtin
+	const toAdd = mods.filter(mod => props.modPack.mods.get(mod.name)?.version !== mod.version);
+	const listed = mods.filter(mod => missing.includes(mod) || toAdd.includes(mod));
 
 	const [modErrors, setModErrors] = useState({
 		notFound: new Array<string>(), // Mods which were not found on the mod portal, can include builtins
@@ -366,23 +368,23 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 		}
 
 		// Add all dependencies to the mod pack
-		for (const mod of mods) {
-			const existingMod = props.modPack.mods.get(mod.name);
-			if (!existingMod || existingMod.version !== mod.version) {
-				props.onChange({
-					type: "mods.set",
+		for (const mod of toAdd) {
+			props.onChange({
+				type: "mods.set",
+				name: mod.name,
+				value: {
 					name: mod.name,
-					value: {
-						name: mod.name,
-						version: mod.version,
-						sha1: mod.sha1,
-						enabled: true,
-					},
-				});
-			}
+					version: mod.version,
+					sha1: mod.sha1,
+					enabled: true,
+				},
+			});
 		}
 
 		// Download any missing mods
+		if (missing.length === 0) {
+			return;
+		}
 		control.send(
 			new lib.ModPortalDownloadRequest(
 				missing.map(mod => ({
@@ -424,12 +426,12 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 				<Button
 					key="start"
 					type="primary"
-					disabled={loading || missing.length === 0}
+					disabled={loading || listed.length === 0}
 					onClick={() => {
 						setOpen(false);
 						fixModErrors();
 					}}
-				>Start Download</Button>,
+				>{listed.length && !missing.length ? "Add" : "Start Download"}</Button>,
 			]}
 		>
 			{/* Display error message if fetching failed */}
@@ -458,9 +460,9 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 				/>;
 			})}
 
-			{/* Display a table of the missing mods that need to be downloaded */}
+			{/* Display a table of the mods that need to be downloaded or added to the mod pack */}
 			<Table
-				dataSource={missing}
+				dataSource={listed}
 				rowKey={record => record.name}
 				loading={loading}
 				pagination={{

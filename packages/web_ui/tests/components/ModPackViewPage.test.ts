@@ -556,11 +556,14 @@ t.test("components/ModPackViewPage", async t1 => {
 		const lib2 = makeMod("lib2", "01.2.0", { title: "Alpha", author: "Bob" });
 		async function setupDownload(
 			t3: Test, dependencies: lib.ModInfo[], errors: Record<string, lib.ModDependencyResolveErrors> = {},
-			button = "Download Dependencies",
+			button = "Download Dependencies", stored: lib.ModInfo[] = [],
 		) {
 			const page = await setupPack(t3, {
 				pack: { mods: [modRecord("a"), modRecord("bad"), modRecord("off", "1.0.0", false)] },
-				stored: [makeMod("a", "1.0.0", { dependencies: ["lib1", "quality"] }), makeMod("bad"), makeMod("off")],
+				stored: [
+					makeMod("a", "1.0.0", { dependencies: ["lib1", "quality"] }), makeMod("bad"), makeMod("off"),
+					...stored,
+				],
 			});
 			const response = new Response(dependencies, new Map(Object.entries(errors)));
 			page.sendTo.reply(lib.ModDependencyResolveRequest, response);
@@ -604,6 +607,25 @@ t.test("components/ModPackViewPage", async t1 => {
 			t3.match(dialog.textContent, "1 Updates");
 			await click("Start Download");
 			t3.equal(modsOf(await apply()).a, "1.5.0");
+		});
+		t2.test("adds what is already stored without downloading", async t3 => {
+			const { apply, dialog, names, sendTo } = await setupDownload(
+				t3, [makeMod("a"), lib1], {}, "Download Dependencies", [lib1],
+			);
+			t3.strictSame(names(), ["lib1"]);
+			await click("Add", dialog);
+			t3.equal(modsOf(await apply()).lib1, "1.0.0");
+			t3.strictSame(sendTo.of(lib.ModPortalDownloadRequest), []);
+			t3.equal(document.querySelector(".ant-notification-notice"), null);
+		});
+		t2.test("only downloads what is not stored", async t3 => {
+			const { apply, names, sendTo } = await setupDownload(
+				t3, [lib1, lib2], {}, "Download Dependencies", [lib1],
+			);
+			t3.strictSame(names(), ["lib1", "lib2"]);
+			await click("Start Download");
+			t3.strictSame(sendTo.of(lib.ModPortalDownloadRequest)[0].mods.map(({ name }) => name), ["lib2"]);
+			t3.match(modsOf(await apply()), { lib1: "1.0.0", lib2: "01.2.0" });
 		});
 		t2.test("sorts by each column", async t3 => {
 			const { dialog, names } = await setupDownload(t3, [lib1, lib2]);
