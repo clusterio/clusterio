@@ -41,6 +41,8 @@ const cases: Case[] = [
 	["different typed arrays", new Uint8Array([1, 2]), new Uint8Array([1, 3]), false],
 	["typed arrays of different types", new Uint8Array([1]), new Int8Array([1]), false],
 	["Errors with different messages", new Error("a"), new Error("b"), false],
+	["equal objects without a prototype", { __proto__: null, x: 1 }, { __proto__: null, x: 1 }, true],
+	["different objects without a prototype", { __proto__: null, x: 1 }, { __proto__: null, x: 2 }, false],
 ];
 
 // Inputs where fast-deep-equal gives a different answer than util.isDeepStrictEqual.
@@ -76,11 +78,5 @@ t.test("isDeepStrictEqual()", async t1 => {
 				t3.equal(browserIsDeepStrictEqual(a, b), !equal, reason);
 			});
 		}
-		t2.test("objects without a prototype", async t3 => {
-			const a = Object.assign(Object.create(null), { x: 1 });
-			const b = Object.assign(Object.create(null), { x: 1 });
-			t3.equal(nodeIsDeepStrictEqual(a, b), true);
-			t3.throws(() => browserIsDeepStrictEqual(a, b), TypeError, "fast-deep-equal calls the missing valueOf()");
-		});
 	});
 });
