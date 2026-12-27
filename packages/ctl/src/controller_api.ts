@@ -16,7 +16,7 @@ type ErrorResponse = { errors?: string[], request_errors?: string[] };
  */
 export async function readResponse<T>(response: Response): Promise<T & ErrorResponse> {
 	const body: any = await response.json().catch(() => undefined);
-	if (body === undefined || !response.ok && !body?.errors?.length && !body?.request_errors?.length) {
+	if (!body || !response.ok && !body.errors?.length && !body.request_errors?.length) {
 		const status = `${response.status} ${response.statusText}`.trim();
 		throw new lib.CommandError(`Unexpected response from the controller: ${status}`);
 	}

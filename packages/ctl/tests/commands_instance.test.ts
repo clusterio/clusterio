@@ -353,8 +353,8 @@ t.test("instance save upload", async t1 => {
 	t1.test("logs the errors and fails", async t2 => {
 		inTestdir(t2, { "a.zip": "" });
 		mockFetch(t2).queue(
-			jsonResponse({ errors: ["one"], request_errors: ["two"] }),
-			jsonResponse({ request_errors: ["three"] }),
+			jsonResponse({ errors: ["one"], request_errors: ["two"] }, 500),
+			jsonResponse({ request_errors: ["three"] }, 400),
 		);
 		const { run, log, printed } = await setupCluster(t2, { config });
 		const failed = new lib.CommandError("Uploading save failed");

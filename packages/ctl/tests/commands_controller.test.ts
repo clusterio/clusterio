@@ -57,6 +57,10 @@ t.test("controller plugin list", async t1 => {
 	await t1.rejects(run("controller plugin list"), new lib.CommandError(
 		"Unexpected response from the controller: 502 Bad Gateway"
 	));
+	fetch.queue(jsonResponse(null));
+	await t1.rejects(run("controller plugin list"), new lib.CommandError(
+		"Unexpected response from the controller: 200"
+	));
 });
 
 t.test("controller plugin search", async t1 => {

@@ -262,6 +262,15 @@ t.test("editor", { skip: process.platform === "win32" }, async t1 => {
 		));
 		t2.strictSame(await tmpFiles(), []);
 	});
+	t1.test("fails if the only edited field is rejected", async t2 => {
+		const { run, sendTo } = await setupEdit(t2);
+		sendTo.reply(controller.SetField, () => { throw new lib.InvalidFieldError("No field named 'bad.field'"); });
+		const editor = await writeEditor('echo "bad.field = 1" > "$1"');
+		await t2.rejects(
+			run(["controller", "config", "edit", editor]),
+			new lib.CommandError("Failed to set 1 field"),
+		);
+	});
 	t1.test("changes nothing if it fails", async t2 => {
 		const { run, sent, tmpFiles } = await setupEdit(t2);
 		const editor = await writeEditor('echo "controller.name = Edited" > "$1"; exit 2');
