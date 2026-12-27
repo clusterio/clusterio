@@ -695,7 +695,8 @@ t.test("SubscriptionController", async t1 => {
 					request(0, "TestEvent", "replace", 0, ["a", "b", "c"]),
 					new lib.ValidationError("Subscription exceeds the limit of 2 filters"),
 				);
-				t4.strictSame(subscriptions._events.get("TestEvent")!.subscriptions.get("4:1" as any), undefined);
+				const { subscriptions: subscribers } = subscriptions._events.get("TestEvent")!;
+				t4.strictSame([...subscribers.values()].map(s => s.filters.toJSON()), [["a"]]);
 			});
 		});
 	});
@@ -959,7 +960,6 @@ t.test("EventSubscriber", async t1 => {
 			});
 		}
 
-		t2.test("resends on connect from the connector", async t3 => {
 		t2.test("sends nothing without subscriptions", async t3 => {
 			const { control, requests } = recorded();
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
@@ -988,6 +988,7 @@ t.test("EventSubscriber", async t1 => {
 			t3.equal(requests().length, 3, "sends nothing once removed");
 		});
 
+		t2.test("resends on connect from the connector", async t3 => {
 			const { control, connector, requests } = recorded();
 			const subscriber = new lib.EventSubscriber(TestEvent, control);
 			subscriber.subscribe(() => {});

@@ -76,8 +76,8 @@ export interface FactorioStringSettingPrototype extends FactorioPrototypeBase {
 	type: "string-setting",
 	setting_type?: FactorioModSettingType,
 	default_value: string,
-	allow_black?: boolean,
-	auto_trim?: string,
+	allow_blank?: boolean,
+	auto_trim?: boolean,
 	allowed_values?: string[],
 }
 
