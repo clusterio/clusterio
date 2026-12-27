@@ -242,7 +242,7 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 			}
 
 			default: {
-				// Should be unreachable
+				// Unreachable, the radio buttons only offer the types above. Lint requires a default.
 				throw new Error(`Unknown importType: ${importType}`);
 			}
 		}
@@ -308,7 +308,8 @@ function UserBulkActionExport({ setApplyAction, form }: UserBulkActionProps) {
 			case "admins": return saveJson("server-adminlist.json", response);
 			case "bans": return saveJson("server-banlist.json", response);
 			case "whitelist": return saveJson("server-whitelist.json", response);
-			default: throw new Error(`Unknown exportType: ${values.importType}`);
+			// Unreachable, the radio buttons only offer the types above. Lint requires a default.
+			default: throw new Error(`Unknown exportType: ${values.exportType}`);
 		}
 	});
 

@@ -559,7 +559,7 @@ export default function ModsPage() {
 			multiple
 			showUploadList={false}
 			headers={{
-				"X-Access-Token": control.connector.token || "",
+				"X-Access-Token": control.connector.token!,
 			}}
 			action={`${webRoot}api/upload-mod`}
 			customRequest={customRequest}
@@ -625,7 +625,7 @@ export default function ModsPage() {
 			accept=".zip"
 			multiple
 			headers={{
-				"X-Access-Token": control.connector.token || "",
+				"X-Access-Token": control.connector.token!,
 			}}
 			action={`${webRoot}api/upload-mod`}
 			customRequest={customRequest}
