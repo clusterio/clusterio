@@ -507,8 +507,6 @@ export default class Controller {
 			finalhandler(req, res, { env: this.app.get("env") })(err);
 		});
 
-		this.wsServer = new WsServer(this);
-
 		// Only start listening for connections after all plugins have loaded
 		if (httpPort) {
 			this.httpServer = http.createServer(routes.httpServerOptions, this.app);
