@@ -25,10 +25,19 @@ const { Sider, Header } = Layout;
 
 // Render a sidebar menu label as a real link so right-click/middle-click can
 // open it in a new tab; stopPropagation keeps the Menu onClick from also firing.
-function navLink(path: string, label: string) {
+function navLink(path: string, label: string, onNavigate: () => void) {
 	// color: inherit keeps the menu colour in every state (incl. the focus left
 	// behind by a middle-click, which would otherwise show the link blue).
-	return <Link to={path} style={{ color: "inherit" }} onClick={e => e.stopPropagation()}>{label}</Link>;
+	return <Link
+		to={path}
+		style={{ color: "inherit" }}
+		onClick={e => {
+			e.stopPropagation();
+			onNavigate();
+		}}
+	>
+		{label}
+	</Link>;
 }
 
 function isActiveDropzone(element: HTMLElement | null): boolean {
@@ -128,9 +137,9 @@ export default function SiteLayout() {
 				group = [];
 				menuGroups.set(sidebarGroup, group);
 			}
-			group.push({ label: navLink(path, sidebarName), key: path });
+			group.push({ label: navLink(path, sidebarName, () => setDrawerOpen(false)), key: path });
 		} else {
-			menuItems.push({ label: navLink(path, sidebarName), key: path });
+			menuItems.push({ label: navLink(path, sidebarName, () => setDrawerOpen(false)), key: path });
 		}
 	}
 	for (let [name, group] of menuGroups) {

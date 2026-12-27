@@ -119,6 +119,12 @@ t.test("components/SiteLayout", async t1 => {
 			t3.notOk(document.querySelector(".ant-drawer-open"), "closes on navigation");
 
 			await click("Toggle navigation menu");
+			fireEvent.click(getByRole("link", { name: "Mods" }));
+			await settlePage();
+			t3.equal(location(), "/mods");
+			t3.notOk(document.querySelector(".ant-drawer-open"), "closes when clicking the text of an entry");
+
+			await click("Toggle navigation menu");
 			t3.ok(document.querySelector(".ant-drawer-open"));
 			fireEvent.click(document.querySelector(".ant-drawer-mask")!);
 			await settlePage();
