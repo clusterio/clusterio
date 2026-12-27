@@ -368,13 +368,10 @@ t.test("host.ts", async t1 => {
 			});
 			t3.test("rejects a controller URL without a trailing slash", async t4 => {
 				const run = await start(t4, ["run"], {
-					files: { "config-host.json": hostConfigFile({ "host.controller_url": "http://127.0.0.1:1" }) },
+					files: { "config-host.json": hostConfigFile({ "host.controller_url": "http://127.0.0.1:1/base" }) },
 				});
 				await run.logged("fatal", "host.controller_url must end with '/'");
-				t4.strictSame(run.messages("fatal"), [
-					"ERROR invalid config!",
-					"host.controller_url must end with '/'",
-				]);
+				t4.match(run.messages("fatal"), [/Unable to to start clusteriohost/]);
 				t4.equal(process.exitCode, 1);
 				t4.strictSame(run.calls.ensurePaired.calls, []);
 				t4.equal(run.host, undefined);

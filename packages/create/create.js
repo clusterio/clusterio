@@ -196,7 +196,7 @@ function validateControllerUrl(value) {
 	return true;
 }
 
-// The host requires the controller URL to end with a slash.
+// The host and ctl require the controller URL to end with a slash, see checkControllerUrl in lib.
 function normaliseControllerUrl(value) {
 	const url = new URL(value);
 	if (!url.pathname.endsWith("/")) {
@@ -627,7 +627,16 @@ async function promptMissingArgs(args) {
 
 	if (answers.mode === "ctl") {
 		if (args.controllerUrl) { answers.controllerUrl = args.controllerUrl; }
-		answers.controllerUrl ??= await input({ message: "Controller URL" });
+		answers.controllerUrl ??= await input({
+			message: "Controller URL",
+			validate: validateControllerUrl,
+		});
+		// The prompt does not validate an answer given as an argument
+		const result = validateControllerUrl(answers.controllerUrl);
+		if (result !== true) {
+			throw new InstallError(result);
+		}
+		answers.controllerUrl = normaliseControllerUrl(answers.controllerUrl);
 
 		if (args.controllerToken) { answers.controllerToken = args.controllerToken; }
 		answers.controllerToken ??= await input({ message: "Controller authentication Token" });

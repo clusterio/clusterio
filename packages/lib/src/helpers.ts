@@ -3,6 +3,7 @@
  * @module lib/helpers
  */
 
+import { StartupError } from "./errors.js";
 import type { Logger } from "./logging.js";
 import setBlocking from "set-blocking";
 
@@ -343,6 +344,24 @@ const repositoryShorthands = new Map([
 	["gitlab:", "https://gitlab.com/"],
 	["bitbucket:", "https://bitbucket.org/"],
 ]);
+
+/**
+ * Check that a controller URL from a config can be connected to
+ *
+ * API paths are appended to it, so the path has to end with a slash.
+ *
+ * @param field - Config field the URL is from.
+ * @param url - URL to check.
+ * @throws {StartupError} if the URL is not usable.
+ */
+export function checkControllerUrl(field: string, url: string) {
+	if (!URL.canParse(url) || !["http:", "https:"].includes(new URL(url).protocol)) {
+		throw new StartupError(`${field} must be a URL starting with http:// or https://`);
+	}
+	if (!new URL(url).pathname.endsWith("/")) {
+		throw new StartupError(`${field} must end with '/'`);
+	}
+}
 
 /**
  * Convert a link from untrusted metadata, like a package's homepage or repository, into a URL

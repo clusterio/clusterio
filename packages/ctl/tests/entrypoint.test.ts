@@ -254,6 +254,13 @@ t.test("bootstrap()", async t1 => {
 				t3.equal(process.exitCode, 1);
 			});
 		}
+		t2.test("reports a controller URL without a trailing slash", async t3 => {
+			const ctx = await setup(t3);
+			await ctx.writeConfig({ "ctl.controller_url": "http://controller.invalid/base" });
+			await ctx.run("host", "list");
+			t3.match(ctx.logged("fatal"), [startupError(/ctl\.controller_url must end with '\/'/)]);
+			t3.equal(process.exitCode, 1);
+		});
 		t2.test("reports a rejected token", async t3 => {
 			const ctx = await setup(t3);
 			await ctx.writeConfig({ "ctl.controller_token": "bad" });

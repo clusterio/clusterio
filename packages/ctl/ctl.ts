@@ -349,6 +349,7 @@ async function connectAndRun(
 	if (!ctlConfig.get("ctl.controller_url") || !ctlConfig.get("ctl.controller_token")) {
 		throw new lib.StartupError("Missing URL and/or token to connect with.  See README.md for setting up access.");
 	}
+	lib.checkControllerUrl("ctl.controller_url", ctlConfig.get("ctl.controller_url")!);
 
 	let controlConnector = new CtlConnector(
 		logger,
