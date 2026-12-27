@@ -375,7 +375,7 @@
 	"overrides": [
 		{
 			"files": [
-				"{packages,plugins}/**/*.{ts,tsx}"
+				"{packages,plugins,tests,scripts}/**/*.{ts,tsx,mts}"
 			],
 			"rules": {
 				"no-unused-vars": "off",
