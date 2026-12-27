@@ -84,7 +84,7 @@ export const pages: PluginPage[] = [
 	{
 		path: "/roles",
 		sidebarName: "Roles",
-		permission: "core.user.list",
+		permission: "core.role.list",
 		content: <RolesPage />,
 	},
 	{

@@ -32,6 +32,10 @@ t.test("pages", async t1 => {
 		t2.equal(visible("core.mod_pack.list"), true);
 		t2.equal(visible("core.host.list"), false);
 	});
+	t1.test("lists of users and roles need the permission to list them", async t2 => {
+		t2.equal(pages.find(({ path }) => path === "/users")!.permission, "core.user.list");
+		t2.equal(pages.find(({ path }) => path === "/roles")!.permission, "core.role.list");
+	});
 	t1.test("/error shows what an error looks like", async t2 => {
 		captureConsole(t2);
 		const { getByText } = await setupPage(t2, ErrorBoundary, {
