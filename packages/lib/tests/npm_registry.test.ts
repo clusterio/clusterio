@@ -153,6 +153,14 @@ t.test("fetchLatestVersions()", async t1 => {
 			"Failed to look up latest version of limited-a: 429",
 		]);
 	});
+	t1.test("logs an unreadable response and returns the other versions", async t2 => {
+		const { logger, messages } = recordingLogger();
+		mockFetch(t2, url => (url.includes("bad") ? new Response("<html>") : jsonResponse({ version: "1.2.3" })));
+		const cache: lib.LatestVersionCache = new Map();
+		t2.strictSame(await lib.fetchLatestVersions(logger, ["bad", "good"], cache), { good: "1.2.3" });
+		t2.strictSame([...cache.keys()], ["good"]);
+		t2.match(messages("warn"), [/^Failed to look up latest version of bad: /]);
+	});
 	t1.test("drops expired lookups", async t2 => {
 		registry(t2);
 		const cache: lib.LatestVersionCache = new Map([
