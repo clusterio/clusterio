@@ -8,5 +8,9 @@
 		"jsx": "react-jsx",
 		"noEmitOnError": true,
 		"outDir": "${configDir}/dist/browser",
+		// The package exports point types at the Node.js build, which these projects don't reference
+		"paths": {
+			"@clusterio/lib": ["./packages/lib/browser.ts"],
+		},
 	},
 }
