@@ -1440,10 +1440,10 @@ end`.replace(/\r?\n/g, " ");
 		await this._startSave(request.save);
 	}
 
+				if (saveName !== undefined) {
+					checkRequestSaveName(saveName);
+				}
 	async _startSave(saveName?: string) {
-		if (saveName !== undefined) {
-			checkRequestSaveName(saveName);
-		}
 		try {
 			try {
 				await this.prepare();
@@ -1503,8 +1503,8 @@ end`.replace(/\r?\n/g, " ");
 		return await Instance.listSaves(this.id, this.path("saves"), this._loadedSave);
 	}
 
+			checkRequestSaveName(request.name);
 	async handleInstanceCreateSaveRequest(request: lib.InstanceCreateSaveRequest) {
-		checkRequestSaveName(request.name);
 		this.notifyStatus("creating_save");
 		try {
 			this.logger.verbose("Writing server-settings.json");

@@ -1467,7 +1467,9 @@ t.test("Instance", async t1 => {
 			t3.same(calls, ["prepare", "writeServerSettings false"]);
 		});
 		t2.test("rejects save names outside the saves directory", async t3 => {
-			const { instance } = setupInstance(t3);
+			const { instance, statuses } = setupInstance(t3);
+			interceptPrepare(t3, instance);
+			instance.notifyStatus("starting");
 			await t3.rejects(
 				instance.handleInstanceStartRequest(new lib.InstanceStartRequest("../escape.zip")),
 				{ name: "ValidationError", message: /^Save name / },
@@ -1485,6 +1487,7 @@ t.test("Instance", async t1 => {
 				value: async (credentials: boolean) => { calls.push(`writeServerSettings ${credentials}`); return {}; },
 			});
 			return { ...result, calls };
+			t3.same(statuses(), ["starting", "stopped"]);
 		}
 		t2.test("rejects when save patching is enabled", async t3 => {
 			const { instance, statuses } = setupInstance(t3);
@@ -1577,7 +1580,7 @@ t.test("Instance", async t1 => {
 				instance.handleInstanceCreateSaveRequest(new lib.InstanceCreateSaveRequest("../escape.zip")),
 				{ name: "ValidationError", message: /^Save name / },
 			);
-			t3.same(statuses(), []);
+			t3.same(statuses(), ["creating_save", "stopped"]);
 		});
 	});
 
