@@ -178,7 +178,7 @@ async function handleImportOrRestore(args: {
 	backup?: boolean,
 }, ctl: Ctl, restore: boolean) {
 	let importType: ConstructorParameters<typeof lib.UserBulkImportRequest>[0];
-	const data = JSON.parse((await fs.readFile(args.filepath)).toString());
+	const data = await lib.readJsonFile(args.filepath);
 	const optionCount = [args.users, args.bans, args.admins, args.whitelist]
 		.reduce((acc, bool) => (bool ? acc + 1 : acc), 0);
 

@@ -52,6 +52,11 @@ t.test("controller plugin list", async t1 => {
 	await run("controller plugin list");
 	t1.strictSame(fetch.urls(), ["http://controller.invalid/base/api/plugins"]);
 	t1.strictSame(printed(), ["name | version", "--------------", "foo  | 1.0.0"]);
+
+	fetch.queue(new Response("Bad Gateway", { status: 502, statusText: "Bad Gateway" }));
+	await t1.rejects(run("controller plugin list"), new lib.CommandError(
+		"Unexpected response from the controller: 502 Bad Gateway"
+	));
 });
 
 t.test("controller plugin search", async t1 => {

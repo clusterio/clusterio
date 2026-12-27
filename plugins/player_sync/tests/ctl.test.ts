@@ -181,6 +181,12 @@ t.test("import", async t1 => {
 		t2.strictSame(JSON.parse((await run("import", { player: "alice", file }))[0]), { generation: 3 });
 		t2.equal((sendTo.messages()[0] as msg.SetPlayerDataRequest).playerData.generation, 7);
 	});
+	t1.test("fails if the file can't be read", async t2 => {
+		const { run, sendTo } = await setupCtl(t2);
+		const file = path.join(t2.testdir({ "bad.json": "{" }), "bad.json");
+		await t2.rejects(run("import", { player: "alice", file }), { name: "CommandError" });
+		t2.equal(sendTo.messages().length, 0);
+	});
 	t1.test("rejects JSON that is not an object", async t2 => {
 		for (const content of ["[1]", "null", "1"]) {
 			const { run, sendTo } = await setupCtl(t2);

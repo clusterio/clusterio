@@ -178,6 +178,7 @@ t.test("user import", async t1 => {
 			run("user import list.json"), new lib.CommandError("Unknown json file, please specify an option"),
 		);
 		await t2.rejects(run("user import list.json --bans --admins"), multipleOptions);
+		await t2.rejects(run("user import missing.json"), { name: "CommandError" });
 		t2.strictSame(sendTo.calls, []);
 	});
 });

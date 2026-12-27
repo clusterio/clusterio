@@ -116,7 +116,7 @@ playerSyncCommands.add(new lib.Command({
 		yargs.positional("file", { describe: "File to read player data from", type: "string" });
 	}],
 	handler: async function(args: { player: string, file: string }, ctl: Ctl) {
-		let playerData = JSON.parse(await fs.readFile(args.file, "utf8"));
+		let playerData = await lib.readJsonFile(args.file);
 		if (typeof playerData !== "object" || playerData === null || Array.isArray(playerData)) {
 			throw new lib.CommandError("Player data must be a JSON object");
 		}
