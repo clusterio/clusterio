@@ -3,6 +3,7 @@ import path from "path";
 import events from "events";
 import { Static } from "@sinclair/typebox";
 import type { Logger } from "./logging.js";
+import { ForbiddenError, NotFoundError } from "./errors.js";
 import { downloadFile, atomicOverwriteFile } from "./file_ops.js";
 import { hashFile } from "./hash.js";
 import { ZipArchive, findRoot } from "./zip_ops.js";
@@ -36,6 +37,10 @@ interface ModPortalPagination {
 interface ModPortalResponse {
 	pagination: ModPortalPagination;
 	results: Static<typeof ModPortalDetailsSchema>[];
+}
+
+function rejections(results: PromiseSettledResult<unknown>[]): Error[] {
+	return results.flatMap(result => (result.status === "rejected" ? [result.reason] : []));
 }
 
 export default class ModStore extends events.EventEmitter<ModStoreEvents> {
@@ -196,20 +201,20 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 	/**
 	 * Download a matching version from a selection of available versions.
 	 *
+	 * @param name - Name of the mod to download.
 	 * @param releases - Array of mod releases taken from the mod portal.
 	 * @param version - The required version to install.
 	 * @param username - Factorio username to download using.
 	 * @param token - Factorio token to download using.
 	 */
 	private async downloadModFromReleases(
-		releases: Array<Static<typeof ModPortalReleaseSchema>>, version: ModVersionEquality,
+		name: string, releases: Array<Static<typeof ModPortalReleaseSchema>>, version: ModVersionEquality,
 		username: string, token: string
 	) {
 		const selectedRelease = releases.find(release => version.testVersion(release.version));
 
 		if (selectedRelease === undefined) {
-			this.logger.warn(`Mod release matching version ${version} not found.`);
-			return;
+			throw new NotFoundError(`No release of mod ${name} matching version ${version} found`);
 		}
 
 		try {
@@ -222,9 +227,16 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 			await this.loadFile(selectedRelease.file_name);
 
 		} catch (err: any) {
-			this.logger.error(
-				`Failed to download or load mod ${selectedRelease.file_name} (${version}): ${err.message}`
-			);
+			const message = `Failed to download or load mod ${selectedRelease.file_name} (${version}): ${err.message}`;
+			switch (err.cause?.status) {
+				case 401:
+				case 403:
+					throw new ForbiddenError(message, { cause: err });
+				case 404:
+					throw new NotFoundError(message, { cause: err });
+				default:
+					throw new Error(message, { cause: err });
+			}
 		}
 	}
 
@@ -235,6 +247,7 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 	 * @param username - Factorio username used for auth to download mods
 	 * @param token - Factorio token used for auth to download mods
 	 * @param factorioVersion - Factorio version to filter for (mods are not guaranteed to work between Middle versions)
+	 * @returns errors for the mods that could not be downloaded
 	 */
 	private async downloadModsChunk(
 		mods: ModNameVersionPair[],
@@ -265,15 +278,18 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 		}
 
 		const modReleases = (await response.json() as ModsInfoResponse).results;
-		await Promise.all(modReleases.map((mod) => {
-			const modVersion = mods.find(m => m.name === mod.name)!.version;
-			if (mod.releases) {
-				return this.downloadModFromReleases(mod.releases, modVersion, username, token);
-			} else if (mod.latest_release) {
-				return this.downloadModFromReleases([mod.latest_release], modVersion, username, token);
+		const results = await Promise.allSettled(mods.map(async ({ name, version }) => {
+			const mod = modReleases.find(m => m.name === name);
+			if (!mod) {
+				throw new NotFoundError(`Mod ${name} for Factorio ${factorioVersion} not found on the mod portal`);
 			}
-			throw new Error(`Mod ${mod.name} has no releases or latest_release`);
+			const releases = mod.releases ?? (mod.latest_release && [mod.latest_release]);
+			if (!releases) {
+				throw new Error(`Mod ${name} has no releases or latest_release`);
+			}
+			await this.downloadModFromReleases(name, releases, version, username, token);
 		}));
+		return rejections(results);
 	}
 
 	/**
@@ -286,12 +302,15 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 	 * @param username - Factorio username used for auth to download mods.
 	 * @param token - Factorio token used for auth to download mods.
 	 * @param factorioVersion - Factorio version to filter for (mods are not guaranteed to work between Middle versions)
+	 * @throws if any of the mods could not be downloaded, after trying all of them. An
+	 *     AggregateError if there is more than one error. Mods that do not exist give a NotFoundError
+	 *     and downloads refused by the mod portal give a ForbiddenError.
 	 */
 	async downloadMods(
 		mods: ModNameVersionPair[], username: string, token: string, factorioVersion: MajorMinorVersion = "1.1"
 	) {
 		const chunkSize = 500;
-		const futures: Promise<void>[] = [];
+		const futures: Promise<Error[]>[] = [];
 		const builtInMods = new Set(ModPack.getBuiltinModNames(factorioVersion));
 		mods = mods.filter(mod => !(builtInMods.has(mod.name) || mod.name === "core"));
 
@@ -301,7 +320,17 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 			);
 		}
 
-		await Promise.all(futures);
+		const results = await Promise.allSettled(futures);
+		const errors = [
+			...rejections(results),
+			...results.flatMap(result => (result.status === "fulfilled" ? result.value : [])),
+		];
+		if (errors.length === 1) {
+			throw errors[0];
+		}
+		if (errors.length) {
+			throw new AggregateError(errors, errors.map(err => err.message).join("\n"));
+		}
 	}
 
 	/**
@@ -376,12 +405,14 @@ export default class ModStore extends events.EventEmitter<ModStoreEvents> {
 	 *
 	 * @param modName - Name of the mod to fetch the releases of
 	 * @returns Mod portal response
+	 * @throws {NotFoundError} if the mod is not on the mod portal.
 	 */
 	static async fetchModReleases(modName: string) {
 		const url = `https://mods.factorio.com/api/mods/${modName}/full`;
 		const response = await fetch(url);
 		if (!response.ok) {
-			throw Error(`Fetch: ${url} returned ${response.status} ${response.statusText}`);
+			const message = `Fetch: ${url} returned ${response.status} ${response.statusText}`;
+			throw response.status === 404 ? new NotFoundError(message) : new Error(message);
 		}
 		return await response.json() as ModsInfoResponse["results"][number];
 	}

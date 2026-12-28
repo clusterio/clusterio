@@ -530,14 +530,22 @@ export class Link {
 		throw Error(`Expected request or event but got type ${(requestOrEvent.constructor as any).type}`);
 	}
 
+	private _checkDestination(dst: libData.Address) {
+		// Client connectors have no address without a session
+		if (!this.connector.src) {
+			throw new libErrors.SessionLost("No session");
+		}
+		if (this.connector.src.addressedTo(dst)) {
+			throw new Error(`Message would return back to sender ${dst}.`);
+		}
+	}
+
 	sendRequest<Req, Res>(request: Request<Req, Res>, dst: libData.Address) {
 		let entry = Link._requestsByClass.get(request.constructor as RequestClass<unknown, unknown>);
 		if (!entry) {
 			throw new Error(`Attempt to send unregistered Request ${request.constructor.name}`);
 		}
-		if (this.connector.src.addressedTo(dst)) {
-			throw new Error(`Message would return back to sender ${dst}.`);
-		}
+		this._checkDestination(dst);
 		if (this.validateSent) {
 			entry.requestFromJSON(JSON.parse(JSON.stringify(request)));
 		}
@@ -553,7 +561,13 @@ export class Link {
 		this._pendingRequests.set(
 			requestId, { request: entry, promise, resolve: resolve!, reject: reject!, dst }
 		);
-		this.connector.sendRequest(request, requestId, dst);
+		try {
+			this.connector.sendRequest(request, requestId, dst);
+		} catch (err) {
+			// Clean up pending request as there will be no response
+			this._pendingRequests.delete(requestId);
+			throw err;
+		}
 		return promise;
 	}
 
@@ -579,9 +593,7 @@ export class Link {
 		if (!entry) {
 			throw new Error(`Attempt to send unregistered Event ${event.constructor.name}`);
 		}
-		if (this.connector.src.addressedTo(dst)) {
-			throw new Error(`Message would return back to sender ${dst}.`);
-		}
+		this._checkDestination(dst);
 		if (this.validateSent) {
 			entry.eventFromJSON(JSON.parse(JSON.stringify(event)));
 		}

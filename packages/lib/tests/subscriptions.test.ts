@@ -695,7 +695,8 @@ t.test("SubscriptionController", async t1 => {
 					request(0, "TestEvent", "replace", 0, ["a", "b", "c"]),
 					new lib.ValidationError("Subscription exceeds the limit of 2 filters"),
 				);
-				t4.strictSame(subscriptions._events.get("TestEvent")!.subscriptions.get("4:1" as any), undefined);
+				const { subscriptions: subscribers } = subscriptions._events.get("TestEvent")!;
+				t4.strictSame([...subscribers.values()].map(s => s.filters.toJSON()), [["a"]]);
 			});
 		});
 	});
@@ -958,6 +959,34 @@ t.test("EventSubscriber", async t1 => {
 				);
 			});
 		}
+
+		t2.test("sends nothing without subscriptions", async t3 => {
+			const { control, requests } = recorded();
+			const subscriber = new lib.EventSubscriber(TestEvent, control);
+			subscriber.handleConnectionEvent("connect");
+			subscriber.handleConnectionEvent("resume");
+			await settle();
+			t3.strictSame(requests(), []);
+		});
+
+		t2.test("removes the subscription on resume when unsubscribing was lost", async t3 => {
+			const { control, requests, respond } = recorded();
+			const subscriber = new lib.EventSubscriber(TestEvent, control);
+			subscriber.addFilters("foo");
+			respond(false);
+			await settle();
+			subscriber.removeFilters("foo");
+			control._clearPendingRequests(new lib.SessionLost("Session Lost"));
+			await settle();
+			subscriber.handleConnectionEvent("resume");
+			await settle();
+			t3.strictSame(requests().slice(2), [["TestEvent", "replace", -1, []]]);
+			respond(false);
+			await settle();
+			subscriber.handleConnectionEvent("resume");
+			await settle();
+			t3.equal(requests().length, 3, "sends nothing once removed");
+		});
 
 		t2.test("resends on connect from the connector", async t3 => {
 			const { control, connector, requests } = recorded();

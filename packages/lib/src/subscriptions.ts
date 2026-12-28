@@ -510,6 +510,8 @@ export class EventSubscriber<E, S = null> {
 	private _filters = SubscriptionFilters.empty();
 	/** True if a resend of the subscription is queued for the current tick */
 	private _resendQueued = false;
+	/** True if the controller may have a subscription from us */
+	private _registered = false;
 
 	constructor(
 		protected Event: EventClass<E>,
@@ -549,9 +551,7 @@ export class EventSubscriber<E, S = null> {
 	 * Resends the subscription so it fails if permission was lost, or syncs if it was granted.
 	 */
 	handleAccountEvent() {
-		if (this._hasSubscriptions()) {
-			this._queueResend();
-		}
+		this._queueResend();
 	}
 
 	/**
@@ -559,7 +559,8 @@ export class EventSubscriber<E, S = null> {
 	 * reports the account on connect so both would otherwise send it.
 	 */
 	private _queueResend() {
-		if (this._resendQueued) {
+		// Without subscriptions there is only something to send if removing the last one failed
+		if (this._resendQueued || !this._hasSubscriptions() && !this._registered) {
 			return;
 		}
 		this._resendQueued = true;
@@ -710,11 +711,14 @@ export class EventSubscriber<E, S = null> {
 		}
 
 		const entry = Link._eventsByClass.get(this.Event)!;
+		const subscribed = this._hasSubscriptions();
+		this._registered ||= subscribed;
 		try {
 			const updatesSent = await this.control.sendTo("controller", new SubscriptionRequest(
 				entry.name, action, this.lastUpdatedMs, filters
 			));
 			this.error = null;
+			this._registered = subscribed;
 			if (!updatesSent) {
 				this.synced = this._hasSubscriptions();
 				this._notify(null);

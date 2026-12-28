@@ -162,10 +162,10 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 			this.logger.verbose("Connector | Open");
 		});
 		this._socket.on("ping", (data: string) => {
-			this.logger.verbose(`Connector | Ping (data: ${data}`);
+			this.logger.verbose(`Connector | Ping (data: ${data})`);
 		});
 		this._socket.on("pong", (data: string) => {
-			this.logger.verbose(`Connector | Pong (data: ${data}`);
+			this.logger.verbose(`Connector | Pong (data: ${data})`);
 		});
 
 		// Handle messages

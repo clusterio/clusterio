@@ -14,6 +14,7 @@ export * from "./src/link";
 export * from "./src/lua_tools";
 export * from "./src/logging";
 export * from "./src/permissions";
+export type * from "./src/plugin";
 export * from "./src/PluginLoader";
 export * from "./src/schema";
 export * from "./src/state_machine";

@@ -96,7 +96,7 @@ t.test("mod search", async t1 => {
 		const { run, printed } = await setupMods(t2);
 		await run("mod search 2.0 colour:red");
 		t2.strictSame(printed().slice(0, 2), [
-			'Unregonized attribute "colour", use quotes to escape colons', "page 1 of 0 (0 results)",
+			'Unrecognized attribute "colour", use quotes to escape colons', "page 1 of 0 (0 results)",
 		]);
 	});
 	t1.test("rejects an invalid Factorio version", async t2 => {

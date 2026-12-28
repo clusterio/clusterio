@@ -207,18 +207,14 @@ export class ItemDatabase {
 	 * @returns Serialized representation of the database
 	 */
 	serialize() {
-		let obj: Record<string, ItemCountWithQuality> = {};
-		for (let [name, qualities] of this._items) {
-			for (const quality of Object.getOwnPropertyNames(qualities)) {
-				if (qualities[quality] !== 0) {
-					if (!obj[name]) {
-						obj[name] = {};
-					}
-					obj[name][quality] = qualities[quality];
-				}
+		const items: [string, ItemCountWithQuality][] = [];
+		for (const [name, qualities] of this._items) {
+			const nonZero = Object.entries(qualities).filter(([, count]) => count !== 0);
+			if (nonZero.length) {
+				items.push([name, Object.fromEntries(nonZero)]);
 			}
 		}
-		return obj;
+		return Object.fromEntries(items);
 	}
 
 	/**

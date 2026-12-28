@@ -75,7 +75,8 @@ function setupStartable(t1: Test, fields: Record<string, unknown> = {}, plugins:
 			...fields,
 		},
 	});
-	const { controller } = made;
+	const { controller, config } = made;
+	config.filepath = path.join(made.dir, "config-controller.json");
 	const controllerListen = controller.listen;
 	const listens: [number, string][] = [];
 	t1.intercept(controller, "listen", {
@@ -161,7 +162,9 @@ function mockPortal(t1: Test, mods: Record<string, any>) {
 			throw mods[name];
 		}
 		if (!mods[name]) {
-			throw new Error(`Fetch: https://mods.factorio.com/api/mods/${name}/full returned 404 Not Found`);
+			throw new lib.NotFoundError(
+				`Fetch: https://mods.factorio.com/api/mods/${name}/full returned 404 Not Found`
+			);
 		}
 		return mods[name];
 	});
@@ -614,7 +617,26 @@ t.test("Controller", async t1 => {
 		});
 	});
 
+	t1.test("start() throws the startup error when stopping fails too", async t2 => {
+		const { controller, log } = setup(t2);
+		t2.intercept(controller, "_startInternal", { value: async () => { throw new Error("startup"); } });
+		interceptCalls(t2, controller.wsServer, "stop").error = new Error("stopping");
+		await t2.rejects(controller.start({}), new Error("startup"));
+		t2.equal(controller._state, "stopped");
+		t2.match(log.messages("error"), [/^Unexpected error while stopping controller:\nError: stopping/]);
+	});
+
 	t1.test("stop()", async t2 => {
+		t2.test("ends waiting stops and throws when stopping fails", async t3 => {
+			const { controller } = setup(t3);
+			controller._state = "running";
+			interceptCalls(t3, controller.wsServer, "stop").error = new Error("stopping");
+			const first = controller.stop();
+			const second = controller.stop();
+			await t3.rejects(first, new Error("stopping"));
+			await second;
+			t3.equal(controller._state, "stopped");
+		});
 		t2.test("waits for a stop in progress", async t3 => {
 			const { controller, finishStop } = setupRunningController(t3);
 			const order: string[] = [];
@@ -660,6 +682,34 @@ t.test("Controller", async t1 => {
 			t3.equal(shutdown, 1);
 			t3.equal(saves.args().length, 1);
 			await fs.access(path.join(dir, "index.json"));
+		});
+		t2.test("saves the data and throws the first error when steps fail", async t3 => {
+			const { controller, config, log, dir } = setup(t3);
+			config.filepath = path.join(dir, "config.json");
+			config.set("controller.name", "Saved");
+			controller._state = "running";
+			controller.clusterLogIndex = new lib.LogIndex(dir, {} as any);
+			interceptCalls(t3, controller.clusterLogIndex, "save").error = new Error("index");
+			interceptCalls(t3, controller.wsServer, "stop").error = noStack();
+			await t3.rejects(controller._stopInternal(), new Error("index"));
+			t3.equal((await readJson(path.join(dir, "config.json")))["controller.name"], "Saved");
+			t3.match(log.messages("error"), [
+				/^Unexpected error while stopping controller:\nError: index/,
+				"Unexpected error while stopping controller:\nno stack",
+			]);
+		});
+		t2.test("throws an error saving data after every other save has finished", async t3 => {
+			const { controller, log } = setup(t3);
+			controller._state = "running";
+			interceptCalls(t3, controller.config, "save").error = new Error("disk full");
+			let saved = false;
+			controller.hooks.save.attach("test", async () => {
+				await settle();
+				saved = true;
+			});
+			await t3.rejects(controller._stopInternal(), new Error("disk full"));
+			t3.equal(saved, true);
+			t3.match(log.messages("error"), [/^Unexpected error during saveData:\nError: disk full/]);
 		});
 		t2.test("sets the exit code when restarting", async t3 => {
 			keepExitCode(t3);
@@ -773,10 +823,12 @@ t.test("Controller", async t1 => {
 			const { controller, log } = setup(t3);
 			const listPlugins = interceptCalls(t3, controller, "listPlugins").queueError(new Error("unreadable"));
 			await controller.updateSystems();
-			t3.match(log.messages("error"), [/^Unexpected error updating system infos:\nError: unreadable/]);
+			t3.match(log.messages("error"), [
+				/^Unexpected error updating system info of controller:\nError: unreadable/,
+			]);
 			listPlugins.queueError(noStack());
 			await controller.updateSystems();
-			t3.same(log.messages("error")[1], "Unexpected error updating system infos:\nno stack");
+			t3.same(log.messages("error")[1], "Unexpected error updating system info of controller:\nno stack");
 			t3.equal(controller.systems.size, 0);
 		});
 		t2.test("handles a host that fails while the controller info is gathered", async t3 => {
@@ -784,6 +836,8 @@ t.test("Controller", async t1 => {
 			addHostConnection(t3, controller, 1).sendTo.reply(lib.SystemInfoRequest, () => {
 				throw new Error("host gone");
 			});
+			const host2Info = await lib.gatherSystemInfo(2 as any, false, false, 0);
+			addHostConnection(t3, controller, 2).sendTo.reply(lib.SystemInfoRequest, host2Info);
 			t3.intercept(controller, "checkRestartRequired", {
 				value: () => new Promise(resolve => { setImmediate(resolve, false); }),
 			});
@@ -801,7 +855,8 @@ t.test("Controller", async t1 => {
 				},
 			});
 			await controller.updateSystems();
-			t3.match(log.messages("error"), [/^Unexpected error updating system infos:\nError: host gone/]);
+			t3.match(log.messages("error"), [/^Unexpected error updating system info of host 1:\nError: host gone/]);
+			t3.same([...controller.systems.keys()], [2, "controller"], "keeps the info of the others");
 			t3.same(unhandled, []);
 		});
 	});
@@ -1447,35 +1502,35 @@ t.test("Controller", async t1 => {
 				new lib.ConflictError("Factorio credentials (username, token) not configured on the controller."),
 			);
 		});
-		const failures: [string, string, Error][] = [
-			["Unauthorized", "401 Unauthorized", new lib.ConflictError(
-				"Mod portal download failed: Authentication failed. Check Factorio username/token in controller config."
-			)],
-			["Not Found", "404 Not Found", new lib.NotFoundError(
-				"Mod portal download failed: Mod version not found on the portal."
-			)],
-			["other errors", "socket hang up", new lib.InternalServerError(
-				"Mod portal download failed: socket hang up"
-			)],
+		const authentication = new lib.ConflictError(
+			"Mod portal download failed: Authentication failed. Check Factorio username/token in controller config."
+		);
+		const several = (...errors: Error[]) => new AggregateError(errors, errors.map(err => err.message).join("\n"));
+		const failures: [string, Error, Error][] = [
+			["a refused download", new lib.ForbiddenError("refused"), authentication],
+			[
+				"refused downloads among others",
+				several(new lib.NotFoundError("a"), new lib.ForbiddenError("b")), authentication,
+			],
+			["a missing mod", new lib.NotFoundError("no a"), new lib.NotFoundError("Mod portal download failed: no a")],
+			[
+				"missing mods", several(new lib.NotFoundError("no a"), new lib.NotFoundError("no b")),
+				new lib.NotFoundError("Mod portal download failed: no a\nno b"),
+			],
+			[
+				"other errors, even with a status in the mod name", new Error("Failed to load mod mod-404_1.0.0.zip"),
+				new lib.InternalServerError("Mod portal download failed: Failed to load mod mod-404_1.0.0.zip"),
+			],
 		];
-		for (const [name, message, expected] of failures) {
+		for (const [name, failure, expected] of failures) {
 			t2.test(`turns ${name} into a ${expected.name}`, async t3 => {
 				const { controller, log } = portalController(t3);
-				interceptCalls(t3, controller.modStore, "downloadMods").error = new Error(message);
+				interceptCalls(t3, controller.modStore, "downloadMods").error = failure;
 				const error = await controller.downloadModsFromPortal([wanted("missing")], "2.0")
 					.catch((e: any) => e);
 				t3.equal(error.constructor, expected.constructor);
 				t3.equal(error.message, expected.message);
-				t3.same(log.messages("error"), [`Error downloading mods from portal: ${message}`]);
-			});
-		}
-		for (const message of ["status 401", "Not Found"]) {
-			t2.test(`recognises "${message}"`, async t3 => {
-				const { controller } = portalController(t3);
-				interceptCalls(t3, controller.modStore, "downloadMods").error = new Error(message);
-				const error = await controller.downloadModsFromPortal([wanted("missing")], "2.0")
-					.catch((e: any) => e);
-				t3.not(error.constructor, lib.InternalServerError);
+				t3.same(log.messages("error"), [`Error downloading mods from portal: ${failure.message}`]);
 			});
 		}
 	});
@@ -1493,6 +1548,12 @@ t.test("Controller", async t1 => {
 			return { controller, log, fetches, resolve };
 		}
 
+		t2.test("rejects a failed request for a mod with 404 in its name", async t3 => {
+			const { resolve } = resolver(t3, [], {
+				"mod-404": new Error("Fetch: https://mods.factorio.com/api/mods/mod-404/full returned 500 Error"),
+			});
+			await t3.rejects(resolve(["mod-404"]), lib.InternalServerError);
+		});
 		t2.test("uses a local mod without asking the portal", async t3 => {
 			const { resolve, fetches } = resolver(t3, [
 				localMod("a", "1.0.0"), localMod("a", "1.2.0"), localMod("a", "1.1.0"), localMod("a", "3.0.0", "1.1"),
@@ -1527,11 +1588,10 @@ t.test("Controller", async t1 => {
 			const { resolve } = resolver(t3, [], {
 				nothing: portalMod("nothing", undefined),
 				old: portalMod("old", [["1.0.0", "1.1"]]),
-				gone: new Error("Not Found"),
 			});
-			t3.same(await resolve(["missing", "nothing", "old", "gone", "missing"]), {
+			t3.same(await resolve(["missing", "nothing", "old", "missing"]), {
 				dependencies: [],
-				errors: { missing: "notFound", nothing: "notFound", old: "notFound", gone: "notFound" },
+				errors: { missing: "notFound", nothing: "notFound", old: "notFound" },
 			});
 		});
 		t2.test("throws when the portal fails", async t3 => {

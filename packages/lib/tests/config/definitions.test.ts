@@ -414,3 +414,19 @@ t.test("addPluginConfigFields()", async t1 => {
 		t2.notOk(Object.hasOwn(lib.CtlConfig.fieldDefinitions, "other.field"));
 	});
 });
+
+t.test("max_reconnect_delay", async t1 => {
+	for (const [Config, location, field] of [
+		[lib.HostConfig, "host", "host.max_reconnect_delay"], [lib.CtlConfig, "control", "ctl.max_reconnect_delay"],
+	] as const) {
+		t1.test(field, async t2 => {
+			const config = new (Config as any)(location);
+			t2.throws(
+				() => config.set(field, 0),
+				new lib.InvalidValueError(`Failed validation of ${field}: Value must be greater than 0`),
+			);
+			t2.equal(new (Config as any)(location, { [field]: 0 }).get(field), 60, "stored 0 becomes the default");
+			t2.equal(new (Config as any)(location, { [field]: 5 }).get(field), 5);
+		});
+	}
+});

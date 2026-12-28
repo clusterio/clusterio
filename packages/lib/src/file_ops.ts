@@ -136,18 +136,18 @@ export async function atomicOverwriteFile(
 ) {
 	let { dir, name, ext } = path.parse(file);
 	let temporary = path.join(dir, `${name}.${crypto.randomBytes(8).toString("hex")}.tmp${ext}`);
+	const write = () => fs.writeFile(temporary, data, { ...options, flag: "wx", flush: true });
 	try {
-		await fs.writeFile(temporary, data, { ...options, flag: "wx", flush: true });
-	} catch (err: any) {
-		if (err.code === "ENOENT") {
+		try {
+			await write();
+		} catch (err: any) {
+			if (err.code !== "ENOENT") {
+				throw err;
+			}
 			// Try creating the folder and then retry the operation.
 			await fs.mkdir(dir, { recursive: true });
-			await fs.writeFile(temporary, data, { ...options, flag: "wx", flush: true });
-		} else {
-			throw err;
+			await write();
 		}
-	}
-	try {
 		await fs.rename(temporary, file);
 	} catch (err: any) {
 		await fs.unlink(temporary).catch(() => {});
@@ -187,7 +187,7 @@ export function checkFilename(name: string) {
 	}
 
 	if (badChars.test(name)) {
-		throw new Error('cannot contain <>:"\\/|=* or control characters');
+		throw new Error('cannot contain <>:"\\/|?* or control characters');
 	}
 
 	if (badNames.includes(name)) {
@@ -323,7 +323,10 @@ export async function downloadFile(
 	try {
 		const response = await fetch(url);
 		if (!response.ok || !response.body) {
-			throw new Error(`Failed to download ${redactUrl(url)}: ${response.status} ${response.statusText}`);
+			throw new Error(
+				`Failed to download ${redactUrl(url)}: ${response.status} ${response.statusText}`,
+				{ cause: { status: response.status } },
+			);
 		}
 		const writer = stream.Writable.toWeb(writeStream);
 		await response.body.pipeTo(writer);

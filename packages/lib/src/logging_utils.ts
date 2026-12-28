@@ -571,8 +571,8 @@ export interface QueryLogFilter {
 	 */
 	controller: boolean;
 	/**
-	 * Include log entries for the given hosts and instances of those
-	 * hosts by id.
+	 * Include log entries for the given hosts by id, without those of
+	 * their instances.
 	 */
 	hostIds: number[];
 	/**

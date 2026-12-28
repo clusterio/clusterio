@@ -568,6 +568,60 @@ export default function ModsPage() {
 		</Upload>;
 	}
 
+	const modsTable = <Table
+		columns={[
+			{
+				title: "Name",
+				dataIndex: "title",
+				sorter: (a, b) => (
+					strcmp(a.name, b.name) || a.integerVersion - b.integerVersion
+				),
+				sortOrder: modTable.sortOrder("title"),
+				filteredValue: modTable.filteredValue("title"),
+				...modNameSearch,
+			},
+			{
+				title: "Version",
+				key: "version",
+				align: "right",
+				render: (_, mod) => <>
+					{`${mod.version} `}
+					<Typography.Text type="secondary">{`/ ${mod.factorioVersion}`}</Typography.Text>
+				</>,
+			},
+			{
+				title: "Filename",
+				dataIndex: "filename",
+				responsive: ["xl"],
+				sorter: (a, b) => strcmp(a.filename, b.filename),
+				sortOrder: modTable.sortOrder("filename"),
+			},
+			{
+				title: "Size",
+				key: "size",
+				responsive: ["lg"],
+				render: (_, mod) => lib.formatBytes(mod.size),
+				align: "right",
+				sorter: (a, b) => a.size - b.size,
+				sortOrder: modTable.sortOrder("size"),
+			},
+			{
+				title: "Action",
+				key: "action",
+				responsive: ["lg"],
+				render: (_, mod) => actions(mod),
+			},
+		]}
+		expandable={{
+			expandedRowRender: (mod: lib.ModInfo) => <ModDetails mod={mod} actions={actions} />,
+			expandedRowClassName: () => "no-expanded-padding",
+		}}
+		dataSource={[...mods.values()]}
+		pagination={modTable.pagination}
+		onChange={modTable.onChange}
+		rowKey={mod => mod.id}
+	/>;
+
 	return <PageLayout nav={[{ name: "Mods" }]}>
 		<PageHeader title="Mods" />
 		<SectionHeader
@@ -618,74 +672,25 @@ export default function ModsPage() {
 		</Space>} />
 		{uploadList}
 
-		<Upload.Dragger
-			className="save-list-dragger"
-			openFileDialogOnClick={false}
-			name="file"
-			accept=".zip"
-			multiple
-			headers={{
-				"X-Access-Token": control.connector.token!,
-			}}
-			action={`${webRoot}api/upload-mod`}
-			customRequest={customRequest}
-			showUploadList={false}
-		>
-			<Dropzone />
-			<Table
-				columns={[
-					{
-						title: "Name",
-						dataIndex: "title",
-						sorter: (a, b) => (
-							strcmp(a.name, b.name) || a.integerVersion - b.integerVersion
-						),
-						sortOrder: modTable.sortOrder("title"),
-						filteredValue: modTable.filteredValue("title"),
-						...modNameSearch,
-					},
-					{
-						title: "Version",
-						key: "version",
-						align: "right",
-						render: (_, mod) => <>
-							{`${mod.version} `}
-							<Typography.Text type="secondary">{`/ ${mod.factorioVersion}`}</Typography.Text>
-						</>,
-					},
-					{
-						title: "Filename",
-						dataIndex: "filename",
-						responsive: ["xl"],
-						sorter: (a, b) => strcmp(a.filename, b.filename),
-						sortOrder: modTable.sortOrder("filename"),
-					},
-					{
-						title: "Size",
-						key: "size",
-						responsive: ["lg"],
-						render: (_, mod) => lib.formatBytes(mod.size),
-						align: "right",
-						sorter: (a, b) => a.size - b.size,
-						sortOrder: modTable.sortOrder("size"),
-					},
-					{
-						title: "Action",
-						key: "action",
-						responsive: ["lg"],
-						render: (_, mod) => actions(mod),
-					},
-				]}
-				expandable={{
-					expandedRowRender: (mod: lib.ModInfo) => <ModDetails mod={mod} actions={actions} />,
-					expandedRowClassName: () => "no-expanded-padding",
+		{account.hasPermission("core.mod.upload")
+			? <Upload.Dragger
+				className="save-list-dragger"
+				openFileDialogOnClick={false}
+				name="file"
+				accept=".zip"
+				multiple
+				headers={{
+					"X-Access-Token": control.connector.token!,
 				}}
-				dataSource={[...mods.values()]}
-				pagination={modTable.pagination}
-				onChange={modTable.onChange}
-				rowKey={mod => mod.id}
-			/>
-		</Upload.Dragger>
+				action={`${webRoot}api/upload-mod`}
+				customRequest={customRequest}
+				showUploadList={false}
+			>
+				<Dropzone />
+				{modsTable}
+			</Upload.Dragger>
+			: modsTable
+		}
 		<PluginExtra component="ModsPage" />
 	</PageLayout>;
 }

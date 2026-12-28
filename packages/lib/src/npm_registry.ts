@@ -78,10 +78,14 @@ export async function fetchLatestVersions(logger: Logger, packages: string[], ca
 		let cached = cache.get(name);
 		if (!cached) {
 			let response;
+			let version;
 			try {
 				response = await fetch(`https://registry.npmjs.com/${name}/latest`, {
 					signal: AbortSignal.timeout(registryTimeoutMs),
 				});
+				if (response.ok) {
+					version = (await response.json() as { version?: string }).version;
+				}
 			} catch (err: any) {
 				logger.warn(`Failed to look up latest version of ${name}: ${err.message}`);
 				return;
@@ -91,7 +95,6 @@ export async function fetchLatestVersions(logger: Logger, packages: string[], ca
 				logger.warn(`Failed to look up latest version of ${name}: ${response.status}`);
 				return;
 			}
-			const version = response.ok ? (await response.json() as { version?: string }).version : undefined;
 			cached = { version, fetchedAt: now };
 			for (const oldest of cache.keys()) {
 				if (cache.size < latestVersionCacheMaxSize) {

@@ -1,7 +1,7 @@
 import stream from "node:stream";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { interceptCalls, mockClock, recordingLogger, settle } from "@clusterio/lib/testing";
+import { deferred, interceptCalls, mockClock, recordingLogger, settle } from "@clusterio/lib/testing";
 
 const nbsp = "\u{A0}";
 
@@ -223,6 +223,28 @@ t.test("AsyncSerialCallback", async t1 => {
 			});
 			await Promise.all([serialiser.invoke(), serialiser.invoke(), serialiser.invoke()]);
 			t3.equal(maxRunning, 1);
+		});
+		t2.test("never overlaps a call made while a waiting call is resuming", async t3 => {
+			for (let ticks = 0; ticks < 6; ticks++) {
+				let running = 0;
+				let maxRunning = 0;
+				const finish = deferred();
+				const serialiser = new lib.AsyncSerialCallback(async () => {
+					running += 1;
+					maxRunning = Math.max(maxRunning, running);
+					await finish.promise;
+					await null;
+					running -= 1;
+				});
+				const calls = [serialiser.invoke(), serialiser.invoke()];
+				finish.resolve();
+				for (let i = 0; i < ticks; i++) {
+					await null;
+				}
+				calls.push(serialiser.invoke());
+				await Promise.all(calls);
+				t3.equal(maxRunning, 1, `after ${ticks} microtasks`);
+			}
 		});
 		t2.test("serves invokes first in first out", async t3 => {
 			const { serialiser } = counted();
@@ -594,15 +616,15 @@ t.test("parseSearchString()", async t1 => {
 	t1.test("reports unrecognised attributes", async t2 => {
 		t2.strictSame(parse("author:Me"), {
 			terms: [word("Me")],
-			issues: ['Unregonized attribute "author", use quotes to escape colons'],
+			issues: ['Unrecognized attribute "author", use quotes to escape colons'],
 		});
 		t2.strictSame(parse("constructor:value"), {
 			terms: [word("value")],
-			issues: ['Unregonized attribute "constructor", use quotes to escape colons'],
+			issues: ['Unrecognized attribute "constructor", use quotes to escape colons'],
 		});
 		t2.strictSame(parse(":value"), {
 			terms: [word("value")],
-			issues: ['Unregonized attribute "", use quotes to escape colons'],
+			issues: ['Unrecognized attribute "", use quotes to escape colons'],
 		});
 	});
 	t1.test("throws on a bad attribute format", async t2 => {

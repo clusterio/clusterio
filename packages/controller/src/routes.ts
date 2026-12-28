@@ -869,7 +869,7 @@ function checkModName(name: string) {
 	try {
 		lib.checkFilename(name);
 	} catch (err: any) {
-		throw new lib.ValidationError(`Mod name ${err.message}`);
+		throw new UploadRequestError(`Mod name ${err.message}`);
 	}
 }
 

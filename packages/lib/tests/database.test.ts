@@ -161,6 +161,16 @@ t.test("ItemDatabase", async t1 => {
 			t3.strictSame(db.serialize(), { a: { rare: 3 } });
 			t3.equal(db.size, 2, "size counts zero entries");
 		});
+		t2.test("keeps items named like members of Object.prototype", async t3 => {
+			const names = ["constructor", "__proto__", "toString"];
+			const db = new lib.ItemDatabase();
+			for (const name of names) {
+				db.addItem(name, 5, "normal");
+			}
+			const restored = new lib.ItemDatabase(JSON.parse(JSON.stringify(db.serialize())));
+			t3.strictSame(names.map(name => restored.getItemCount(name, "normal")), [5, 5, 5]);
+			t3.notOk(Object.hasOwn(Object, "normal"));
+		});
 		t2.test("keeps negative counts", async t3 => {
 			const db = new lib.ItemDatabase();
 			db.removeItem("a", 5, "normal");

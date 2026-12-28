@@ -4,7 +4,7 @@ import t from "tap";
 import jwt from "jsonwebtoken";
 import * as lib from "@clusterio/lib";
 import { User, UserManager, UserRecord } from "@clusterio/controller";
-import { interceptCalls, mockClock, nullLogger } from "@clusterio/lib/testing";
+import { captureEvents, interceptCalls, mockClock, nullLogger } from "@clusterio/lib/testing";
 
 const secret = Buffer.from("test secret");
 
@@ -376,8 +376,10 @@ t.test("UserManager", async t1 => {
 			}));
 			records.set(UserRecord.fromJSON({ name: "Bob", instance_stats: [[1, { join_count: 4 }]] }));
 			records.set(UserRecord.fromJSON({ name: "Carol" }));
+			const updated = captureEvents(records, "update");
 
 			users.clearStatsOfInstance(1);
+			t3.same(updated.flat().map((user: any) => user.id), ["alice", "bob"], "leaves other users alone");
 
 			const alice = users.getByName("Alice")!;
 			t3.same([...alice.instanceStats.keys()], [2]);

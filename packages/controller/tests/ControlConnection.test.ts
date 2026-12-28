@@ -1212,7 +1212,7 @@ t.test("ControlConnection", async t1 => {
 		t2.test("reports issues in the query", async t3 => {
 			const { connection } = searchable(t3);
 			const result = await connection.handleModSearchRequest(search("version:1"));
-			t3.same(result.queryIssues, ['Unregonized attribute "version", use quotes to escape colons']);
+			t3.same(result.queryIssues, ['Unrecognized attribute "version", use quotes to escape colons']);
 		});
 		for (const [sort, expected] of [
 			["name", ["a", "b", "c"]], ["title", ["c", "a", "b"]], ["author", ["b", "c", "a"]],

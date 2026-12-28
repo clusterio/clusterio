@@ -47,7 +47,7 @@ function UserPluginActions(props: { user: lib.UserDetails }) {
 }
 
 // The user page has a lot of optional elements, that does not make it
-// praticularly complicated.
+// particularly complicated.
 // eslint-disable-next-line complexity
 export default function UserViewPage() {
 	let params = useParams();
@@ -284,10 +284,10 @@ export default function UserViewPage() {
 				},
 				{
 					title: "Join count",
-					key: "joinCoint",
+					key: "joinCount",
 					render: (_, [, stats]) => stats.joinCount,
 					sorter: (a, b) => a[1].joinCount - b[1].joinCount,
-					sortOrder: statsTable.sortOrder("joinCoint"),
+					sortOrder: statsTable.sortOrder("joinCount"),
 					responsive: ["sm"],
 				},
 				{

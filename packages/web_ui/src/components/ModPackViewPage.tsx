@@ -452,10 +452,11 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 			] as const).map(([prop, message]) => {
 				const modNames = modErrors[prop];
 				return modNames.length === 0 ? null : <Alert
+					key={prop}
 					showIcon
 					type="warning"
 					message={message}
-					description={<ul>{modNames.map(name => <li>{name}</li>)}</ul>}
+					description={<ul>{modNames.map(name => <li key={name}>{name}</li>)}</ul>}
 					style={{ marginBottom: 14 }}
 				/>;
 			})}
@@ -938,7 +939,7 @@ function InputColor(props: {
 	const value = isColor(props.value) ? props.value : { r: 0, g: 0, b: 0, a: 1 };
 	return <ColorPicker
 		defaultFormat="rgb"
-		defaultValue={`rgba(${value.r * 255}, ${value.g * 255}, ${value.b * 255}, ${value.a}`}
+		defaultValue={`rgba(${value.r * 255}, ${value.g * 255}, ${value.b * 255}, ${value.a})`}
 		onChangeComplete={(color) => {
 			const rgb = color.toRgb();
 			props.onChange({

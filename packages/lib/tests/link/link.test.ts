@@ -324,6 +324,20 @@ t.test("Link", async t1 => {
 			t3.strictSame(sent.map(message => message.dst), [allControls, addr({ controlId: 2 })]);
 		});
 
+		t2.test("throws SessionLost without a session", async t3 => {
+			// Client connectors have no source address until the session starts
+			const link = new lib.Link(nullLogger(), new TestWebSocketConnector(undefined as any, controller));
+			t3.throws(() => link.sendTo("controller", new SimpleRequest()), new lib.SessionLost("No session"));
+			t3.throws(() => link.sendTo("controller", new SimpleEvent()), new lib.SessionLost("No session"));
+		});
+
+		t2.test("forgets a request the connector failed to send", async t3 => {
+			const { link } = controlSide();
+			t3.intercept(link.connector, "sendRequest", { value: () => { throw new lib.SessionLost("No session"); } });
+			t3.throws(() => link.sendTo("controller", new SimpleRequest()), new lib.SessionLost("No session"));
+			t3.equal(link._pendingRequests.size, 0);
+		});
+
 		t2.test("throws when the message would return to the sender", async t3 => {
 			const { link, sent } = controlSide();
 			t3.throws(

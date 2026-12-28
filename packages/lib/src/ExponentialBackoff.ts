@@ -48,11 +48,18 @@ export default class ExponentialBackoff {
 	 * @param [options.reset=2*max] -
 	 *     Time in seconds between two invocations of delay which will cause
 	 *     it to start over with `base` instead of doubling.
+	 * @throws if any of the options is not greater than 0.
 	 */
 	constructor(options: { base?: number, max?: number, reset?: number } = {}) {
-		this.base = options.base || 1;
-		this.max = options.max || 60;
-		this.reset = options.reset || 2 * this.max;
+		for (const name of ["base", "max", "reset"] as const) {
+			const value = options[name];
+			if (value !== undefined && !(value > 0)) {
+				throw new Error(`${name} must be greater than 0, not ${value}`);
+			}
+		}
+		this.base = options.base ?? 1;
+		this.max = options.max ?? 60;
+		this.reset = options.reset ?? 2 * this.max;
 	}
 
 	/**
