@@ -54,7 +54,7 @@ If there is a particular issue or concern you would like the team to comment on 
     - [Version Matrix](#version-matrix)
 
 > [!note]
-> The use of `Time Immemorial` indicates an obsverion of a previously undocumented decision with no known start date, which has remained unchallenged.
+> The use of `Time Immemorial` indicates an observation of a previously undocumented decision with no known start date, which has remained unchallenged.
 
 <!--
 ### Template
@@ -63,7 +63,7 @@ If there is a particular issue or concern you would like the team to comment on 
 
 > A short sentence describing the action to take in the context of our project.
 
-Write a breif description which includes: the reason a decision was needed, the outcome of the discussion, and the justification of the outcome.
+Write a brief description which includes: the reason a decision was needed, the outcome of the discussion, and the justification of the outcome.
 Write using the active voice in third person "we".
 Remember to have one sentence per line.
 -->
@@ -96,11 +96,11 @@ Consequently, we decided that a log of important decisions should be kept for th
 
 🧾 12th August 2023 | [Discord Discussion](https://discord.com/channels/450361298220351489/450361298220351491/1320573126731370506) | [Github PR #493](https://github.com/clusterio/clusterio/pull/493)
 
-> When a function or it's arguments do not have a clear purpose, a TSDoc comment should be used to describe it.
+> When a function or its arguments do not have a clear purpose, a TSDoc comment should be used to describe it.
 
-While TypeScript provides useful type infomation in function hover text, it does not allow for comments about the purpose of functions and their arguments.
-Therefore, we decided to use TSDoc comments for this purpose as it is well intergrated in many text editors and IDEs (such as VSCode).
-Our specific implementation is TypeDoc because it is lightweight it and can output TSDoc comments as html.
+While TypeScript provides useful type information in function hover text, it does not allow for comments about the purpose of functions and their arguments.
+Therefore, we decided to use TSDoc comments for this purpose as it is well integrated in many text editors and IDEs (such as VSCode).
+Our specific implementation is TypeDoc because it is lightweight and can output TSDoc comments as html.
 API Extractor was also considered but not selected.
 
 🧾 29th October 2026 | [Github PR #1147](https://github.com/clusterio/clusterio/pull/1147)
@@ -115,7 +115,7 @@ TSDoc comments are still used for editor hover text.
 
 🧾 Time Immemorial  
 
-> Use tabs for indention. Except for Markdown where spaces carry meaning.
+> Use tabs for indentation. Except for Markdown where spaces carry meaning.
 
 We needed to maintain a consistent whitespace style across all our files.
 Therefore, we selected tabs as our standard.
@@ -127,7 +127,7 @@ Therefore, we selected tabs as our standard.
 
 > Lines are limited to 120 characters where tabs count as 4 characters.
 
-We needed to maintain a consistent max line legnth across all our files.
+We needed to maintain a consistent max line length across all our files.
 Therefore, we selected 120 characters as our standard.
 
 
@@ -149,14 +149,14 @@ As a result, all boolean values should begin with a verb, unless they end with "
 > Files use lowercase_underscore if multiple values are exported. If a single class is exported then it uses the class name in PascalCase.
 
 We needed to maintain a consistent name style across all our files.
-Therefore, we selected lowercase undercore for most files, with class files using PascalCase.
+Therefore, we selected lowercase underscore for most files, with class files using PascalCase.
 
 
 ### Naming Times and Durations
 
 🧾 18th January 2024 | [Discord Discussion](https://discord.com/channels/450361298220351489/450361298220351491/1197566542548828170)
 
-> Variable and member properties which contain times or durations should end with their SI unit of messure, e.g. `updatedAtMs`
+> Variable and member properties which contain times or durations should end with their SI unit of measure, e.g. `updatedAtMs`
 
 We found verifying the units of measurement used in different locations to be a simple yet repetitive task that could lead to errors.
 Our main concern was the mixing of variables containing seconds and milliseconds.
@@ -192,7 +192,7 @@ The formatting rules ESLint deprecated run through `@stylistic/eslint-plugin` lo
 > When importing files within the lib package, all names should be prefixed with "lib".
 
 The exports of the various library files are often very generic and may conflict with variable names.
-Therefore, when importing these files the "lib" prefix should be used to avoid confussing.
+Therefore, when importing these files the "lib" prefix should be used to avoid confusion.
 This only applies to files within `lib` importing other files in `lib` because all other packages import the whole of `lib` as a single package.
 
 
@@ -203,7 +203,7 @@ This only applies to files within `lib` importing other files in `lib` because a
 > Variables and members of classes use camelCase. Classes use PascalCase. Config values use lowercase_underscore. Exceptions allowed for over the write objects.
 
 We needed to maintain a consistent name style across all our files.
-Therefore, we follow common practive for JavaScript of using camelCase and PascalCase.
+Therefore, we follow common practice for JavaScript of using camelCase and PascalCase.
 Although, we have also allowed the use of lowercase_underscore for config values to distinguish them from other variables.
 
 
@@ -218,7 +218,11 @@ Although, we have also allowed the use of lowercase_underscore for config values
 
 We needed to maintain a consistent style across all our files.
 There are multiple competing standards for Lua code, and given the limited amount of Lua code in this project, we chose not to adopt any automatic linting or shared luarc file.
-Nevertheless, we recomend the use of [FMTK](https://github.com/justarandomgeek/vscode-factoriomod-debug) and have taken steps towords supporting it in Clusterio.
+Nevertheless, we recommend the use of [FMTK](https://github.com/justarandomgeek/vscode-factoriomod-debug) and have taken steps towards supporting it in Clusterio.
+
+🧾 27th August 2026 | [Github PR #979](https://github.com/clusterio/clusterio/pull/979)
+
+We added linting of Lua code to CI with EmmyLua, configured by the shared `.emmyrc.json` file in the repository root.
 
 
 ### Name Style (Lua)
@@ -228,7 +232,7 @@ Nevertheless, we recomend the use of [FMTK](https://github.com/justarandomgeek/v
 > Everything uses lowercase_underscore
 
 We needed to maintain a consistent name style across all our files.
-Therefore, we follow common practive for Lua of using lowercase_underscore.
+Therefore, we follow common practice for Lua of using lowercase_underscore.
 
 
 ## Code Style (Other)
@@ -263,8 +267,8 @@ This solution is straightforward and has since proven to be highly effective.
 🧾 Time Immemorial
 
 > First party plugins are included in the main repository.
-> Those selected to be first party are held to the same stanards which apply to the core packages.
-> Each will recieve a new release in step with the core packages.
+> Those selected to be first party are held to the same standards which apply to the core packages.
+> Each will receive a new release in step with the core packages.
 
 We require a designated space for first-party plugins, separate from the core packages, to clearly represent the dependency between them.
 Creating a folder provided a simple solution to this.
@@ -286,9 +290,9 @@ To avoid putting more files into the repository root we created a folder for the
 
 🧾 26th August 2023 | [Github PR #504](https://github.com/clusterio/clusterio/pull/504)
 
-> Each package / plugin may contain any of: `tsconfig.json` `tsconfig.node.json` and `tsconfig.web.json`.
-> The main respository root will contain all three files in addition to `tsconfig.base.json` which node and web extend from.
-> The configs inside packages / plugins should extend from those in the respository root.
+> Each package / plugin may contain any of: `tsconfig.json` `tsconfig.node.json` and `tsconfig.browser.json`.
+> The main repository root will contain all three files in addition to `tsconfig.base.json` which node and web extend from.
+> The configs inside packages / plugins should extend from those in the repository root.
 
 We found that maintaining independent tsconfig files became burdensome and required a way to consolidate them.
 Initially, we introduced a base configuration file; however, this proved insufficient, so we extended it to include separate configurations for Node.js and the Web.
@@ -302,7 +306,7 @@ Nevertheless, we believe this to be justified, given the need to differentiate b
 
 > The workspace root should contain only: configuration files, scripts used to build / clean the workspace, the readme, and the changelog.
 
-We need to maintain a clean workspace root by only including files which effect all pacakges and plugins such as configuration files.
+We need to maintain a clean workspace root by only including files which affect all packages and plugins such as configuration files.
 We have allowed for build and clean scripts to exist here as long as they are not published as part of any package or plugin.
 
 
@@ -345,7 +349,7 @@ Switching away from React for any reason would represent a significant undertaki
 🧾 Time Immemorial
 
 > The primary application locations are Control (web and cli), Controller, and Host.
-> Therefore the core packages are: `ctl` `controller` `host`. There are two libaray packages `lib` and `web_ui`.
+> Therefore the core packages are: `ctl` `controller` `host`. There are two library packages `lib` and `web_ui`.
 > Additionally `create` exists to provide easy creation of a cluster.
 
 A single application to perform all the duties of a cluster would complicate the reasoning and maintenance of the project, so we decided to split it into several packages.
@@ -361,7 +365,7 @@ The additional `create` package is used by `npm create` to provide a user-friend
 > We use TypeScript as our language of choice.
 
 We previously used JavaScript and switched to TypeScript to provide a robust type system.
-Transitioning to any other langauge would be too significant an undertaking.
+Transitioning to any other language would be too significant an undertaking.
 Initially, we supported multiple languages for plugins, including Rust and Go; however, this approach was quickly abandoned due to its complexity.
 
 
@@ -448,7 +452,7 @@ As we aim to provide a stable, production-ready tool while still limiting the nu
 🧾 Time Immemorial
 
 > We support all major versions of Windows, Linux, and MacOS.
-This is largely inpart to our use of NodeJS and is not a guarantee from us.
+This is largely in part to our use of NodeJS and is not a guarantee from us.
 
 Our choice of Node.js has enabled us to support all major operating systems with minimal effort on our part.
 Nevertheless, there have been instances where code paths have diverged between systems, and we have attempted to maintain support for as many systems as possible.
@@ -471,11 +475,11 @@ While we aim to increase the number of useful checks performed by CI in the futu
 
 🧾 Time Immemorial
 
-> We publish packages and mods when a maintainer publishes a stable GitHub release.
+> We publish packages and mods when a maintainer merges a release pull request.
 
 Changes merged into the main branch are bundled into releases before publication.
-Publishing a stable GitHub release triggers the [Publish workflow](../../.github/workflows/publish.yml), which publishes npm packages and Factorio mods.
-Publishing a prerelease or pushing a tag alone does not trigger publication.
+Merging a pull request from a `release/<version>` branch triggers the [Publish workflow](../../.github/workflows/publish.yml), which creates the GitHub release and publishes npm packages and Factorio mods.
+Publishing a GitHub release or pushing a tag by hand does not trigger publication.
 Running clusters are updated by their operators.
 See the [release workflow](release-workflow.md) for the publication procedure.
 

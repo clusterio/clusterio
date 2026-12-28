@@ -63,7 +63,7 @@ For example, adding a plugin checked out in the external_plugins directory:
 
 Remove a plugin by its name.
 This should be done before uninstalling the plugin, otherwise there will be an error when Clusterio tries to load the info from the plugin.
-Removing and unistalling a plugin is usually not neccessary as the functions provided by the plugin can be disabled in the config.
+Removing and uninstalling a plugin is usually not necessary as the functions provided by the plugin can be disabled in the config.
 
 For example, uninstalling the Subspace Storage plugin:
 
@@ -86,7 +86,7 @@ This allows setting the url and token to the controller to manage.
 
 #### `config create`
 
-Create a new config file with the default options inserted into if it doesn't already exist.
+Create a new config file with the default options inserted into it if it doesn't already exist.
 
 See also the `--create-config` option.
 
@@ -97,7 +97,7 @@ Set a config entry to the given value.
 If value is not provided the entry is set to null.
 If the config entry is of type object the value must be a valid JSON serialization of an object.
 
-See docs/configuration.md in the main repositiory for the available configuration.
+See docs/configuration.md in the main repository for the available configuration.
 
 
 #### `config reset <config-entry>`

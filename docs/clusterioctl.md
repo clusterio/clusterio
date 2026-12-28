@@ -4,7 +4,7 @@ Clusterio clusters can be managed from the command line with `clusterioctl`, whi
 It connects to the controller the same way the web interface does, and what it is allowed to do depends on the roles of the user it logs in as.
 See [Managing a Cluster](managing-a-cluster.md) for a guide to the day to day tasks.
 This document uses the shorthand `ctl> foo` to indicate `npx clusterioctl foo` should be executed.
-Mandatory parameters are shown in `<angles bracket>` and optional pameters are in `[square brackets]`.
+Mandatory parameters are shown in `<angles bracket>` and optional parameters are in `[square brackets]`.
 Hosts, instances, roles and mod packs can be given by name or by ID.
 
 Run `npx clusterioctl --help` for the list of commands and `npx clusterioctl <command> --help` for the options of a command.
@@ -341,7 +341,7 @@ Saves the running game of the instance to the save it was started from and waits
 Creates a user account in the cluster for each player that has been online on the currently running save of the instance and sets the online time of that account on this instance to the online time recorded in the save.
 
 Useful when importing a save to a cluster.
-Note that the online time in a save is recorded differntly from how Clusterio records online time.
+Note that the online time in a save is recorded differently from how Clusterio records online time.
 Most notably Clusterio records wall clock time while the save time is recorded in ticks and this extraction of player time assumes the game runs at 60 ticks a second.
 
 
@@ -389,7 +389,7 @@ Make a field in the instance config take its value from the template again, undo
 
     ctl> instance config edit <instance> [editor]
 
-Edit instance config in a text editor. Once file is saved and editor has been exited, changed config values will be read back in. `instance` is the instance to edit, `editor` is the editor to use. If `editor` is not given, clusterioctl will read from the `EDITOR` or `VISUAL` enviroment variables.
+Edit instance config in a text editor. Once file is saved and editor has been exited, changed config values will be read back in. `instance` is the instance to edit, `editor` is the editor to use. If `editor` is not given, clusterioctl will read from the `EDITOR` or `VISUAL` environment variables.
 
 ### Assign instance to host
 
@@ -492,7 +492,7 @@ If the `--revoke` switch is used the user is removed from the adminlist.
 Since admin status is a part of the account data the account must exist for this to succeed, passing `--create` will create the account if it does not exist.
 
 **Note:** Being a server admin does not grant any access to manage the cluster.
-See [set-roles](#set-cluster-roles) for adding roles which grant access to managing the clusetr.
+See [set-roles](#set-cluster-roles) for adding roles which grant access to managing the cluster.
 
 
 ### Whitelist User
@@ -510,12 +510,12 @@ Since whitelisted status is a part of the account data the account must exist fo
     ctl> user set-banned <name> [--reason <message>] [--pardon] [--create]
 
 Ban user in-game from instances with the `sync_banlist` option enabled.
-Reason is a message that will be shown to the user when attemption to log in.
+Reason is a message that will be shown to the user when attempting to log in.
 If the `--pardon` switch is used it removes the ban.
 
 Since ban status is a part of the account data the account must exist for this to succeed, passing `--create` will create the account if it does not exist.
 
-Note: This bans the user from logging in to Factorio servers in the cluster, it does not revoke access to any cluster management they might have, see next section on setting roles for revoking tha.
+Note: This bans the user from logging in to Factorio servers in the cluster, it does not revoke access to any cluster management they might have, see next section on setting roles for revoking that.
 
 ### Bulk importing admin, whitelist and ban lists
 
@@ -560,7 +560,7 @@ Defaults to exporting users.
 Replaces the roles the user has in the cluster with a new list of roles.
 Calling with an empty roles argument will remove all roles from the user.
 
-By default there's a roled named Cluster Admin which grants access to everything and a role named Player which grants a limited read access to the cluster, see [the section on roles](#roles) for more information about setting up roles and permissions.
+By default there's a role named Cluster Admin which grants access to everything and a role named Player which grants a limited read access to the cluster, see [the section on roles](#roles) for more information about setting up roles and permissions.
 
 
 ### Revoke user token
@@ -734,6 +734,12 @@ The note itself stores the mention as written.
     ctl> note list [--type <type>]
 
 Lists all notes, optionally limited to one resource type.
+
+### Show note
+
+    ctl> note get <type> <id>
+
+Prints the note of a resource.
 
 ### Set note
 

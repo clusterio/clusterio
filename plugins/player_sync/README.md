@@ -90,7 +90,7 @@ A player online when the options change keeps the old ones until they leave and 
 Turning off `player_sync.sync_inventories` leaves the items players have on the instance in place while the stored inventory still holds them too.
 Items follow the player to whatever controller they end up with, a character, god or ghost, and what does not fit is put into a corpse below them.
 
-Communication between the server and instance goes over stdout or rcon, depending on the size of the data.
+Communication between the server and instance goes over rcon to the game, and over stdout or, for 4000 bytes and up, a file from it.
 Communication between the instance and the controller goes over websockets.
 Overall, we are able to achieve a latency between 3 and infinite ticks from server join, depending on the size of the inventory. The major limiter is rcon transfer speeds with larger inventories, especially if they contain blueprints.
 

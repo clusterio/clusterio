@@ -7,6 +7,10 @@ const variants = [["node", nodeIsDeepStrictEqual], ["browser", browserIsDeepStri
 
 type Case = [name: string, a: unknown, b: unknown, equal: boolean];
 
+function withoutPrototype(x: number) {
+	return Object.assign(Object.create(null), { x });
+}
+
 // Values lib compares: config values, JSON data and data classes holding Maps and Sets.
 const cases: Case[] = [
 	["the same primitive", 1, 1, true],
@@ -17,6 +21,9 @@ const cases: Case[] = [
 	["NaN and NaN", NaN, NaN, true],
 	["equal nested objects", { a: [1, { b: "c" }], d: null }, { d: null, a: [1, { b: "c" }] }, true],
 	["objects with a different value", { a: { b: 1 } }, { a: { b: 2 } }, false],
+	["equal objects without a prototype", withoutPrototype(1), withoutPrototype(1), true],
+	["different objects without a prototype", withoutPrototype(1), withoutPrototype(2), false],
+	["objects with and without a prototype", withoutPrototype(1), { x: 1 }, false],
 	["objects with a different key", { a: 1 }, { b: 1 }, false],
 	["an object with an extra key", { a: 1 }, { a: 1, b: 2 }, false],
 	["a key set to undefined and a missing key", { a: undefined }, {}, false],

@@ -56,7 +56,7 @@ For example, adding a plugin checked out in the external_plugins directory:
 
 Remove a plugin by its name.
 This should be done before uninstalling the plugin, otherwise there will be an error when Clusterio tries to load the info from the plugin.
-Removing and unistalling a plugin is usually not neccessary as the functions provided by the plugin can be disabled in the config.
+Removing and uninstalling a plugin is usually not necessary as the functions provided by the plugin can be disabled in the config.
 
 For example, uninstalling the Subspace Storage plugin:
 
@@ -79,7 +79,7 @@ This should only be used when the controller is stopped, otherwise the config re
 
 #### `config create`
 
-Create a new config file with the default options inserted into if it doesn't already exist.
+Create a new config file with the default options inserted into it if it doesn't already exist.
 
 See also the `--create-config` option.
 
@@ -90,7 +90,7 @@ Set a config entry to the given value.
 If value is not provided the entry is set to null.
 If the config entry is of type object the value must be a valid JSON serialization of an object.
 
-See docs/configuration.md in the main repositiory for the available configuration entries.
+See docs/configuration.md in the main repository for the available configuration entries.
 
 
 #### `config reset <config-entry>`
@@ -110,7 +110,7 @@ Lists up all configuration entries with their currently configured values.
 
 ### `bootstrap`
 
-Commands for setting up initial admin acount and access to the cluster.
+Commands for setting up initial admin account and access to the cluster.
 
 
 #### `bootstrap create-admin <name>`
@@ -137,12 +137,18 @@ Useful in case you want to host the assets on a CDN or separate web server and w
 
 Note that mod pack exports will create additional static files that also have to be hosted, these are written to the `./static/` folder in the clusterio installation directory.
 
-See also the `controller.public_url` config option for setting where static assets are loaded from.
+See also the `controller.static_url` config option for setting where static assets are loaded from.
 
 
 ### `run`
 
 Runs the controller.
+
+- `--can-restart` tells the controller that something starts it again when it exits, which allows restarting it from the web interface and clusterioctl.
+  The run scripts and systemd services created by the installer pass it.
+
+- `--recovery` starts the controller in recovery mode, with all plugins disabled and hosts disconnected.
+  Use it when a plugin keeps the controller from starting.
 
 
 ## See Also

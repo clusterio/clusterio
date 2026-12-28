@@ -1,18 +1,15 @@
 # JSON Serialisable Classes
 
 To serialise and deserialise data the Clusterio codebase uses a JSON serialisable data class pattern.
-Instances of these classes can be serialised to JSON by passing them directly to `JSON.serialise` and deserialised by passing the serialised JSON representation to its static `fromJSON` method.
+Instances of these classes can be serialised to JSON by passing them directly to `JSON.stringify` and deserialised by passing the serialised JSON representation to its static `fromJSON` method.
 The data class also has a static `jsonSchema` property describing the serialised JSON representation for validation purposes.
 See the following example code for a hypothetical `Data` class with a single property `member` defaulting to a value of `"foo"`.
 
 
 ```js
 // Data.js
-"use strictc";
-
 /**
  * A Data class example
- * @alias module:Data
  */
 export class Data {
     /** @type {string} */
@@ -51,14 +48,13 @@ For example a class holding a data property with an instance of the Data class f
 
 ```js
 // Composed.js
-import Data from "./Data";
+import { Data } from "./Data.js";
 
 /**
  * Composed data class example
- * @alias module:Data
  */
 export class Composed {
-    /** @type {module:Data|undefined} */
+    /** @type {Data|undefined} */
     data;
 
     constructor(data) {
@@ -94,15 +90,15 @@ Data classes are ES6 style class declarations with the following methods and fie
 Method returning an object or primitive suitable for passing to JSON.stringify in order to create a JSON representation of the class instance.
 The returned object may contain objects that have their own toJSON methods which JSON.stringify will then call recursively.
 
-This method is optional if calling `JSON.stringify` on an instance without it would produce the desired serialised form, however this is rarely the case as often you'll have to provide it to convert the values fram Map/Set properites, omit default values or do similar actions.
+This method is optional if calling `JSON.stringify` on an instance without it would produce the desired serialised form, however this is rarely the case as often you'll have to provide it to convert the values from Map/Set properties, omit default values or do similar actions.
 
-Note that the primary use case for serialising data classes is to send them over the network, this method should therefore try to reduce the size of the resulting JSON by for example omitting properties who's values are the default value.
+Note that the primary use case for serialising data classes is to send them over the network, this method should therefore try to reduce the size of the resulting JSON by for example omitting properties whose values are the default value.
 
 ### static fromJSON(json: any): this
 
 Method constructing an instance of this class from one that was previously serialised by passing an instance of it to `JSON.stringify`.
 
-While not a requirement it is preferrable if the input is not mutated and that no references to any any structures in the input ends up in the returned object.
+While not a requirement it is preferable if the input is not mutated and that no references to any structures in the input ends up in the returned object.
 In other words calling fromJSON twice with the same input should produce two independent objects.
 
 Note that directly passing the output of `toJSON` to `fromJSON` is not valid, as the output of `toJSON` may require further expansion calling `toJSON` on objects returned by it.

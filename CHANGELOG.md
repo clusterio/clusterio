@@ -642,7 +642,7 @@ Many thanks to the following for contributing to this release:
 - Restart host / controller no longer shows unless it is enabled for that machine. [#780](https://github.com/clusterio/clusterio/issues/780)
 - Plugin templates no longer depend on a dev install of Clusterio. [#786](https://github.com/clusterio/clusterio/issues/786)
 - Better error message for when a plugin is missing an index file. [#799](https://github.com/clusterio/clusterio/pull/799)
-- `ModStore.downloadMods` no longer checks if the mod is already downloaded. [#801](https://github.com/clusterio/clusterio/issues/801
+- `ModStore.downloadMods` no longer checks if the mod is already downloaded. [#801](https://github.com/clusterio/clusterio/issues/801)
 - Mod version for buildins will always be fully qualified, matching the requirement enforced on other mods. [#801](https://github.com/clusterio/clusterio/issues/801))
 - Subscriptions can now be filtered. [#788](https://github.com/clusterio/clusterio/pull/788)
 
@@ -726,7 +726,7 @@ Many thanks to the following for contributing to this release:
 
 ### Meta
 
-- We have now introduced a new [decisions log](https://github.com/clusterio/clusterio/blob/master/docs/decisions.md) to aid tracking all the technical and design decisions we make and their reasons. [#714](https://github.com/clusterio/clusterio/pull/714)
+- We have now introduced a new [decisions log](https://github.com/clusterio/clusterio/blob/master/docs/devs/decisions.md) to aid tracking all the technical and design decisions we make and their reasons. [#714](https://github.com/clusterio/clusterio/pull/714)
 
 Many thanks to the following for contributing to this release:  
 [@Cooldude2606](https://github.com/Cooldude2606)

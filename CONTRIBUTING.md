@@ -21,7 +21,6 @@ Read our [past decisions](/docs/devs/decisions.md) for compatibility policies an
     - [Breaking Compatibility with the Last Release](#breaking-compatibility-with-the-last-release)
     - [Editing your Feature Branch](#editing-your-feature-branch)
     - [Resolving Merge Conflicts](#resolving-merge-conflicts)
-    - [Updating Your GitHub Fork](#updating-your-github-fork)
     - [Publishing releases to npm](#publishing-releases-to-npm)
 - [Changelog](#changelog)
 - [Supported Node.js and Factorio Versions](#supported-nodejs-and-factorio-versions)
@@ -49,33 +48,33 @@ Clusterio manages distributed Factorio servers through a controller, hosts, and 
 | `external_plugins/` | Plugins developed in independent repositories and included in the local workspace. |
 | `packages/host/modules/` | Lua modules injected into saves. |
 | `packages/host/lua/` | Factorio mod sources, including `clusterio_lib`. |
-| `test/` | Root test suite, fixtures, helpers, integration harness, and manual tests. |
-| `packages/*/tests/` | TAP unit tests replacing `test/`, see [testing](/docs/devs/testing.md). |
+| `tests/` | Integration tests with their fixtures and helpers, and manual tests. |
+| `packages/*/tests/` | Unit tests, see [testing](/docs/devs/testing.md). |
 
-Start with [how it works](../how-it-works.md), [communication](communication.md), and the [config system](config-system.md) for architecture.
-See [writing plugins](writing-plugins.md) and [developing for Clusterio](developing-for-clusterio.md) for plugin and Factorio contracts.
+Start with [how it works](docs/how-it-works.md), [communication](docs/devs/communication.md), and the [config system](docs/devs/config-system.md) for architecture.
+See [writing plugins](docs/devs/writing-plugins.md) and [developing for Clusterio](docs/devs/developing-for-clusterio.md) for plugin and Factorio contracts.
 
 
 ## Workflow
 
 While we don't require you to follow this workflow, it makes things much simpler for both you and us if you choose to do so.
 Especially when it comes to making the commit history reflect what happened and not be a giant ball of mess.
-GitHub's git workflow is less than ideal for dealing with small feature-branches so you might see things being done here a little diffrent than the usual.
+GitHub's git workflow is less than ideal for dealing with small feature-branches so you might see things being done here a little different than the usual.
 
 It is recommended that you use the command line git version for doing the operations described here.
 GUI wrappers tend to have different ideas of what is what and you might find it difficult to make it do the things described here.
-For doing the actual commits though, your faviorit git GUI should work just fine.
+For doing the actual commits though, your favorite git GUI should work just fine.
 
 If you pressed the fork button on GitHub and used `git clone` _on your own fork_ you can skip to the next paragraph.
 Otherwise you will have to click the fork button and clone your fork.
 If you already cloned the main GitHub repository you can change your clone to point at your own fork using the `git remote` command, but it's probably easier to delete your local clone and clone it again.
 
-To keep your local repository up to to date with the main repository add the main repository as a remote.
+To keep your local repository up to date with the main repository add the main repository as a remote.
 
     git remote add upstream https://github.com/clusterio/clusterio
 
 After this running `git fetch upstream` will get the updated branches from the main repository.
-Do not run `git pull upstream` it will mess thing up!
+Do not run `git pull upstream` it will mess things up!
 
 
 ### Setting up the Development Environment
@@ -118,8 +117,8 @@ Note that to use `clusterioctl` you will have to create a ctl config first:
 Use the name of an existing admin user.
 Run `node --enable-source-maps packages/controller run` and `node --enable-source-maps packages/host run` in separate terminals.
 
-When editing TypeScript files ran by Node.js you need to run `pnpm build` to compile the files to JavaScript before restarting the controller/host/ctl for changes take effect.
-To have TypeScript watch for changes and rebuild immediadly you may run `pnpm watch` instead.
+When editing TypeScript files ran by Node.js you need to run `pnpm build` to compile the files to JavaScript before restarting the controller/host/ctl for changes to take effect.
+To have TypeScript watch for changes and rebuild immediately you may run `pnpm watch` instead.
 
 For web development on the controller there are also the following flags:
 
@@ -128,7 +127,7 @@ For web development on the controller there are also the following flags:
 `--dev-plugin [name]` - Serve the web module for the given plugin from source the same way.
 This also serves the `web_ui` package from source, as the plugin has to share its modules with it.
 
-These options can be combined and multiple plugins can be actived for dev mode.
+These options can be combined and multiple plugins can be activated for dev mode.
 Keep in mind if you're working on external plugins the `--dev-plugin` option is likely to only work if the plugin is placed inside the `external_plugins` directory and its dependencies are installed with pnpm as part of the clusterio repository workspace.
 
 
@@ -155,12 +154,12 @@ Development logs are in `logs/`; integration logs are in a `logs/` folder per te
 For a failing request or event, start with its handler and the input that triggers the failure.
 Handlers are registered with `handle(MessageClass, handler)`; searching for the message class will help you find its handler.
 Inspect the input and the state used by the failing operation, then try to reproduce the failure in a [focused test](#checking-your-code-for-errors).
-If the handler is never reached, investigate message registration, routing, and permission checks using the [communication guide](communication.md).
-For errors reported by Factorio, start with the Lua stack trace and the module or mod it identifies; the [developing-for-Clusterio guide](developing-for-clusterio.md) explains how that code communicates with the host.
+If the handler is never reached, investigate message registration, routing, and permission checks using the [communication guide](docs/devs/communication.md).
+For errors reported by Factorio, start with the Lua stack trace and the module or mod it identifies; the [developing-for-Clusterio guide](docs/devs/developing-for-clusterio.md) explains how that code communicates with the host.
 
 For connection and recovery bugs, test disconnect, reconnect, timeout, and shutdown as applicable.
 A cached controller status does not prove the current state of a host or Factorio process.
-Recovery mode disables normal plugin loading; account for it when diagnosing missing plugin behavior and [Lua state migrations](developing-for-clusterio.md#initialisation-and-recovery).
+Recovery mode disables normal plugin loading; account for it when diagnosing missing plugin behavior and [Lua state migrations](docs/devs/developing-for-clusterio.md#initialisation-and-recovery).
 Verify UI behavior in the browser: successful compilation does not verify rendering, permissions, or subscriptions.
 
 
@@ -207,7 +206,7 @@ Do not run two integration suites at the same time, they use the same ports.
 Factorio is located through `host.factorio_directory` in root `config-host.json`, defaulting to `factorio/`.
 Tests that need Factorio are skipped if there is no installation.
 
-Use the relevant production bundle, mod build, or [manual scenario](../../tests/manual/README.md) for changes affecting those surfaces.
+Use the relevant production bundle, mod build, or [manual scenario](tests/manual/README.md) for changes affecting those surfaces.
 For documentation changes, check that links, paths, and example commands are correct.
 
 
@@ -228,24 +227,24 @@ Do not commit local configs, tokens, databases, saves, logs, or generated build 
 
 ### Submitting a Pull Request
 
-Once you've commited changes to your feature branch that you want to have included into the main repository push it to you fork with
+Once you've committed changes to your feature branch that you want to have included into the main repository push it to your fork with
 
     git push origin my-feature-branch
 
 and make a pull request through the GitHub web interface.
 You can also pass the `--set-upstream` (or `-u`) flag to make `git push` do the same thing for this branch.
-After your feature branch have been merged you should consider it final.
+After your feature branch has been merged you should consider it final.
 If there are more changes you want to have merged or mistakes you need to fix you must start a new feature branch and submit a new pull request.
 
 Pull request descriptions should contain a `### Changelog` section with additions for the changelog contained inside a code block, see the [CHANGELOG.md](/CHANGELOG.md) file for the formatting of changelog entries and possible sections to use.
-If there are no changelog entries to add, remove the code block and start the changelog section with the text `None.`, followed by an optional reason for why it is not is needed.
+If there are no changelog entries to add, remove the code block and start the changelog section with the text `None.`, followed by an optional reason for why it is not needed.
 
 ### Breaking Compatibility with the Last Release
 
 The version-compat job in CI runs the local controller with the latest published host, and the published controller with the local host.
 It fails if a link message changed its src, dst, data or response schema since that release.
 Control is left out of src and dst, and messages that only go between control and the controller are not checked, as the web UI is served by the controller it talks to.
-If the break is intended, add an entry to [scripts/version-compat-breaks.json](../../scripts/version-compat-breaks.json) in the same pull request.
+If the break is intended, add an entry to [scripts/version-compat-breaks.json](scripts/version-compat-breaks.json) in the same pull request.
 Breaking changes are only accepted if the next release is intended to include them, see our decision on [breaking changes](/docs/devs/decisions.md#breaking-changes).
 The entry is keyed by the published version directly before the breaking change was introduced, which is the latest release at the time.
 Every entry needs the pull request number, a reason saying what breaks, and an impact saying why end users are not or only minimally affected.
@@ -294,7 +293,7 @@ If you have a pull request that has not yet been merged submitted for this featu
 
 ### Resolving Merge Conflicts
 
-The best way to resolve merge conflicts in feature braches is to rebase it on top of the updated upstream.
+The best way to resolve merge conflicts in feature branches is to rebase it on top of the updated upstream.
 Run the following commands
 
     git fetch upstream
@@ -306,45 +305,37 @@ Once you're done force push your updated feature branch with
     git push origin +my-feature-branch
 
 
-### Updating Your GitHub Fork
-
-No.
-This is pointless busywork that accomplishes nothing.
-Fetch the main repository directly as described above and base your feature branches on the refs from it.
-GitHub has no interface or functionality for keeping the branches in your fork up to date with the branches in the main repository and there is no point in doing this for our feature branch based workflow.
-
-
 ### Publishing releases to npm
 
-For publishing new releases see [package release workflow](release-workflow.md#packages).
+For publishing new releases see [package release workflow](docs/devs/release-workflow.md#packages).
 
 ## Changelog
 
-There's a [Changelog](../../CHANGELOG.md) in the root of the project.
+There's a [Changelog](CHANGELOG.md) in the root of the project.
 If you make changes that are visible to users of this project you should add an entry to the changelog describing what has changed.
 The format of this log should be self explanatory, please follow it carefully. Please make sure to document any [breaking changes](/docs/devs/decisions.md#breaking-changes).
 
 
 ## Supported Node.js and Factorio Versions
 
-For development, use the latest Node.js LTS release, following the [installation instructions](../../README.md#installation).
+For development, use the latest Node.js LTS release, following the [installation instructions](README.md#installation).
 Make sure the Node.js built-in APIs and npm packages you use remain compatible with the supported versions.
-The GitHub Actions tests run every Factorio version on the latest Node.js, and every other supported Node.js version with the latest Factorio only, which keeps the number of jobs within GitHub's concurrent job limit.
-Coverage is collected on the oldest supported Node.js; see the [CI workflow](../../.github/workflows/node.js.yml) for the version matrix.
+The GitHub Actions tests run the unit and plugin tests on every supported Node.js version, and the tests that need Factorio on the latest Node.js with every supported Factorio version.
+Coverage is collected on the oldest supported Node.js; see the [CI workflow](.github/workflows/node.js.yml) for the version matrix.
 
-For Factorio, active support covers the latest stable version and the previous major version, using version lines such as 2.1, 2.0 and 1.1 as described in the [Factorio support policy](decisions.md#factorio).
+For Factorio, active support covers the latest stable version and the previous major version, using version lines such as 2.1, 2.0 and 1.1 as described in the [Factorio support policy](docs/devs/decisions.md#factorio).
 Older versions from 0.17 onwards receive passive support where it does not restrict actively supported versions.
 Check the Lua API documentation for the Factorio versions your changes target and preserve compatibility with the actively supported versions.
-The GitHub Actions tests use pinned Factorio releases; see the [CI workflow](../../.github/workflows/node.js.yml) for the current version matrix.
+The GitHub Actions tests use pinned Factorio releases; see the [CI workflow](.github/workflows/node.js.yml) for the current version matrix.
 
-Check out all our of decisions for [node, factorio, and operation support](/docs/devs/decisions.md#supportability).
+Check out all of our decisions for [node, factorio, and operation support](/docs/devs/decisions.md#supportability).
 
 
 ## Code Style
 
 The style of the code is a bit of a mixed bag at the moment.
 But there are at least a few things that have been agreed upon.
-See our [decisions document](/docs/devs/decisions.md) for justifcations.
+See our [decisions document](/docs/devs/decisions.md) for justifications.
 
 ### Naming style
 
@@ -365,7 +356,7 @@ For lua code lowercase_underscore is used for everything.
 
 ### Units
 
-When naming variables whos unit is not a base SI unit like seconds or metres the unit used should be suffixed in the variable name:
+When naming variables whose unit is not a base SI unit like seconds or metres the unit used should be suffixed in the variable name:
 E.g.:
 
     const startTimeMs = Date.now();
@@ -384,13 +375,13 @@ JavaScript template literals may also be used where appropriate.
 
 JavaScript and Lua code should be indented with tabs.
 
-Other files types should prefer tabs for indents where reasonable with the exception of Markdown.
+Other file types should prefer tabs for indents where reasonable with the exception of Markdown.
 
 
 ### Line Length
 
 Lines are limited to 120 characters where tabs count as 4 characters.
-If the argument list for a function or expressino for compound statement gets very long break them out on their own line(s).
+If the argument list for a function or expression for a compound statement gets very long break them out on their own line(s).
 For example:
 
     function foo(
@@ -415,8 +406,8 @@ For example:
 ```md
 # A markdown File
 
-Sentence of text which end in a period.
-Each sentence is on it's own line.
+Sentence of text which ends in a period.
+Each sentence is on its own line.
 And there's two spaces before the next heading.
 
 

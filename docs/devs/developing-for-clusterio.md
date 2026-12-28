@@ -168,14 +168,14 @@ The following entries are supported in the module.json file:
 - `require`:
     Lua files to require in `control.lua`.
     This should only really be needed if you want to make a global function available for use in Lua commands.
-    The paths are relative to the module's own folder and should be specified using forward slashes as directory sepparators if it's located in a sub directory in the module.
+    The paths are relative to the module's own folder and should be specified using forward slashes as directory separators if it's located in a sub directory in the module.
 - `load`:
     Lua files to load with the `event_handler` lib, the result of requiring the file will be passed to the `add_lib` function of the `event_handler` lib in `control.lua`.
     See the section on the [event_handler interface](#event_handler-interface) for a detailed description on how the `event_handler` lib works.
-    The paths are relative to the module's own folder and should be specified using forward slashes as directory sepparators if it's located in a sub directory in the module.
+    The paths are relative to the module's own folder and should be specified using forward slashes as directory separators if it's located in a sub directory in the module.
 
 It's recommended to use the new style of defining modules in Lua, as well as avoid the use of global variables as much as possible.
-This means always declearing your top level variables and functions local and exporting only the things you need in other files.
+This means always declaring your top level variables and functions local and exporting only the things you need in other files.
 You can require other files in your module by prefixing your require paths with `modules/your_module_name/`.
 It's also possible to require files from other modules this way too.
 

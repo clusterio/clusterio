@@ -57,7 +57,7 @@ For example, adding a plugin checked out in the external_plugins directory:
 
 Remove a plugin by its name.
 This should be done before uninstalling the plugin, otherwise there will be an error when Clusterio tries to load the info from the plugin.
-Removing and unistalling a plugin is usually not neccessary as the functions provided by the plugin can be disabled in the config.
+Removing and uninstalling a plugin is usually not necessary as the functions provided by the plugin can be disabled in the config.
 
 For example, uninstalling the Subspace Storage plugin:
 
@@ -80,7 +80,7 @@ This should only be used when the host is stopped, otherwise the config read mig
 
 #### `config create`
 
-Create a new config file with the default options inserted into if it doesn't already exist.
+Create a new config file with the default options inserted into it if it doesn't already exist.
 
 See also the `--create-config` option.
 
@@ -91,7 +91,7 @@ Set a config entry to the given value.
 If value is not provided the entry is set to null.
 If the config entry is of type object the value must be a valid JSON serialization of an object.
 
-See docs/configuration.md in the main repositiory for the available configuration.
+See docs/configuration.md in the main repository for the available configuration.
 
 
 #### `config reset <config-entry>`
@@ -102,6 +102,11 @@ Set a config entry to its default value.
 #### `config show <config-entry>`
 
 Shows the value for a single config entry.
+
+
+#### `config list`
+
+Lists up all configuration entries with their currently configured values.
 
 
 ### `create-scenario <output>`
@@ -129,11 +134,6 @@ For example, creating a scenario with only the player_sync module:
     npx clusteriohost create-scenario ~/.factorio/scenarios/player_sync --plugins player_sync
 
 
-#### `config list`
-
-Lists up all configuration entries with their currently configured values.
-
-
 ### `run`
 
 Runs the host.
@@ -141,6 +141,13 @@ A host that has not been approved prints a code and a link and waits for approva
 If the controller no longer accepts the token of the host when it starts, for example because the host was revoked, it asks to be approved again.
 If its request is rejected it exits with code 8 and the run scripts created by the installer do not restart it.
 A host that is revoked while it runs shuts down.
+
+- `--can-restart` tells the host that something starts it again when it exits, which allows restarting it from the web interface and clusterioctl.
+  The run scripts and systemd services created by the installer pass it.
+
+- `--recovery` starts the host in recovery mode, with all plugins disabled and without connecting to the controller.
+  Instances with `instance.auto_start` are not started.
+  Use it when a plugin or an instance keeps the host from starting.
 
 
 ## See Also

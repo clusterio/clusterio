@@ -208,47 +208,6 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
   `printed()` lists the lines printed and `log` records what was logged.
 - `setupCtlPlugin(t, { plugin, entrypoint })` loads a plugin's ctl entrypoint and returns the same as `setupCtl`, except that `run("plugin command", args)` takes parsed arguments.
 
-
-## Integration tests
-
-Files in `tests/` run the real controller, host and ctl as separate processes, and Factorio in `tests/factorio/` and `tests/plugins/`.
-Their helpers are in `tests/testing/` and imported with a relative path.
-
-```ts
-import t from "tap";
-import { noFactorio, setupCluster } from "../../testing/index.ts";
-
-t.test("research", { skip: noFactorio }, async t1 => {
-	const { createInstance, ctl } = await setupCluster(t1, { factorio: true });
-	const instance = await createInstance("test");
-	await ctl("instance start test");
-	t1.equal(await instance.sendRcon("/sc rcon.print(game.tick >= 0)"), "true\n");
-});
-```
-
-- `setupCluster(t, { plugins, config, factorio, mods })` configures and starts a controller and a host with the commands a user would run, and stops them when the test ends.
-  Set up one cluster per file.
-  It loads no plugins unless `plugins` lists them, and core tests only list `testPlugin`, so a broken first-party plugin can't fail them.
-  Hosts have no Factorio install unless `factorio` is set.
-  `mods` lists mods to build and add to the mod pack.
-- `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command, env)` runs it in its own process.
-  `control` is the control connection used by `ctl`, `control.subscribe(Event)` collects the updates sent for an event.
-- `startHost(name, config, env)` adds a host, `joinHost(name, dir)` starts one that has to join the cluster again, and `restartHost(host)` stops and starts one.
-  `env` adds environment variables, such as `NODE_EXTRA_CA_CERTS`.
-- `createInstance(name, { config, host })` creates an instance and assigns it.
-  The instance's `sendRcon(command)` runs a command, `sendJson(channel, data)` sends data to the host like the `send_json` of the clusterio module.
-- `waitForValue(t, get, expected, message)` asserts state that is updated in the background, `waitForStatus(t, instance, status)` does it for the status of an instance.
-- `getTestPort()` returns a free port from the block of the tap worker, so files running in parallel don't use the same ones.
-- `noFactorio` is the skip reason if there is no Factorio install in `factorio/`, `factorioAtLeast(version)` compares the version tested with.
-
-The tests in a file share its cluster and can share a running instance, as starting Factorio for each would take minutes.
-Tests that change the state of an instance in ways others would notice create their own.
-Nothing here can join a game, so what a plugin does for an online player is only tested up to the request the save would send or get.
-
-`tests/plugins/<plugin>.test.ts` starts a cluster with only that plugin, so a broken plugin fails its own file and nothing else.
-
-The files and logs of each cluster are kept in `temp/test/<path of the test>/`, and CI uploads the logs.
-
 #### From web_ui
 
 Importing `@clusterio/web_ui/testing` puts a [jsdom](https://github.com/jsdom/jsdom) window in the globals.
@@ -316,6 +275,47 @@ It only does so for tests in `packages/web_ui/tests/` and `plugins/<plugin>/test
 Don't use `t.mockImport` in those, it hangs on Node.js 22. Add a query such as `?copy=1` to the import to load a new copy of a module.
 Images and stylesheets import as their file name.
 jsdom has no layout, so sizes are 0 and `scrollTo` does nothing.
+
+
+## Integration tests
+
+Files in `tests/` run the real controller, host and ctl as separate processes, and Factorio in `tests/factorio/` and `tests/plugins/`.
+Their helpers are in `tests/testing/` and imported with a relative path.
+
+```ts
+import t from "tap";
+import { noFactorio, setupCluster } from "../testing/index.ts";
+
+t.test("research", { skip: noFactorio }, async t1 => {
+	const { createInstance, ctl } = await setupCluster(t1, { factorio: true });
+	const instance = await createInstance("test");
+	await ctl("instance start test");
+	t1.equal(await instance.sendRcon("/sc rcon.print(game.tick >= 0)"), "true\n");
+});
+```
+
+- `setupCluster(t, { plugins, config, factorio, mods })` configures and starts a controller and a host with the commands a user would run, and stops them when the test ends.
+  Set up one cluster per file.
+  It loads no plugins unless `plugins` lists them, and core tests only list `testPlugin`, so a broken first-party plugin can't fail them.
+  Hosts have no Factorio install unless `factorio` is set.
+  `mods` lists mods to build and add to the mod pack.
+- `ctl(command)` runs a clusterioctl command in the test process and returns what it printed, `execCtl(command, env)` runs it in its own process.
+  `control` is the control connection used by `ctl`, `control.subscribe(Event)` collects the updates sent for an event.
+- `startHost(name, config, env)` adds a host, `joinHost(name, dir)` starts one that has to join the cluster again, and `restartHost(host)` stops and starts one.
+  `env` adds environment variables, such as `NODE_EXTRA_CA_CERTS`.
+- `createInstance(name, { config, host })` creates an instance and assigns it.
+  The instance's `sendRcon(command)` runs a command, `sendJson(channel, data)` sends data to the host like the `send_json` of the clusterio module.
+- `waitForValue(t, get, expected, message)` asserts state that is updated in the background, `waitForStatus(t, instance, status)` does it for the status of an instance.
+- `getTestPort()` returns a free port from the block of the tap worker, so files running in parallel don't use the same ones.
+- `noFactorio` is the skip reason if there is no Factorio install in `factorio/`, `factorioAtLeast(version)` compares the version tested with.
+
+The tests in a file share its cluster and can share a running instance, as starting Factorio for each would take minutes.
+Tests that change the state of an instance in ways others would notice create their own.
+Nothing here can join a game, so what a plugin does for an online player is only tested up to the request the save would send or get.
+
+`tests/plugins/<plugin>.test.ts` starts a cluster with only that plugin, so a broken plugin fails its own file and nothing else.
+
+The files and logs of each cluster are kept in `temp/test/<path of the test>/`, and CI uploads the logs.
 
 
 ## Running

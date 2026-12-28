@@ -10,17 +10,16 @@ Discord for development/support/play: https://discord.gg/5XuDkje
 
 ## Important notice
 
-Clusterio 2.0 is the current stable release and requires Node.js 22 or newer.
+Clusterio 2.1 is the current stable release and requires Node.js 22.18 or a later 22.x release, or Node.js 24.2 or newer.
 For new installations, use the latest Node.js LTS release (see [Installation](#installation)).
-The previous stable series is no longer supported.
 If you are upgrading from a 2.0 alpha, review the [changelog](CHANGELOG.md) before upgrading.
-Plugin authors should also follow the [2.0 migration guide](docs/devs/plugin-migration-to-2.0.md).
+Plugin authors should also follow the migration guides for [2.0](docs/devs/plugin-migration-to-2.0.md) and [2.1](docs/devs/plugin-migration-to-2.1.md).
 
 
 ### Ways to support me/the project:
 
 * Contribute with code/documentation.
-  See [Contributing](contributing.md) for how to make pull requests.
+  See [Contributing](CONTRIBUTING.md) for how to make pull requests.
   Always nice to move the project forward.
 
 * Support me monetarily on [patreon](https://www.patreon.com/danielv123) or paypal: danielv@live.no
@@ -87,14 +86,14 @@ There's also plugins developed and maintained by the community:
   Originally by Godmave, ported to 2.0 by Hornwitser.
 - [ExpCluster](https://github.com/explosivegaming/ExpCluster) (@expcluster/*): A collection of plugins and scenario features including role and group syncing, moderation tools, quality of life additions, and discord account linking.
   See repo readme for plugin breakdown. Maintained by Cooldude2606.
-- [Chat Relay](https://github.com/PHIDIAS0303/chat_relay) (@PHIDIAS0303/chat_relay): Chat relay of Discord and Factorio, seperate channel.
+- [Chat Relay](https://github.com/PHIDIAS0303/chat_relay) (@PHIDIAS0303/chat_relay): Chat relay of Discord and Factorio, separate channel.
 
 The installer offers the six plugins maintained in this repository.
 Community plugins are versioned and released independently of Clusterio; check their compatibility before installing them manually.
 
 Want to make your own plugin?
 Check out the documentation on [Writing Plugins](/docs/devs/writing-plugins.md) for where to start.
-If you have a plugin written for an earlier 2.0 alpha, see [Migrating Plugins to 2.0](/docs/devs/plugin-migration-to-2.0.md).
+If you have a plugin written for an earlier 2.0 alpha, see the guides for migrating plugins to [2.0](/docs/devs/plugin-migration-to-2.0.md) and [2.1](/docs/devs/plugin-migration-to-2.1.md).
 Note that from 2.0 onwards minor versions of Clusterio may contain breaking changes for plugins, while breaking changes for users running a cluster are held back for major versions.
 
 
@@ -107,7 +106,7 @@ If you already have a supported Node.js version installed, you can set it up in 
     npm init "@clusterio"
 
 Otherwise see below for OS specific instructions.  
-Check out all our of decisions for [node, factorio, and operation support](/docs/devs/decisions.md#supportability).
+Check out all of our decisions for [node, factorio, and operation support](/docs/devs/decisions.md#supportability).
 
 ### Ubuntu setup
 
@@ -250,7 +249,7 @@ See [Managing a Cluster](docs/managing-a-cluster.md) for a guide to the day to d
 
 ### Running via Systemd
 
-The install script creates systemd service scripts for clusteriocontroller and clusteriohost (if applicable) to start up as the user than ran the installer.
+The install script creates systemd service scripts for clusteriocontroller and clusteriohost (if applicable) to start up as the user that ran the installer.
 If you have copied these files over to `/etc/systemd/system/` then you can startup Clusterio as a background service using:
     
 #### To start as a service run:
@@ -308,7 +307,7 @@ See [Clusterioctl](docs/clusterioctl.md#setting-up) for how to set it up and the
 ### EACCESS [...] LISTEN 443
 
 Some systems don't let non root processes listen to ports below 1000.
-Either run with `sudo` or change config.json to use higher port numbers.
+Either run with `sudo` or set `controller.http_port` and `controller.https_port` to higher port numbers with `npx clusteriocontroller config set`.
 
 According to [this link](https://askubuntu.com/questions/839520/open-port-443-for-a-node-web-app) if you manually installed node.js following the above instructions, you may need to run the following command to fix this issue:
 

@@ -35,3 +35,18 @@ export async function freeplaySave(dir: string, extra: [name: string, content: s
 export function modulePlugin(files: Record<string, string> = {}) {
 	return { "package.json": "{}", "module": { "module.json": "{}", ...files } };
 }
+
+/**
+ * Factorio install for t.testdir
+ *
+ * @param version - Version in the changelog, which is what tells the version of an install.
+ * @param headless - Leave out the icons, which only full installs have.
+ */
+export function factorioInstall(version: string, headless = true) {
+	return {
+		data: {
+			"changelog.txt": `${"-".repeat(10)}\nVersion: ${version}\nDate: 2024-01-01\n`,
+			...(headless ? {} : { base: { graphics: { icons: {} } } }),
+		},
+	};
+}

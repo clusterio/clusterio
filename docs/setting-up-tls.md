@@ -1,8 +1,8 @@
 # Setting up TLS
 
-By default Clusterio will listen for connections over HTTP which is fine for local networks but over the Internet it should idealy be over HTTPS as there are some credentials that could be exposed to eavesdroppers.
+By default Clusterio will listen for connections over HTTP which is fine for local networks but over the Internet it should ideally be over HTTPS as there are some credentials that could be exposed to eavesdroppers.
 The recommended setup is to have an ordinary HTTPS server software like Apache or Nginx to act as a reverse proxy in front of the Clusterio controller.
-The reverse proxy would then be set up with a TLS certificate from a Certificate Authoritiy like [Let's Encrypt](https://letsencrypt.org).
+The reverse proxy would then be set up with a TLS certificate from a Certificate Authority like [Let's Encrypt](https://letsencrypt.org).
 Alternatively you can have Clusterio listen for connections over HTTPS directly by providing it with a TLS certificate and private key.
 
 Note that a TLS certificate signed by a recognized Certificate Authority in general requires that you own a domain.
@@ -15,7 +15,7 @@ Configure the proxy to forward requests over HTTP to the port the controller is 
 It is possible to host the interface under a sub-path, in that case a request under the sub-path should be mapped to the controller with the sub-path stripped out.
 For example `https://example.com/sub/path/instances/` would be mapped to `http://localhost:8080/instances`.
 
-Additianlly WebSocket connections to `/api/socket` also needs to be forwarded.
+Additionally WebSocket connections to `/api/socket` also need to be forwarded.
 Typically this requires explicit configuration and support for forwarding WebSocket connections.
 If the interface hosted under a sub-path the `/api/socket` address is relative to the sub-path and the sub-path also needs to be stripped out when forwarded.
 
@@ -32,7 +32,7 @@ You can also optionally set the controller to listen only on the loopback interf
 
 ### Apache Config
 
-To proxy with Apache make sure that `proxy_module`, `proxy_http_module` and `proxy_wstunnel_module` is loaded in the config, then add the following directives to wherever is the approriate place for your flavour of Apache config organization.
+To proxy with Apache make sure that `proxy_module`, `proxy_http_module` and `proxy_wstunnel_module` are loaded in the config, then add the following directives to wherever is the appropriate place for your flavour of Apache config organization.
 
 ```apache
 <Location /sub/path/>
@@ -61,15 +61,15 @@ Create a self-signed certificate with OpenSSL by running
     openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 3650 -subj /CN=localhost -addext "subjectAltName=IP:<ip>"
 
 substituting `<ip>` with the IP address the server will be accessed under, for example `IP:203.0.113.4`.
-Multiple addresses can be given by supplying a comma sepparated list of `IP:address` pairs and DNS names can also be specified using the `DNS:example.com` format.
+Multiple addresses can be given by supplying a comma separated list of `IP:address` pairs and DNS names can also be specified using the `DNS:example.com` format.
 You need to supply every name you want to connect to the server under the subjectAltName field, for example to connect to the HTTPS port locally via an address like `https://localhost:4443/` you need to add `DNS:localhost`.
 
-This creates a private key file named `key.pem` and a public certificate file named `cert.pem` and these are used for the `controller.tls_certificate` and `controller.tls_private_key` config options respectively on the controller:
+This creates a private key file named `key.pem` and a public certificate file named `cert.pem` and these are used for the `controller.tls_private_key` and `controller.tls_certificate` config options respectively on the controller:
 
     npx clusteriocontroller config set controller.tls_certificate cert.pem
     npx clusteriocontroller config set controller.tls_private_key key.pem
 
-Additionally you will need copy the `cert.pem` file to all of the computers you want to set up as hosts and configure node to trust it by setting the `NODE_EXTRA_CA_CERTS` environment variable to a path to this file before the host is started. You can do this by passing `--self-signed-cert path/to/cert` to the installer when setting up a host, which also makes the installer trust the certificate when it asks the controller to approve the host, or manually by editing run-host.cmd, run-host.sh and/or clusteriohost.service by adding the following line next to the one setting `NODE_OPTIONS`:
+Additionally you will need to copy the `cert.pem` file to all of the computers you want to set up as hosts and configure node to trust it by setting the `NODE_EXTRA_CA_CERTS` environment variable to a path to this file before the host is started. You can do this by passing `--self-signed-cert path/to/cert` to the installer when setting up a host, or manually by editing run-host.cmd, run-host.sh and/or clusteriohost.service by adding the following line next to the one setting `NODE_OPTIONS`:
 
 **For run-host.cmd**
 
@@ -83,7 +83,7 @@ Additionally you will need copy the `cert.pem` file to all of the computers you 
 
     Environment=NODE_EXTRA_CA_CERTS=path/to/cert.pem
 
-You will also need to copy the `cert.pem` file to all of the computers you want to remotely manage the cluster via clusterctl and set the `NODE_EXTRA_CA_CERTS` environment variable as a path to that file before running clusterioctl. For example:
+You will also need to copy the `cert.pem` file to all of the computers you want to remotely manage the cluster via clusterioctl and set the `NODE_EXTRA_CA_CERTS` environment variable as a path to that file before running clusterioctl. For example:
 
     # On Windows
     set "NODE_EXTRA_CA_CERTS=path\to\cert.pem"
