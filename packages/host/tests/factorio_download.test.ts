@@ -117,6 +117,36 @@ t.test("_downloadAndExtractTar()", async t1 => {
 		t2.same((await fs.readdir(dir)).sort(), ["out", "out.partial-legacy"]);
 		t2.same((await fs.readdir(path.join(dir, "out"))).sort(), ["a.txt"]);
 	});
+	t1.test("keeps the file and marker if the interrupted install is a regular file", async t2 => {
+		const dir = t2.testdir({ "out": "keep me", "out.tmp": "archive" });
+		const target = path.join(dir, "out");
+		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, done) => done(null, "", ""));
+		mockFetch(t2, () => new Response("archive"));
+		await t2.rejects(
+			_downloadAndExtractTar("https://example.invalid/x.tar.xz", target),
+			new Error(`Expected a directory at ${target}`),
+		);
+		t2.equal(await fs.readFile(target, "utf8"), "keep me");
+		t2.equal(await fs.readFile(`${target}.tmp`, "utf8"), "archive");
+		t2.same((await fs.readdir(dir)).sort(), ["out", "out.tmp"]);
+	});
+	t1.test("refuses to move an interrupted install through a symlinked backup directory", async t2 => {
+		const dir = t2.testdir({ "out": { "stale.txt": "x" }, "out.tmp": "archive", "other": {} });
+		const target = path.join(dir, "out");
+		const backup = `${target}.partial-legacy`;
+		const other = path.join(dir, "other");
+		await fs.symlink(other, backup, "junction");
+		const { _downloadAndExtractTar } = await importWithExecFile(t2, (_cmd, _args, done) => done(null, "", ""));
+		mockFetch(t2, () => new Response("archive"));
+		await t2.rejects(
+			_downloadAndExtractTar("https://example.invalid/x.tar.xz", target),
+			new Error(`Expected a directory at ${backup}`),
+		);
+		t2.equal(await fs.readFile(path.join(target, "stale.txt"), "utf8"), "x");
+		t2.equal(await fs.readFile(`${target}.tmp`, "utf8"), "archive");
+		t2.same(await fs.readdir(other), []);
+		t2.same((await fs.readdir(dir)).sort(), ["other", "out", "out.partial-legacy", "out.tmp"]);
+	});
 	t1.test("keeps the marker if the recovery destination disappears", async t2 => {
 		const dir = t2.testdir({ "0.2.0": install("0.2.0"), "0.2.0.tmp": "archive" });
 		const target = path.join(dir, "0.2.0");
