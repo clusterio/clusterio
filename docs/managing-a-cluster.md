@@ -72,7 +72,7 @@ The server name, description, password, player limit and other options from Fact
 Most of these, like the name, password and player limit, are applied to a running server right away.
 See [Instance Configuration](configuration.md#instance-configuration) for every setting.
 
-To share settings between instances, make one instance into a template with Create template and create the other instances from it.
+To share settings between instances, make one instance into a template with Create template in the More menu and create the other instances from it.
 Instances created from a template take every setting they don't set themselves from it, and follow changes made to the template.
 
 ctl: [Config management](clusterioctl.md#config-management).
@@ -89,11 +89,11 @@ ctl: [Send RCON command](clusterioctl.md#send-rcon-command).
 
 The saves list on the instance page shows the saves stored on the host for that instance.
 Click a save to show the actions for it.
-Load save starts the instance with that save, and Download, Rename, Copy and Delete do what they say.
+Load starts the instance with that save, and Download, Rename, Duplicate and Delete do what they say.
 Transfer moves or copies the save to another instance, which can be on a different host.
 
-New saves can be made with Create save, which generates a new map, optionally from a seed or a map exchange string.
-Saves can also be uploaded with Upload save or by dropping a save file onto the list.
+New saves can be made with Create, which generates a new map, optionally from a seed or a map exchange string.
+Saves can also be uploaded with Upload or by dropping a save file onto the list.
 
 Several saves can be selected at once with the checkboxes to download, transfer or delete them together.
 

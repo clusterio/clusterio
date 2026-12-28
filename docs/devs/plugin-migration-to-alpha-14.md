@@ -220,7 +220,7 @@ export const plugin: lib.PluginDeclaration = {
 ```
 
 
-### Use onControllerConfigFieldChanged instead of listering to the fieldChanged event
+### Use onControllerConfigFieldChanged instead of listening to the fieldChanged event
 
 **Alpha 13**
 ```js

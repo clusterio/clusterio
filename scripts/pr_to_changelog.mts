@@ -222,7 +222,8 @@ function changelogFromPullRequests(pullRequests: Issue[], issues: Issue[]) {
 async function fetchLastRelease() {
 	// Assumes releases are ordered by their creation or tag time in descending order.
 	const releases = await githubFetchJson<Release[]>(`/repos/${repository}/releases`);
-	const latest = releases.find(r => r.target_commitish === branch);
+	// The Publish workflow targets the merge commit, releases made by hand target the branch.
+	const latest = releases.find(r => r.target_commitish === branch || /^[0-9a-f]{40}$/.test(r.target_commitish));
 	if (!latest) {
 		throw new Error(`Unable to find latest release on ${branch}`);
 	}

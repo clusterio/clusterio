@@ -12,7 +12,7 @@ Controller, host, and instance configs also receive `<plugin_name>.load_plugin` 
 
 ## Defining Fields
 
-Fields are defined as POJS object properties where the name of the property correspond to the name of the configuration field.
+Fields are defined as POJS object properties where the name of the property corresponds to the name of the configuration field.
 The property name is the primary way the field is accessed both in code and on the command line, as such it should follow the lower\_case\_underscore style and consist of a group name and a field name separated by a dot.
 For plugins the group name is the name of the plugin, e.g., the `level` field of the `foo_frobber` plugin would be named `foo_frobber.level`.
 
@@ -25,7 +25,7 @@ For plugins the group name is the name of the plugin, e.g., the `level` field of
 
 **type**:
     The type of config value this field will support.
-    The supported values are boolean, string, number, and object, and if an attept is made to set the field to a value that is not of the right type it will be reject unless it's a string that can be converted to the right type.
+    The supported values are boolean, string, number, and object, and if an attempt is made to set the field to a value that is not of the right type it will be rejected unless it's a string that can be converted to the right type.
 
 **title** (optional):
     Text used to identify the config field in user interfaces.
@@ -36,7 +36,7 @@ For plugins the group name is the name of the plugin, e.g., the `level` field of
 
 **enum** (optional):
     Array of acceptable values this field can have.
-    Attempts to set a value not in this array will be rejected, which makes it useful for making enumareted list of choices.
+    Attempts to set a value not in this array will be rejected, which makes it useful for making enumerated lists of choices.
 
 **optional** (optional):
     True if this field can be set to null.
@@ -101,7 +101,7 @@ export default async function({ control, plugin }) {
 
 `LevelInput` must implement the `InputComponent` contract exported by `@clusterio/web_ui`.
 
-If the value for a field stored in on disk somehow ends up being invalid the field will take on the initial\_value instead when the config is loaded.
+If the value for a field stored on disk somehow ends up being invalid the field will take on the initial\_value instead when the config is loaded.
 
 
 ## Accessing Fields
@@ -131,4 +131,4 @@ This ensures that plugin configuration is not lost should the server be started 
 
 For instance configs, they are kept on the controller and serialized and sent over to the relevant hosts on startup.
 This makes it possible to edit instance configs when the host the instance is on is offline.
-A copy is also stored in the instance directory on the host, and this config will be deliverd to the controller on host startup, which enables instances to be copied between clusters as long as their IDs are unique.
+A copy is also stored in the instance directory on the host, and this config will be delivered to the controller on host startup, which enables instances to be copied between clusters as long as their IDs are unique.

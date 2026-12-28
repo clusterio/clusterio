@@ -19,7 +19,7 @@ These are managed by Clusterio itself, hidden in the web interface and should no
 Name of the cluster.
 Used to distinguish it from other clusters and is prepended to the name of servers in the server list.
 
-Defaluts to "Your Cluster".
+Defaults to "Your Cluster".
 
 
 ### controller.database_directory
@@ -192,7 +192,7 @@ Defaults to 15.
 ### controller.session_timeout
 
 Time in seconds from the connection is closed following a heartbeat timeout until the session is invalidated and data loss occurs.
-A higher timeout gives more time for a client to recconect and resume an active session over a connection that was dropped, but also leads to stale connections taking longer to clear out.
+A higher timeout gives more time for a client to reconnect and resume an active session over a connection that was dropped, but also leads to stale connections taking longer to clear out.
 In the case of the controller or client crashing the data loss is unavoidable.
 
 Value should not be less than the configured `max_reconnect_delay` of the clients and it should be greater than 2 times `controller.heartbeat_interval`.
@@ -306,7 +306,7 @@ Defaults to null.
 Role to automatically grant to new users.
 If null no role is granted.
 
-Defaults to 1 which correspond to the default Player role.
+Defaults to 1 which corresponds to the default Player role.
 
 
 ### controller.mod_portal_cache_duration_minutes
@@ -534,10 +534,10 @@ Defaults to "New Instance".
 
 ### instance.id
 
-Imutable numeric id of the instance which uniquely identifies this instance in the cluster.
+Immutable numeric id of the instance which uniquely identifies this instance in the cluster.
 Hidden in the web interface.
 
-Defaluts to a random 31 bit integer.
+Defaults to a random 31 bit integer.
 
 
 ### instance.assigned_host
@@ -577,8 +577,7 @@ Defaults to 3.
 
 ### instance.exclude_from_start_all
 
-If enabled this instance will be excluded from the "Start all" button operation in the web interface.
-This allows you to prevent certain instances from being started when using the bulk start operation.
+If enabled this instance will be excluded from the "Start all" button in the web interface and from `clusterioctl instance start-all`.
 
 Defaults to false.
 
@@ -664,7 +663,7 @@ Defaults to null.
 
 ### factorio.rcon_password
 
-Password to use for the RCON interafec.
+Password to use for the RCON interface.
 If null a random secure password is generated and used each time the instance starts.
 The value is treated as a credential and can only be read back by the controller and the host.
 
@@ -673,7 +672,7 @@ Defaults to null.
 
 ### factorio.player_online_autosave_slots
 
-Keeps a separate pool for autosaves where at least on player has been online since the previous autosave was done.
+Keeps a separate pool for autosaves where at least one player has been online since the previous autosave was done.
 This requires regular autosaving to be enabled and will hard link autosaves to `_autosave_poN.zip` (where N is a slot number) whenever a player has been online for that save.
 If the saves directory doesn't support hard links the autosave is copied instead.
 The autosave itself stays in its slot.
@@ -836,16 +835,16 @@ Defaults to "bidirectional".
 ### factorio.max_concurrent_commands
 
 Maximum number of commands being transmitted into the game in parallel.
-Since the rate at which long commands are streamed into the game is by default limeted to 100 bytes/tick and scales down to 25 bytes/tick when there's 20 players connected, long commands can hold up the command interface and cause large latencies in getting data pushed into the game.
+Since the rate at which long commands are streamed into the game is by default limited to 100 bytes/tick and scales down to 25 bytes/tick when there's 20 players connected, long commands can hold up the command interface and cause large latencies in getting data pushed into the game.
 (The rates are controlled by the `segment_size` options in the server settings.)
 To counteract this Clusterio sends up to this configured value number of commands in parallel over the RCON interface.
-This causes the game updates sent to clients to have this many command streams in parallel contained in them, drastically increasing the maxiumum size they can become.
-Since commands are only processed so ofter the maximum rate of commands that can be sustained is roughly 30 times this configured value per second, though note that large commands will lower this value.
+This causes the game updates sent to clients to have this many command streams in parallel contained in them, drastically increasing the maximum size they can become.
+Since commands are only processed so often the maximum rate of commands that can be sustained is roughly 30 times this configured value per second, though note that large commands will lower this value.
 
 The game updates sent by the server is split into roughly 500 byte packets, and if any one of those parts are lost the entire update is resent.
-This means a high number of concurrent commands can amplify resends due to packet loss and degrade the player experience up to the point of becomming completely unplayable.
+This means a high number of concurrent commands can amplify resends due to packet loss and degrade the player experience up to the point of becoming completely unplayable.
 
-Prior to 0.18.7 the maximum practical size of game update sent where arround 8 kB due to the UDP receive buffer on windows defaulting to this value, larger updates would not get through the receive buffer and cause the connection to drop.
+Prior to 0.18.7 the maximum practical size of game update sent was around 8 kB due to the UDP receive buffer on windows defaulting to this value, larger updates would not get through the receive buffer and cause the connection to drop.
 To stay below the 8 kB limit the maximum safe value for this option would be around 7000 / (3 * game_speed * maximum_segment_size), which is around 20 in normal circumstances.
 Must be greater than 0.
 

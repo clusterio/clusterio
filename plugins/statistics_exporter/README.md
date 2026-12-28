@@ -17,8 +17,8 @@ Substitute clusteriocontroller with clusteriohost or clusterioctl if this a dedi
 
 ### statistics_exporter.command_timeout
 
-Timeout in seconds to wait for the statitics gathering command to the Factorio server return the result.
+Timeout in seconds to wait for the statistics gathering command to the Factorio server to return the result.
 If the timeout is exceeded the previous collected results are returned instead.
-Normally the command returns immediatly with the data, but if the RCON interface is overloaded then the command may take too long to timely answer the metrics collection request.
+Normally the command returns immediately with the data, but if the RCON interface is overloaded then the command may take too long to timely answer the metrics collection request.
 
 Defaults to `1`.
