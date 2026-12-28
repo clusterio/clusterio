@@ -80,6 +80,20 @@ t.test("components/InstanceControlButton", async t1 => {
 			{ instanceId: 1 },
 		]);
 	});
+	for (const status of ["starting", "stopping"] as const) {
+		t1.test(`can kill with only that permission while ${status}`, async t2 => {
+			const { getByRole, sendTo } = await setupButton(t2, status, ["core.instance.kill"]);
+			sendTo.reply(lib.InstanceKillRequest, undefined);
+			fireEvent.click(getByRole("button", { name: "Kill" }));
+			fireEvent.click(within(getByRole("tooltip")).getByRole("button", { name: "Kill" }));
+			await settlePage();
+			t2.equal(sendTo.of(lib.InstanceKillRequest).length, 1);
+		});
+	}
+	t1.test("can't stop a stopped instance", async t2 => {
+		const { getByRole } = await setupButton(t2, "stopped", ["core.instance.stop"]);
+		t2.equal((getByRole("button", { name: "Stop" }) as HTMLButtonElement).disabled, true);
+	});
 	t1.test("menu depends on the status", async t2 => {
 		for (const [status, expected] of [
 			["stopped", { Restart: false, Extra: true, Kill: false }],

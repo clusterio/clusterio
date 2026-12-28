@@ -58,6 +58,7 @@ export default function LoadScenarioModal(props: LoadScenarioModalProps) {
 			{ instanceId: props.instance.id },
 			new lib.InstanceLoadScenarioRequest(scenario, seed, mapGenSettings, mapSettings),
 		).then(() => {
+			form.resetFields();
 			props.onClose();
 		}).catch(
 			notifyErrorHandler("Error loading scenario")

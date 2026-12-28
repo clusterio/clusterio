@@ -62,6 +62,7 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 			key: "stop",
 			label: "Stop",
 			danger: true,
+			disabled: instanceStatus === "stopped",
 			onClick: () => {
 				setSwitching(true);
 				control.sendTo(
@@ -103,12 +104,15 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 		});
 	}
 
+	// A loading button can't be clicked, killing has to work while starting or stopping.
+	const loading = (switching || transitioning) && actions[0]?.key !== "kill";
+
 	return <div style={{ position: "relative", display: "inline-block" }}>
 		<VariableDropdownButton
 			{...buttonProps}
 			type="primary"
 			actions={actions}
-			loading={switching || transitioning}
+			loading={loading}
 			disabled={!(showStart || showStop)}
 		/>
 		<Popconfirm
