@@ -171,7 +171,7 @@ export function createParser() {
 		})
 		.option("config", {
 			nargs: 1,
-			describe: "config file to get credentails from",
+			describe: "config file to get credentials from",
 			default: "config-ctl.json",
 			defaultDescription: "auto",
 			type: "string",
@@ -349,6 +349,7 @@ async function connectAndRun(
 	if (!ctlConfig.get("ctl.controller_url") || !ctlConfig.get("ctl.controller_token")) {
 		throw new lib.StartupError("Missing URL and/or token to connect with.  See README.md for setting up access.");
 	}
+	lib.checkControllerUrl("ctl.controller_url", ctlConfig.get("ctl.controller_url")!);
 
 	let controlConnector = new CtlConnector(
 		logger,

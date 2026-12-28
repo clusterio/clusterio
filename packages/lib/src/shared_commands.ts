@@ -13,6 +13,7 @@ import { InvalidFieldError, InvalidValueError } from "./errors.js";
 import type { Logger } from "./logging.js";
 import * as libHelpers from "./helpers.js";
 import { LockFile } from "./LockFile.js";
+import { withNpmLock } from "./rce_ops.js";
 import { LineSplitter } from "./stream.js";
 import { pathToFileURL } from "url";
 
@@ -33,7 +34,7 @@ function print(...content: any[]) {
 export function pluginCommand(yargs: any) {
 	yargs
 		.command("install <package>", "Install plugin from npm and add it")
-		.command("add <path>", "Add plugin by require path")
+		.command("add <path>", "Add plugin by relative or absolute path")
 		.command("remove <name>", "Remove plugin by name")
 		.command("list", "List all plugins and their path")
 		.demandCommand(1, "You need to specify a command to run")
@@ -130,12 +131,12 @@ export async function handlePluginCommand(
 	pluginListPath: string
 ) {
 	let command = (args._ as string[])[1];
-	const wrongDirHint = `${process.cwd()} is not a Clusterio installation, run this command from the directory ` +
-		"Clusterio was installed in";
-
 	if (command === "install") {
 		if (!await isClusterioInstall()) {
-			logger.error(wrongDirHint);
+			logger.error(
+				`${process.cwd()} is not a Clusterio installation, run this command from the directory ` +
+				"Clusterio was installed in"
+			);
 			process.exitCode = 1;
 			return;
 		}
@@ -143,7 +144,7 @@ export async function handlePluginCommand(
 		const packageSpec = args.package as string;
 		const depsBefore = await readDependencies();
 		try {
-			await npmInstall(logger, packageSpec);
+			await withNpmLock(() => npmInstall(logger, packageSpec));
 		} catch (err: any) {
 			logger.error(`Failed to install ${packageSpec}: ${err.message}`);
 			process.exitCode = 1;
@@ -178,11 +179,15 @@ export async function handlePluginCommand(
 
 	} else if (command === "add") {
 		let pluginPath = args.path as string;
-		if (/^\.\.?[\/\\]/.test(pluginPath)) {
-			pluginPath = path.resolve(pluginPath);
-		} else if (!path.isAbsolute(pluginPath) && !await isClusterioInstall()) {
-			logger.warn(wrongDirHint);
+		if (!path.isAbsolute(pluginPath) && !/^\.\.?([\/\\]|$)/.test(pluginPath)) {
+			logger.error(
+				`${pluginPath} is not a path to a plugin, relative paths must start with ./ or ../\n` +
+				`Use "plugin install ${pluginPath}" to install a plugin from npm`
+			);
+			process.exitCode = 1;
+			return;
 		}
+		pluginPath = path.resolve(pluginPath);
 
 		let pluginInfo: { name: string };
 		try {
@@ -290,6 +295,7 @@ export async function handleConfigCommand(
 		} catch (err) {
 			if (err instanceof InvalidFieldError) {
 				logger.error(err.message);
+				process.exitCode = 1;
 			} else {
 				throw err;
 			}
@@ -315,6 +321,7 @@ export async function handleConfigCommand(
 			} catch (err) {
 				if (err instanceof InvalidFieldError || err instanceof InvalidValueError) {
 					logger.error(err.message);
+					process.exitCode = 1;
 				} else {
 					throw err;
 				}

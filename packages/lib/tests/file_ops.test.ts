@@ -87,6 +87,23 @@ t.test("getTempFile()", async t1 => {
 	});
 });
 
+t.test("readJsonFile()", async t1 => {
+	t1.test("returns the parsed content", async t2 => {
+		const dir = t2.testdir({ "a.json": '{"a":[1]}' });
+		t2.strictSame(await lib.readJsonFile(path.join(dir, "a.json")), { a: [1] });
+	});
+	t1.test("rejects a missing file", async t2 => {
+		const file = path.join(t2.testdir(), "missing.json");
+		await t2.rejects(lib.readJsonFile(file), new lib.CommandError(
+			`Unable to read ${file}: ENOENT: no such file or directory, open '${file}'`
+		));
+	});
+	t1.test("rejects invalid JSON", async t2 => {
+		const file = path.join(t2.testdir({ "bad.json": "{bad" }), "bad.json");
+		await t2.rejects(lib.readJsonFile(file), { name: "CommandError", message: /bad\.json is not valid JSON: / });
+	});
+});
+
 t.test("atomicOverwriteFile()", async t1 => {
 	t1.test("writes a new file", async t2 => {
 		const dir = t2.testdir();

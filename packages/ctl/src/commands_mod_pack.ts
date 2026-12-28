@@ -230,7 +230,7 @@ modPackCommands.add(new lib.Command({
 
 modPackCommands.add(new lib.Command({
 	definition: ["edit <mod-pack>", "Edit mod pack", (yargs) => {
-		yargs.positional("mod-pack", { describe: "Mod pack to remove from", type: "string" });
+		yargs.positional("mod-pack", { describe: "Mod pack to edit", type: "string" });
 		yargs.options({
 			"name": { describe: "New name for mod pack", type: "string" },
 			"description": { describe: "New description for mod pack", type: "string" },

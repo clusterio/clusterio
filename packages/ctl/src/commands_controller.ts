@@ -1,6 +1,7 @@
 import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { asTable, print } from "./command_ops.js";
+import { readResponse } from "./controller_api.js";
 import { editConfig, printConfig, printRestartRequired } from "./config_ops.js";
 
 export const controllerCommands = new lib.CommandTree({ name: "controller", description: "Controller management" });
@@ -139,8 +140,7 @@ controllerPluginCommands.add(new lib.Command({
 	handler: async function(args: object, ctl: Ctl) {
 		let url = new URL(ctl.config.get("ctl.controller_url")!);
 		url.pathname += "api/plugins";
-		let response = await fetch(url);
-		ctl.output.table(await response.json() as object[]);
+		ctl.output.table(await readResponse<object[]>(await fetch(url)));
 	},
 }));
 controllerPluginCommands.add(new lib.Command({
@@ -181,7 +181,7 @@ controllerPluginCommands.add(new lib.Command({
 controllerPluginCommands.add(new lib.Command({
 	definition: ["install <plugin>", "Install a plugin on the controller", (yargs) => {
 		yargs.positional("plugin", { describe: "Plugin to install, optionally as name@version", type: "string" });
-		yargs.option("restart", { alias: "r", type: "boolean", description: "Restart after update" });
+		yargs.option("restart", { alias: "r", type: "boolean", description: "Restart after install" });
 	}],
 	handler: async function(args: { plugin: string, restart: boolean }, ctl: Ctl) {
 		await ctl.sendTo("controller", new lib.PluginInstallRequest(args.plugin));

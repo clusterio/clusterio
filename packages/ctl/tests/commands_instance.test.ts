@@ -190,7 +190,7 @@ t.test("instance create", async t1 => {
 		t2.equal(message.config["instance.name"], "my instance");
 		t2.type(message.config["instance.id"], "number");
 		t2.equal(message.cloneFromId, undefined);
-		t2.strictSame(printed(), []);
+		t2.strictSame(printed(), [`Created instance ID ${message.config["instance.id"]}`]);
 	});
 	t1.test("passes on the options", async t2 => {
 		const { run, sent, accept, printed } = await setupCluster(t2, { format: "json" });
@@ -278,6 +278,16 @@ t.test("map settings of save create and load-scenario", async t1 => {
 			new lib.InstanceCreateSaveRequest("a.zip", undefined, { width: 100 }, { pollution: {} }),
 		]);
 	});
+	t1.test("fails on files that can't be read", async t2 => {
+		inTestdir(t2, { "bad.json": "{" });
+		const { run, sent } = await setupCluster(t2);
+		for (const option of ["--map-gen-settings", "--map-settings"]) {
+			for (const file of ["missing.json", "bad.json"]) {
+				await t2.rejects(run(`instance save create one a.zip ${option} ${file}`), { name: "CommandError" });
+			}
+		}
+		t2.strictSame(sent(), []);
+	});
 	t1.test("fails on a malformed exchange string", async t2 => {
 		const { run, sent } = await setupCluster(t2);
 		await t2.rejects(
@@ -343,8 +353,8 @@ t.test("instance save upload", async t1 => {
 	t1.test("logs the errors and fails", async t2 => {
 		inTestdir(t2, { "a.zip": "" });
 		mockFetch(t2).queue(
-			jsonResponse({ errors: ["one"], request_errors: ["two"] }),
-			jsonResponse({ request_errors: ["three"] }),
+			jsonResponse({ errors: ["one"], request_errors: ["two"] }, 500),
+			jsonResponse({ request_errors: ["three"] }, 400),
 		);
 		const { run, log, printed } = await setupCluster(t2, { config });
 		const failed = new lib.CommandError("Uploading save failed");
@@ -353,6 +363,29 @@ t.test("instance save upload", async t1 => {
 		await t2.rejects(run("instance save upload one a.zip"), failed);
 		t2.strictSame(log.messages("error"), ["one", "two", "three"]);
 		t2.strictSame(printed(), []);
+	});
+	t1.test("fails on a response that isn't from the controller", async t2 => {
+		inTestdir(t2, { "a.zip": "" });
+		mockFetch(t2).queue(
+			new Response("<html>", { status: 413, statusText: "Payload Too Large" }),
+			jsonResponse({}, 502),
+		);
+		const { run } = await setupCluster(t2, { config });
+		await t2.rejects(run("instance save upload one a.zip"), new lib.CommandError(
+			"Unexpected response from the controller: 413 Payload Too Large"
+		));
+		await t2.rejects(run("instance save upload one a.zip"), new lib.CommandError(
+			"Unexpected response from the controller: 502"
+		));
+	});
+	t1.test("fails if the file doesn't exist", async t2 => {
+		inTestdir(t2);
+		const fetch = mockFetch(t2);
+		const { run } = await setupCluster(t2, { config });
+		await t2.rejects(
+			run("instance save upload one a.zip"), { name: "CommandError", message: /^Unable to read a\.zip: ENOENT/ },
+		);
+		t2.strictSame(fetch.urls(), []);
 	});
 	t1.test("rejects names not ending in .zip", async t2 => {
 		const { run } = await setupCluster(t2);

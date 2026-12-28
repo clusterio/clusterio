@@ -226,13 +226,7 @@ async function startHost(logger: lib.Logger) {
 	// and as the process name in ps/top on linux.
 	process.title = "clusteriohost";
 
-	// make sure url ends with /
-	if (!hostConfig.get("host.controller_url").endsWith("/")) {
-		logger.fatal("ERROR invalid config!");
-		logger.fatal("host.controller_url must end with '/'");
-		process.exitCode = 1;
-		return;
-	}
+	lib.checkControllerUrl("host.controller_url", hostConfig.get("host.controller_url"));
 
 	if (!args.recovery) {
 		const abort = new AbortController();

@@ -1,9 +1,9 @@
-import fs from "node:fs/promises";
 import path from "path";
 
 import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { asTable, pickFields, print } from "./command_ops.js";
+import { uploadFile } from "./controller_api.js";
 
 export const modCommands = new lib.CommandTree({ name: "mod", description: "Manage uploaded mods" });
 modCommands.add(new lib.Command({
@@ -131,35 +131,8 @@ modCommands.add(new lib.Command({
 			throw new lib.CommandError("Mod filename must end with .zip");
 		}
 
-		let url = new URL(ctl.config.get("ctl.controller_url")!);
-		url.pathname += "api/upload-mod";
-		url.searchParams.append("filename", filename);
-
-		let response = await fetch(url, {
-			method: "POST",
-			body: (await fs.open(args.file)).createReadStream(),
-			duplex: "half",
-			headers: {
-				"X-Access-Token": ctl.config.get("ctl.controller_token")!,
-				"Content-Type": "application/zip",
-			},
-		});
-
-		type ResponseType = { errors?: [], request_errors?: [], mods: Parameters<typeof lib.ModInfo.fromJSON>[0][]};
-		const result = await response.json() as ResponseType;
-
-		for (let error of result.errors || []) {
-			ctl.logger.error(error);
-		}
-
-		for (let requestError of result.request_errors || []) {
-			ctl.logger.error(requestError);
-		}
-
-		if ((result.errors || []).length || (result.request_errors || []).length) {
-			throw new lib.CommandError("Uploading mod failed");
-		}
-
+		type ResponseType = { mods?: Parameters<typeof lib.ModInfo.fromJSON>[0][] };
+		const result = await uploadFile<ResponseType>(ctl, "mod", args.file, { filename });
 		const uploaded = result.mods?.length ? lib.ModInfo.fromJSON(result.mods[0]).filename : undefined;
 		ctl.output.result({ filename: uploaded }, () => {
 			if (uploaded) {

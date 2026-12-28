@@ -181,7 +181,10 @@ for (const [name, target] of Object.entries(targets)) {
 				return undefined as any;
 			});
 			const editor = await writeEditor(`printf 'bad.field = 1\\nworse.field =\\n${field} = Edited\\n' > "$1"`);
-			await run([...`${name} config edit${args}`.split(" "), editor]);
+			await t2.rejects(
+				run([...`${name} config edit${args}`.split(" "), editor]),
+				new lib.CommandError("Failed to set 2 fields"),
+			);
 			t2.strictSame(sendTo.of(target.SetField).at(-1), target.set(field, "Edited"));
 			t2.strictSame(log.messages("error"), [
 				"Attempt to set bad.field to 1 failed; set back to previous value: No field named 'bad.field'",
@@ -257,6 +260,28 @@ t.test("editor", { skip: process.platform === "win32" }, async t1 => {
 		await t2.rejects(run("controller config edit ./missing"), new lib.CommandError(
 			"Failed to start editor ./missing: spawn ./missing ENOENT",
 		));
+		t2.strictSame(await tmpFiles(), []);
+	});
+	t1.test("fails if the only edited field is rejected", async t2 => {
+		const { run, sendTo } = await setupEdit(t2);
+		sendTo.reply(controller.SetField, () => { throw new lib.InvalidFieldError("No field named 'bad.field'"); });
+		const editor = await writeEditor('echo "bad.field = 1" > "$1"');
+		await t2.rejects(
+			run(["controller", "config", "edit", editor]),
+			new lib.CommandError("Failed to set 1 field"),
+		);
+	});
+	t1.test("changes nothing if it fails", async t2 => {
+		const { run, sent, tmpFiles } = await setupEdit(t2);
+		const editor = await writeEditor('echo "controller.name = Edited" > "$1"; exit 2');
+		await t2.rejects(run(["controller", "config", "edit", editor]), new lib.CommandError(
+			`Editor ${editor} exited with code 2, no changes made`,
+		));
+		await writeEditor('echo "controller.name = Edited" > "$1"; kill $$');
+		await t2.rejects(run(["controller", "config", "edit", editor]), new lib.CommandError(
+			`Editor ${editor} was killed by SIGTERM, no changes made`,
+		));
+		t2.strictSame(sent().map(([, message]) => message.constructor), [controller.Get, controller.Get]);
 		t2.strictSame(await tmpFiles(), []);
 	});
 	t1.test("warns if the temporary file can't be deleted", async t2 => {

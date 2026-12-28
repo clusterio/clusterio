@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import path from "path";
 import stream from "stream";
 
+import { CommandError } from "./errors.js";
 import { redactUrl } from "./helpers.js";
 
 
@@ -85,6 +86,27 @@ export async function getTempFile(prefix = "tmp.", suffix = "", tmpdir = "./") {
 	let fileName = path.join(prefix + crypto.randomBytes(16).toString("hex") + suffix);
 	let fullPath = path.join(tmpdir, fileName);
 	return fullPath;
+}
+
+/**
+ * Read a JSON file given by the user of a command
+ *
+ * @param filePath - Path to the file to read.
+ * @returns the parsed content of the file.
+ * @throws {CommandError} if the file can't be read or is not valid JSON.
+ */
+export async function readJsonFile(filePath: string): Promise<any> {
+	let content;
+	try {
+		content = await fs.readFile(filePath, "utf8");
+	} catch (err: any) {
+		throw new CommandError(`Unable to read ${filePath}: ${err.message}`);
+	}
+	try {
+		return JSON.parse(content);
+	} catch (err: any) {
+		throw new CommandError(`${filePath} is not valid JSON: ${err.message}`);
+	}
 }
 
 /**

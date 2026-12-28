@@ -1,9 +1,9 @@
-import fs from "node:fs/promises";
 import path from "path";
 
 import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { errorToJson, parseExchangeString, print } from "./command_ops.js";
+import { uploadFile } from "./controller_api.js";
 import { editConfig, printConfig } from "./config_ops.js";
 
 export const instanceCommands = new lib.CommandTree({
@@ -54,7 +54,8 @@ instanceCommands.add(new lib.Command({
 			instanceConfig.toRemote("controller", fields),
 			args.from
 		));
-		ctl.output.result({ id: instanceConfig.get("instance.id") }, () => {});
+		const id = instanceConfig.get("instance.id");
+		ctl.output.result({ id }, () => print(`Created instance ID ${id}`));
 	},
 }));
 
@@ -229,10 +230,10 @@ async function loadMapSettings(
 		mapSettings = parsed.map_settings;
 	}
 	if (args.mapGenSettings) {
-		mapGenSettings = JSON.parse((await fs.readFile(args.mapGenSettings)).toString());
+		mapGenSettings = await lib.readJsonFile(args.mapGenSettings);
 	}
 	if (args.mapSettings) {
-		mapSettings = JSON.parse((await fs.readFile(args.mapSettings)).toString());
+		mapSettings = await lib.readJsonFile(args.mapSettings);
 	}
 
 	return {
@@ -328,36 +329,9 @@ instanceSaveCommands.add(new lib.Command({
 		}
 
 		let instanceId = await lib.resolveInstance(ctl, args.instance);
-		let url = new URL(ctl.config.get("ctl.controller_url")!);
-		url.pathname += "api/upload-save";
-		url.searchParams.append("instance_id", String(instanceId));
-		url.searchParams.append("filename", filename);
-
-		const response = await fetch(url, {
-			method: "POST",
-			body: (await fs.open(args.filepath)).createReadStream(),
-			duplex: "half",
-			headers: {
-				"X-Access-Token": ctl.config.get("ctl.controller_token")!,
-				"Content-Type": "application/zip",
-			},
-		});
-
-		type ResponseType = { errors?: string[], request_errors?: string[], saves?: string[] };
-		const result = await response.json() as ResponseType;
-
-		for (let error of result.errors || []) {
-			ctl.logger.error(error);
-		}
-
-		for (let requestError of result.request_errors || []) {
-			ctl.logger.error(requestError);
-		}
-
-		if ((result.errors || []).length || (result.request_errors || []).length) {
-			throw new lib.CommandError("Uploading save failed");
-		}
-
+		const result = await uploadFile<{ saves?: string[] }>(
+			ctl, "save", args.filepath, { instance_id: String(instanceId), filename },
+		);
 		const name = result.saves?.[0];
 		ctl.output.result({ name }, () => {
 			if (name) {

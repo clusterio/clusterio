@@ -14,7 +14,7 @@ type Tombstone = { generation: number, epoch: number, deleted: true };
 async function loadDatabase(config: lib.ControllerConfig, logger: lib.Logger) {
 	let databaseDirectory = config.get("controller.database_directory");
 	let itemsPath = path.resolve(databaseDirectory, "player_sync.json");
-	// migrate: inventory_sync stored its data in inventories.json before alpha 28
+	// migrate: inventory_sync stored its data in inventories.json before 2.0.0
 	let legacyPath = path.resolve(databaseDirectory, "inventories.json");
 	if (!await fs.access(itemsPath).then(() => true, () => false)) {
 		try {

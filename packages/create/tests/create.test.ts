@@ -504,6 +504,11 @@ t.test("main()", async t1 => {
 			const args = omit(hostArgs, "--public-address");
 			await create.main([...rootFlag, ...args]);
 			t3.equal(asked["input Public DNS/IP address of this server"].default, "localhost");
+
+			fetch.error = undefined;
+			fetch.queue(new Response("Too many requests", { status: 429 }));
+			await create.main([...rootFlag, ...args]);
+			t3.equal(asked["input Public DNS/IP address of this server"].default, "localhost");
 		});
 
 		t2.test("asks for a Factorio path when providing it manually", async t3 => {
@@ -569,13 +574,36 @@ t.test("main()", async t1 => {
 		});
 
 		t2.test("asks for the controller when not given", async t3 => {
-			const { commands } = await run(t3, ["--mode", "ctl", "--plugins"], {
+			const { asked, commands } = await run(t3, ["--mode", "ctl", "--plugins"], {
 				answers: {
 					"input Controller URL": "http://localhost:8080/",
 					"input Controller authentication Token": "token-456",
 				},
 			});
 			t3.ok(commands().includes(`${bin("clusterioctl")} config set ctl.controller_token token-456`));
+			t3.equal(
+				asked["input Controller URL"].validate!("example.com"),
+				"Controller URL must be a URL like https://example.com/",
+			);
+		});
+
+		t2.test("adds the trailing slash ctl requires to the controller URL", async t3 => {
+			const { commands } = await run(t3, [
+				"--mode", "ctl", "--controller-url", "https://example.com/clusterio", "--controller-token", "token",
+				"--plugins",
+			]);
+			t3.ok(commands().includes(
+				`${bin("clusterioctl")} config set ctl.controller_url https://example.com/clusterio/`
+			));
+		});
+
+		t2.test("refuses an invalid controller URL", async t3 => {
+			const { create, commands } = await setup(t3);
+			const args = ["--mode", "ctl", "--controller-url", "localhost:8080", "--controller-token", "token"];
+			await t3.rejects(create.main([...rootFlag, ...args, "--plugins"]), {
+				constructor: create.InstallError, message: "Controller URL must start with http:// or https://",
+			});
+			t3.strictSame(commands(), []);
 		});
 	});
 

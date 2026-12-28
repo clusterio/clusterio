@@ -374,6 +374,29 @@ t.test("formatBytes()", async t1 => {
 	});
 });
 
+t.test("checkControllerUrl()", async t1 => {
+	t1.test("accepts URLs that API paths can be appended to", async t2 => {
+		for (const url of ["http://localhost:8080/", "https://example.com/clusterio/", "https://example.com"]) {
+			lib.checkControllerUrl("ctl.controller_url", url);
+		}
+	});
+	t1.test("rejects a path without a trailing slash", async t2 => {
+		t2.throws(
+			() => lib.checkControllerUrl("ctl.controller_url", "https://example.com/clusterio"),
+			new lib.StartupError("ctl.controller_url must end with '/'"),
+		);
+	});
+	t1.test("rejects anything but HTTP URLs", async t2 => {
+		for (const url of ["", "example.com/", "localhost:8080/", "ws://example.com/"]) {
+			t2.throws(
+				() => lib.checkControllerUrl("host.controller_url", url),
+				new lib.StartupError("host.controller_url must be a URL starting with http:// or https://"),
+				url,
+			);
+		}
+	});
+});
+
 t.test("redactUrl()", async t1 => {
 	t1.test("redacts the value of each credential parameter", async t2 => {
 		t2.equal(

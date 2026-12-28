@@ -12,7 +12,7 @@ function printProperties(object: object) {
 export const userCommands = new lib.CommandTree({ name: "user", alias: ["u"], description: "User management" });
 userCommands.add(new lib.Command({
 	definition: ["show <name>", "Show details for one user", (yargs) => {
-		yargs.positional("name", { decribe: "Name of user to show", type: "string" });
+		yargs.positional("name", { describe: "Name of user to show", type: "string" });
 		yargs.options({
 			"instance-stats": { describe: "include per-instance stats", nargs: 0, type: "boolean", default: false },
 		});
@@ -39,7 +39,7 @@ userCommands.add(new lib.Command({
 }));
 
 userCommands.add(new lib.Command({
-	definition: [["list", "l"], "List user in the cluster", (yargs) => {
+	definition: [["list", "l"], "List users in the cluster", (yargs) => {
 		yargs.options({
 			"stats": { describe: "include user stats", nargs: 0, type: "boolean", default: false },
 			"attributes": { describe: "include admin/whitelisted/banned", nargs: 0, type: "boolean", default: false },
@@ -80,7 +80,7 @@ userCommands.add(new lib.Command({
 
 userCommands.add(new lib.Command({
 	definition: ["set-admin <user>", "Promote or demote a user to admin", (yargs) => {
-		yargs.positional("user", { describe: "Name of user set admin status for", type: "string" });
+		yargs.positional("user", { describe: "Name of user to set admin status for", type: "string" });
 		yargs.options({
 			"revoke": { describe: "Revoke admin status", nargs: 0, type: "boolean", default: false },
 			"create": { describe: "Create user if it does not exist", nargs: 0, type: "boolean", default: false },
@@ -178,7 +178,7 @@ async function handleImportOrRestore(args: {
 	backup?: boolean,
 }, ctl: Ctl, restore: boolean) {
 	let importType: ConstructorParameters<typeof lib.UserBulkImportRequest>[0];
-	const data = JSON.parse((await fs.readFile(args.filepath)).toString());
+	const data = await lib.readJsonFile(args.filepath);
 	const optionCount = [args.users, args.bans, args.admins, args.whitelist]
 		.reduce((acc, bool) => (bool ? acc + 1 : acc), 0);
 
@@ -234,7 +234,7 @@ userCommands.add(new lib.Command({
 
 userCommands.add(new lib.Command({
 	definition: ["restore <filepath>", "Restore user data from a file", (yargs) => {
-		yargs.positional("filepath", { describe: "Path to the file to import", type: "string" });
+		yargs.positional("filepath", { describe: "Path to the file to restore", type: "string" });
 		yargs.options({
 			"users": { describe: "Restore users json", nargs: 0, type: "boolean", default: false },
 			"bans": { describe: "Restore banlist json", nargs: 0, type: "boolean", default: false },

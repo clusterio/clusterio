@@ -86,10 +86,15 @@ export async function editConfig(
 	await fs.writeFile(tmpFile, serialized);
 	let edited: string;
 	try {
+		let code, signal;
 		try {
-			await events.once(child_process.spawn(editor, [tmpFile], { stdio: "inherit" }), "exit");
+			[code, signal] = await events.once(child_process.spawn(editor, [tmpFile], { stdio: "inherit" }), "exit");
 		} catch (err: any) {
 			throw new lib.CommandError(`Failed to start editor ${editor}: ${err.message}`);
+		}
+		if (code !== 0) {
+			const reason = signal ? `was killed by ${signal}` : `exited with code ${code}`;
+			throw new lib.CommandError(`Editor ${editor} ${reason}, no changes made`);
 		}
 		edited = await fs.readFile(tmpFile, "utf8");
 	} finally {
@@ -104,6 +109,7 @@ export async function editConfig(
 	}
 
 	const original = await configToKeyVal(serialized);
+	let failed = 0;
 	for (const [field, value] of Object.entries(await configToKeyVal(edited))) {
 		// Setting an unchanged field stops it from inheriting from the template of the instance
 		if (value === original[field]) {
@@ -112,12 +118,16 @@ export async function editConfig(
 		try {
 			await setField(field, value);
 		} catch (err: any) {
+			failed += 1;
 			// If the string is empty, it's better to just print "null" instead of nothing
 			ctl.logger.error(
 				`Attempt to set ${field} to ${value || String(null)} failed; ` +
 				`set back to previous value: ${err.message}`
 			);
 		}
+	}
+	if (failed) {
+		throw new lib.CommandError(`Failed to set ${failed} field${failed === 1 ? "" : "s"}`);
 	}
 }
 
