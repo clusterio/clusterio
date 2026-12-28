@@ -56,6 +56,9 @@
 		"@clusterio/controller": {
 			"optional": true
 		},
+		"@clusterio/ctl": {
+			"optional": true
+		},
 		"@clusterio/host": {
 			"optional": true
 		}

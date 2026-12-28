@@ -52,12 +52,15 @@ function statistics_exporter.export()
 	if v2_stats then
 		for _, force in pairs(game.forces) do
 			for _, platform in pairs(force.platforms) do
-				stats.platforms[platform.name] = {
-					force = force.name,
-					surface = platform.surface.name,
-					speed = platform.speed,
-					weight = platform.weight,
-				}
+				-- There is no surface until the starter pack is applied
+				if platform.surface then
+					stats.platforms[platform.name] = {
+						force = force.name,
+						surface = platform.surface.name,
+						speed = platform.speed,
+						weight = platform.weight,
+					}
+				end
 			end
 		end
 	end

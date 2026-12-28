@@ -1175,13 +1175,10 @@ end`.replace(/\r?\n/g, " ");
 	 * @param saveName - Name of save game to load.
 	 */
 	async start(saveName: string) {
-		this.server.on("rcon-ready", () => {
-			this.logger.verbose("RCON connection established");
-		});
-
 		this.server.on("exit", () => this.notifyExit());
 		this._loadedSave = saveName;
 		await this.server.start(saveName);
+		await this.server.waitForRcon();
 
 		if (this.config.get("factorio.enable_script_commands")) {
 			await this.server.disableAchievements();
@@ -1214,12 +1211,9 @@ end`.replace(/\r?\n/g, " ");
 	 * @param mapSettings - MapSettings to use.
 	 */
 	async startScenario(scenario: string, seed?: number, mapGenSettings?: object, mapSettings?: object) {
-		this.server.on("rcon-ready", () => {
-			this.logger.verbose("RCON connection established");
-		});
-
 		this.server.on("exit", () => this.notifyExit());
 		await this.server.startScenario(scenario, seed, mapGenSettings, mapSettings);
+		await this.server.waitForRcon();
 		this._watchServerLogActions();
 
 		await this.hooks.start.invoke();
@@ -1259,10 +1253,13 @@ end`.replace(/\r?\n/g, " ");
 		}
 
 		if (this.config.get("factorio.sync_whitelist") !== "disabled") {
-			await this.sendRcon("/whitelist clear");
-			for (let player of this._host.whitelist) {
-				await this.sendRcon(`/whitelist ${player}`);
-			}
+			// Clearing the list is not a change to sync to the rest of the cluster
+			await this.server.ignoreWhitelistChanges(async () => {
+				await this.sendRcon("/whitelist clear");
+				for (let player of this._host.whitelist) {
+					await this.sendRcon(`/whitelist add ${player}`);
+				}
+			});
 		}
 
 		if (enable) {
@@ -1442,11 +1439,11 @@ end`.replace(/\r?\n/g, " ");
 	}
 
 	async _startSave(saveName?: string) {
-		if (saveName !== undefined) {
-			checkRequestSaveName(saveName);
-		}
 		try {
 			try {
+				if (saveName !== undefined) {
+					checkRequestSaveName(saveName);
+				}
 				await this.prepare();
 				saveName = await this.prepareSave(saveName);
 			} catch (err: any) {
@@ -1505,9 +1502,9 @@ end`.replace(/\r?\n/g, " ");
 	}
 
 	async handleInstanceCreateSaveRequest(request: lib.InstanceCreateSaveRequest) {
-		checkRequestSaveName(request.name);
 		this.notifyStatus("creating_save");
 		try {
+			checkRequestSaveName(request.name);
 			this.logger.verbose("Writing server-settings.json");
 			await this.writeServerSettings(false);
 			await this.syncMods();

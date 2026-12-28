@@ -1,6 +1,6 @@
 // Factorio Server interface
 import fs from "node:fs/promises";
-import { type FSWatcher, existsSync, watch as fsWatch, writeFileSync } from "node:fs";
+import { type FSWatcher, existsSync, readFileSync, watch as fsWatch, writeFileSync } from "node:fs";
 import child_process from "child_process";
 import dgram from "dgram";
 import path from "path";
@@ -391,6 +391,7 @@ type FactorioServerEvents = {
 	"whitelist-change": [ added: string[], removed: string[] ],
 
 	// Private Events
+	"_rcon-failed": [],
 	"_autosave": [ name: string ]
 	"_saving": [],
 	"_saved": [],
@@ -411,7 +412,7 @@ type FactorioServerEvents = {
  * - stdout - invoked when Factorio outputs a line to stdout
  * - stderr - invoked when Factorio outputs a line to stderr
  * - output - invoked with parsed output from Factorio
- * - rcon-ready - invoked when the RCON client has connected
+ * - rcon-ready - invoked when the RCON client has connected, not if it fails to
  * - game-ready - invoked when the server is finished starting up
  * - autosave-start - invoked when the server starts an autosave
  * - autosave-fnished - invoked when the autosave finished
@@ -455,12 +456,16 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	// https://forums.factorio.com/viewtopic.php?t=123673
 	_whitelistWatcher: FSWatcher | null = null;
 	_whitelist = new Set<string>();
+	_ignoreWhitelistChanges = false;
 
 	_logger: lib.Logger;
 	_state: FactorioServerState = "new";
 	_server: child_process.ChildProcessWithoutNullStreams | null = null;
 	_rconClient: Rcon | null= null;
+	/** True while RCON is connected and authenticated */
 	_rconReady = false;
+	/** Set once connecting to RCON has failed or the connection is lost, it is not reconnected */
+	_rconError: Error | null = null;
 	_udpSocket: dgram.Socket | null = null;
 	_gameReady = false;
 	_stripRegExp?: RegExp;
@@ -746,25 +751,19 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		};
 
 		this._rconClient = new Rcon(config);
-		this._rconClient.on("error", () => {
-			// Errors before being authenticated might not emit end
-			this._rconClient = null;
-			if (!this._rconReady) {
-				this._rconReady = true;
-				this.emit("rcon-ready");
-			}
-		});
 		this._rconClient.on("authenticated", () => {
 			this._rconReady = true;
+			this._logger.verbose("RCON connection established");
 			this.emit("rcon-ready");
 		});
-		this._rconClient.on("end", () => {
-			this._rconClient = null;
-			if (!this._rconReady) {
-				this._rconReady = true;
-				this.emit("rcon-ready");
+		// connect() below rejects if either of these happens before being authenticated
+		const onLost = () => {
+			if (this._rconReady) {
+				this._rconFailed(new Error("RCON connection lost"));
 			}
-		});
+		};
+		this._rconClient.on("error", onLost);
+		this._rconClient.on("end", onLost);
 		// XXX: Workaround to suppress bogus event listener warning
 		if (this._rconClient.emitter instanceof events.EventEmitter) {
 			this._rconClient.emitter.setMaxListeners(this.maxConcurrentCommands + 5);
@@ -773,12 +772,23 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			await this._rconClient.connect();
 		} catch (err: any) {
 			this._logger.error(`Failed to start RCON connection:\n${err.stack}`);
-			this._rconClient = null;
-			if (!this._rconReady) {
-				this._rconReady = true;
-				this.emit("rcon-ready");
-			}
+			this._rconFailed(new Error(`RCON connection failed: ${err.message}`));
 		}
+	}
+
+	_rconFailed(err: Error) {
+		this._rconClient = null;
+		this._rconReady = false;
+		this._rconError = err;
+		this.emit("_rcon-failed");
+	}
+
+	_parseWhitelist(content: string): Set<string> {
+		const whitelist = JSON.parse(content);
+		if (!(whitelist instanceof Array) || !whitelist.every(e => typeof e === "string")) {
+			throw new Error("Unexpected whitelist format");
+		}
+		return new Set(whitelist);
 	}
 
 	_watchWhitelist() {
@@ -791,6 +801,16 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		}
 
 		const filePath = this.writePath("server-whitelist.json");
+		// Read before watching, a change in between is then included in the next one instead of missed
+		this._whitelist = new Set();
+		try {
+			this._whitelist = this._parseWhitelist(readFileSync(filePath, "utf8")); // eslint-disable-line node/no-sync
+		} catch (err: any) {
+			if (err.code !== "ENOENT") {
+				this._logger.error(`Unable to read whitelist, treating it as empty:\n${err}`);
+			}
+		}
+
 		try {
 			this._whitelistWatcher = fsWatch(filePath);
 		} catch (err: any) {
@@ -812,28 +832,48 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				return;
 			}
 
-			let newWhitelistJson;
+			if (this._ignoreWhitelistChanges) {
+				return;
+			}
+
+			let newWhitelist;
 			try {
-				newWhitelistJson = JSON.parse(await fs.readFile(filePath, "utf8"));
+				newWhitelist = this._parseWhitelist(await fs.readFile(filePath, "utf8"));
 			} catch (err: any) {
-				this._logger.error(`Unable to read whitelist, bidirectional sync will not be available:\n${err}`);
+				this._logger.error(`Unable to read whitelist, this change will not be synced yet:\n${err}`);
 				return;
 			}
 
-			if (!(newWhitelistJson instanceof Array) || !newWhitelistJson.every(e => typeof e === "string")) {
-				// The whitelist must be an array of strings
-				this._logger.error("Unable to read whitelist, bidirectional sync will not be available:" +
-					"Unexpected whitelist format");
-				return;
-			}
-
-			const newWhitelist = new Set(newWhitelistJson);
 			const added = [...newWhitelist.difference(this._whitelist)];
 			const removed = [...this._whitelist.difference(newWhitelist)];
 			this._whitelist = newWhitelist;
 
 			this.emit("whitelist-change", added, removed);
 		});
+	}
+
+	/**
+	 * Change the whitelist without emitting whitelist-change
+	 *
+	 * @param change - Sends the commands changing the whitelist.
+	 */
+	async ignoreWhitelistChanges(change: () => Promise<void>) {
+		this._ignoreWhitelistChanges = true;
+		try {
+			await change();
+		} finally {
+			if (this._whitelistWatcher) {
+				try {
+					// Factorio writes the file before it responds to the commands
+					this._whitelist = this._parseWhitelist(
+						await fs.readFile(this.writePath("server-whitelist.json"), "utf8")
+					);
+				} catch (err: any) {
+					this._logger.error(`Unable to read whitelist after changing it:\n${err}`);
+				}
+			}
+			this._ignoreWhitelistChanges = false;
+		}
 	}
 
 	/** Maximum number of RCON commands transmitted in parallel on the RCON connection  */
@@ -903,6 +943,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._server = null;
 		this._rconClient = null;
 		this._rconReady = false;
+		this._rconError = null;
 		this._udpSocket = null;
 		this._gameReady = false;
 		this._unexpected = [];
@@ -1194,15 +1235,27 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	}
 
 
-	// Not using events.once here as it rejects on error events, which are not
-	// emitted when the process exits while stopping.  Rejects with the error
-	// emitted with the exit, if there was one, for the caller to report.
-	async _waitForRconReadyOrExit() {
-		return await new Promise<void>((resolve, reject) => {
+	/**
+	 * Wait for the RCON connection to be established
+	 *
+	 * @throws {Error} if connecting fails, the connection was lost or the server exits.
+	 */
+	async waitForRcon() {
+		if (this._rconReady) {
+			return;
+		}
+		if (this._rconError) {
+			throw this._rconError;
+		}
+		// Not using events.once here as it rejects on error events, which are not
+		// emitted when the process exits while stopping.  Rejects with the error
+		// emitted with the exit, if there was one, for the caller to report.
+		await new Promise<void>((resolve, reject) => {
 			let exitError: Error | undefined;
 			const cleanup = () => {
 				this.off("error", onError);
 				this.off("rcon-ready", onRconReady);
+				this.off("_rcon-failed", onRconFailed);
 				this.off("exit", onExit);
 			};
 			const onError = (err: Error) => {
@@ -1212,12 +1265,17 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				cleanup();
 				resolve();
 			};
+			const onRconFailed = () => {
+				cleanup();
+				reject(this._rconError);
+			};
 			const onExit = () => {
 				cleanup();
 				reject(exitError ?? new Error("RCON connection lost"));
 			};
 			this.on("error", onError);
 			this.once("rcon-ready", onRconReady);
+			this.once("_rcon-failed", onRconFailed);
 			this.once("exit", onExit);
 		});
 	}
@@ -1236,15 +1294,10 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 */
 	async sendRcon(message: string, expectEmpty?: boolean) {
 		this._check(["running", "stopping"]);
-		if (!this._rconReady) {
-			// Rejects with the reason the server gave for exiting, if there was one.
-			await this._waitForRconReadyOrExit();
-		}
-		if (!this._rconClient) {
-			throw new Error("RCON connection lost");
-		}
+		// Rejects with the reason the server gave for exiting, if there was one.
+		await this.waitForRcon();
 
-		let response = await this._rconClient.send(message);
+		let response = await this._rconClient!.send(message);
 		if (expectEmpty && response !== "") {
 			throw new Error(`Expected empty response but got "${response}"`);
 		}
@@ -1332,7 +1385,8 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		// complete before the RCON connection can be used
 		if (!this._rconReady) {
 			// An exit error is not reported here as stopping is done once the process is gone.
-			await this._waitForRconReadyOrExit().catch(() => {});
+			// If connecting failed the server is stopped with a signal instead.
+			await this.waitForRcon().catch(() => {});
 		}
 
 		// The Factorio server may have decided to get ahead of us and

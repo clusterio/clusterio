@@ -34,9 +34,7 @@ t.test("FactorioServer", { skip: noFactorio }, async t1 => {
 		const server = await setupServer(t2);
 		configure?.(server);
 		await server.start("test.zip");
-		if (!server._rconReady) {
-			await events.once(server, "rcon-ready");
-		}
+		await server.waitForRcon();
 		return server;
 	}
 
@@ -188,7 +186,7 @@ t.test("FactorioServer", { skip: noFactorio }, async t1 => {
 			});
 			await server.start("test.zip");
 			t3.equal(server._rconReady, false);
-			await events.once(server, "rcon-ready");
+			await t3.rejects(server.waitForRcon(), new Error("RCON connection failed: Authentication failed"));
 			await server.stop();
 			t3.equal(server._state, "stopped");
 		});

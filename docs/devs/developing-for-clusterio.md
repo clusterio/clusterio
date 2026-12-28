@@ -129,12 +129,13 @@ It's also possible to write a plugin for Clusterio that exposes a custom interfa
 
 ## Clusterio Modules
 
-Modules are primarily used by plugins to inject code into Factorio games with the save patcher, though it's also possible to make stand alone modules that are loaded into the game if you don't need the capabilites of the plugin system.
+Modules are used by plugins to inject code into Factorio games with the save patcher.
 The save patcher puts modules into the `modules` folder of the Factorio save and adds code to `control.lua` to load the module according to the `load` and `require` options to the module.json file.
 Like with scenarios for Clusterio the [event_handler interface](#event_handler-interface) has to be used for any event subscriptions in modules.
 
-Stand alone modules are placed into the modules folder of Clusterio, plugin modules are located in the module folder of the plugin.
-In either case a `module.json` file is required and has the following structure:
+Modules are located in the `module` folder of the plugin.
+The only module that isn't part of a plugin is the `clusterio` module, which is included in the `@clusterio/host` package.
+A `module.json` file is required and has the following structure:
 
 ```json
 {
@@ -152,7 +153,7 @@ In either case a `module.json` file is required and has the following structure:
 The following entries are supported in the module.json file:
 
 - `name`:
-    Name of the module, must match the folder the module is located in for stand alone modules or the name of the plugin the module is located in.
+    Name of the module, must match the name of the plugin the module is located in.
 - `version`:
     Version of the module.
     Must be compatible with [Semantic Versioning 2.0.0](https://semver.org/).

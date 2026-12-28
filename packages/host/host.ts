@@ -220,7 +220,6 @@ async function startHost(logger: lib.Logger) {
 	// If we get here the command was run
 	await fs.mkdir(hostConfig.get("host.instances_directory"), { recursive: true });
 	await fs.mkdir(hostConfig.get("host.mods_directory"), { recursive: true });
-	await fs.mkdir("modules", { recursive: true });
 
 	// Set the process title, shows up as the title of the CMD window on windows
 	// and as the process name in ps/top on linux.

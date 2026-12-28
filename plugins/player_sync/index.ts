@@ -40,8 +40,7 @@ export const plugin: lib.PluginDeclaration = {
 		"player_sync.sync_controller": {
 			title: "Sync controller",
 			description:
-				"Sync whether the player is a character, god or spectator, their respawn timer, cheat mode " +
-				"and god inventory. Only synced while inventories are synced too.",
+				"Sync whether the player is a character, god or spectator, their respawn timer and cheat mode.",
 			type: "boolean",
 			initialValue: true,
 		},
@@ -60,8 +59,7 @@ export const plugin: lib.PluginDeclaration = {
 		"player_sync.sync_inventories": {
 			title: "Sync inventories",
 			description:
-				"Sync the character inventories, character bonuses and crafting queue. Without the " +
-				"controller synced a player without a character keeps their local inventory.",
+				"Sync the items the player holds, the character bonuses and the crafting queue.",
 			type: "boolean",
 			initialValue: true,
 		},
