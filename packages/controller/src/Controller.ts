@@ -1908,9 +1908,9 @@ export default class Controller {
 		}
 	}
 
-	async sendToHostByInstanceId<Req extends InstanceId, Res>(request: Req & lib.Request<Req, Res>): Promise<Res>;
+	sendToHostByInstanceId<Req extends InstanceId, Res>(request: Req & lib.Request<Req, Res>): Promise<Res>;
 	sendToHostByInstanceId<T extends InstanceId>(event: T & lib.Event<T>): void;
-	async sendToHostByInstanceId(requestOrEvent: lib.Request<unknown, unknown> | lib.Event<unknown>) {
+	sendToHostByInstanceId(requestOrEvent: lib.Request<unknown, unknown> | lib.Event<unknown>) {
 		if (requestOrEvent.constructor.type === "request") {
 			return this.sendRequestToHostByInstanceId(requestOrEvent as any);
 		}
@@ -1925,15 +1925,6 @@ export default class Controller {
 	}
 
 	sendEventToHostByInstanceId<T extends { instanceId: number }>(event: T & lib.Event<T>) {
-		let instance = this.instances.getForRequest(event.instanceId);
-		let hostId = instance.config.get("instance.assigned_host");
-		if (hostId === null) {
-			return;
-		}
-		let connection = this.wsServer.hostConnections.get(hostId);
-		if (!connection) {
-			return;
-		}
-		connection.send(event);
+		this._hostConnectionOf(event.instanceId).send(event);
 	}
 }

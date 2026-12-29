@@ -2176,42 +2176,34 @@ t.test("Controller", async t1 => {
 			const request = new InstanceRequest();
 			const event = new InstanceEvent();
 			t3.equal(await controller.sendToHostByInstanceId(request), "response");
-			t3.equal(await controller.sendToHostByInstanceId(event), undefined);
+			t3.equal(controller.sendToHostByInstanceId(event), undefined);
 			t3.same(host.messages(), [request, event]);
 		});
-		t2.test("rejects unknown message types", async t3 => {
+		t2.test("throws for events that can't be delivered", async t3 => {
+			t3.throws(() => withInstances(t3).sendToHostByInstanceId(new InstanceEvent()), {
+				message: "Host containing instance is not connected",
+			});
+		});
+		t2.test("throws for unknown message types", async t3 => {
 			class Odd { static type = "odd"; }
-			await t3.rejects(withInstances(t3).sendToHostByInstanceId(new Odd()), { message: "Unknown type odd." });
+			t3.throws(() => withInstances(t3).sendToHostByInstanceId(new Odd()), { message: "Unknown type odd." });
 		});
 	});
 
-	t1.test("sendRequestToHostByInstanceId()", async t2 => {
-		t2.test("rejects for an unassigned instance", async t3 => {
-			const error = await withInstances(t3).sendRequestToHostByInstanceId({ instanceId: 2 })
-				.catch((e: Error) => e);
-			t3.equal(error.constructor, lib.ConflictError);
-			t3.equal(error.message, "Instance is not assigned to a host");
+	for (const method of ["sendRequestToHostByInstanceId", "sendEventToHostByInstanceId"] as const) {
+		t1.test(`${method}()`, async t2 => {
+			for (const [name, instanceId, expected] of [
+				["an unassigned instance", 2, new lib.ConflictError("Instance is not assigned to a host")],
+				["a disconnected host", 1, new lib.UnavailableError("Host containing instance is not connected")],
+				["a missing instance", 9, new lib.NotFoundError("Instance with ID 9 does not exist")],
+			] as const) {
+				t2.test(`fails for ${name}`, async t3 => {
+					const controller = withInstances(t3);
+					const error = await (async () => controller[method]({ instanceId }))().catch((e: Error) => e);
+					t3.equal(error.constructor, expected.constructor);
+					t3.equal(error.message, expected.message);
+				});
+			}
 		});
-		t2.test("rejects for a disconnected host", async t3 => {
-			const error = await withInstances(t3).sendRequestToHostByInstanceId({ instanceId: 1 })
-				.catch((e: Error) => e);
-			t3.equal(error.constructor, lib.UnavailableError);
-			t3.equal(error.message, "Host containing instance is not connected");
-		});
-		t2.test("rejects for a missing instance", async t3 => {
-			const error = await withInstances(t3).sendRequestToHostByInstanceId({ instanceId: 9 })
-				.catch((e: Error) => e);
-			t3.equal(error.constructor, lib.NotFoundError);
-		});
-	});
-
-	t1.test("sendEventToHostByInstanceId()", async t2 => {
-		t2.test("drops events for unassigned instances and disconnected hosts", async t3 => {
-			const controller = withInstances(t3);
-			const other = addHostConnection(t3, controller, 6).sendTo;
-			t3.equal(controller.sendEventToHostByInstanceId({ instanceId: 2 }), undefined);
-			t3.equal(controller.sendEventToHostByInstanceId({ instanceId: 1 }), undefined);
-			t3.same(other.calls, []);
-		});
-	});
+	}
 });
