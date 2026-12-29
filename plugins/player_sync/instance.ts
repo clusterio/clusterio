@@ -289,30 +289,10 @@ export default async function(context: InstancePluginContext) {
 	}
 
 	// Handle IPC from scenario script
-	instance.server.on(
-		"ipc-player_sync_acquire",
-		(request: IpcPlayerName) => handleAcquire(request).catch(
-			err => logger.error(`Error handling ipc-player_sync_acquire:\n${err.stack}`)
-		),
-	);
-	instance.server.on(
-		"ipc-player_sync_release",
-		(request: IpcPlayerName) => handleRelease(request).catch(
-			err => logger.error(`Error handling ipc-player_sync_release:\n${err.stack}`)
-		),
-	);
-	instance.server.on(
-		"ipc-player_sync_upload",
-		(player_data: IpcPlayerData) => handleUpload(player_data).catch(
-			err => logger.error(`Error handling ipc-player_sync_upload:\n${err.stack}`)
-		),
-	);
-	instance.server.on(
-		"ipc-player_sync_download",
-		(request: IpcDownloadRequest) => handleDownload(request).catch(
-			err => logger.error(`Error handling ipc-player_sync_download:\n${err.stack}`)
-		),
-	);
+	instance.server.handle("player_sync_acquire", handleAcquire);
+	instance.server.handle("player_sync_release", handleRelease);
+	instance.server.handle("player_sync_upload", handleUpload);
+	instance.server.handle("player_sync_download", handleDownload);
 
 	// A copy of a player's stored data, sent ahead while they switch to this instance (player_sync.prefetch_inventory)
 	async function handlePrefetch(event: PrefetchEvent) {
