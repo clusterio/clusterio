@@ -318,8 +318,8 @@ t.test("FactorioServer", async t1 => {
 			server.emit("ipc-plain", {});
 			await settle();
 			const logged = log.messages("error");
-			t3.match(logged[0], /^Error handling ipc event:\nError: boom\n {4}at /);
-			t3.equal(logged[1], "Error handling ipc event:\nno stack");
+			t3.match(logged[0], /^Error handling ipc-channel:\nError: boom\n {4}at /);
+			t3.equal(logged[1], "Error handling ipc-plain:\nno stack");
 		});
 	});
 	t1.test("handleUdp()", async t2 => {
