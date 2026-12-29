@@ -1,14 +1,12 @@
 import t, { type Test } from "tap";
+import * as lib from "@clusterio/lib";
 import { deferred, jsonResponse, mockFetch, recordingLogger, settle } from "@clusterio/lib/testing";
 import { setupPage, waitForNotifications } from "@clusterio/web_ui/testing";
 import { exportLocaleStore } from "../../dist/browser/src/store/export_locale_stores.js";
 
-let nextId = 1;
-
 /** The store with an unused mod pack id, serving each path given and 404 for the rest */
 function setupLocale(t1: Test, files: Record<string, () => Response | Promise<Response>> = {}) {
-	const id = nextId;
-	nextId += 1;
+	const { id } = new lib.ModPack();
 	const log = recordingLogger();
 	const fetch = mockFetch(t1, url => files[url.replace(staticRoot, "")]?.() ?? new Response("", { status: 404 }));
 	let updates = 0;

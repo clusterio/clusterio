@@ -168,11 +168,7 @@ t.test("components/SiteLayout", async t1 => {
 			});
 			await account("Ctl Config");
 			t3.strictSame(names, ["config-ctl.json"]);
-			const config = await new Promise<string>(resolve => {
-				const reader = new FileReader();
-				reader.onload = () => resolve(reader.result as string);
-				reader.readAsText(saved.calls[0][0] as Blob);
-			});
+			const config = await (saved.calls[0][0] as Blob).text();
 			t3.match(JSON.parse(config), {
 				"ctl.controller_token": "secret", "ctl.controller_url": "http://localhost/",
 			});
