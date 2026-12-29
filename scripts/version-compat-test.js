@@ -48,15 +48,13 @@ const httpPort = 8899;
 const daemons = [];
 
 function parseArgs() {
-	const options = { controller: undefined, host: undefined, publishedVersion: "latest" };
-	const argv = process.argv.slice(2);
-	for (let i = 0; i < argv.length; i++) {
-		if (argv[i] === "--controller") { options.controller = argv[++i]; continue; }
-		if (argv[i] === "--host") { options.host = argv[++i]; continue; }
-		if (argv[i] === "--published-version") { options.publishedVersion = argv[++i]; continue; }
-		console.error(`Unknown argument ${argv[i]}`);
-		process.exit(1);
-	}
+	const { values: options } = util.parseArgs({
+		options: {
+			"controller": { type: "string" },
+			"host": { type: "string" },
+			"published-version": { type: "string", default: "latest" },
+		},
+	});
 	for (const side of ["controller", "host"]) {
 		if (!["local", "published"].includes(options[side])) {
 			console.error(`--${side} must be either local or published`);
@@ -355,7 +353,7 @@ async function main() {
 	if (published.length) {
 		await fs.mkdir(publishedDir, { recursive: true });
 		await fs.writeFile(path.join(publishedDir, "package.json"), JSON.stringify({ private: true }));
-		const specs = published.map(pkg => `@clusterio/${pkg}@${options.publishedVersion}`);
+		const specs = published.map(pkg => `@clusterio/${pkg}@${options["published-version"]}`);
 		console.log(`| npm install ${specs.join(" ")}`);
 		await execFile("npm", ["install", "--no-audit", "--no-fund", ...specs], { cwd: publishedDir });
 	}

@@ -1,10 +1,11 @@
+import child_process from "node:child_process";
+import { promisify } from "node:util";
 import {
 	type Comparison,
 	type Release,
 	type Issue,
 	githubFetchJson,
 	githubFetchJsonPaginated,
-	githubFetchText,
 } from "./github_api.mts";
 
 type Changelog = Record<string, string[]>;
@@ -238,32 +239,20 @@ async function fetchIssuesUpdatedSince(since: string) {
 }
 
 async function fetchStatistics(lastRelease: Release, pullRequests: Issue[]): Promise<Statistics> {
-	const path = `/repos/${repository}/compare/${lastRelease.tag_name}...${branch}`;
-	const comparison = await githubFetchJson<Comparison>(path, { per_page: "1" });
-	// The JSON response lists at most 300 files, the diff has all of them.
-	const diff = await githubFetchText(path, {}, { headers: { "Accept": "application/vnd.github.diff" } });
-	let filesChanged = 0;
-	let lineAdditions = 0;
-	let lineDeletions = 0;
-	let inHunk = false; // Skips the ---/+++ file headers
-	for (const line of diff.split("\n")) {
-		if (line.startsWith("diff --git ")) {
-			filesChanged += 1;
-			inHunk = false;
-		} else if (line.startsWith("@@")) {
-			inHunk = true;
-		} else if (inHunk && line.startsWith("+")) {
-			lineAdditions += 1;
-		} else if (inHunk && line.startsWith("-")) {
-			lineDeletions += 1;
-		}
-	}
+	const comparison = await githubFetchJson<Comparison>(
+		`/repos/${repository}/compare/${lastRelease.tag_name}...${branch}`, { per_page: "1" },
+	);
+	// GitHub lists at most 300 files. This needs the release tag, but not the commits in between.
+	const { stdout } = await promisify(child_process.execFile)(
+		"git", ["diff", "--shortstat", lastRelease.tag_name, "HEAD"], { cwd: import.meta.dirname },
+	);
+	const count = (pattern: RegExp) => Number(pattern.exec(stdout)?.[1] ?? 0);
 	return {
 		commits: comparison.total_commits,
 		pullRequests: pullRequests.length,
-		filesChanged,
-		lineAdditions,
-		lineDeletions,
+		filesChanged: count(/(\d+) files? changed/),
+		lineAdditions: count(/(\d+) insertions?/),
+		lineDeletions: count(/(\d+) deletions?/),
 	};
 }
 

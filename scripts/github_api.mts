@@ -1,32 +1,23 @@
 export async function githubFetch(
 	path: string,
 	query: Record<string, string>= {},
-	init: RequestInit & { headers?: Record<string, string> } = {},
 ) {
 	const url = new URL("https://api.github.com/");
 	url.pathname = path;
 	for (const [name, value] of Object.entries(query)) {
 		url.searchParams.set(name, value);
 	}
-	init = {
-		...init,
-		headers: {
-			"Accept": "application/vnd.github+json",
-			...init.headers as Record<string, string> ?? {},
-		}
-	};
+	const headers: Record<string, string> = { "Accept": "application/vnd.github+json" };
 	if (process.env.GH_TOKEN) {
-		init.headers!["Authorization"] = `Bearer ${process.env.GH_TOKEN}`;
+		headers["Authorization"] = `Bearer ${process.env.GH_TOKEN}`;
 	}
 	console.log("Fetching", url.href);
-	const response = await fetch(url, init);
+	const response = await fetch(url, { headers });
 	if (!response.ok) {
 		console.log(response.headers);
 		throw new Error(`GitHub replied with ${response.status} ${response.statusText}: ${await response.text()}`);
 	}
-	const accept = init.headers!["Accept"]!;
-	const contentType = accept === "application/vnd.github+json" ? "application/json" : accept;
-	if (!response.headers.get("Content-Type")?.startsWith(contentType)) {
+	if (!response.headers.get("Content-Type")?.startsWith("application/json")) {
 		throw new Error(
 			`GitHub replied with ${response.status} ${response.statusText}: ${response.headers.get("Content-Type")}`
 		);
@@ -37,25 +28,14 @@ export async function githubFetch(
 export async function githubFetchJson<T>(
 	path: string,
 	query: Record<string, string> = {},
-	init: RequestInit & { headers?: Record<string, string> } = {},
 ): Promise<T> {
-	const response = await githubFetch(path, query, init);
+	const response = await githubFetch(path, query);
 	return await response.json() as T;
-}
-
-export async function githubFetchText(
-	path: string,
-	query: Record<string, string> = {},
-	init: RequestInit & { headers?: Record<string, string> } = {},
-): Promise<string> {
-	const response = await githubFetch(path, query, init);
-	return await response.text();
 }
 
 export async function githubFetchJsonPaginated<T>(
 	path: string,
 	query: Record<string, string> = {},
-	init: RequestInit & { headers?: Record<string, string> } = {},
 	shouldContinue: (result: T[]) => boolean = () => true,
 ): Promise<T[]> {
 	const data: T[] = [];
@@ -65,7 +45,7 @@ export async function githubFetchJsonPaginated<T>(
 		per_page: "100",
 	};
 	while (pagesRemaining) {
-		const response = await githubFetch(path, query, init);
+		const response = await githubFetch(path, query);
 		const responseItems = await response.json() as T[];
 		data.push(...responseItems);
 		const linkHeader = response.headers.get("Link");
