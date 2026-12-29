@@ -4,10 +4,6 @@ import { modInfo, modRecord } from "@clusterio/lib/testing";
 
 const { ModInfo, ModDependency } = lib;
 
-function src(version: string) {
-	return version as lib.SourceVersion;
-}
-
 t.test("ModDependency", async t1 => {
 	t1.test("ModDependency.getTypeFromPrefix()", async t2 => {
 		t2.test("maps each prefix to its type", async t3 => {
@@ -119,9 +115,7 @@ t.test("ModDependency", async t1 => {
 t.test("ModInfo", async t1 => {
 	t1.test("getters", async t2 => {
 		t2.test("derive id, filename and versions from the fields", async t3 => {
-			const info = ModInfo.fromJSON({
-				name: "my-mod", version: src(" 01.2.3-rc"), title: "", author: "", factorio_version: src("2.0.11"),
-			});
+			const info = modInfo("my-mod", " 01.2.3-rc", { factorio_version: "2.0.11" });
 			t3.equal(info.id, "my-mod_ 01.2.3-rc");
 			t3.equal(info.filename, "my-mod_ 01.2.3-rc.zip");
 			t3.equal(info.normalisedVersion, "1.2.3");
@@ -130,22 +124,20 @@ t.test("ModInfo", async t1 => {
 			t3.equal(info.integerFactorioVersion, lib.integerMajorMinorVersion("2.0"));
 		});
 		t2.test("list dependency specifications", async t3 => {
-			const info = ModInfo.fromJSON({
-				name: "a", version: src("1.0.0"), title: "", author: "", dependencies: ["base >= 2.0", "? b"],
-			});
+			const info = modInfo("a", "1.0.0", { dependencies: ["base >= 2.0", "? b"] });
 			t3.strictSame(info.dependencySpecifications, ["base >= 2.0", "? b"]);
 		});
 	});
 
 	t1.test("ModInfo.filename()", async t2 => {
 		t2.test("joins name and version", async t3 => {
-			t3.equal(ModInfo.filename("a", src("1.0.0")), "a_1.0.0.zip");
+			t3.equal(ModInfo.filename("a", "1.0.0" as lib.SourceVersion), "a_1.0.0.zip");
 		});
 	});
 
 	t1.test("checkDependencySatisfaction()", async t2 => {
 		function withDeps(...dependencies: string[]) {
-			return ModInfo.fromJSON({ name: "x", version: src("1.0.0"), title: "", author: "", dependencies });
+			return modInfo("x", "1.0.0", { dependencies });
 		}
 		t2.test("returns undefined when every dependency is satisfied", async t3 => {
 			t3.equal(withDeps("a", "? b", "! c").checkDependencySatisfaction([modInfo("a")]), undefined);
@@ -163,28 +155,24 @@ t.test("ModInfo", async t1 => {
 	t1.test("ModInfo.fromJSON()", async t2 => {
 		t2.test("throws on an unparseable version", async t3 => {
 			t3.throws(
-				() => ModInfo.fromJSON({ name: "a", version: src("one"), title: "", author: "" }),
+				() => modInfo("a", "one"),
 				new Error('Invalid mod version "one"'),
 			);
 		});
 		t2.test("throws on an unparseable factorio_version", async t3 => {
 			t3.throws(
-				() => ModInfo.fromJSON({
-					name: "a", version: src("1.0.0"), title: "", author: "", factorio_version: src("two"),
-				}),
+				() => modInfo("a", "1.0.0", { factorio_version: "two" }),
 				new Error('Invalid factorio_version "two"'),
 			);
 		});
 		t2.test("throws on an invalid dependency, naming the mod", async t3 => {
 			t3.throws(
-				() => ModInfo.fromJSON({
-					name: "a", version: src("1.0.0"), title: "", author: "", dependencies: ["base", ""],
-				}),
+				() => modInfo("a", "1.0.0", { dependencies: ["base", ""] }),
 				new Error('Failed to parse dependencies for a: Error: Invalid dependency specification ""'),
 			);
 		});
 		t2.test("keeps the default fields for empty values", async t3 => {
-			const info = ModInfo.fromJSON({ name: "", version: src(""), title: "", author: "" });
+			const info = ModInfo.fromJSON({ name: "", version: "" as lib.SourceVersion, title: "", author: "" });
 			t3.equal(info.version, "0.0.0");
 			t3.equal(info.factorioVersion, "0.12");
 			t3.strictSame(info.dependencySpecifications, ["base"]);

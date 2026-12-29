@@ -1,5 +1,5 @@
 import t, { type Test } from "tap";
-import { captureConsole, deferred, jsonResponse, mockClock, mockFetch, waitFor } from "@clusterio/lib/testing";
+import { captureConsole, jsonResponse, mockClock, mockFetch, waitFor } from "@clusterio/lib/testing";
 import {
 	act, fireEvent, setupPage, settlePage, setupWebPlugin, waitForNotifications, within,
 } from "@clusterio/web_ui/testing";
@@ -62,7 +62,7 @@ t.test("web", async t1 => {
 			t3.equal(getAllByRole("button", { name: "Connect" }).length, 1);
 		});
 		t2.test("shows no form until the servers are loaded", async t3 => {
-			const response = deferred<Response>();
+			const response = Promise.withResolvers<Response>();
 			const { queryByRole, queryByText } = await setupLoginForm(t3, { servers: () => response.promise });
 			t3.notOk(queryByRole("list"));
 			t3.notOk(queryByText(/There are no running servers/));
@@ -130,14 +130,14 @@ t.test("web", async t1 => {
 			await settlePage();
 			t3.strictSame(servers(), ["unnamed server", "unnamed server"]);
 		});
-		type DeferredResponse = ReturnType<typeof deferred<Response>>;
+		type DeferredResponse = ReturnType<typeof Promise.withResolvers<Response>>;
 		for (const [name, finish] of [
 			["a response", (response: DeferredResponse) => response.resolve(jsonResponse([nauvis]))],
 			["an error", (response: DeferredResponse) => response.reject(new Error("Offline"))],
 		] as const) {
 			t2.test(`ignores ${name} received after closing`, async t3 => {
 				const logged = captureConsole(t3);
-				const response = deferred<Response>();
+				const response = Promise.withResolvers<Response>();
 				const { unmount } = await setupLoginForm(t3, { servers: () => response.promise });
 				unmount();
 				finish(response);
@@ -299,7 +299,7 @@ t.test("web", async t1 => {
 			t3.strictSame(tokens, ["user token"]);
 		});
 		t2.test("stops when the form is closed", async t3 => {
-			const response = deferred<Response>();
+			const response = Promise.withResolvers<Response>();
 			const { advance, sent, tokens, unmount } = await setupVerification(t3, () => response.promise);
 			unmount();
 			response.resolve(jsonResponse({ verified: true, token: "user token" }));

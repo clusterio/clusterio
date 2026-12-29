@@ -7,7 +7,7 @@ import packageJson from "@clusterio/controller/package.json" with { type: "json"
 import {
 	MockServerSocket, addHost, addUser, serveController, testAuthSecret, setupController,
 } from "@clusterio/controller/testing";
-import { interceptCalls, mockClock, recordingLogger, settle } from "@clusterio/lib/testing";
+import { findCollector, interceptCalls, mockClock, recordingLogger, settle } from "@clusterio/lib/testing";
 
 const secret = Buffer.from(testAuthSecret, "base64");
 const version = packageJson.version;
@@ -44,9 +44,7 @@ function setup(t1: Test, config: Record<string, unknown> = {}) {
 }
 
 function metric(name: string, label?: string): number {
-	const collector = (lib.defaultRegistry as any).collectors.find(
-		(c: any) => c.metric.name === `clusterio_controller_websocket_${name}_total`
-	);
+	const collector = findCollector(`clusterio_controller_websocket_${name}_total`);
 	return label ? collector.labels(label).get() : collector.get();
 }
 

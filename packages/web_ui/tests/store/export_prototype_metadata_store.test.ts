@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { deferred, jsonResponse, mockFetch, recordingLogger, settle } from "@clusterio/lib/testing";
+import { jsonResponse, mockFetch, recordingLogger, settle } from "@clusterio/lib/testing";
 import { mockStyleSheets, setupPage, waitForNotifications } from "@clusterio/web_ui/testing";
 import {
 	exportPrototypeMetadataStore,
@@ -92,7 +92,7 @@ t.test("store/export_prototype_metadata_store", async t1 => {
 		t2.equal(rules().size, 0);
 	});
 	t1.test("ignores an older export that finishes loading last", async t2 => {
-		const slow = deferred<Response>();
+		const slow = Promise.withResolvers<Response>();
 		const { subscribe, names, rules, selector } = setupMetadata(t2, {
 			"metadata.1.json": () => slow.promise,
 			"metadata.2.json": () => jsonResponse({ item: [makeIcon("new", 0, 0)] }),

@@ -1,11 +1,3 @@
-/** Promise with its resolve and reject functions, for controlling when a mocked call returns */
-export function deferred<T = void>() {
-	let resolve!: (value: T | PromiseLike<T>) => void;
-	let reject!: (err: unknown) => void;
-	const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
-	return { promise, resolve, reject };
-}
-
 /**
  * Resolves once pending promise callbacks and I/O callbacks have run.
  *

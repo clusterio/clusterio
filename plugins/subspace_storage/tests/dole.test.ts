@@ -1,12 +1,11 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { recordingLogger } from "@clusterio/lib/testing";
+import { findCollector, recordingLogger } from "@clusterio/lib/testing";
 import { NeuralDole, doleDivider } from "../dist/node/dole.js";
 
 /** Value of a subspace_storage gauge for an item, the gauges are module level */
 function gaugeValue(name: string, item: string, quality: string) {
-	const gauge = lib.defaultRegistry.collectors.find((collector: any) => collector.metric?.name === name) as any;
-	return gauge.labels(item, quality).get();
+	return findCollector(name).labels(item, quality).get();
 }
 
 function database(entries: Record<string, lib.ItemCountWithQuality> = {}) {

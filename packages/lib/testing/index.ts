@@ -11,6 +11,7 @@ export * from "./handlers.js";
 export * from "./json_serialisable.js";
 export * from "./link.js";
 export * from "./logger.js";
+export * from "./metrics.js";
 export * from "./mod.js";
 export * from "./plugin.js";
 export * from "./process.js";

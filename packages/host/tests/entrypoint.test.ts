@@ -12,7 +12,7 @@ import { PatchInfo } from "../dist/node/src/patch.js";
 import type * as hostEntry from "../dist/node/host.js";
 import { HostConnector } from "../dist/node/host.js";
 import {
-	collect, errorWithCode, exists, inTestdir, interceptCalls, keepExitCode, nullLogger, plainCopy, readJson,
+	errorWithCode, exists, gaugeValues, inTestdir, interceptCalls, keepExitCode, nullLogger, plainCopy, readJson,
 	recordingLogger, setEnv, waitFor,
 } from "@clusterio/lib/testing";
 
@@ -27,17 +27,6 @@ const version = packageConfig.version;
 
 function hostGauges(): lib.Gauge[] {
 	return (lib.defaultRegistry as any).collectors.filter((c: any) => c.metric?.name === gaugeName);
-}
-
-/** Values of a gauge by label key */
-async function gaugeValues(gauge: lib.Gauge) {
-	const values = new Map<string, number>();
-	for (const result of await collect(gauge.collect())) {
-		for (const [key, value] of result.samples.get("")!) {
-			values.set(key, value);
-		}
-	}
-	return values;
 }
 
 type StartOptions = {
@@ -519,7 +508,7 @@ t.test("host.ts", async t1 => {
 		t2.test("has no value before the host started", async t3 => {
 			const run = await start(t3, ["plugin", "list"]);
 			await run.logged("info", "Loading available plugins");
-			t3.strictSame(await gaugeValues(run.gauge), new Map());
+			t3.strictSame(await gaugeValues(run.gauge), {});
 		});
 		t2.test("sums requests pending on the host and its instances", async t3 => {
 			const run = await start(t3, ["run"], {
@@ -530,7 +519,7 @@ t.test("host.ts", async t1 => {
 			t3.intercept(host, "pendingRequestCount", { value: 1 });
 			host.instanceConnections.set(1, { pendingRequestCount: 2, instance: { pendingRequestCount: 3 } } as any);
 			host.instanceConnections.set(2, { pendingRequestCount: 4, instance: { pendingRequestCount: 5 } } as any);
-			t3.strictSame(await gaugeValues(run.gauge), new Map([["host_id=\"42\"", 15]]));
+			t3.strictSame(await gaugeValues(run.gauge), { 'host_id="42"': 15 });
 		});
 	});
 });

@@ -1,5 +1,5 @@
 import t, { type Test } from "tap";
-import { deferred, jsonResponse, mockFetch, recordingLogger, settle } from "@clusterio/lib/testing";
+import { jsonResponse, mockFetch, recordingLogger, settle } from "@clusterio/lib/testing";
 import { setupPage, waitForNotifications } from "@clusterio/web_ui/testing";
 import { exportLocaleStore } from "../../dist/browser/src/store/export_locale_stores.js";
 
@@ -54,7 +54,7 @@ t.test("store/export_locale_stores", async t1 => {
 		t2.strictSame(locale(), {}, "the export was removed");
 	});
 	t1.test("ignores an older export that finishes loading last", async t2 => {
-		const slow = deferred<Response>();
+		const slow = Promise.withResolvers<Response>();
 		const { subscribe, locale } = setupLocale(t2, {
 			"locale.1.json": () => slow.promise,
 			"locale.2.json": () => jsonResponse([["a", "New"]]),

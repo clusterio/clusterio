@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { mockClock } from "@clusterio/lib/testing";
+import { gaugeValues, mockClock } from "@clusterio/lib/testing";
 
 const collectorsPath = "../dist/node/src/system_collectors.js";
 
@@ -41,18 +41,11 @@ async function setup(t1: Test, cpus: ReturnType<typeof cpu>[]) {
 	return { collectors, state };
 }
 
-async function samples(gauge: lib.Gauge) {
-	for await (const result of gauge.collect()) {
-		return Object.fromEntries(result.samples.get("")!);
-	}
-	throw new Error("collector yielded nothing");
-}
-
 t.test("systemInfo", async t1 => {
 	t1.test("labels the system", async t2 => {
 		const { collectors } = await setup(t2, [cpu("Some CPU")]);
 		const label = `kernel="Linux",machine="x86_64",cpu_model="Some CPU",hostname="box",node="${process.version}"`;
-		t2.strictSame(await samples(collectors.systemInfo), { [label]: 1 });
+		t2.strictSame(await gaugeValues(collectors.systemInfo), { [label]: 1 });
 	});
 	t1.test("cleans up Intel CPU models", async t2 => {
 		const { collectors } = await setup(t2, [cpu("Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz")]);
@@ -73,7 +66,7 @@ t.test("systemCpuSecondsTotal", async t1 => {
 			cpu("x", { user: 1500 }),
 		]);
 		t2.strictSame(
-			await samples(collectors.systemCpuSecondsTotal),
+			await gaugeValues(collectors.systemCpuSecondsTotal),
 			{ 'core="0"': 10.5, 'core="1"': 1.5 },
 		);
 	});
@@ -83,7 +76,7 @@ t.test("systemCpuIdleSecondsTotal", async t1 => {
 	t1.test("gives the idle time of each core in seconds", async t2 => {
 		const { collectors } = await setup(t2, [cpu("x", { user: 1000, idle: 4000 }), cpu("x", { idle: 2500 })]);
 		t2.strictSame(
-			await samples(collectors.systemCpuIdleSecondsTotal),
+			await gaugeValues(collectors.systemCpuIdleSecondsTotal),
 			{ 'core="0"': 4, 'core="1"': 2.5 },
 		);
 	});
@@ -92,18 +85,18 @@ t.test("systemCpuIdleSecondsTotal", async t1 => {
 t.test("memory collectors", async t1 => {
 	t1.test("report total and free memory", async t2 => {
 		const { collectors, state } = await setup(t2, [cpu("x")]);
-		t2.strictSame(await samples(collectors.systemMemoryCapacityBytes), { "": 16_000 });
-		t2.strictSame(await samples(collectors.systemMemoryAvailableBytes), { "": 4_000 });
+		t2.strictSame(await gaugeValues(collectors.systemMemoryCapacityBytes), { "": 16_000 });
+		t2.strictSame(await gaugeValues(collectors.systemMemoryAvailableBytes), { "": 4_000 });
 		state.freemem = 3_000;
-		t2.strictSame(await samples(collectors.systemMemoryAvailableBytes), { "": 3_000 }, "updates on collect");
+		t2.strictSame(await gaugeValues(collectors.systemMemoryAvailableBytes), { "": 3_000 }, "updates on collect");
 	});
 });
 
 t.test("disk collectors", async t1 => {
 	t1.test("report filesystem size and available space in bytes", async t2 => {
 		const { collectors } = await setup(t2, [cpu("x")]);
-		t2.strictSame(await samples(collectors.systemDiskCapacityBytes), { "": 1000 * 4096 });
-		t2.strictSame(await samples(collectors.systemDiskAvailableBytes), { "": 250 * 4096 });
+		t2.strictSame(await gaugeValues(collectors.systemDiskCapacityBytes), { "": 1000 * 4096 });
+		t2.strictSame(await gaugeValues(collectors.systemDiskAvailableBytes), { "": 250 * 4096 });
 	});
 });
 

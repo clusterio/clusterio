@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred } from "@clusterio/lib/testing";
+import { captureConsole } from "@clusterio/lib/testing";
 import {
 	type SetupPageOptions, chooseOption, clickColumn, fireEvent, screen, settlePage, setupPage, tableRows,
 	waitForNotifications,
@@ -165,7 +165,7 @@ t.test("components/UserViewPage", async t1 => {
 			await chooseOption(getByRole("combobox"), "Guest");
 			t3.strictSame(selectedRoles(), ["Player", "Guest"]);
 			t3.equal(unsaved(), true);
-			const response = deferred();
+			const response = Promise.withResolvers<void>();
 			sendTo.reply(lib.UserUpdateRolesRequest, () => response.promise);
 			await click("Apply");
 			t3.strictSame(sendTo.of(lib.UserUpdateRolesRequest), [new lib.UserUpdateRolesRequest("Alice", [1, 2])]);

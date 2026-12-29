@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred } from "@clusterio/lib/testing";
+import { captureConsole } from "@clusterio/lib/testing";
 import {
 	chooseOption, fireEvent, makeHost, makeInstance, makeSave, openMenu, screen, settlePage, setupControl, setupPage,
 	waitForNotifications, within,
@@ -216,7 +216,7 @@ t.test("components/InstanceViewPage", async t1 => {
 		});
 		t2.test("exports data once at a time", async t3 => {
 			const { sendTo } = await setupInstance(t3);
-			const reply = deferred();
+			const reply = Promise.withResolvers<void>();
 			sendTo.reply(lib.InstanceExportDataRequest, () => reply.promise);
 			const openItem = async () => (
 				(await openMenu(button(/More/))).getByRole("menuitem", { name: "Export data" })

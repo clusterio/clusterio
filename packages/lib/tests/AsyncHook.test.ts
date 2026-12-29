@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { deferred, mockClock, nullLogger, recordingLogger, settle } from "@clusterio/lib/testing";
+import { mockClock, nullLogger, recordingLogger, settle } from "@clusterio/lib/testing";
 
 t.test("AsyncHook", async t1 => {
 	t1.test("constructor", async t2 => {
@@ -92,7 +92,7 @@ t.test("AsyncHook", async t1 => {
 		t2.test("runs handlers concurrently", async t3 => {
 			const hook = new lib.AsyncHook(nullLogger());
 			const events: string[] = [];
-			const gate = deferred();
+			const gate = Promise.withResolvers<void>();
 			hook.attach("slow", async () => {
 				events.push("slow start");
 				await gate.promise;

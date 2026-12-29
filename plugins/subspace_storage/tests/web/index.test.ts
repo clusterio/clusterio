@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred } from "@clusterio/lib/testing";
+import { captureConsole } from "@clusterio/lib/testing";
 import {
 	type MockModPackOptions, act, fireEvent, mockDefaultModPack, setupPage, settlePage, setupWebPlugin, tableRows,
 	waitForNotifications,
@@ -137,7 +137,7 @@ t.test("web", async t1 => {
 		t2.test("loads the storage again after closing the page", async t3 => {
 			const { open, sendTo } = await setupStorage(t3);
 			(await open()).unmount();
-			const response = deferred<Item[]>();
+			const response = Promise.withResolvers<Item[]>();
 			sendTo.reply(GetStorageRequest, () => response.promise);
 			await open();
 			t3.strictSame(tableRows(), []);

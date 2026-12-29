@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import {
-	addr, captureEvents, linkPair, nextMessage, nullLogger, recordedLink, recordingLogger, settle,
+	addr, captureEvents, linkPair, nextMessage, noStack, nullLogger, recordedLink, recordingLogger, settle,
 	TestWebSocketConnector,
 } from "@clusterio/lib/testing";
 
@@ -499,9 +499,7 @@ t.test("Link", async t1 => {
 		t2.test("logs the message of event handler errors without a stack", async t3 => {
 			const { link, receive, log } = controlSide();
 			link.handle(SimpleEvent, async () => {
-				const err = new Error("no stack");
-				err.stack = undefined;
-				throw err;
+				throw noStack();
 			});
 			receive(new lib.MessageEvent(1, controller, control, "SimpleEvent"));
 			await settle();
@@ -612,9 +610,7 @@ t.test("Link", async t1 => {
 			const { link, receive, log } = controlSide();
 			link.handle(SimpleEvent, async () => {});
 			link.snoopEvent(SimpleEvent, async () => {
-				const err = new Error("no stack");
-				err.stack = undefined;
-				throw err;
+				throw noStack();
 			});
 			receive(new lib.MessageEvent(1, controller, control, "SimpleEvent"));
 			await settle();
@@ -895,9 +891,7 @@ t.test("Link", async t1 => {
 			t3.test("logs the message of non-ClientErrors without a stack", async t4 => {
 				const { link, receive, log } = controllerSide();
 				t4.capture(link, "validatePermission", () => {
-					const err = new Error("no stack");
-					err.stack = undefined;
-					throw err;
+					throw noStack();
 				});
 				receive(new lib.MessageEvent(1, control, controller, "SimpleEvent"));
 				t4.strictSame(

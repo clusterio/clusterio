@@ -1,6 +1,5 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { deferred } from "@clusterio/lib/testing";
 import { setupControl, setupHook, settlePage } from "@clusterio/web_ui/testing";
 import { useInstance, useInstanceConfig, useInstances } from "../../dist/browser/src/model/instance.js";
 
@@ -42,7 +41,7 @@ t.test("model/instance", async t1 => {
 		});
 		t2.test("ignores a response for the previous instance", async t3 => {
 			const control = setupControl(t3);
-			const slow = deferred<object>();
+			const slow = Promise.withResolvers<object>();
 			control.sendTo.reply(lib.InstanceConfigGetRequest, ({ instanceId }) => (
 				instanceId === 1 ? slow.promise as any : { "instance.id": instanceId }
 			));

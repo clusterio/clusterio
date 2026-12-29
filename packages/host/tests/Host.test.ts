@@ -12,7 +12,7 @@ import Instance from "../dist/node/src/Instance.js";
 import type InstanceConnection from "../dist/node/src/InstanceConnection.js";
 import { setupHost, type setupInstance } from "@clusterio/host/testing";
 import {
-	addr, deferred, errorWithCode, inTestdir, interceptRcon, keepExitCode, mockFetch, nullLogger, pluginInfo,
+	addr, errorWithCode, inTestdir, interceptRcon, keepExitCode, mockFetch, nullLogger, pluginInfo,
 	readJson, recordingLogger, serveHttp, settle, zipBuffer,
 } from "@clusterio/lib/testing";
 
@@ -107,7 +107,7 @@ function interceptStart(tt: Test, { instance, server }: ReturnType<typeof setupI
 /** Start an instance and hold it in prepare until the returned function is called */
 async function setupHeldStart(tt: Test, made: ReturnType<typeof setupInstance>) {
 	const stop = interceptStart(tt, made);
-	const prepared = deferred();
+	const prepared = Promise.withResolvers<void>();
 	tt.intercept(made.instance, "prepare", { value: () => prepared.promise });
 	const started = made.instance._startSave();
 	await settle();
@@ -1380,7 +1380,7 @@ t.test("Host", async t1 => {
 			const { host, assign, dir } = setupHost(t3);
 			assign(7);
 			await writeSaves(dir, 7, { "a.zip": "save data" });
-			const upload = deferred<[string, string, string]>();
+			const upload = Promise.withResolvers<[string, string, string]>();
 			const url = await serveHttp(t3, (req, res) => {
 				const chunks: Buffer[] = [];
 				req.on("data", chunk => chunks.push(chunk));
@@ -1424,7 +1424,7 @@ t.test("Host", async t1 => {
 			assign(7);
 			await writeSaves(dir, 7, { "autosave.zip": "save" });
 
-			const response = deferred<Response>();
+			const response = Promise.withResolvers<Response>();
 			const fetch = mockFetch(t3, () => response.promise);
 			const pushed = () => fetch.calls[0]?.[1]?.body as Readable | undefined;
 			const errors = t3.capture(host.logger, "error");

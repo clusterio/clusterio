@@ -3,7 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
 import {
-	captureEvents, exists, jsonResponse, mockClock, mockFetch, nullLogger, readJson, recordingLogger, zipBuffer,
+	captureEvents, exists, jsonResponse, mockClock, mockFetch, nullLogger, readJson, recordingLogger, writeZip,
+	zipBuffer,
 } from "@clusterio/lib/testing";
 
 const { ModStore, ModInfo, ModVersionEquality } = lib;
@@ -125,31 +126,31 @@ t.test("ModStore", async t1 => {
 		t2.test("reads info.json from a root folder with any name", async t3 => {
 			const dir = t3.testdir();
 			const file = path.join(dir, "a_1.0.0.zip");
-			await fs.writeFile(file, await zipBuffer([["other/info.json", JSON.stringify(infoJson("a", "1.0.0"))]]));
+			await writeZip(file, [["other/info.json", JSON.stringify(infoJson("a", "1.0.0"))]]);
 			t3.equal((await ModStore.readModInfo(file)).name, "a");
 		});
 		t2.test("rejects a mod without info.json", async t3 => {
 			const dir = t3.testdir();
 			const file = path.join(dir, "a_1.0.0.zip");
-			await fs.writeFile(file, await zipBuffer([["a_1.0.0/data.lua", ""]]));
+			await writeZip(file, [["a_1.0.0/data.lua", ""]]);
 			await t3.rejects(ModStore.readModInfo(file), new Error("Mod contains no info.json file"));
 		});
 		t2.test("rejects an info.json that fails validation", async t3 => {
 			const dir = t3.testdir();
 			const file = path.join(dir, "a_1.0.0.zip");
-			await fs.writeFile(file, await zipBuffer([["a/info.json", JSON.stringify({ name: "a" })]]));
+			await writeZip(file, [["a/info.json", JSON.stringify({ name: "a" })]]);
 			await t3.rejects(ModStore.readModInfo(file), new Error("Mod's info.json is not valid"));
 		});
 		t2.test("rejects an info.json that is not JSON", async t3 => {
 			const dir = t3.testdir();
 			const file = path.join(dir, "a_1.0.0.zip");
-			await fs.writeFile(file, await zipBuffer([["a/info.json", "{ invalid"]]));
+			await writeZip(file, [["a/info.json", "{ invalid"]]);
 			await t3.rejects(ModStore.readModInfo(file), SyntaxError);
 		});
 		t2.test("rejects an empty zip", async t3 => {
 			const dir = t3.testdir();
 			const file = path.join(dir, "a_1.0.0.zip");
-			await fs.writeFile(file, await zipBuffer([]));
+			await writeZip(file, []);
 			await t3.rejects(ModStore.readModInfo(file), new Error("Empty zip file"));
 		});
 		t2.test("rejects a file that is not a zip", async t3 => {

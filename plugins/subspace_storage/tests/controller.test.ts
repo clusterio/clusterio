@@ -3,7 +3,7 @@ import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { addInstance, serveController, setupControllerPlugin } from "@clusterio/controller/testing";
-import { addr, interceptCalls, mockClock, readJson } from "@clusterio/lib/testing";
+import { addr, findCollector, interceptCalls, mockClock, readJson } from "@clusterio/lib/testing";
 import controllerEntrypoint from "../dist/node/controller.js";
 import { plugin } from "../dist/node/index.js";
 import {
@@ -49,8 +49,7 @@ async function setup(t1: Test, { dir, method = "simple", log = false }: Options 
 
 /** Value of a metric collected by the plugin for the given labels */
 function metric(name: string, labels: Record<string, string>) {
-	const collector = lib.defaultRegistry.collectors.find((c: any) => c.metric?.name === name) as any;
-	return collector.labels(labels).get();
+	return findCollector(name).labels(labels).get();
 }
 
 const allowHeaders = "Origin, X-Requested-With, Content-Type, Accept";
@@ -213,9 +212,7 @@ t.test("neural dole interval", async t1 => {
 		const simple = await setup(t2, { dir });
 		t2.strictSame(simple.clock.delays(), [1000]);
 		simple.clock.advance(1000);
-		const gauge = lib.defaultRegistry.collectors.find(
-			(c: any) => c.metric?.name === "clusterio_subspace_storage_nn_dole_gauge",
-		) as any;
+		const gauge = findCollector("clusterio_subspace_storage_nn_dole_gauge");
 		t2.notOk(gauge._children.has("resource=\"nn-tick\",quality=\"normal\""));
 		const neural = await setup(t2, { dir, method: "neural_dole" });
 		neural.clock.advance(1000);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred, mockClock } from "@clusterio/lib/testing";
+import { captureConsole, mockClock } from "@clusterio/lib/testing";
 import {
 	act, fireEvent, makeHost, makeSystemInfo, settlePage, setupControl, setupPage, tableRows,
 	waitFor, waitForNotifications, within,
@@ -235,7 +235,7 @@ t.test("components/HostsPage", async t1 => {
 		}
 		t2.test("Enter approves once and only with a name", async t3 => {
 			const { dialog, sendTo } = await setupApprove(t3);
-			const reply = deferred<number>();
+			const reply = Promise.withResolvers<number>();
 			sendTo.reply(lib.HostPairingApproveRequest, () => reply.promise);
 			const input = dialog.getByLabelText("Host name");
 			const enter = () => {
@@ -289,7 +289,7 @@ t.test("components/HostsPage", async t1 => {
 		});
 		t2.test("waits for the requests to load", async t3 => {
 			const control = setupControl(t3);
-			const loaded = deferred<boolean>();
+			const loaded = Promise.withResolvers<boolean>();
 			control.sendTo.reply(lib.SubscriptionRequest, () => loaded.promise);
 			const { dialog, emit } = await setupApprove(t3, { control });
 			t3.equal(dialog.queryByText("No host is waiting", { exact: false }), null);

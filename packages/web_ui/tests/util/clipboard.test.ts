@@ -1,5 +1,5 @@
 import t, { type Test } from "tap";
-import { deferred, interceptCalls, settle } from "@clusterio/lib/testing";
+import { interceptCalls, settle } from "@clusterio/lib/testing";
 import { act, setupHook } from "@clusterio/web_ui/testing";
 
 /** Permission status like the one from navigator.permissions.query */
@@ -58,7 +58,7 @@ t.test("util/clipboard", async t1 => {
 			t3.equal(result.current.writePermissionState, "prompt");
 		});
 		t2.test("assumes the browser asks until it has answered", async t3 => {
-			const query = deferred<MockPermissionStatus>();
+			const query = Promise.withResolvers<MockPermissionStatus>();
 			const useClipboard = await setupClipboard(t3, () => query.promise);
 			const { result } = await setupHook(t3, useClipboard);
 			t3.equal(result.current.readPermissionState, "prompt");
