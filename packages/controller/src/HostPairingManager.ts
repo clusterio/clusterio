@@ -72,25 +72,6 @@ export function addressKey(address: string) {
 }
 
 /**
- * Normalise a pairing code typed by a user
- *
- * @param code - Code as typed, may contain dashes and lower case letters.
- * @returns code formatted as shown by the host.
- */
-export function normaliseCode(code: string) {
-	const plain = code.toUpperCase().replace(/[^0-9A-Z]/g, "");
-	return `${plain.slice(0, 3)}-${plain.slice(3)}`;
-}
-
-function generateCode() {
-	let code = "";
-	for (let i = 0; i < codeLength; i++) {
-		code += codeAlphabet[crypto.randomInt(codeAlphabet.length)];
-	}
-	return normaliseCode(code);
-}
-
-/**
  * Keeps track of requests from hosts to join the cluster
  *
  * Requests only live in memory, and only while the host keeps polling
@@ -163,7 +144,7 @@ export default class HostPairingManager {
 
 		let code;
 		do {
-			code = generateCode();
+			code = lib.normalisePairingCode(lib.randomString(codeLength, codeAlphabet));
 		} while (this._byCode.has(code));
 
 		const request: PairingRequest = {
@@ -219,7 +200,7 @@ export default class HostPairingManager {
 
 	private _pending(code: string) {
 		this.prune();
-		const request = this._byCode.get(normaliseCode(code));
+		const request = this._byCode.get(lib.normalisePairingCode(code));
 		if (!request || request.state !== "pending") {
 			throw new lib.NotFoundError(`No pending host request with code ${code}`);
 		}

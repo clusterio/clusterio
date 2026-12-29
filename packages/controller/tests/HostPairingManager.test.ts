@@ -3,7 +3,7 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { setupController } from "@clusterio/controller/testing";
 import HostPairingManager, {
-	HostPairingError, addressKey, normaliseCode, pollTimeoutMs, maxPendingPerAddress, maxNameLength,
+	HostPairingError, addressKey, pollTimeoutMs, maxPendingPerAddress, maxNameLength,
 } from "../dist/node/src/HostPairingManager.js";
 import { interceptCalls, mockClock } from "@clusterio/lib/testing";
 
@@ -76,19 +76,6 @@ t.test("addressKey()", async t1 => {
 		t2.equal(addressKey("::1"), "0:0:0:0::/64");
 		t2.equal(addressKey("fe80::"), "fe80:0:0:0::/64");
 		t2.equal(addressKey("::"), "0:0:0:0::/64");
-	});
-});
-
-t.test("normaliseCode()", async t1 => {
-	t1.test("upper cases and inserts the dash", async t2 => {
-		t2.equal(normaliseCode("abcdef"), "ABC-DEF");
-		t2.equal(normaliseCode("abc-def"), "ABC-DEF");
-		t2.equal(normaliseCode(" a b c . d e f "), "ABC-DEF");
-	});
-	t1.test("keeps codes of the wrong length", async t2 => {
-		t2.equal(normaliseCode(""), "-");
-		t2.equal(normaliseCode("ab"), "AB-");
-		t2.equal(normaliseCode("abcdefgh"), "ABC-DEFGH");
 	});
 });
 

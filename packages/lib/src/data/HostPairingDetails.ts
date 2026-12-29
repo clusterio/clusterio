@@ -1,6 +1,17 @@
 import { Type, Static } from "@sinclair/typebox";
 
 /**
+ * Normalise a host pairing code typed by a user
+ *
+ * @param code - Code as typed, may contain dashes and lower case letters.
+ * @returns code formatted as shown by the host.
+ */
+export function normalisePairingCode(code: string) {
+	const plain = code.toUpperCase().replace(/[^0-9A-Z]/g, "");
+	return `${plain.slice(0, 3)}-${plain.slice(3)}`;
+}
+
+/**
  * A pending request from a host to join the cluster
  *
  * Requests are kept in memory on the controller only while the host

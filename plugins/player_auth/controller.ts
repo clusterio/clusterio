@@ -1,31 +1,16 @@
-import crypto from "crypto";
 import net from "net";
 import express, { type Request, type Response } from "express";
-import util from "util";
 import jwt from "jsonwebtoken";
 
 import { Static } from "@sinclair/typebox";
 import type { ControllerPluginContext } from "@clusterio/controller";
-import { basicType, NotFoundError } from "@clusterio/lib";
+import { basicType, NotFoundError, randomString } from "@clusterio/lib";
 
 import { FetchPlayerCodeRequest, PlayerAuthServer, SetVerifyCodeRequest } from "./messages.js";
 
 
-async function generateCode(length: number): Promise<string> {
-	// ji1lI, 0oOQ, and 2Z are not present to ease reading.
-	let letters = "abcdefghkmnpqrstuvwxyzABCDEFGHJKLMNPRSTUVWXY3456789";
-	let asyncRandomBytes = util.promisify(crypto.randomBytes);
-
-	let code = [];
-	for (let byte of await asyncRandomBytes(length)) {
-		// Due to the 51 characters in the letters not fitting perfectly in
-		// 256 there's an ever so slight bias towards a with this algorithm.
-		code.push(letters[byte % letters.length]);
-	}
-
-	return code.join("");
-}
-
+// ji1lI, 0oOQ, and 2Z are not present to ease reading.
+const codeAlphabet = "abcdefghkmnpqrstuvwxyzABCDEFGHJKLMNPRSTUVWXY3456789";
 
 type PlayerCode = { playerCode: string, verifyCode: string | null, expiresMs: number };
 
@@ -94,7 +79,7 @@ export default async function loadControllerPlugin(context: ControllerPluginCont
 	);
 
 	controller.handle(FetchPlayerCodeRequest, async (request: FetchPlayerCodeRequest) => {
-		let playerCode = await generateCode(controller.config.get("player_auth.code_length"));
+		let playerCode = randomString(controller.config.get("player_auth.code_length"), codeAlphabet);
 		let expiresMs = Date.now() + controller.config.get("player_auth.code_timeout") * 1000;
 		players.set(request.player, { playerCode, verifyCode: null, expiresMs });
 		return { playerCode, controllerUrl: controller.getControllerUrl() };
@@ -125,7 +110,7 @@ export default async function loadControllerPlugin(context: ControllerPluginCont
 
 		for (let entry of players.values()) {
 			if (entry.playerCode === playerCode && entry.expiresMs > Date.now()) {
-				let verifyCode = await generateCode(controller.config.get("player_auth.code_length"));
+				let verifyCode = randomString(controller.config.get("player_auth.code_length"), codeAlphabet);
 				let verifyToken = jwt.sign(
 					{
 						aud: "player_auth.verify_code",
@@ -209,6 +194,3 @@ export default async function loadControllerPlugin(context: ControllerPluginCont
 		res.send({ error: true, message: "invalid player_code" });
 	}
 }
-
-// For testing only
-export const _generateCode = generateCode;

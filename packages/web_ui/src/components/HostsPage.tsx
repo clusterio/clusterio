@@ -132,18 +132,12 @@ function AddHostModal(props: { open: boolean, onClose: () => void }) {
 	</Modal>;
 }
 
-/** Format a code like the controller does, matching any case and without the dash */
-function normaliseCode(code: string) {
-	const plain = code.toUpperCase().replace(/[^0-9A-Z]/g, "");
-	return `${plain.slice(0, 3)}-${plain.slice(3)}`;
-}
-
 /** Dialog opened by the link a waiting host prints, for approving that host */
 function ApproveHostModal(props: { code: string, onClose: () => void }) {
 	const control = useContext(ControlContext);
 	const account = useAccount();
 	const [requests, synced] = useHostPairings();
-	const code = normaliseCode(props.code);
+	const code = lib.normalisePairingCode(props.code);
 	const request = requests.get(code);
 	const [name, setName] = useState<string>();
 	const [busy, setBusy] = useState(false);

@@ -12,7 +12,7 @@ t.test("host", async t1 => {
 		"host stop 20": [[{ hostId: 20 }, new lib.HostStopRequest()]],
 		"host restart alpha": [[dst, new lib.HostRestartRequest()]],
 		"host mark-restart-required alpha": [[dst, new lib.HostMarkRestartRequiredRequest()]],
-		"host reject ABCD-1234": [["controller", new lib.HostPairingRejectRequest("ABCD-1234")]],
+		"host reject ABC-234": [["controller", new lib.HostPairingRejectRequest("ABC-234")]],
 		"host revoke alpha": [["controller", new lib.HostRevokeRequest(10)]],
 	});
 	t1.test("rejects unknown hosts", async t2 => {
@@ -98,28 +98,28 @@ t.test("host pending", async t1 => {
 });
 
 t.test("host approve", async t1 => {
-	const pending = [new lib.HostPairingDetails("ABCD-1234", "gamma", "1.2.3.4")];
+	const pending = [new lib.HostPairingDetails("ABC-234", "gamma", "1.2.3.4")];
 
 	t1.test("prints the name the host asked for", async t2 => {
 		const { run, sendTo, printed } = await setupCluster(t2);
 		sendTo.reply(lib.HostPairingListRequest, pending);
 		sendTo.reply(lib.HostPairingApproveRequest, 30);
-		await run("host approve abcd1234");
-		t2.strictSame(sendTo.of(lib.HostPairingApproveRequest), [new lib.HostPairingApproveRequest("abcd1234")]);
+		await run("host approve abc234");
+		t2.strictSame(sendTo.of(lib.HostPairingApproveRequest), [new lib.HostPairingApproveRequest("abc234")]);
 		t2.strictSame(printed(), ["Approved host gamma with id 30"]);
 	});
 	t1.test("leaves out the name if the request is not in the list", async t2 => {
 		const { run, sendTo, printed } = await setupCluster(t2);
 		sendTo.reply(lib.HostPairingListRequest, []);
 		sendTo.reply(lib.HostPairingApproveRequest, 30);
-		await run("host approve abcd1234");
+		await run("host approve abc234");
 		t2.strictSame(printed(), ["Approved host with id 30"]);
 	});
 	t1.test("gives the host the name passed", async t2 => {
 		const { run, sendTo, sent, printed } = await setupCluster(t2, { format: "json" });
 		sendTo.reply(lib.HostPairingApproveRequest, 30);
-		await run("host approve ABCD-1234 --name delta");
-		t2.strictSame(sent().map(([, message]) => message), [new lib.HostPairingApproveRequest("ABCD-1234", "delta")]);
+		await run("host approve ABC-234 --name delta");
+		t2.strictSame(sent().map(([, message]) => message), [new lib.HostPairingApproveRequest("ABC-234", "delta")]);
 		t2.strictSame(printed(), ['{"id":30,"name":"delta"}']);
 	});
 });

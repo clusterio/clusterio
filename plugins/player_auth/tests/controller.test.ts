@@ -6,25 +6,10 @@ import type { Controller } from "@clusterio/controller";
 import {
 	addHost, addInstance, postJson, serveController, testAuthSecret, setupControllerPlugin,
 } from "@clusterio/controller/testing";
-import { mockClock } from "@clusterio/lib/testing";
-import controllerEntrypoint, { _generateCode } from "../dist/node/controller.js";
+import { interceptCalls, mockClock } from "@clusterio/lib/testing";
+import controllerEntrypoint from "../dist/node/controller.js";
 import { plugin } from "../dist/node/index.js";
 import { FetchPlayerCodeRequest, SetVerifyCodeRequest } from "../dist/node/messages.js";
-
-const letters = "abcdefghkmnpqrstuvwxyzABCDEFGHJKLMNPRSTUVWXY3456789";
-
-/** Replace crypto.randomBytes with one returning the given bytes or error */
-function mockRandomBytes(t1: Test, result: Buffer | Error) {
-	t1.intercept(crypto, "randomBytes", {
-		value: (size: number, callback: (err: Error | null, buf?: Buffer) => void) => {
-			if (result instanceof Error) {
-				callback(result);
-			} else {
-				callback(null, result.subarray(0, size));
-			}
-		},
-	});
-}
 
 /** Controller with the plugin loaded and its app listening on a random port */
 async function setup(t1: Test) {
@@ -77,21 +62,6 @@ async function rejection(promise: Promise<unknown>) {
 }
 
 t.test("controller.ts", async t1 => {
-	t1.test("_generateCode()", async t2 => {
-		t2.test("returns a code of the given length", async t3 => {
-			t3.equal((await _generateCode(20)).length, 20);
-			t3.equal(await _generateCode(0), "");
-		});
-
-		t2.test("maps each random byte to a letter that is easy to read", async t3 => {
-			mockRandomBytes(t3, Buffer.from(Array.from({ length: 256 }, (_, i) => i)));
-			const code = await _generateCode(256);
-			t3.equal(code.slice(0, letters.length), letters);
-			t3.equal(code[letters.length], "a", "wraps around");
-			t3.notMatch(code, /[ji1lI0oOQ2Z]/);
-		});
-	});
-
 	t1.test("cleanup interval", async t2 => {
 		t2.test("runs every minute without keeping the process alive", async t3 => {
 			const { clock } = await setup(t3);
@@ -246,7 +216,7 @@ t.test("controller.ts", async t1 => {
 		t2.test("responds with 500 when the verify code cannot be made", async t3 => {
 			const { playerCodeFor, post } = await setup(t3);
 			const { playerCode } = await playerCodeFor("Alice");
-			mockRandomBytes(t3, new Error("no entropy"));
+			interceptCalls(t3, crypto, "randomInt").error = new Error("no entropy");
 			t3.equal((await post("player_code", { player_code: playerCode })).status, 500);
 		});
 	});
@@ -354,7 +324,8 @@ t.test("controller.ts", async t1 => {
 			const { config, playerCodeFor } = await setup(t3);
 			config.set("player_auth.code_length", 12);
 			const response = await playerCodeFor("Alice") as any;
-			t3.equal(response.playerCode.length, 12);
+			// Without letters and digits that are easy to mix up
+			t3.match(response.playerCode, /^[a-hkm-zA-HJ-NPR-Y3-9]{12}$/);
 			t3.equal(response.controllerUrl, "https://controller.example/");
 		});
 

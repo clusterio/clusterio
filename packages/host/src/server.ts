@@ -5,12 +5,12 @@ import child_process from "child_process";
 import dgram from "dgram";
 import path from "path";
 import events from "events";
-import util from "util";
-import crypto from "crypto";
 import { Rcon } from "rcon-client";
 
 import * as lib from "@clusterio/lib";
 import { factorioArch, findVersion } from "./factorio_install.js";
+
+const passwordCharacters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
 /**
  * Give a random dynamic port
@@ -26,43 +26,6 @@ function randomDynamicPort() {
 	const end = 65535 + 1;
 
 	return Math.floor(Math.random() * (end - start) + start);
-}
-
-/**
- * Generate a secure random password of the given length
- *
- * Uses crypto.randomBytes to generate a secure alphanumeric password of
- * the given length.
- *
- * @param length - the length of the password to generate.
- * @return password of the given length
- * @internal
- */
-async function generatePassword(length: number) {
-	function validChar(byte: number) {
-		const ranges = ["az", "AZ", "09"];
-		return ranges.some(range => (
-			range.codePointAt(0)! <= byte && byte <= range.codePointAt(1)!
-		));
-	}
-	let randomBytesAsync = util.promisify(crypto.randomBytes);
-
-	let password = "";
-	while (true) {
-		let bytes = await randomBytesAsync((length - password.length) * 3);
-		for (let byte of bytes) {
-
-			// Crop to ASCII values only
-			byte = byte & 0x7f;
-
-			if (validChar(byte)) {
-				password += String.fromCharCode(byte);
-				if (password.length === length) {
-					return password;
-				}
-			}
-		}
-	}
 }
 
 function unescapeChannel(channel: Buffer) {
@@ -907,7 +870,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 */
 	static async fromOptions(factorioDir: string, writeDir: string, options: FactorioServerOptions) {
 		const [dataDir, version] = await findVersion(factorioDir, options.version || "latest");
-		const rconPassword = options.rconPassword ?? await generatePassword(10);
+		const rconPassword = options.rconPassword ?? lib.randomString(10, passwordCharacters);
 		return new this(factorioDir, writeDir, dataDir, version, { ...options, rconPassword });
 	}
 
@@ -1571,5 +1534,4 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 
 // For testing only
 export const _randomDynamicPort = randomDynamicPort;
-export const _generatePassword = generatePassword;
 export const _parseOutput = parseOutput;
