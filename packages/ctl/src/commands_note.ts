@@ -2,6 +2,10 @@ import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { print } from "./command_ops.js";
 
+const typePositional = {
+	describe: "Resource type, one of host, instance, user, role, mod_pack, mod, save", type: "string",
+} as const;
+
 export const noteCommands = new lib.CommandTree({
 	name: "note", description: "Notes attached to hosts, instances, users and other resources",
 });
@@ -27,9 +31,7 @@ noteCommands.add(new lib.Command({
 
 noteCommands.add(new lib.Command({
 	definition: ["get <type> <id>", "Show the note of a resource", (yargs) => {
-		yargs.positional("type", {
-			describe: "Resource type, one of host, instance, user, role, mod_pack, mod, save", type: "string",
-		});
+		yargs.positional("type", typePositional);
 		yargs.positional("id", { describe: "Id of the resource", type: "string" });
 	}],
 	handler: async function(args: { type: string, id: string }, ctl: Ctl) {
@@ -44,9 +46,7 @@ noteCommands.add(new lib.Command({
 
 noteCommands.add(new lib.Command({
 	definition: ["set <type> <id> <content>", "Set the note of a resource", (yargs) => {
-		yargs.positional("type", {
-			describe: "Resource type, one of host, instance, user, role, mod_pack, mod, save", type: "string",
-		});
+		yargs.positional("type", typePositional);
 		yargs.positional("id", { describe: "Id of the resource", type: "string" });
 		yargs.positional("content", { describe: "Text of the note", type: "string" });
 	}],
@@ -57,9 +57,7 @@ noteCommands.add(new lib.Command({
 
 noteCommands.add(new lib.Command({
 	definition: ["delete <type> <id>", "Remove the note of a resource", (yargs) => {
-		yargs.positional("type", {
-			describe: "Resource type, one of host, instance, user, role, mod_pack, mod, save", type: "string",
-		});
+		yargs.positional("type", typePositional);
 		yargs.positional("id", { describe: "Id of the resource", type: "string" });
 	}],
 	handler: async function(args: { type: string, id: string }, ctl: Ctl) {

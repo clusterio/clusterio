@@ -131,6 +131,43 @@ export async function editConfig(
 	}
 }
 
+/** Value given to a config command, read from stdin if asked to */
+export async function readValue(args: { value?: string, stdin?: boolean }) {
+	return args.stdin ? (await lib.readStream(process.stdin)).toString().replace(/\r?\n$/, "") : args.value;
+}
+
+/** Value given to a set-prop command, parsed as JSON where it looks like it */
+export async function readPropValue(args: { value?: string, stdin?: boolean }) {
+	const value = await readValue(args);
+	if (value === undefined) {
+		return undefined;
+	}
+	try {
+		return JSON.parse(value);
+	} catch (err: any) {
+		// If this is from stdin or looks like an array, object or string
+		// literal throw the parse error, otherwise assume this is a string.
+		// The resoning behind this is that correctly quoting the string
+		// with the all the layers of quote removal at play is difficult.
+		// See the following table for how to pass "That's a \" quote" in
+		// different environments:
+		// ----------------------- WARNING -------------------------------
+		// This table is most likely invalid due a change in yargs parsing
+		// ---------------------------------------------------------------
+		// cmd              : """""That's a \\"" quote"""""
+		// cmd + npx        : """""""""""That's a \\\\"""" quote"""""""""""
+		// PowerShell       : '"""""That''s a \\"" quote"""""'
+		// PowerShell + npx : '"""""""""""That''s a \\\\"""" quote"""""""""""'
+		// bash             : '""That'\''s a \" quote""'
+		// bash + npx       : '""That'\''s a \" quote""'
+		// bash + npx -s sh : "'\"\"That'\\''s a \\\" quote\"\"'"
+		if (args.stdin || /^(\[.*]|{.*}|".*")$/.test(value)) {
+			throw new lib.CommandError(`In parsing value '${value}': ${err.message}`);
+		}
+		return value;
+	}
+}
+
 /** Print config fields as `name value` lines, or as an object in json mode */
 export function printConfig(ctl: Ctl, config: lib.ConfigSchema, note = (name: string) => "") {
 	ctl.output.result(config, () => {

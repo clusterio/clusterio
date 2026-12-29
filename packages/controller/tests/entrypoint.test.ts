@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import util from "node:util";
 import { fileURLToPath } from "node:url";
+import jwt from "jsonwebtoken";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import * as ControllerModule from "../dist/node/src/Controller.js";
@@ -154,10 +155,6 @@ async function samples(gauge: lib.Gauge) {
 	throw new Error("collector yielded nothing");
 }
 
-function tokenPayload(token: string) {
-	return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
-}
-
 t.test("bootstrap()", async t1 => {
 	t1.test("logging and setup", async t2 => {
 		t2.test("logs to daily files under --log-directory and nothing to the console with level none", async t3 => {
@@ -278,7 +275,7 @@ t.test("bootstrap()", async t1 => {
 			const log = t3.capture(console, "log");
 			await ctx.run("bootstrap", "generate-user-token", "Alice");
 			t3.equal(log.calls.length, 1);
-			t3.match(tokenPayload(log.calls[0].args[0]), { aud: "user", user: "alice" });
+			t3.match(jwt.decode(log.calls[0].args[0]), { aud: "user", user: "alice" });
 		});
 		t2.test("refuses a user that does not exist", async t3 => {
 			const ctx = await setup(t3);
@@ -300,7 +297,7 @@ t.test("bootstrap()", async t1 => {
 			await ctx.run("bootstrap", "create-ctl-config", "Alice", "--output", output);
 			const ctlConfig = await readJson(output);
 			t3.equal(ctlConfig["ctl.controller_url"], "https://example.invalid/");
-			t3.match(tokenPayload(ctlConfig["ctl.controller_token"]), { aud: "user", user: "alice" });
+			t3.match(jwt.decode(ctlConfig["ctl.controller_token"]), { aud: "user", user: "alice" });
 			if (process.platform !== "win32") {
 				t3.equal((await fs.stat(output)).mode & 0o777, 0o600);
 			}
@@ -315,7 +312,7 @@ t.test("bootstrap()", async t1 => {
 			t3.equal(log.calls.length, 1);
 			const ctlConfig = JSON.parse(log.calls[0].args[0]);
 			t3.equal(ctlConfig["ctl.controller_url"], "http://localhost:1234/");
-			t3.match(tokenPayload(ctlConfig["ctl.controller_token"]), { user: "alice" });
+			t3.match(jwt.decode(ctlConfig["ctl.controller_token"]), { user: "alice" });
 		});
 		t2.test("refuses a user that does not exist", async t3 => {
 			const ctx = await setup(t3);

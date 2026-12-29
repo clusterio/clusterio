@@ -207,6 +207,25 @@ export default class UserManager {
 		}
 	}
 
+	/** Event replacing the adminlist, banlist and whitelist of a host with those of the controller */
+	syncUserListsEvent() {
+		const adminlist = new Set<string>();
+		const banlist = new Map<string, string>();
+		const whitelist = new Set<string>();
+		for (const user of this.records.values()) {
+			if (user.isAdmin) {
+				adminlist.add(user.id);
+			}
+			if (user.isBanned) {
+				banlist.set(user.id, user.banReason);
+			}
+			if (user.isWhitelisted) {
+				whitelist.add(user.id);
+			}
+		}
+		return new lib.SyncUserListsEvent(adminlist, banlist, whitelist);
+	}
+
 	/** Clear all player stats for specific instance */
 	clearStatsOfInstance(instanceId: number) {
 		for (const user of this.values()) {

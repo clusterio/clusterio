@@ -1,14 +1,13 @@
 import type { Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { addr, interceptSendTo, JsonVirtualConnector, nullLogger } from "@clusterio/lib/testing";
-// Load Controller first, ControlConnection loaded first hits an import cycle through BaseConnection
-import "../src/Controller.js";
+// Loads Controller first, ControlConnection loaded first hits an import cycle through BaseConnection
+import { addHost, addUser } from "./controller.js";
 import type Controller from "../src/Controller.js";
 import ControlConnection from "../src/ControlConnection.js";
 import HostConnection from "../src/HostConnection.js";
 import type User from "../src/User.js";
 import type WsServerConnector from "../src/WsServerConnector.js";
-import { addHost, addUser } from "./controller.js";
 
 export type HostConnectionOptions = {
 	/** Names of the plugins the host has loaded, at version 1.0.0 */

@@ -4,7 +4,7 @@ import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { errorToJson, parseExchangeString, print } from "./command_ops.js";
 import { uploadFile } from "./controller_api.js";
-import { editConfig, printConfig } from "./config_ops.js";
+import { editConfig, printConfig, readPropValue, readValue } from "./config_ops.js";
 
 export const instanceCommands = new lib.CommandTree({
 	name: "instance", alias: ["i"], description: "Instance management",
@@ -113,12 +113,8 @@ instanceConfigCommands.add(new lib.Command({
 		ctl: Ctl,
 	) {
 		let instanceId = await lib.resolveInstance(ctl, args.instance);
-		if (args.stdin) {
-			args.value = (await lib.readStream(process.stdin)).toString().replace(/\r?\n$/, "");
-		} else if (args.value === undefined) {
-			args.value = "";
-		}
-		await ctl.send(new lib.InstanceConfigSetFieldRequest(instanceId, args.field, args.value));
+		const value = await readValue(args) ?? "";
+		await ctl.send(new lib.InstanceConfigSetFieldRequest(instanceId, args.field, value));
 	},
 }));
 
@@ -137,36 +133,7 @@ instanceConfigCommands.add(new lib.Command({
 		ctl: Ctl
 	) {
 		let instanceId = await lib.resolveInstance(ctl, args.instance);
-		if (args.stdin) {
-			args.value = (await lib.readStream(process.stdin)).toString().replace(/\r?\n$/, "");
-		}
-		let value;
-		try {
-			if (args.value !== undefined) {
-				value = JSON.parse(args.value);
-			}
-		} catch (err: any) {
-			// If this is from stdin or looks like an array, object or string
-			// literal throw the parse error, otherwise assume this is a string.
-			// The resoning behind this is that correctly quoting the string
-			// with the all the layers of quote removal at play is difficult.
-			// See the following table for how to pass "That's a \" quote" in
-			// different environments:
-			// ----------------------- WARNING -------------------------------
-			// This table is most likely invalid due a change in yargs parsing
-			// ---------------------------------------------------------------
-			// cmd              : """""That's a \\"" quote"""""
-			// cmd + npx        : """""""""""That's a \\\\"""" quote"""""""""""
-			// PowerShell       : '"""""That''s a \\"" quote"""""'
-			// PowerShell + npx : '"""""""""""That''s a \\\\"""" quote"""""""""""'
-			// bash             : '""That'\''s a \" quote""'
-			// bash + npx       : '""That'\''s a \" quote""'
-			// bash + npx -s sh : "'\"\"That'\\''s a \\\" quote\"\"'"
-			if (args.stdin || /^(\[.*]|{.*}|".*")$/.test(args.value!)) {
-				throw new lib.CommandError(`In parsing value '${args.value}': ${err.message}`);
-			}
-			value = args.value;
-		}
+		const value = await readPropValue(args);
 		await ctl.send(new lib.InstanceConfigSetPropRequest(instanceId, args.field, args.prop, value));
 	},
 }));
@@ -478,6 +445,43 @@ instanceCommands.add(new lib.Command({
 	},
 }));
 
+/** Send a request to each instance and print how it went, one failing does not stop the others */
+async function runOnInstances(
+	ctl: Ctl,
+	instances: lib.InstanceDetails[],
+	request: lib.Request<any, void>,
+	words: { run: string, running: string, ran: string, all: string },
+) {
+	if (instances.length === 0) {
+		ctl.output.result([], () => print(`No instances to ${words.run}.`));
+		return;
+	}
+
+	const human = ctl.output.human;
+	if (human) {
+		print(`${words.running} ${instances.length} instance(s):`);
+		for (const instance of instances) {
+			print(`  - ${instance.name} (ID: ${instance.id})`);
+		}
+	}
+
+	const results = await Promise.all(instances.map(async ({ id, name }) => {
+		try {
+			await ctl.sendTo({ instanceId: id }, request);
+			if (human) {
+				print(`✓ ${words.ran} ${name}`);
+			}
+			return { id, name };
+		} catch (error) {
+			if (human) {
+				print(`✗ Failed to ${words.run} ${name}: ${error}`);
+			}
+			return { id, name, error: errorToJson(error) };
+		}
+	}));
+	ctl.output.result(results, () => print(`${words.all} operation completed.`));
+}
+
 instanceCommands.add(new lib.Command({
 	definition: ["start-all", "Start all stopped instances (respects exclude_from_start_all setting)", (yargs) => {
 		yargs.options({
@@ -508,35 +512,9 @@ instanceCommands.add(new lib.Command({
 			return true;
 		});
 
-		if (instancesToStart.length === 0) {
-			ctl.output.result([], () => print("No instances to start."));
-			return;
-		}
-
-		const human = ctl.output.human;
-		if (human) {
-			print(`Starting ${instancesToStart.length} instance(s):`);
-			for (const instance of instancesToStart) {
-				print(`  - ${instance.name} (ID: ${instance.id})`);
-			}
-		}
-
-		// Start all filtered instances
-		const results = await Promise.all(instancesToStart.map(async (instance: lib.InstanceDetails) => {
-			try {
-				await ctl.sendTo({ instanceId: instance.id }, new lib.InstanceStartRequest());
-				if (human) {
-					print(`✓ Started ${instance.name}`);
-				}
-				return { id: instance.id, name: instance.name };
-			} catch (error) {
-				if (human) {
-					print(`✗ Failed to start ${instance.name}: ${error}`);
-				}
-				return { id: instance.id, name: instance.name, error: errorToJson(error) };
-			}
-		}));
-		ctl.output.result(results, () => print("Start all operation completed."));
+		await runOnInstances(ctl, instancesToStart, new lib.InstanceStartRequest(), {
+			run: "start", running: "Starting", ran: "Started", all: "Start all",
+		});
 	},
 }));
 
@@ -595,35 +573,9 @@ instanceCommands.add(new lib.Command({
 		const instancesToStop = instances
 			.filter((instance: lib.InstanceDetails) => ["starting", "running"].includes(instance.status));
 
-		if (instancesToStop.length === 0) {
-			ctl.output.result([], () => print("No instances to stop."));
-			return;
-		}
-
-		const human = ctl.output.human;
-		if (human) {
-			print(`Stopping ${instancesToStop.length} instance(s):`);
-			for (const instance of instancesToStop) {
-				print(`  - ${instance.name} (ID: ${instance.id})`);
-			}
-		}
-
-		// Stop all filtered instances
-		const results = await Promise.all(instancesToStop.map(async (instance: lib.InstanceDetails) => {
-			try {
-				await ctl.sendTo({ instanceId: instance.id }, new lib.InstanceStopRequest());
-				if (human) {
-					print(`✓ Stopped ${instance.name}`);
-				}
-				return { id: instance.id, name: instance.name };
-			} catch (error) {
-				if (human) {
-					print(`✗ Failed to stop ${instance.name}: ${error}`);
-				}
-				return { id: instance.id, name: instance.name, error: errorToJson(error) };
-			}
-		}));
-		ctl.output.result(results, () => print("Stop all operation completed."));
+		await runOnInstances(ctl, instancesToStop, new lib.InstanceStopRequest(), {
+			run: "stop", running: "Stopping", ran: "Stopped", all: "Stop all",
+		});
 	},
 }));
 
