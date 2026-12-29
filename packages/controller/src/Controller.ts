@@ -53,6 +53,14 @@ function escapeHtml(text: string) {
 	return text.replace(/[&<>"']/g, char => htmlEscapes[char]);
 }
 
+/** Values a subscriber has not seen yet, empty when unsubscribing */
+function changedSince<T extends { updatedAtMs: number }>(request: lib.SubscriptionRequest, values: Iterable<T>) {
+	if (request.action === "unsubscribe") {
+		return [];
+	}
+	return [...values].filter(value => value.updatedAtMs > request.lastRequestTimeMs);
+}
+
 type ControllerDebugEvents = {
 	"message": [ { direction: "in" | "out", content: string } ],
 };
@@ -1139,12 +1147,7 @@ export default class Controller {
 	}
 
 	async handleSystemInfoSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
-		const systems = [...this.systems.values()].filter(
-			metric => metric.updatedAtMs > request.lastRequestTimeMs,
-		);
+		const systems = changedSince(request, this.systems.values());
 		return systems.length ? new lib.SystemInfoUpdateEvent(systems) : null;
 	}
 
@@ -1158,22 +1161,12 @@ export default class Controller {
 	}
 
 	async handleHostPairingSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
-		const requests = [...this.hostPairing.records.values()].filter(
-			pairing => pairing.updatedAtMs > request.lastRequestTimeMs,
-		);
+		const requests = changedSince(request, this.hostPairing.records.values());
 		return requests.length ? new lib.HostPairingUpdatesEvent(requests) : null;
 	}
 
 	async handleHostSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
-		const hosts = [...this.hosts.values()].filter(
-			host => host.updatedAtMs > request.lastRequestTimeMs,
-		).map(host => host.toHostDetails());
+		const hosts = changedSince(request, this.hosts.values()).map(host => host.toHostDetails());
 		return hosts.length ? new lib.HostUpdatesEvent(hosts) : null;
 	}
 
@@ -1218,12 +1211,7 @@ export default class Controller {
 	}
 
 	async handleInstanceDetailsSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
-		const instances = [...this.instances.values()].filter(
-			instance => instance.updatedAtMs > request.lastRequestTimeMs,
-		).map(instance => instance.toInstanceDetails());
+		const instances = changedSince(request, this.instances.values()).map(instance => instance.toInstanceDetails());
 		return instances.length ? new lib.InstanceDetailsUpdatesEvent(instances) : null;
 	}
 
@@ -1232,12 +1220,7 @@ export default class Controller {
 	}
 
 	async handleInstanceSaveDetailsSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
-		const saves = [...this.saves.values()].filter(
-			save => save.updatedAtMs > request.lastRequestTimeMs
-		);
+		const saves = changedSince(request, this.saves.values());
 		return saves.length ? new lib.InstanceSaveDetailsUpdatesEvent(saves) : null;
 	}
 
@@ -1509,12 +1492,7 @@ export default class Controller {
 	}
 
 	async handleModPackSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
-		const modPacks = [...this.modPacks.values()].filter(
-			modPack => modPack.updatedAtMs > request.lastRequestTimeMs,
-		);
+		const modPacks = changedSince(request, this.modPacks.values());
 		return modPacks.length ? new lib.ModPackUpdatesEvent(modPacks) : null;
 	}
 
@@ -1525,12 +1503,7 @@ export default class Controller {
 	}
 
 	async handleModSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
-		const mods = [...this.modStore.files.values()].filter(
-			mod => mod.updatedAtMs > request.lastRequestTimeMs,
-		);
+		const mods = changedSince(request, this.modStore.files.values());
 		return mods.length ? new lib.ModUpdatesEvent(mods) : null;
 	}
 
@@ -1539,12 +1512,7 @@ export default class Controller {
 	}
 
 	async handleUserSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
-		const users = [...this.users.records.values()].filter(
-			user => user.updatedAtMs > request.lastRequestTimeMs,
-		);
+		const users = changedSince(request, this.users.records.values());
 		return users.length ? new lib.UserUpdatesEvent(users) : null;
 	}
 
@@ -1589,12 +1557,7 @@ export default class Controller {
 	}
 
 	async handleRoleSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
-		const roles = [...this.roles.values()].filter(
-			role => role.updatedAtMs > request.lastRequestTimeMs,
-		);
+		const roles = changedSince(request, this.roles.values());
 		return roles.length ? new lib.RoleUpdatesEvent(roles) : null;
 	}
 
@@ -1603,13 +1566,9 @@ export default class Controller {
 	}
 
 	async handleNoteSubscription(request: lib.SubscriptionRequest) {
-		if (request.action === "unsubscribe") {
-			return null;
-		}
 		// Deleted notes are kept as tombstones so resubscribing clients learn of the deletion
-		const notes = [...this.notes.values()].filter(
-			note => note.updatedAtMs > request.lastRequestTimeMs && (request.lastRequestTimeMs > 0 || !note.isDeleted),
-		);
+		const notes = changedSince(request, this.notes.values())
+			.filter(note => request.lastRequestTimeMs > 0 || !note.isDeleted);
 		return notes.length ? new lib.NoteUpdatesEvent(notes) : null;
 	}
 
@@ -1656,10 +1615,8 @@ export default class Controller {
 		const toLoad: lib.PluginNodeEnvInfo[] = [];
 		for (let pluginInfo of this.pluginInfos) {
 			try {
-				const manifestPath = path.posix.join(pluginInfo.requirePath, "dist", "web", "manifest.json");
-				const resolvedUrl = import.meta.resolve(manifestPath);
-				const resolvedPath = resolvedUrl.startsWith("file://") ? fileURLToPath(resolvedUrl) : resolvedUrl;
-				pluginInfo.manifest = await Controller.loadJsonObject(resolvedPath, true);
+				const manifestPath = path.join(path.dirname(pluginInfo.packagePath), "dist", "web", "manifest.json");
+				pluginInfo.manifest = await Controller.loadJsonObject(manifestPath, true);
 			} catch (err) {
 				if (lib.pluginNeedsWebBuild(pluginInfo)) {
 					const stack = (err as Error).stack ?? (err as Error).message;
@@ -1886,97 +1843,69 @@ export default class Controller {
 		throw Error(`Unknown type ${requestOrEvent.constructor.type}.`);
 	}
 
-	sendRequest(request: any, dst: lib.Address) {
-		let connection;
+	/** Connection to the host an instance is assigned to */
+	private _hostConnectionOf(instanceId: number): HostConnection {
+		const hostId = this.instances.getForRequest(instanceId).config.get("instance.assigned_host");
+		if (hostId === null) {
+			throw new lib.ConflictError("Instance is not assigned to a host");
+		}
+		const connection = this.wsServer.hostConnections.get(hostId);
+		if (!connection) {
+			throw new lib.UnavailableError("Host containing instance is not connected");
+		}
+		return connection;
+	}
+
+	/** Connection messages to a single destination are sent on */
+	private _connectionTo(dst: lib.Address): ControlConnection | HostConnection {
 		if (dst.type === lib.Address.controller) {
 			throw new Error(`Message would return back to sender ${dst}.`);
-
-		} else if (dst.type === lib.Address.control) {
-			connection = this.wsServer.controlConnections.get(dst.id);
+		}
+		if (dst.type === lib.Address.control) {
+			const connection = this.wsServer.controlConnections.get(dst.id);
 			if (!connection) {
 				throw new lib.NotFoundError("Target control connection does not exist.");
 			}
-
-		} else if (dst.type === lib.Address.instance) {
-			const instance = this.instances.getForRequest(dst.id);
-			let hostId = instance.config.get("instance.assigned_host");
-			if (hostId === null) {
-				throw new lib.ConflictError("Instance is not assigned to a host");
-			}
-			connection = this.wsServer.hostConnections.get(hostId);
-			if (!connection) {
-				throw new lib.UnavailableError("Host containing instance is not connected");
-			}
-
-		} else if (dst.type === lib.Address.host) {
-			connection = this.wsServer.hostConnections.get(dst.id);
+			return connection;
+		}
+		if (dst.type === lib.Address.instance) {
+			return this._hostConnectionOf(dst.id);
+		}
+		if (dst.type === lib.Address.host) {
+			const connection = this.wsServer.hostConnections.get(dst.id);
 			if (!connection) {
 				throw new lib.UnavailableError("Host is not connected");
 			}
-
-		} else {
-			throw new Error(`Unknown address type ${dst.type}`);
+			return connection;
 		}
+		throw new Error(`Unknown address type ${dst.type}`);
+	}
 
-		return connection.sendRequest(request, dst);
+	sendRequest(request: any, dst: lib.Address) {
+		return this._connectionTo(dst).sendRequest(request, dst);
 	}
 
 	sendEvent<T>(event: lib.Event<T>, dst: lib.Address) {
-		let connection;
-		if (dst.type === lib.Address.controller) {
-			throw new Error(`Message would return back to sender ${dst}.`);
+		if (dst.type !== lib.Address.broadcast) {
+			this._connectionTo(dst).sendEvent(event, dst);
 
-		} else if (dst.type === lib.Address.control) {
-			connection = this.wsServer.controlConnections.get(dst.id);
-			if (!connection) {
-				throw new Error("Target control connection does not exist.");
+		} else if (dst.id === lib.Address.control) {
+			for (let controlConnection of this.wsServer.controlConnections.values()) {
+				controlConnection.sendEvent(event, dst);
 			}
 
-		} else if (dst.type === lib.Address.instance) {
-			const instance = this.instances.get(dst.id);
-			if (!instance) {
-				throw new Error(`Instance with ID ${dst.id} does not exist`);
-			}
-			let hostId = instance.config.get("instance.assigned_host");
-			if (hostId === null) {
-				throw new Error("Instance is not assigned to a host");
-			}
-			connection = this.wsServer.hostConnections.get(hostId);
-			if (!connection) {
-				throw new Error("Host containing instance is not connected");
-			}
-
-		} else if (dst.type === lib.Address.host) {
-			connection = this.wsServer.hostConnections.get(dst.id);
-			if (!connection) {
-				throw new Error("Host is not connected");
-			}
-
-		} else if (dst.type === lib.Address.broadcast) {
-			if (dst.id === lib.Address.control) {
-				for (let controlConnection of this.wsServer.controlConnections.values()) {
-					controlConnection.sendEvent(event, dst);
+		} else if (dst.id === lib.Address.instance || dst.id === lib.Address.host) {
+			const plugin = event.constructor.plugin;
+			for (let hostConnection of this.wsServer.hostConnections.values()) {
+				if (plugin && !hostConnection.plugins.has(plugin)) {
+					continue;
 				}
-
-			} else if (dst.id === lib.Address.instance || dst.id === lib.Address.host) {
-				const plugin = event.constructor.plugin;
-				for (let hostConnection of this.wsServer.hostConnections.values()) {
-					if (plugin && !hostConnection.plugins.has(plugin)) {
-						continue;
-					}
-					hostConnection.sendEvent(event, dst);
-				}
-
-			} else {
-				throw new Error(`Unexpected broadcast target ${dst.id}`);
+				hostConnection.sendEvent(event, dst);
 			}
-			return;
 
 		} else {
-			throw new Error(`Unknown address type ${dst.type}`);
+			throw new Error(`Unexpected broadcast target ${dst.id}`);
 		}
-
-		connection.sendEvent(event, dst);
 	}
 
 	async sendToHostByInstanceId<Req extends InstanceId, Res>(request: Req & lib.Request<Req, Res>): Promise<Res>;
@@ -1992,16 +1921,7 @@ export default class Controller {
 	}
 
 	async sendRequestToHostByInstanceId<Req extends InstanceId, Res>(request: Req & lib.Request<Req, Res>) {
-		let instance = this.instances.getForRequest(request.instanceId);
-		let hostId = instance.config.get("instance.assigned_host");
-		if (hostId === null) {
-			throw new lib.ConflictError("Instance is not assigned to a host");
-		}
-		let connection = this.wsServer.hostConnections.get(hostId);
-		if (!connection) {
-			throw new lib.UnavailableError("Host containing instance is not connected");
-		}
-		return await connection.send(request);
+		return await this._hostConnectionOf(request.instanceId).send(request);
 	}
 
 	sendEventToHostByInstanceId<T extends { instanceId: number }>(event: T & lib.Event<T>) {
