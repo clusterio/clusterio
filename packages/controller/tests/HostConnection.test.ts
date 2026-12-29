@@ -1,10 +1,10 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 // The testing helpers load Controller first, HostConnection first hits an import cycle through BaseConnection
-import { addHost, addInstance, connectHost, setupController } from "@clusterio/controller/testing";
+import { addHost, addInstance, addUser, connectHost, setupController } from "@clusterio/controller/testing";
 import HostConnection from "../dist/node/src/HostConnection.js";
 import HostRecord from "../dist/node/src/HostRecord.js";
-import { addr, interceptCalls, mockClock, recordingLogger, settle } from "@clusterio/lib/testing";
+import { addr, interceptCalls, mockClock, settle } from "@clusterio/lib/testing";
 
 type Options = {
 	plugins?: Record<string, string>,
@@ -17,10 +17,8 @@ type Options = {
  * for the host which records the assign, unassign and user list messages.
  */
 function setup(t1: Test, options: Options = {}) {
-	const log = recordingLogger();
 	const logged: any[] = [];
-	const { controller } = setupController(t1, {
-		logger: log.logger,
+	const { controller, log } = setupController(t1, {
 		clusterLogger: { log: (entry: any) => { logged.push(entry); } },
 		plugins: options.pluginInfos as lib.PluginNodeEnvInfo[],
 		config: options.config,
@@ -337,14 +335,10 @@ t.test("HostConnection", async t1 => {
 			const { controller, connection, received } = setup(t3);
 			addInstance(controller, 1, { hostId: 10, status: "running" });
 			addInstance(controller, 2, { hostId: 20, status: "running" });
-			const admin = controller.users.createUser("admin");
-			admin.isAdmin = true;
-			const banned = controller.users.createUser("banned");
-			banned.isBanned = true;
-			banned.banReason = "griefing";
-			const whitelisted = controller.users.createUser("whitelisted");
-			whitelisted.isWhitelisted = true;
-			controller.users.createUser("plain");
+			addUser(controller, "admin", undefined, { isAdmin: true });
+			addUser(controller, "banned", undefined, { isBanned: true, banReason: "griefing" });
+			addUser(controller, "whitelisted", undefined, { isWhitelisted: true });
+			addUser(controller, "plain");
 			await connection.handleInstancesUpdateRequest(new lib.InstancesUpdateRequest([]));
 			await settle();
 			t3.equal(received.length, 2);

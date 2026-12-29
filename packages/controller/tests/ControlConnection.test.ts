@@ -5,8 +5,8 @@ import {
 	addHost, addHostConnection, addInstance, addMods, addUser, connectControl, setupController,
 } from "@clusterio/controller/testing";
 import {
-	addr, inTestdir, interceptCalls, interceptSendTo, jsonResponse, lockContents, mockClock, mockFetch, modInfo,
-	recordingLogger, settle, waitFor,
+	addr, captureEvents, inTestdir, interceptCalls, interceptSendTo, jsonResponse, lockContents, mockClock, mockFetch,
+	modInfo, settle, waitFor,
 } from "@clusterio/lib/testing";
 
 const v1 = "1.0.0" as lib.SourceVersion;
@@ -21,13 +21,12 @@ function setup(
 		permissions?: string[], config?: Record<string, unknown>, dir?: string,
 	} = {},
 ) {
-	const log = recordingLogger();
 	const transports = new Set<unknown>();
 	const clusterLogger = {
 		add(transport: unknown) { transports.add(transport); },
 		remove(transport: unknown) { transports.delete(transport); },
 	};
-	const { controller } = setupController(t1, { logger: log.logger, clusterLogger, config, dir });
+	const { controller, log } = setupController(t1, { clusterLogger, config, dir });
 	const user = addUser(controller, "Tester", permissions);
 	const { connection, connector, peer, received } = connectControl(controller, 1, user);
 	return {
@@ -1515,8 +1514,7 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleRoleGrantDefaultPermissionsRequest()", async t2 => {
 		t2.test("grants the default permissions", async t3 => {
 			const { controller, connection } = setup(t3, { permissions: [] });
-			const updates: lib.Role[][] = [];
-			controller.roles.on("update", roles => { updates.push(roles); });
+			const updates = captureEvents(controller.roles, "update");
 			await connection.handleRoleGrantDefaultPermissionsRequest(new lib.RoleGrantDefaultPermissionsRequest(1));
 			const expected = [...lib.permissions.values()].filter(p => p.grantByDefault).map(p => p.name);
 			t3.ok(expected.length > 0);
@@ -1894,8 +1892,7 @@ t.test("ControlConnection", async t1 => {
 			addUser(controller, "All", undefined, {
 				isAdmin: true, isBanned: true, banReason: "old", isWhitelisted: true,
 			});
-			const updates: unknown[][] = [];
-			controller.users.records.on("update", (changed: unknown[]) => { updates.push(changed); });
+			const updates = captureEvents(controller.users.records, "update");
 			await bulkImport(connection, "users", [
 				{ username: "All", is_admin: true, is_banned: true, ban_reason: "new", is_whitelisted: true },
 			]);
