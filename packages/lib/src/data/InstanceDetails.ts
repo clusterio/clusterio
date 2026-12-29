@@ -57,10 +57,7 @@ export default class InstanceDetails {
 		"id": Type.Integer(),
 		"assignedHost": Type.Optional(Type.Integer()),
 		"gamePort": Type.Optional(Type.Integer()),
-		"status": StringEnum([
-			"unknown", "unassigned", "stopped", "starting", "running", "stopping",
-			"creating_save", "exporting_data", "deleted",
-		]),
+		"status": InstanceStatus,
 		"factorioVersion": Type.Optional(TargetVersionSchema),
 		"startedAtMs": Type.Optional(Type.Number()),
 		"updatedAtMs": Type.Optional(Type.Number()),

@@ -122,27 +122,7 @@ export default class UserDetails {
 	static _calculatePlayerStats(instanceStatsMap: Map<number, PlayerStats>) {
 		let playerStats = new PlayerStats();
 		for (let instanceStats of instanceStatsMap.values()) {
-			if (
-				instanceStats.firstJoinAt
-				&& (!playerStats.firstJoinAt || instanceStats.firstJoinAt < playerStats.firstJoinAt)
-			) {
-				playerStats.firstJoinAt = instanceStats.firstJoinAt;
-			}
-			if (
-				instanceStats.lastJoinAt
-				&& (!playerStats.lastJoinAt || instanceStats.lastJoinAt > playerStats.lastJoinAt)
-			) {
-				playerStats.lastJoinAt = instanceStats.lastJoinAt;
-			}
-			if (
-				instanceStats.lastLeaveAt
-				&& (!playerStats.lastLeaveAt || instanceStats.lastLeaveAt > playerStats.lastLeaveAt)
-			) {
-				playerStats.lastLeaveAt = instanceStats.lastLeaveAt;
-				playerStats.lastLeaveReason = instanceStats.lastLeaveReason;
-			}
-			playerStats.joinCount += instanceStats.joinCount;
-			playerStats.onlineTimeMs += instanceStats.onlineTimeMs;
+			playerStats.merge(instanceStats);
 		}
 		return playerStats;
 	}

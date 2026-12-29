@@ -826,41 +826,7 @@ export class Config<
 			delete updated[prop];
 		}
 
-		const _readonly = this._readonly;
-		this.staging._readonly = true;
-		this._readonly = true;
-		try {
-			if (def.validator) {
-				try {
-					def.validator(updated, this);
-				} catch (err: any) {
-					throw new InvalidValueError(`Failed validation of ${name}: ${err.message}`);
-				}
-			}
-		} finally {
-			this._readonly = _readonly;
-			this.staging._readonly = _readonly;
-		}
-
-		const dependents = this.constructor.fieldDependents.get(name);
-		if (dependents) {
-			// This mimics stage + commit but optimised for a single value
-			this.staging._set(name, updated);
-			this.staging._readonly = true;
-			try {
-				for (const dependent of dependents) {
-					try {
-						dependent.def.validator(this.get(dependent.name as any), this.staging);
-					} catch (err: any) {
-						throw new InvalidValueError(`Failed validation of dependent ${dependent.name}: ${err.message}`);
-					}
-				}
-			} finally {
-				this.revertStaging();
-			}
-		}
-
-		this._set(name, updated);
+		this._validateAndSet(name, def, updated);
 	}
 
 	/**

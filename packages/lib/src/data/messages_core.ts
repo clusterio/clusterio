@@ -663,17 +663,11 @@ export class AccountUpdateEvent {
 	static dst = "control" as const;
 
 	constructor(
-		public roles?: AccountRole[],
+		public roles: AccountRole[],
 	) { }
 
 	static jsonSchema = Type.Object({
-		roles: Type.Array(
-			Type.Object({
-				name: Type.String(),
-				id: Type.Integer(),
-				permissions: Type.Array(Type.String()),
-			}),
-		),
+		roles: AccountDetails.jsonSchema.properties.roles,
 	});
 
 	static fromJSON(json: Static<typeof this.jsonSchema>) {

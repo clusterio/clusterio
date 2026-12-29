@@ -138,7 +138,7 @@ export class Control extends lib.Link {
 	}
 
 	async handleAccountUpdateEvent(event: lib.AccountUpdateEvent) {
-		this.accountRoles = event.roles!;
+		this.accountRoles = event.roles;
 		this.emitAccountUpdate();
 	}
 

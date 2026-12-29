@@ -89,9 +89,7 @@ export function isFullVersion(input: string): input is FullVersion {
 }
 
 export function integerFullVersion(version: FullVersion) {
-	const [major, minor, sub] = version.split(".").map(n => Number.parseInt(n, 10));
-	// Can't use bitwise here because this is 48-bits.
-	return major * 0x100000000 + minor * 0x10000 + sub as IntegerVersion;
+	return integerPartialVersion(version);
 }
 
 export function normaliseFullVersion(version: PartialVersion) {
@@ -113,9 +111,7 @@ export function isMajorMinorVersion(input: string): input is MajorMinorVersion {
 }
 
 export function integerMajorMinorVersion(version: MajorMinorVersion) {
-	const [major, minor] = version.split(".").map(n => Number.parseInt(n, 10));
-	// Can't use bitwise here because this is 48-bits. sub is always 0 so is omitted.
-	return major * 0x100000000 + minor * 0x10000 as IntegerVersion;
+	return integerPartialVersion(version);
 }
 
 /**

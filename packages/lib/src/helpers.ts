@@ -528,17 +528,9 @@ export function wordMatches(word: ParsedTerm, ...texts: string[]) {
 	if (word.type !== "word") {
 		throw Error("wordMatches: parameter is not a word");
 	}
-	let matches = false;
-	for (let text of texts) {
-		if (text.includes(word.value as string)) {
-			matches = true;
-			break;
-		}
-	}
-	if (word.exclude) {
-		matches = !matches;
-	}
-	return matches;
+	const { value } = word;
+	const matches = texts.some(text => text.includes(value));
+	return word.exclude ? !matches : matches;
 }
 
 export interface ParsedAttribute {

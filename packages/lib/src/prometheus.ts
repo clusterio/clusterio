@@ -1582,9 +1582,7 @@ export class CollectorRegistry {
 	 */
 	async* collect(): AsyncIterable<CollectorResult> {
 		for (let collector of this.collectors) {
-			for await (let result of collector.collect()) {
-				yield result;
-			}
+			yield* collector.collect();
 		}
 	}
 
@@ -1594,8 +1592,7 @@ export class CollectorRegistry {
 	 * @param collector - Collector to add.
 	 */
 	register(collector: Collector) {
-		let index = this.collectors.lastIndexOf(collector);
-		if (index !== -1) {
+		if (this.collectors.includes(collector)) {
 			throw new Error(
 				"Collector is already registered in this registry."
 			);

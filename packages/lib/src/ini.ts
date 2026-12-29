@@ -25,14 +25,13 @@ export function parse(input: string) {
 			continue;
 		}
 
-		// Read section header
 		if (line[0] === "[") {
 			line = line.replace(/[\t ]+$/, "");
 			if (line.slice(-1) !== "]") {
 				throw new Error(`Unterminated section header on line ${number}`);
 			}
 			const name = line.slice(1, -1);
-			if (Object.prototype.hasOwnProperty.call(sections, name)) {
+			if (Object.hasOwn(sections, name)) {
 				throw new Error(`Duplicated section [${name}] on line ${number}`);
 			}
 			currentSection = {};
@@ -40,13 +39,12 @@ export function parse(input: string) {
 			continue;
 		}
 
-		// Read key value
 		const equalIndex = line.indexOf("=");
 		if (equalIndex === -1) {
 			throw new Error(`Missing value for key ${line} on line ${number}`);
 		}
 		const key = line.slice(0, equalIndex);
-		if (Object.prototype.hasOwnProperty.call(currentSection, key)) {
+		if (Object.hasOwn(currentSection, key)) {
 			throw new Error(`Duplicated key ${key} on line ${number}`);
 		}
 		const value = line.slice(equalIndex + 1);
