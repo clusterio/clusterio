@@ -1,4 +1,5 @@
 import type * as lib from "@clusterio/lib";
+import strcmp from "./strcmp";
 
 export type ModSettingScope = "startup" | "runtime-global" | "runtime-per-user";
 
@@ -13,7 +14,6 @@ export type ModSettingField = {
 };
 
 const settingTypes = ["bool-setting", "int-setting", "double-setting", "string-setting", "color-setting"];
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 function typeFromValue(value: lib.ModSetting["value"]) {
 	if (typeof value === "boolean") {

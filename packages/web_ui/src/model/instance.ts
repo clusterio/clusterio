@@ -1,7 +1,8 @@
-import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Static } from "@sinclair/typebox";
 import { Config, InstanceConfigGetRequest } from "@clusterio/lib";
 import ControlContext from "../components/ControlContext";
+import { useSubscriber } from "./subscriber";
 
 export function useInstance(id?: number) {
 	const [instances, synced, error] = useInstances();
@@ -9,9 +10,7 @@ export function useInstance(id?: number) {
 }
 
 export function useInstances() {
-	const control = useContext(ControlContext);
-	const subscribe = useCallback((callback: () => void) => control.instances.subscribe(callback), [control]);
-	return useSyncExternalStore(subscribe, () => control.instances.getSnapshot());
+	return useSubscriber(control => control.instances);
 }
 
 export function useInstanceConfig(id?: number) {

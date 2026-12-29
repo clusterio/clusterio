@@ -1,5 +1,6 @@
 import { useCallback, useContext, useSyncExternalStore } from "react";
 import ControlContext from "../components/ControlContext";
+import { useSubscriber } from "./subscriber";
 import { defaultModPackStore } from "../store/default_mod_pack_store";
 
 
@@ -9,9 +10,7 @@ export function useModPack(id?: number) {
 }
 
 export function useModPacks() {
-	const control = useContext(ControlContext);
-	const subscribe = useCallback((callback: () => void) => control.modPacks.subscribe(callback), [control]);
-	return useSyncExternalStore(subscribe, () => control.modPacks.getSnapshot());
+	return useSubscriber(control => control.modPacks);
 }
 
 export function useDefaultModPack() {

@@ -1,5 +1,4 @@
-import { useCallback, useContext, useSyncExternalStore } from "react";
-import ControlContext from "../components/ControlContext";
+import { useSubscriber } from "./subscriber";
 
 export function useSavesOfInstance(instanceId?: number) {
 	const [saves, synced] = useSaves();
@@ -8,7 +7,5 @@ export function useSavesOfInstance(instanceId?: number) {
 }
 
 export function useSaves() {
-	const control = useContext(ControlContext);
-	const subscribe = useCallback((callback: () => void) => control.saves.subscribe(callback), [control]);
-	return useSyncExternalStore(subscribe, () => control.saves.getSnapshot());
+	return useSubscriber(control => control.saves);
 }

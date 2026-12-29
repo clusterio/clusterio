@@ -6,10 +6,10 @@ import * as lib from "@clusterio/lib";
 
 import ControlContext from "./ControlContext";
 import { notifyErrorHandler } from "../util/notify";
+import strcmp from "../util/strcmp";
 import { useHosts } from "../model/host";
 
 const { Paragraph } = Typography;
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 
 type AssignInstanceModalProps = {

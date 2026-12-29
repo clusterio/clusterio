@@ -1,8 +1,5 @@
-import { useCallback, useContext, useSyncExternalStore } from "react";
-import ControlContext from "../components/ControlContext";
+import { useSubscriber } from "./subscriber";
 
 export function useSystems() {
-	const control = useContext(ControlContext);
-	const subscribe = useCallback((callback: () => void) => control.systems.subscribe(callback), [control]);
-	return useSyncExternalStore(subscribe, () => control.systems.getSnapshot());
+	return useSubscriber(control => control.systems);
 }

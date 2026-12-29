@@ -1,5 +1,4 @@
-import { useCallback, useContext, useSyncExternalStore } from "react";
-import ControlContext from "../components/ControlContext";
+import { useSubscriber } from "./subscriber";
 
 export function useMod(id?: string) {
 	const [mods, synced] = useMods();
@@ -7,7 +6,5 @@ export function useMod(id?: string) {
 }
 
 export function useMods() {
-	const control = useContext(ControlContext);
-	const subscribe = useCallback((callback: () => void) => control.mods.subscribe(callback), [control]);
-	return useSyncExternalStore(subscribe, () => control.mods.getSnapshot());
+	return useSubscriber(control => control.mods);
 }

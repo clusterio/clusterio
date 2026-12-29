@@ -14,9 +14,8 @@ import PluginExtra from "./PluginExtra";
 import useTableQueryState from "../util/useTableQueryState";
 import useColumnSearch from "../util/useColumnSearch";
 import useRowNavigation from "../util/useRowNavigation";
+import strcmp from "../util/strcmp";
 import Link from "./Link";
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 function CreateRoleButton() {
 	let control = useContext(ControlContext);

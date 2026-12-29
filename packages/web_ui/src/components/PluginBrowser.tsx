@@ -11,13 +11,12 @@ import ControlContext from "./ControlContext";
 import { InstallTarget, PluginInstaller, RemoteInstallDisabledNotice, addressKey } from "./PluginInstall";
 import { PluginInstalledTag, PluginUpdateButton, PluginVersions } from "./PluginClusterStatus";
 import type { PluginStatus } from "../util/plugin_status";
+import strcmp from "../util/strcmp";
 
 const { Text, Link } = Typography;
 
 /** Statuses are undefined until the plugin lists of the machines have loaded, or without core.plugin.list */
 type BrowserProps = { statuses?: Map<string, PluginStatus>, installer: PluginInstaller };
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 // Installs on the chosen machines, defaulting to every connected machine that allows installs.
 function InstallControls(props: { packageSpec: string, installer: PluginInstaller }) {
