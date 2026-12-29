@@ -4,7 +4,7 @@ import { Table } from "antd";
 import {
 	PageLayout, PageHeader, Control, notifyErrorHandler,
 	useExportLocale, useExportPrototypeMetadata, useDefaultModPack, FactorioIcon,
-	useTableQueryState, useColumnSearch, type WebPluginContext,
+	useTableQueryState, useColumnSearch, resolveLocalisedString, type WebPluginContext,
 } from "@clusterio/web_ui";
 import { GetStorageRequest, Item, SetStorageSubscriptionRequest, UpdateStorageEvent } from "../messages.js";
 
@@ -102,12 +102,7 @@ function StoragePage() {
 		let localeName = itemName;
 		let meta = itemMetadata?.get(itemName) ?? fluidMetadata?.get(itemName);
 		if (meta && meta.localised_name) {
-			// TODO: implement the locale to name conversion.
-			if (typeof meta.localised_name === "string") {
-				localeName = meta.localised_name;
-			} else {
-				localeName = locale.get(meta.localised_name[0]) ?? itemName;
-			}
+			localeName = resolveLocalisedString(locale, meta.localised_name) ?? itemName;
 		} else {
 			for (let section of ["item-name", "entity-name", "fluid-name", "equipment-name"]) {
 				let name = locale.get(`${section}.${itemName}`);

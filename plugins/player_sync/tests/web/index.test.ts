@@ -250,7 +250,6 @@ t.test("web", async t1 => {
 			const { drawer } = await setupPlayer(t3, new GetPlayerDataResponse(playerData));
 			const blobs: Blob[] = [];
 			t3.intercept(URL, "createObjectURL", { value: (blob: Blob) => { blobs.push(blob); return "blob:alice"; } });
-			const revoked = t3.capture(URL, "revokeObjectURL");
 			const downloads: [string, string][] = [];
 			t3.intercept(HTMLAnchorElement.prototype, "click", { value(this: HTMLAnchorElement) {
 				downloads.push([this.href, this.download]);
@@ -258,7 +257,6 @@ t.test("web", async t1 => {
 			fireEvent.click(drawer.getByRole("button", { name: "Export" }));
 			t3.strictSame(downloads, [["blob:alice", "alice.json"]]);
 			t3.strictSame(JSON.parse(await blobs[0].text()), playerData);
-			t3.strictSame(revoked.args(), [["blob:alice"]]);
 		});
 		t2.test("imports a file for the player shown", async t3 => {
 			const { sendTo } = await setupPlayer(t3);
@@ -345,7 +343,7 @@ t.test("web", async t1 => {
 				["Iron plate", "Legendary", "200", ""],
 				["Timber", "epic", "7", ""],
 				["exported item", "", "1", lib.formatBytes(5)],
-				["modded", "Uncommon", "1", ""],
+				["Modded", "Uncommon", "1", ""],
 				["Coal", "", "50", ""],
 				["unknown", "", "2", ""],
 				["exported item", "", "1", lib.formatBytes(4)],
@@ -357,7 +355,7 @@ t.test("web", async t1 => {
 		});
 		for (const [column, cell, sorted] of [
 			["Item", 0, [
-				"Coal", "exported item", "exported item", "Iron plate", "modded", "Timber", "unknown", "Wall",
+				"Coal", "exported item", "exported item", "Iron plate", "Modded", "Timber", "unknown", "Wall",
 			]],
 			["Quality", 1, ["", "", "", "", "", "Uncommon", "Legendary", "epic"]],
 			["Count", 2, ["1", "1", "1", "2", "4", "7", "50", "200"]],

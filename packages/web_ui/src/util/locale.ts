@@ -1,6 +1,6 @@
 import type { FactorioLocalisedString } from "@clusterio/lib";
 
-type Locale = Map<string, string>;
+type Locale = ReadonlyMap<string, string>;
 
 const maxDepth = 20;
 const prototypeReferences: Record<string, string> = {

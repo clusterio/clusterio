@@ -3,6 +3,8 @@ export { default as bootstrap } from "./bootstrap";
 export { default as notify, notifyErrorHandler } from "./util/notify";
 export * from "./plugin";
 export * from "./util/websocket";
+export { resolveLocalisedString } from "./util/locale";
+export { saveJson } from "./util/save_file";
 
 export * from "./model/account";
 export * from "./model/export_locale";
