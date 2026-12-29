@@ -72,10 +72,6 @@ function signVerifyToken(claims: Record<string, unknown>, secret = testAuthSecre
 	return jwt.sign({ aud: "player_auth.verify_code", ...claims }, Buffer.from(secret, "base64"));
 }
 
-async function rejection(promise: Promise<unknown>) {
-	return await promise.then(() => { throw new Error("expected a rejection"); }, (err: unknown) => err);
-}
-
 t.test("controller.ts", async t1 => {
 	t1.test("_generateCode()", async t2 => {
 		t2.test("returns a code of the given length", async t3 => {
@@ -112,7 +108,7 @@ t.test("controller.ts", async t1 => {
 			clock.run(clock.intervals()[0]);
 			// Back to when the old code was valid, so only deletion makes it fail
 			clock.now -= 6e3;
-			t3.ok(await rejection(setCode("old", "code")) instanceof lib.NotFoundError, "old entry deleted");
+			await t3.rejects(setCode("old", "code"), new lib.NotFoundError("invalid player"), "old entry deleted");
 			await setCode("new", "code");
 		});
 	});
@@ -372,18 +368,14 @@ t.test("controller.ts", async t1 => {
 	t1.test("SetVerifyCodeRequest handler", async t2 => {
 		t2.test("rejects players without a code", async t3 => {
 			const { setCode } = await setup(t3);
-			const err = await rejection(setCode("Alice", "verify")) as Error;
-			t3.ok(err instanceof lib.NotFoundError);
-			t3.equal(err.message, "invalid player");
+			await t3.rejects(setCode("Alice", "verify"), new lib.NotFoundError("invalid player"));
 		});
 
 		t2.test("rejects players whose code has expired", async t3 => {
 			const { clock, playerCodeFor, setCode } = await setup(t3);
 			await playerCodeFor("Alice");
 			clock.now += 120e3 + 1;
-			const err = await rejection(setCode("Alice", "verify")) as Error;
-			t3.ok(err instanceof lib.NotFoundError);
-			t3.equal(err.message, "invalid player");
+			await t3.rejects(setCode("Alice", "verify"), new lib.NotFoundError("invalid player"));
 		});
 
 		t2.test("accepts a code up to its expiry", async t3 => {
