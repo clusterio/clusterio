@@ -941,17 +941,22 @@ export default class ControlConnection extends BaseConnection {
 		this._controller.userPermissionsUpdated(user);
 	}
 
+	/** Get the user to change, or create it if asked to and the user of this connection may */
+	private _getOrCreateUser(name: string, create: boolean) {
+		const user = this._controller.users.getByNameMutable(name);
+		if (user) {
+			return user;
+		}
+		if (!create) {
+			throw new lib.NotFoundError(`User '${name}' does not exist`);
+		}
+		this.user.checkPermission("core.user.create");
+		return this._controller.users.createUser(name);
+	}
+
 	async handleUserSetAdminRequest(request: lib.UserSetAdminRequest) {
 		let { name, create, admin } = request;
-		let user = this._controller.users.getByName(name);
-		if (!user) {
-			if (create) {
-				this.user.checkPermission("core.user.create");
-				user = this._controller.users.createUser(name);
-			} else {
-				throw new lib.NotFoundError(`User '${name}' does not exist`);
-			}
-		}
+		const user = this._getOrCreateUser(name, create);
 
 		user.set("isAdmin", admin);
 		this._controller.sendTo("allInstances", new lib.InstanceAdminlistUpdateEvent(name, admin));
@@ -959,15 +964,7 @@ export default class ControlConnection extends BaseConnection {
 
 	async handleUserSetBannedRequest(request: lib.UserSetBannedRequest) {
 		let { name, create, banned, reason } = request;
-		let user = this._controller.users.getByNameMutable(name);
-		if (!user) {
-			if (create) {
-				this.user.checkPermission("core.user.create");
-				user = this._controller.users.createUser(name);
-			} else {
-				throw new lib.NotFoundError(`User '${name}' does not exist`);
-			}
-		}
+		const user = this._getOrCreateUser(name, create);
 
 		user.isBanned = banned;
 		user.banReason = reason;
@@ -977,15 +974,7 @@ export default class ControlConnection extends BaseConnection {
 
 	async handleUserSetWhitelistedRequest(request: lib.UserSetWhitelistedRequest) {
 		let { name, create, whitelisted } = request;
-		let user = this._controller.users.getByName(name);
-		if (!user) {
-			if (create) {
-				this.user.checkPermission("core.user.create");
-				user = this._controller.users.createUser(name);
-			} else {
-				throw new lib.NotFoundError(`User '${name}' does not exist`);
-			}
-		}
+		const user = this._getOrCreateUser(name, create);
 
 		user.set("isWhitelisted", whitelisted);
 		this._controller.sendTo("allInstances", new lib.InstanceWhitelistUpdateEvent(name, whitelisted));
@@ -1143,26 +1132,7 @@ export default class ControlConnection extends BaseConnection {
 		this._controller.users.records.setMany(updatedUsers);
 
 		// Resync the host user lists
-		const adminlist: Set<string> = new Set();
-		const banlist: Map<string, string> = new Map();
-		const whitelist: Set<string> = new Set();
-
-		for (let user of this._controller.users.values()) {
-			if (user.isAdmin) {
-				adminlist.add(user.id);
-			}
-			if (user.isBanned) {
-				banlist.set(user.id, user.banReason);
-			}
-			if (user.isWhitelisted) {
-				whitelist.add(user.id);
-			}
-		}
-
-		this._controller.sendEvent(
-			new lib.SyncUserListsEvent(adminlist, banlist, whitelist),
-			lib.Address.fromShorthand("allHosts")
-		);
+		this._controller.sendTo("allHosts", this._controller.users.syncUserListsEvent());
 
 		return backup ?? [];
 	}

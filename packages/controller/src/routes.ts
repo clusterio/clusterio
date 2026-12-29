@@ -8,11 +8,9 @@ import events from "events";
 import fs from "node:fs/promises";
 import path from "path";
 import nodeStream from "stream";
-import util from "util";
+import { finished } from "node:stream/promises";
 
 import * as lib from "@clusterio/lib";
-
-const finished = util.promisify(nodeStream.finished);
 
 declare global {
 	// eslint-disable-next-line @typescript-eslint/no-namespace
@@ -102,13 +100,6 @@ async function gatherMetrics(controller: Controller) {
 
 // Prometheus polling endpoint
 async function getMetrics(req: Request, res: Response) {
-	try {
-		res.locals.user.checkPermission("core.controller.metrics");
-	} catch (err: any) {
-		res.status(403).json({ request_errors: [err.message] });
-		return;
-	}
-
 	// Concurrent scrapes share one gather so hosts see at most one
 	// metrics request at a time regardless of how many clients poll.
 	const locals = req.app.locals;
@@ -208,6 +199,20 @@ function validateUserToken(req: Request, res: Response, next: any) {
 	}
 
 	next();
+}
+
+/** Answers with 403 if the user from validateUserToken lacks the permission */
+function requirePermission(permission: lib.PermissionName) {
+	return (req: Request, res: Response, next: any) => {
+		try {
+			res.locals.user.checkPermission(permission);
+		} catch (err: any) {
+			res.status(403).json({ request_errors: [err.message] });
+			return;
+		}
+
+		next();
+	};
 }
 
 // Responds with the status of a pairing error, returns false for other errors.
@@ -426,8 +431,7 @@ export interface ProxyStream {
 }
 
 export async function createProxyStream(app: Application): Promise<ProxyStream> {
-	let asyncRandomBytes = util.promisify(crypto.randomBytes);
-	let id = (await asyncRandomBytes(8)).toString("hex");
+	let id = crypto.randomBytes(8).toString("hex");
 	let stream: ProxyStream = {
 		id,
 		source: null,
@@ -811,13 +815,6 @@ async function receiveZipUpload(
 }
 
 async function uploadSave(req: Request, res: Response) {
-	try {
-		res.locals.user.checkPermission("core.instance.save.upload");
-	} catch (err: any) {
-		res.status(403).json({ request_errors: [err.message] });
-		return;
-	}
-
 	let saves: string[] = [];
 	async function handleFile(file: UploadedZip) {
 		const value = file.fields.get("instance_id");
@@ -874,13 +871,6 @@ function checkModName(name: string) {
 }
 
 async function uploadMod(req: Request, res: Response) {
-	try {
-		res.locals.user.checkPermission("core.mod.upload");
-	} catch (err: any) {
-		res.status(403).json({ request_errors: [err.message] });
-		return;
-	}
-
 	let mods: any[] = [];
 	async function handleFile(file: UploadedZip) {
 		checkModName(file.filename);
@@ -930,6 +920,7 @@ export function addRouteHandlers(
 	app.use(guardRequest(progressCheckIntervalMs, burstAllowanceBytes));
 	app.get("/metrics",
 		validateUserToken,
+		requirePermission("core.controller.metrics"),
 		(req:Request, res:Response, next:any) => getMetrics(req, res).catch(next)
 	);
 	app.get("/api/plugins", getPlugins);
@@ -958,10 +949,12 @@ export function addRouteHandlers(
 	);
 	app.post("/api/upload-save",
 		validateUserToken,
+		requirePermission("core.instance.save.upload"),
 		(req:Request, res:Response, next:any) => uploadSave(req, res).catch(next)
 	);
 	app.post("/api/upload-mod",
 		validateUserToken,
+		requirePermission("core.mod.upload"),
 		(req:Request, res:Response, next:any) => uploadMod(req, res).catch(next)
 	);
 }
