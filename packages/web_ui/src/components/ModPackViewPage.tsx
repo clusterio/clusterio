@@ -2,8 +2,8 @@ import React, { Fragment, memo, useCallback, useEffect, useContext, useRef, useS
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
-	Button, Card, ColorPicker, Checkbox, Col, ConfigProvider, Descriptions, Form, Input, Pagination,
-	Popconfirm, Row, Table, Tag, Typography, Select, Skeleton, Space, Switch, Modal, Tooltip,
+	Button, Card, ColorPicker, Checkbox, ConfigProvider, Descriptions, Form, Input, Pagination,
+	Popconfirm, Table, Tag, Typography, Select, Skeleton, Space, Switch, Modal, Tooltip,
 	TablePaginationConfig, Alert, notification, FormProps, Collapse, Upload,
 } from "antd";
 import type { UploadChangeParam } from "antd/es/upload";
@@ -21,25 +21,27 @@ import ControlContext from "./ControlContext";
 import { useAccount } from "../model/account";
 import { useModPack } from "../model/mod_pack";
 import { useMods } from "../model/mods";
-import { useClipboard } from "../util/clipboard";
+import { useExportLocale } from "../model/export_locale";
+import copyText from "../util/copyText";
 import { modSettingFields, ModSettingField, ModSettingScope } from "../util/mod_settings";
 import notify, { notifyErrorHandler } from "../util/notify";
 import { modSettingDescription, modSettingName, modSettingValueName } from "../util/locale";
 import useResourceState from "../util/useResourceState";
+import strcmp from "../util/strcmp";
 import PageHeader from "./PageHeader";
 import PageLayout from "./PageLayout";
 import SectionHeader from "./SectionHeader";
 import ResourceNotes from "./ResourceNotes";
 import ResourceState from "./ResourceState";
 import ModDetails from "./ModDetails";
-import { Dropzone } from "./Dropzone";
 import UploadButton from "./UploadButton";
-import { useUploadProgress } from "./UploadProgress";
+import UnsavedChangesBar from "./UnsavedChangesBar";
+import UploadDragger from "./UploadDragger";
+import { useZipUpload } from "./UploadProgress";
 import { InputPartialVersion } from "./InputVersion";
 import Link from "./Link";
 
 const { Text } = Typography;
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 type FieldData = NonNullable<FormProps["fields"]>[number];
 
@@ -504,16 +506,6 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 	</>;
 }
 
-function UploadDragger(props: React.ComponentProps<typeof Upload.Dragger>) {
-	if (props.disabled) {
-		return <>{props.children}</>;
-	}
-	return <Upload.Dragger className="save-list-dragger" openFileDialogOnClick={false} {...props}>
-		<Dropzone />
-		{props.children}
-	</Upload.Dragger>;
-}
-
 type ModsTableProps = {
 	modPack: lib.ModPack;
 	changes: ModChange[];
@@ -523,8 +515,7 @@ type ModsTableProps = {
 };
 function ModsTable(props: ModsTableProps) {
 	const account = useAccount();
-	const control = useContext(ControlContext);
-	const { customRequest, list: uploadList } = useUploadProgress();
+	const { uploadProps, list: uploadList } = useZipUpload("upload-mod");
 	const [modInfos] = useMods();
 
 	const [showAddMods, setShowAddMods] = useState(false);
@@ -578,12 +569,7 @@ function ModsTable(props: ModsTableProps) {
 	}
 	mods = lib.applyModRecordAdvisories(mods, lib.getInstalledModUpdates(mods, [...modInfos.values()]));
 
-	const versionsByName = new Map<string, lib.ModInfo[]>();
-	for (const info of modInfos.values()) {
-		const versions = versionsByName.get(info.name) ?? [];
-		versions.push(info);
-		versionsByName.set(info.name, versions);
-	}
+	const versionsByName = Map.groupBy(modInfos.values(), info => info.name);
 	for (const versions of versionsByName.values()) {
 		versions.sort((a, b) => b.integerVersion - a.integerVersion);
 	}
@@ -733,18 +719,7 @@ function ModsTable(props: ModsTableProps) {
 		}
 	}
 
-	const canUpload = account.hasPermission("core.mod.upload");
-	const uploadProps = {
-		disabled: !canUpload,
-		name: "file",
-		accept: ".zip",
-		multiple: true,
-		showUploadList: false,
-		headers: { "X-Access-Token": control.connector.token || "" },
-		action: `${webRoot}api/upload-mod`,
-		customRequest,
-		onChange: onUpload,
-	};
+	const canUpload = Boolean(account.hasPermission("core.mod.upload"));
 
 	return <>
 		<SectionHeader
@@ -776,7 +751,7 @@ function ModsTable(props: ModsTableProps) {
 						builtInModNames={props.builtInModNames}
 						checkForUpdates
 					/>}
-				{canUpload && <Upload {...uploadProps}><UploadButton /></Upload>}
+				{canUpload && <Upload {...uploadProps} multiple onChange={onUpload}><UploadButton /></Upload>}
 				<Button icon={<PlusOutlined />} onClick={() => setShowAddMods(true)}>Add</Button>
 			</Space>}
 		/>
@@ -789,7 +764,7 @@ function ModsTable(props: ModsTableProps) {
 			<SearchModsTable modPack={props.modPack} changes={props.changes} onChange={props.onChange} />
 		</Card>}
 		{uploadList}
-		<UploadDragger {...uploadProps}>
+		<UploadDragger {...uploadProps} multiple onChange={onUpload} canUpload={canUpload}>
 			<Table
 				size="small"
 				rowSelection={{
@@ -912,18 +887,6 @@ function hasChange(changes: ModChange[], field:Partial<ModChange>) {
 			.every(([key, value]) => (change as any)[key] === value));
 }
 
-function groupToMap(array: any[], fn: (...args:any) => any) {
-	const map = new Map();
-	for (let index = 0; index < array.length; index++) {
-		let key = fn(array[index], index, array);
-		if (!map.has(key)) {
-			map.set(key, []);
-		}
-		map.get(key).push(array[index]);
-	}
-	return map;
-}
-
 function InputColor(props: {
 	value: lib.ModSettingColor,
 	onChange: (value: lib.ModSettingColor) => void,
@@ -958,7 +921,7 @@ type SettingsTableFieldProps = {
 	allowedValues: any;
 	localisedName?: lib.FactorioLocalisedString;
 	localisedDescription?: lib.FactorioLocalisedString;
-	locale: Map<string, any>;
+	locale: ReadonlyMap<string, string>;
 	changed: boolean;
 	/** Saved value of the setting, used when the field is created and when the form is reset */
 	initialValue: lib.ModSetting["value"] | undefined;
@@ -1037,7 +1000,7 @@ type SettingsTableProps = {
 	savedModPack: lib.ModPack;
 	/** Exported setting prototypes, undefined if the mod pack has no export data */
 	prototypes: lib.ExportSettings | undefined;
-	locale: any;
+	locale: ReadonlyMap<string, string>;
 	changes: ModChange[];
 	onChange: (change: ModChange) => void;
 	onRevert: (change: ModChange) => void;
@@ -1072,13 +1035,13 @@ function SettingsTable(props: SettingsTableProps) {
 	function controls(scope: ModSettingScope) {
 		// Listed from the saved pack so removed settings stay visible until applied
 		const { known, unknown } = modSettingFields(props.prototypes, scope, props.savedModPack.settings[scope]);
-		const fieldsByMod = groupToMap(known, setting => setting.mod);
+		const fieldsByMod = Map.groupBy(known, setting => setting.mod);
 		return <>
 			{[...fieldsByMod].map(([mod, fieldsForMod]) => <Fragment key={mod ?? ""}>
 				{mod !== undefined && <Typography.Title level={5}>
 					{props.locale.get(`mod-name.${mod}`) || modTitles.get(mod) || mod}
 				</Typography.Title>}
-				{fieldsForMod.map((setting: ModSettingField) => field(scope, setting))}
+				{fieldsForMod.map(setting => field(scope, setting))}
 			</Fragment>)}
 			{unknown.length > 0 && <Collapse
 				size="small"
@@ -1117,8 +1080,6 @@ function SettingsTable(props: SettingsTableProps) {
 }
 
 function CopyButton(props: { content: string }) {
-	const control = useContext(ControlContext);
-	let clipboard = useClipboard();
 	let [copiedVisible, setCopiedVisible] = useState<boolean|undefined>(false);
 	let copiedTimeout = useRef<ReturnType<typeof setTimeout>|undefined>();
 
@@ -1127,19 +1088,14 @@ function CopyButton(props: { content: string }) {
 		setCopiedVisible(false);
 	}, []);
 
-	let denied = clipboard.writePermissionState === "denied";
-	return <Tooltip title={denied ? clipboard.deniedReason : "Copied!"} open={denied ? undefined : copiedVisible}>
-		<Button disabled={denied} onClick={async () => {
-			try {
-				await clipboard.writeText(props.content);
+	return <Tooltip title="Copied!" open={copiedVisible}>
+		<Button onClick={async () => {
+			if (await copyText(props.content)) {
 				clearTimeout(copiedTimeout.current);
 				setCopiedVisible(undefined);
 				copiedTimeout.current = setTimeout(() => {
 					setCopiedVisible(false);
 				}, 3000);
-			} catch (err: any) {
-				control.logger.error(`Writing to clipboard failed:\n${err.stack}`);
-				notify("Unable to copy to clipboard", "error", "Use ordinary select and copy instead.");
 			}
 		}}>Copy</Button>
 	</Tooltip>;
@@ -1174,41 +1130,38 @@ function ExportButton(props: { modPack: lib.ModPack }) {
 	</>;
 }
 
-function useExportedAsset(modPack: lib.ModPack | undefined, asset: "settings"|"locale"): Map<any, any> | any {
+/** Setting prototypes from the last export of the mod pack, undefined if there are none */
+function useExportedSettings(modPack: lib.ModPack | undefined) {
 	const control = useContext(ControlContext);
-	let [assetData, setAssetData] = useState<Map<any, any>|any>(asset === "locale" ? new Map() : undefined);
-	let assetFilename: string | undefined;
-	if (modPack instanceof lib.ModPack && modPack.exportManifest?.assets[asset]) {
-		assetFilename = modPack.exportManifest.assets[asset];
-	}
+	const [settings, setSettings] = useState<lib.ExportSettings>();
+	const path = modPack?.exportManifest?.assets["settings"];
 	useEffect(() => {
+		let canceled = false;
 		async function load() {
-			const empty = asset === "locale" ? new Map() : undefined;
-			if (!assetFilename) {
-				setAssetData(empty);
-				return;
-			}
-
-			let response = await fetch(`${staticRoot}${assetFilename}`);
-			if (response.ok) {
-				let data = await response.json();
-				setAssetData(asset === "locale" ? new Map(data) : data);
-			} else {
-				if (response.status === 404) {
-					control.logger.warn(`Mod pack asset "${asset}" is missing on the controller`);
+			let loaded: lib.ExportSettings | undefined;
+			if (path) {
+				const response = await fetch(`${staticRoot}${path}`);
+				if (response.ok) {
+					loaded = await response.json();
+				} else if (response.status === 404) {
+					control.logger.warn("Mod pack settings are missing on the controller");
 				} else {
-					control.logger.error(
-						`Error loading mod pack asset "${asset}" (${response.status}): ${await response.text()}`
-					);
+					throw new Error(`Server returned ${response.status} ${response.statusText}`);
 				}
-				setAssetData(empty);
+			}
+			if (!canceled) {
+				setSettings(loaded);
 			}
 		}
 
-		load().catch(notifyErrorHandler(`Loading mod pack asset "${asset}" failed`));
-	}, [assetFilename]);
+		load().catch(err => {
+			setSettings(undefined);
+			notifyErrorHandler("Error loading mod pack settings")(err);
+		});
+		return () => { canceled = true; };
+	}, [path]);
 
-	return assetData;
+	return settings;
 }
 
 function applyModPackChanges(modPack: lib.ModPack, changes: ModChange[]) {
@@ -1277,8 +1230,8 @@ export default function ModPackViewPage() {
 	const [form] = Form.useForm();
 	const [modPack, synced, error] = useModPack(modPackId);
 	const state = useResourceState(modPack, synced, error, modPackId);
-	let prototypes: lib.ExportSettings | undefined = useExportedAsset(modPack, "settings");
-	let locale: Map<any, any> = useExportedAsset(modPack, "locale");
+	const prototypes = useExportedSettings(modPack);
+	const locale = useExportLocale(modPack);
 	let [changes, setChanges] = useState<ModChange[]>([]);
 	let syncTimeout = useRef<ReturnType<typeof setTimeout>|undefined>();
 	const unsyncedFields = useRef<FieldData[]>([]);
@@ -1472,33 +1425,16 @@ export default function ModPackViewPage() {
 			</Link>
 		</Form>
 
-		<div
-			className="sticky-notice"
-			style={{
-				visibility: changes.length ? "visible" : "hidden",
+		{changes.length > 0 && <UnsavedChangesBar
+			onRevert={discardChanges}
+			onApply={() => {
+				// Include text typed too recently to be in changes
+				const allChanges = [...changes, ...syncPack()];
+				control.send(
+					new lib.ModPackUpdateRequest(applyModPackChanges(modPack, allChanges))
+				).then(discardChanges).catch(notifyErrorHandler("Error applying changes"));
 			}}
-		>
-			<Row style={{ alignItems: "center", rowGap: 12 }}>
-				<Col flex="auto">You have unsaved changes</Col>
-				<Col flex="0 0 auto" style={{ marginLeft: "auto" }}>
-					<Space>
-						<Button
-							onClick={discardChanges}
-						>Revert</Button>
-						<Button
-							type="primary"
-							onClick={() => {
-								// Include text typed too recently to be in changes
-								const allChanges = [...changes, ...syncPack()];
-								control.send(
-									new lib.ModPackUpdateRequest(applyModPackChanges(modPack, allChanges))
-								).then(discardChanges).catch(notifyErrorHandler("Error applying changes"));
-							}}
-						>Apply</Button>
-					</Space>
-				</Col>
-			</Row>
-		</div>
+		/>}
 		<ResourceNotes resourceType="mod_pack" resourceId={modPackId} />
 	</PageLayout>;
 }

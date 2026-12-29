@@ -1,7 +1,7 @@
 {
 	"extends": "./tsconfig.base.json",
 	"compilerOptions": {
-		"lib": ["dom", "es2023"],
+		"lib": ["dom", "es2023", "es2024.collection"],
 		"module": "es2022",
 		"moduleResolution": "bundler",
 		"target": "es2022",
