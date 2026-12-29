@@ -25,7 +25,7 @@ function formatOS(os?: string) {
 	}
 }
 
-export default function AboutModal({ open, onClose, onOpenChangelog }: any) {
+function AboutContent({ onOpenChangelog }: any) {
 	const control = useContext(ControlContext);
 	const account = useAccount();
 	const [hosts] = useHosts();
@@ -110,72 +110,75 @@ export default function AboutModal({ open, onClose, onOpenChangelog }: any) {
 		window.location.reload();
 	}
 
-	return <Modal open={open} onCancel={onClose} footer={null} title="About Clusterio" width={800}>
-
-		<Space direction="vertical" style={{ width: "100%" }} size="large">
-			<Row gutter={[24, 16]}>
-				<Col xs={24} md={12}>
-					<Card title="Build Info">
-						<Space direction="vertical">
-							<Text>Version: {`${webUiPackage.version} (${process.env.COMMIT_HASH})`}</Text>
-							<Text>Date: {new Date(process.env.BUILD_DATE ?? "").toLocaleString()}</Text>
-							<Text>Environment: {process.env.BUILD_ENV}</Text>
-							<Text>System: {formatOS(process.env.BUILD_OS)}</Text>
-						</Space>
-					</Card>
-				</Col>
-
-				<Col xs={24} md={12}>
-					<Card title="Cluster Info">
-						<Space direction="vertical">
-							<Text>Hosts: {hosts.size}</Text>
-							<Text>Instances: {instances.size}</Text>
-							<Text>Plugins: {pluginList.length}</Text>
-							<Text>Users: {users.size}</Text>
-						</Space>
-					</Card>
-				</Col>
-			</Row>
-
-			<Row>
-				<Col span={24}>
-					<Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
-						<Space wrap>
-							<Button icon={<InfoCircleOutlined />} onClick={onOpenChangelog}>
-								Changelog
-							</Button>
-							<Button
-								target="_blank"
-								href="https://github.com/clusterio/clusterio/issues"
-								icon={<span style={{ display: "flex", alignItems: "center" }}>
-									<img src={GitHubLogo} style={{ width: 16 }} />
-								</span>}
-							>
-								GitHub Issues
-							</Button>
-							<Button
-								target="_blank"
-								href="https://discord.gg/mzAsgnm"
-								icon={<span style={{ display: "flex", alignItems: "center" }}>
-									<img src={DiscordLogo} style={{ width: 16}} />
-								</span>}
-							>
-								Support Server
-							</Button>
-						</Space>
-
-						<Space wrap>
-							<Button icon={<ReloadOutlined />} onClick={forceRefresh}>
-								Reload
-							</Button>
-							<Button icon={<CopyOutlined />} onClick={copyDebug} type="primary">
-								Copy Debug
-							</Button>
-						</Space>
+	return <Space direction="vertical" style={{ width: "100%" }} size="large">
+		<Row gutter={[24, 16]}>
+			<Col xs={24} md={12}>
+				<Card title="Build Info">
+					<Space direction="vertical">
+						<Text>Version: {`${webUiPackage.version} (${process.env.COMMIT_HASH})`}</Text>
+						<Text>Date: {new Date(process.env.BUILD_DATE ?? "").toLocaleString()}</Text>
+						<Text>Environment: {process.env.BUILD_ENV}</Text>
+						<Text>System: {formatOS(process.env.BUILD_OS)}</Text>
 					</Space>
-				</Col>
-			</Row>
-		</Space>
+				</Card>
+			</Col>
 
+			<Col xs={24} md={12}>
+				<Card title="Cluster Info">
+					<Space direction="vertical">
+						<Text>Hosts: {hosts.size}</Text>
+						<Text>Instances: {instances.size}</Text>
+						<Text>Plugins: {pluginList.length}</Text>
+						<Text>Users: {users.size}</Text>
+					</Space>
+				</Card>
+			</Col>
+		</Row>
+
+		<Row>
+			<Col span={24}>
+				<Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
+					<Space wrap>
+						<Button icon={<InfoCircleOutlined />} onClick={onOpenChangelog}>
+							Changelog
+						</Button>
+						<Button
+							target="_blank"
+							href="https://github.com/clusterio/clusterio/issues"
+							icon={<span style={{ display: "flex", alignItems: "center" }}>
+								<img src={GitHubLogo} style={{ width: 16 }} />
+							</span>}
+						>
+							GitHub Issues
+						</Button>
+						<Button
+							target="_blank"
+							href="https://discord.gg/mzAsgnm"
+							icon={<span style={{ display: "flex", alignItems: "center" }}>
+								<img src={DiscordLogo} style={{ width: 16}} />
+							</span>}
+						>
+							Support Server
+						</Button>
+					</Space>
+
+					<Space wrap>
+						<Button icon={<ReloadOutlined />} onClick={forceRefresh}>
+							Reload
+						</Button>
+						<Button icon={<CopyOutlined />} onClick={copyDebug} type="primary">
+							Copy Debug
+						</Button>
+					</Space>
+				</Space>
+			</Col>
+		</Row>
+	</Space>;
+}
+
+// The content is only mounted once opened, so a failed load of the plugin list is not reported before that
+export default function AboutModal({ open, onClose, onOpenChangelog }: any) {
+	return <Modal open={open} onCancel={onClose} footer={null} title="About Clusterio" width={800}>
+		<AboutContent onOpenChangelog={onOpenChangelog} />
 	</Modal>;
 }

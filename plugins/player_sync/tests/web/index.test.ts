@@ -302,6 +302,7 @@ t.test("web", async t1 => {
 				{ name: "wood", type: "item", localised_name: "Timber" },
 				{ name: "modded", type: "item", localised_name: ["", "Modded"] },
 				{ name: "stone-wall", type: "item" },
+				{ name: "unknown", type: "item", localised_name: ["item-name.unknown"] },
 			],
 			// In order of level
 			quality: [

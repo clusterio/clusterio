@@ -47,6 +47,12 @@ t.test("components/AboutModal", async t1 => {
 		t2.ok(getByText("Plugins: 0"));
 		t2.match(await waitForNotifications(), [/^Failed to load plugin list\n.*500/]);
 	});
+	t1.test("does not load the plugins until opened", async t2 => {
+		let requests = 0;
+		mockFetch(t2, () => { requests += 1; return jsonResponse([]); });
+		await setupPage(t2, AboutModal, { open: false });
+		t2.equal(requests, 0);
+	});
 	t1.test("shows a build date that is not set as invalid", async t2 => {
 		setEnv(t2, "BUILD_DATE", undefined);
 		mockFetch(t2, () => jsonResponse([]));
