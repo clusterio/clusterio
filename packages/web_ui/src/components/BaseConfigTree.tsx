@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from "react";
 import {
-	Button, Card, Checkbox, Form, FormInstance, Input, InputNumber, Select, Space, Spin, Tooltip, Tree, Typography,
+	Button, Card, Checkbox, Form, FormInstance, Input, InputNumber, Select, Space, Spin, Tooltip, Tree,
 } from "antd";
 import DisconnectOutlined from "@ant-design/icons/DisconnectOutlined";
 import LinkOutlined from "@ant-design/icons/LinkOutlined";
@@ -10,12 +10,10 @@ import RollbackOutlined from "@ant-design/icons/RollbackOutlined";
 import * as lib from "@clusterio/lib";
 
 import ControlContext from "./ControlContext";
+import SectionHeader from "./SectionHeader";
 import { InputComponent, InputComponentProps } from "../plugin";
 import type { Control } from "../util/websocket";
 import notify, { notifyErrorHandler } from "../util/notify";
-
-const { Title } = Typography;
-
 
 function getInitialValues(config: lib.Config<any>, props: BaseConfigTreeProps) {
 	let initialValues: any = {};
@@ -154,7 +152,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 
 	if (!available) {
 		return <>
-			<Title level={5} style={{ marginTop: 16 }}>Config</Title>
+			<SectionHeader title="Config" />
 			<Card size="small" className="config-container">
 				Config is currently unavailable.
 			</Card>
@@ -163,7 +161,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 
 	if (config === null) {
 		return <>
-			<Title level={5} style={{ marginTop: 16 }}>Config</Title>
+			<SectionHeader title="Config" />
 			<Card size="small" className="config-container">
 				<Spin size="large" />
 			</Card>
@@ -217,9 +215,9 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 	);
 
 	return <>
-		<Title level={5} style={{ marginTop: 16 }}>
-			Config
-			<Space style={{ float: "right" }}>
+		<SectionHeader
+			title="Config"
+			extra={<Space>
 				<Button
 					type="primary"
 					size="small"
@@ -291,8 +289,8 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 				>
 					Revert
 				</Button>
-			</Space>
-		</Title>
+			</Space>}
+		/>
 		<Card size="small" className="config-container">
 			{props.inheritance?.notice?.(config)}
 			<Form
@@ -419,6 +417,26 @@ function computeTreeData(
 	let treeData = [];
 	const propsMap = new Map<string, [fieldName: string, prop: string]>();
 	const definitions: Record<string, lib.FieldDefinition | undefined> = ConfigClass.fieldDefinitions;
+
+	/** Run the validator of a staged field with the values in the form for the fields it depends on */
+	function validateStaged(def: lib.FieldDefinition, fieldValue: any, getFieldValue: (name: string) => any) {
+		for (const dependsOn of def.dependsOn ?? []) {
+			// Undefined for a property that is not set
+			const dependsOnDef = definitions[dependsOn];
+			try {
+				if (propsMap.has(dependsOn)) {
+					const [name, prop] = propsMap.get(dependsOn)!;
+					config.stageProp(name, prop, JSON.parse(getFieldValue(dependsOn)));
+				} else if (dependsOnDef && dependsOnDef.type !== "object") {
+					config.stage(dependsOn, getFieldValue(dependsOn));
+				}
+			} catch (err: any) {
+				throw new Error(`Failed to fetch field ${dependsOn}: ${err.message}`);
+			}
+		}
+		def.validator!(fieldValue, config.staging);
+	}
+
 	const groups = new Map<string, { [name: string]: lib.FieldDefinition }>();
 	for (let [fieldName, def] of Object.entries(ConfigClass.fieldDefinitions)) {
 		const [groupName, field] = lib.splitOn(".", fieldName);
@@ -495,22 +513,7 @@ function computeTreeData(
 								if (!def.validator) { return; }
 								config.stageProp(fieldName, prop, fieldValue);
 
-								for (const dependsOn of def.dependsOn ?? []) {
-									// Undefined for a property that is not set
-									const dependsOnDef = definitions[dependsOn];
-									try {
-										if (propsMap.has(dependsOn)) {
-											const [name, otherProp] = propsMap.get(dependsOn)!;
-											config.stageProp(name, otherProp, JSON.parse(getFieldValue(dependsOn)));
-										} else if (dependsOnDef && dependsOnDef.type !== "object") {
-											config.stage(dependsOn, getFieldValue(dependsOn));
-										}
-									} catch (err) {
-										throw new Error(`Failed to fetch field: ${dependsOn}`);
-									}
-								}
-
-								def.validator(fieldValue, config.staging);
+								validateStaged(def, fieldValue, getFieldValue);
 							}})]}
 						>
 							<Input className="json-input" disabled={isReadonly(canWrite, propPath, fieldName, prop)} />
@@ -590,22 +593,7 @@ function computeTreeData(
 						validator: async (_, fieldValue) => {
 							if (!def.validator) { return; }
 							config.stage(fieldName, fieldValue);
-
-							for (const dependsOn of def.dependsOn ?? []) {
-								const dependsOnDef = definitions[dependsOn];
-								try {
-									if (propsMap.has(dependsOn)) {
-										const [name, prop] = propsMap.get(dependsOn)!;
-										config.stageProp(name, prop, JSON.parse(getFieldValue(dependsOn)));
-									} else if (dependsOnDef && dependsOnDef.type !== "object") {
-										config.stage(dependsOn, getFieldValue(dependsOn));
-									}
-								} catch (err) {
-									throw new Error(`Failed to fetch field: ${dependsOn}`);
-								}
-							}
-
-							def.validator(fieldValue, config.staging);
+							validateStaged(def, fieldValue, getFieldValue);
 						},
 					})]}
 				>

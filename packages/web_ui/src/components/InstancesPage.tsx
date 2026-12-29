@@ -9,6 +9,7 @@ import { useAccount } from "../model/account";
 import ControlContext from "./ControlContext";
 import PageHeader from "./PageHeader";
 import PageLayout from "./PageLayout";
+import SectionHeader from "./SectionHeader";
 import PluginExtra from "./PluginExtra";
 import { useHosts } from "../model/host";
 import { useInstanceConfig, useInstances } from "../model/instance";
@@ -18,10 +19,9 @@ import Link from "./Link";
 import useRowNavigation from "../util/useRowNavigation";
 import { notifyErrorHandler } from "../util/notify";
 import type { Control } from "../util/websocket";
+import strcmp from "../util/strcmp";
 
 type SaveMode = "none" | "copy" | "save_and_copy";
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 function ConfigSourceFields(props: {
 	instances: ReturnType<typeof useInstances>[0];
@@ -384,7 +384,7 @@ export default function InstancesPage() {
 
 		<InstanceList instances={plainInstances} />
 		{hasTemplates && <>
-			<Typography.Title level={5} style={{ marginTop: 16 }}>Templates</Typography.Title>
+			<SectionHeader title="Templates" />
 			<TemplateList instances={instances} />
 		</>}
 		<PluginExtra component="InstancesPage" />

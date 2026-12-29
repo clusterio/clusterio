@@ -1,7 +1,7 @@
 import React, { useContext, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-	Button, Descriptions, Dropdown, Flex, MenuProps, Modal, Segmented, Space, Tag, Tooltip, Typography,
+	Button, Descriptions, Dropdown, Flex, MenuProps, Modal, Segmented, Space, Tag, Tooltip,
 	message,
 } from "antd";
 import CopyOutlined from "@ant-design/icons/CopyOutlined";
@@ -14,6 +14,7 @@ import { useAccount } from "../model/account";
 import ControlContext from "./ControlContext";
 import PageHeader from "./PageHeader";
 import PageLayout from "./PageLayout";
+import SectionHeader from "./SectionHeader";
 import PluginExtra from "./PluginExtra";
 import ResourceNotes from "./ResourceNotes";
 import ResourceState from "./ResourceState";
@@ -41,7 +42,6 @@ import usePluginActions from "../util/usePluginActions";
 import { MetricRelativeDate } from "./system_metrics";
 
 type MenuItem = Required<MenuProps>["items"][number];
-const { Title } = Typography;
 
 // Remembers the console "Game/Instance" selection across reloads (defaults to game).
 const consoleActionsOnlyKey = "instance-console-actions-only";
@@ -331,11 +331,10 @@ export default function InstanceViewPage() {
 		}
 		{
 			account.hasAnyPermission("core.log.follow", "core.instance.send_rcon")
-			&& <Flex justify="space-between" align="baseline">
-				<Title level={5} style={{ marginTop: 16 }}>Console</Title>
-				{
-					account.hasPermission("core.log.follow")
-					&& <Flex align="center" gap="middle">
+			&& <SectionHeader
+				title="Console"
+				extra={account.hasPermission("core.log.follow")
+					? <Flex align="center" gap="middle">
 						<Tooltip
 							title={
 								"Game filters to in-game actions and errors: player chat, joins, leaves, etc. " +
@@ -357,8 +356,9 @@ export default function InstanceViewPage() {
 							hidden={["http"]}
 						/>
 					</Flex>
+					: undefined
 				}
-			</Flex>
+			/>
 		}
 		{
 			account.hasPermission("core.log.follow")

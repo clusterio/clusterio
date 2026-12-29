@@ -1,5 +1,5 @@
 import React, { useContext, useState } from "react";
-import { Descriptions, Typography, Button, Space, Popconfirm, Flex, Tooltip, Modal } from "antd";
+import { Descriptions, Button, Space, Popconfirm, Tooltip, Modal } from "antd";
 import { ExclamationCircleOutlined } from "@ant-design/icons";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -15,6 +15,7 @@ import { useInstances } from "../model/instance";
 import { useHost } from "../model/host";
 import PageHeader from "./PageHeader";
 import PageLayout from "./PageLayout";
+import SectionHeader from "./SectionHeader";
 import PluginExtra from "./PluginExtra";
 import ResourceNotes from "./ResourceNotes";
 import ResourceState from "./ResourceState";
@@ -28,7 +29,6 @@ import { hasNpmButtonPermission, NpmButton } from "./NpmButton";
 import usePluginActions from "../util/usePluginActions";
 import VariableDropdownButton, { VariableDropdownButtonProps } from "./VariableDropdownButton";
 
-const { Title } = Typography;
 
 type HostControlButtonProps = {
 	host: lib.HostDetails,
@@ -220,18 +220,18 @@ export default function HostViewPage() {
 		</Descriptions>
 		<ResourceNotes resourceType="host" resourceId={hostId} />
 		{account.hasPermission("core.instance.list") && <>
-			<Title level={5} style={{ marginTop: 16 }}>Instances</Title>
+			<SectionHeader title="Instances" />
 			<InstanceList instances={hostInstances} size="small" hideAssignedHost />
 		</>}
 		{account.hasPermission("core.log.follow") && <>
-			<Flex justify="space-between" align="baseline">
-				<Title level={5} style={{ marginTop: 16 }}>Console</Title>
-				<SelectMaxLogLevel
+			<SectionHeader
+				title="Console"
+				extra={<SelectMaxLogLevel
 					value={maxLevel}
 					onChange={setMaxLevel}
 					hidden={["server", "http"]}
-				/>
-			</Flex>
+				/>}
+			/>
 			<LogConsole hosts={[hostId]} maxLevel={maxLevel}/>
 		</>}
 		{account.hasPermission("core.host.get_config") && <HostConfigTree id={hostId} available={host.connected} />}

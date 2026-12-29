@@ -2,7 +2,8 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole } from "@clusterio/lib/testing";
 import {
-	type SetupPageOptions, chooseOption, fireEvent, setupControl, setupPage, settlePage, waitForNotifications,
+	type SetupPageOptions, chooseOption, fireEvent, inputByLabel, setupControl, setupPage, settlePage,
+	waitForNotifications,
 } from "@clusterio/web_ui/testing";
 import { createElement } from "react";
 import BaseConfigTree from "../../dist/browser/src/components/BaseConfigTree.js";
@@ -92,17 +93,13 @@ async function setupTree(t1: Test, values: lib.ConfigSchema = {}, props: object 
 		...props,
 	}, options);
 
-	// Queries by role and label are slow in jsdom
-	const input = (label: string) => document.getElementById(
-		(page.getByText(label, { selector: "label" }) as HTMLLabelElement).htmlFor
-	) as HTMLInputElement;
 	const button = (name: string) => page.getByText(name).closest("button")!;
 	return Object.assign(tree, {
 		page,
-		input,
+		input: inputByLabel,
 		button,
 		async change(label: string, value: string) {
-			fireEvent.change(input(label), { target: { value } });
+			fireEvent.change(inputByLabel(label), { target: { value } });
 			await settlePage();
 		},
 		async click(name: string) {
@@ -434,10 +431,10 @@ t.test("components/BaseConfigTree", async t1 => {
 			const { change, page } = await setupTree(t3, { "map.sizes": { min: 1, max: 20 } });
 			await change("Count", "4");
 			await change("\"max\"", "{");
-			t3.ok(await page.findByText("Failed to fetch field: map.sizes.max"));
+			t3.ok(await page.findByText(/^Failed to fetch field map\.sizes\.max: .*JSON/));
 			await change("\"min\"", "{");
 			await change("\"max\"", "21");
-			t3.ok(await page.findByText("Failed to fetch field: map.sizes.min"));
+			t3.ok(await page.findByText(/^Failed to fetch field map\.sizes\.min: .*JSON/));
 		});
 	});
 });
