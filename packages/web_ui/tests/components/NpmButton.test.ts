@@ -75,7 +75,7 @@ for (const { target, dst, name, config } of targets) {
 			control.sendTo.reply(config, () => { throw new Error("Timed out"); });
 			await setupPage(t2, NpmButton, { target }, { control });
 			t2.strictSame(
-				await waitForNotifications(), [`Failed to fetch ${key} config for remote updates\nTimed out`],
+				await waitForNotifications(), [`Error loading ${key} config\nTimed out`],
 			);
 		});
 		t1.test("only offers to restart with permission", async t2 => {

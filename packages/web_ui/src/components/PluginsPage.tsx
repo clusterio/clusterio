@@ -1,11 +1,11 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext } from "react";
 import { Grid, Space, Table, Tooltip, Typography } from "antd";
 import CloseCircleFilled from "@ant-design/icons/CloseCircleFilled";
 
 import type { PluginWebApi } from "@clusterio/lib";
 
-import notify, { notifyErrorHandler } from "../util/notify";
 import { useAccount } from "../model/account";
+import { usePluginList } from "../model/plugin_list";
 import ControlContext from "./ControlContext";
 import { PluginBrowserButton } from "./PluginBrowser";
 import { usePluginInstaller } from "./PluginInstall";
@@ -18,9 +18,8 @@ import PageHeader from "./PageHeader";
 import useTableQueryState from "../util/useTableQueryState";
 import useColumnSearch from "../util/useColumnSearch";
 import useRowNavigation from "../util/useRowNavigation";
+import strcmp from "../util/strcmp";
 import Link from "./Link";
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 type PluginRow = {
 	key: string;
@@ -50,7 +49,7 @@ export default function PluginsPage() {
 	const account = useAccount();
 	const screens = Grid.useBreakpoint();
 	const isMobile = screens.md === false;
-	let [pluginList, setPluginList] = useState<PluginWebApi[]>([]);
+	const [pluginList = []] = usePluginList();
 	const tableState = useTableQueryState<PluginRow>({
 		namespace: "plugin", defaultSortKey: "name",
 	});
@@ -64,17 +63,6 @@ export default function PluginsPage() {
 		[...statuses.values()].flatMap(status => (status.npmPackage ? [status.npmPackage] : []))
 	);
 	const rowNav = useRowNavigation();
-
-	useEffect(() => {
-		(async () => {
-			let response = await fetch(`${webRoot}api/plugins`);
-			if (response.ok) {
-				setPluginList(await response.json());
-			} else {
-				notify("Failed to load plugin list");
-			}
-		})().catch(notifyErrorHandler("Failed to load plugin list"));
-	}, []);
 
 	let tableContents: PluginRow[] = [];
 	for (let meta of pluginList) {

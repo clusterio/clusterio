@@ -106,9 +106,10 @@ t.test("components/PluginsPage", async t1 => {
 		t2.notOk(queryByRole("button", { name: /Browse plugins/ }));
 	});
 	t1.test("shows a notification when the controller fails to list its plugins", async t2 => {
+		captureConsole(t2);
 		mockFetch(t2, () => jsonResponse({}, 500));
 		await setupPage(t2, PluginsPage, {}, { control: setupPluginCluster(t2) });
-		t2.strictSame(await waitForNotifications(), ["Failed to load plugin list"]);
+		t2.match(await waitForNotifications(), [/^Failed to load plugin list\n.*500/]);
 	});
 	t1.test("shows the error when the controller can't be reached", async t2 => {
 		captureConsole(t2);

@@ -1,9 +1,10 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useState } from "react";
 import { Button, Checkbox, Modal, Tooltip } from "antd";
 
 import * as lib from "@clusterio/lib";
 
 import { useAccount } from "../model/account";
+import { useConfig } from "../model/config";
 import { notifyErrorHandler } from "../util/notify";
 import ControlContext from "./ControlContext";
 
@@ -17,28 +18,14 @@ export function NpmButton(props: {
 	const account = useAccount();
 	const [open, setOpen] = useState(false);
 	const [restart, setRestart] = useState(false);
-	const [allowed, setAllowed] = useState(true);
 
 	const isController = props.target === "controller";
-	const hostId = props.target === "controller" ? undefined : props.target.hostId;
-	useEffect(() => {
-		// Without config permission assume it's allowed so the request can still be sent
-		if (!account.hasPermission(isController ? "core.controller.get_config" : "core.host.get_config")) {
-			setAllowed(true);
-			return;
-		}
-		if (props.target === "controller") {
-			control.send(new lib.ControllerConfigGetRequest()).then(serializedConfig => {
-				const config = lib.ControllerConfig.fromJSON(serializedConfig, "control");
-				setAllowed(config.get("controller.allow_remote_updates"));
-			}).catch(notifyErrorHandler("Failed to fetch controller config for remote updates"));
-		} else {
-			control.sendTo(props.target, new lib.HostConfigGetRequest()).then(serializedConfig => {
-				const config = lib.HostConfig.fromJSON(serializedConfig, "control");
-				setAllowed(config.get("host.allow_remote_updates"));
-			}).catch(notifyErrorHandler("Failed to fetch host config for remote updates"));
-		}
-	}, [hostId]);
+	const config = useConfig(props.target);
+	// Assume it's allowed if the config can't be read so the request can still be sent
+	const allowed = (config instanceof lib.ControllerConfig
+		? config.get("controller.allow_remote_updates")
+		: config?.get("host.allow_remote_updates")
+	) ?? true;
 
 	const canRestart = account.hasPermission(isController ? "core.controller.restart" : "core.host.restart");
 	async function onOk() {

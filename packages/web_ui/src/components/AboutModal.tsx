@@ -1,8 +1,6 @@
-import React, { useContext, useEffect, useMemo, useState } from "react";
+import React, { useContext, useMemo } from "react";
 import { Modal, Button, Space, Typography, message, Row, Col, Card } from "antd";
 import { ReloadOutlined, CopyOutlined, InfoCircleOutlined } from "@ant-design/icons";
-
-import { PluginWebApi } from "@clusterio/lib";
 
 import webUiPackage from "../../package.json";
 import DiscordLogo from "../images/discord.svg";
@@ -12,8 +10,9 @@ import ControlContext from "./ControlContext";
 import { useAccount } from "../model/account";
 import { useHosts } from "../model/host";
 import { useInstances } from "../model/instance";
+import { usePluginList } from "../model/plugin_list";
 import { useUsers } from "../model/user";
-import { notifyErrorHandler } from "../util/notify";
+import copyText from "../util/copyText";
 
 const { Text } = Typography;
 
@@ -33,16 +32,7 @@ export default function AboutModal({ open, onClose, onOpenChangelog }: any) {
 	const [instances] = useInstances();
 	const [users] = useUsers();
 
-	const [pluginList, setPluginList] = useState<PluginWebApi[]>([]);
-
-	useEffect(() => {
-		(async () => {
-			let response = await fetch(`${webRoot}api/plugins`);
-			if (response.ok) {
-				setPluginList(await response.json());
-			}
-		})();
-	}, [webRoot]);
+	const [pluginList = []] = usePluginList();
 
 	const browserInfo = useMemo(() => ({
 		userAgent: navigator.userAgent,
@@ -111,12 +101,8 @@ export default function AboutModal({ open, onClose, onOpenChangelog }: any) {
 	}, [account, hosts, instances, users, pluginList, browserInfo]);
 
 	async function copyDebug() {
-		try {
-			// Browsers only provide the clipboard over https
-			await navigator.clipboard.writeText(debugText);
+		if (await copyText(debugText)) {
 			message.success("Copied debug info");
-		} catch (err: any) {
-			notifyErrorHandler("Unable to copy to clipboard")(err);
 		}
 	}
 

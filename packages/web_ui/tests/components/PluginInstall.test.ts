@@ -72,7 +72,7 @@ t.test("components/PluginInstall", async t1 => {
 				const control = setupControl(t4);
 				control.sendTo.reply(lib.ControllerConfigGetRequest, () => { throw new Error("Oops"); });
 				await setupHook(t4, () => usePluginInstaller(), { control });
-				t4.strictSame(await waitForNotifications(), ["Failed to fetch controller config\nOops"]);
+				t4.strictSame(await waitForNotifications(), ["Error loading controller config\nOops"]);
 			});
 		});
 
