@@ -1,4 +1,6 @@
 import t, { type Test } from "tap";
+import fs from "node:fs/promises";
+import path from "node:path";
 import * as lib from "@clusterio/lib";
 import { ControlConnection, type Controller } from "@clusterio/controller";
 import {
@@ -54,6 +56,16 @@ const mod = (name: string, version: string, extra: Record<string, unknown> = {})
 function userFlags(controller: Controller, name: string) {
 	const user = controller.users.getByName(name)!;
 	return { admin: user.isAdmin, banned: user.isBanned, whitelisted: user.isWhitelisted, reason: user.banReason };
+}
+
+/** Test that call rejects with a NotFoundError */
+function testNotFound(
+	t1: Test, name: string, call: (connection: ControlConnection) => Promise<unknown>, message: string,
+) {
+	t1.test(name, async t2 => {
+		const { connection } = setup(t2);
+		await t2.rejects(call(connection), new lib.NotFoundError(message));
+	});
 }
 
 t.test("ControlConnection", async t1 => {
@@ -400,13 +412,11 @@ t.test("ControlConnection", async t1 => {
 			t3.equal(controller.notes.get("host/10")!.updatedBy, "Tester");
 			t3.same(audits(), ["User Tester revoked host host-10 (10)"]);
 		});
-		t2.test("rejects an unknown host", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleHostRevokeRequest(new lib.HostRevokeRequest(99)),
-				new lib.NotFoundError("Unknown host id (99)"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown host",
+			connection => connection.handleHostRevokeRequest(new lib.HostRevokeRequest(99)),
+			"Unknown host id (99)",
+		);
 	});
 
 	t1.test("handleHostListRequest()", async t2 => {
@@ -462,13 +472,11 @@ t.test("ControlConnection", async t1 => {
 			t3.ok(details instanceof lib.InstanceDetails);
 			t3.equal(details.name, "instance 1");
 		});
-		t2.test("rejects an unknown instance", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleInstanceDetailsGetRequest(new lib.InstanceDetailsGetRequest(1)),
-				new lib.NotFoundError("Instance with ID 1 does not exist"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown instance",
+			connection => connection.handleInstanceDetailsGetRequest(new lib.InstanceDetailsGetRequest(1)),
+			"Instance with ID 1 does not exist",
+		);
 	});
 
 	t1.test("handleInstanceDetailsListRequest()", async t2 => {
@@ -622,13 +630,11 @@ t.test("ControlConnection", async t1 => {
 			);
 			t3.equal(controller.instances.get(1)!.config.get("instance.is_template"), true);
 		});
-		t2.test("rejects an unknown instance", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleInstanceConfigSetRequest(setFields(1, {})),
-				new lib.NotFoundError("Instance with ID 1 does not exist"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown instance",
+			connection => connection.handleInstanceConfigSetRequest(setFields(1, {})),
+			"Instance with ID 1 does not exist",
+		);
 	});
 
 	t1.test("handleInstanceConfigSetFieldRequest()", async t2 => {
@@ -1129,13 +1135,11 @@ t.test("ControlConnection", async t1 => {
 			t3.equal(controller.modPacks.has(7), false);
 			t3.equal(controller.notes.get("mod_pack/7")!.isDeleted, true);
 		});
-		t2.test("rejects an unknown mod pack", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleModPackDeleteRequest(new lib.ModPackDeleteRequest(7)),
-				new lib.NotFoundError("Mod pack with ID 7 does not exist"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown mod pack",
+			connection => connection.handleModPackDeleteRequest(new lib.ModPackDeleteRequest(7)),
+			"Mod pack with ID 7 does not exist",
+		);
 	});
 
 	t1.test("handleModGetRequest()", async t2 => {
@@ -1349,10 +1353,12 @@ t.test("ControlConnection", async t1 => {
 			t3.equal(controller.notes.get("mod/a_1.0.0")!.isDeleted, true);
 		});
 		t2.test("deletes a mod file in the mods directory", async t3 => {
-			const { controller, connection } = setup(t3, { dir: t3.testdir({ mods: { "a_1.0.0.zip": "zip" } }) });
+			const dir = t3.testdir({ mods: { "a_1.0.0.zip": "zip" } });
+			const { controller, connection } = setup(t3, { dir });
 			addMods(controller, mod("a", "1.0.0"));
 			await connection.handleModDeleteRequest(new lib.ModDeleteRequest("a", v1));
 			t3.equal(controller.modStore.getMod("a", v1), undefined);
+			t3.same(await fs.readdir(path.join(dir, "mods")), [], "mod file is deleted");
 		});
 	});
 
@@ -1502,13 +1508,11 @@ t.test("ControlConnection", async t1 => {
 			t3.match(role, { name: "Renamed", description: "d" });
 			t3.same([...role.permissions], ["core.log.follow"]);
 		});
-		t2.test("rejects an unknown role", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleRoleUpdateRequest(new lib.RoleUpdateRequest(9, "x", "", [])),
-				new lib.NotFoundError("Role with ID 9 does not exist"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown role",
+			connection => connection.handleRoleUpdateRequest(new lib.RoleUpdateRequest(9, "x", "", [])),
+			"Role with ID 9 does not exist",
+		);
 	});
 
 	t1.test("handleRoleGrantDefaultPermissionsRequest()", async t2 => {
@@ -1521,13 +1525,13 @@ t.test("ControlConnection", async t1 => {
 			t3.same([...controller.roles.get(1)!.permissions].sort(), expected.sort());
 			t3.equal(updates.length, 1);
 		});
-		t2.test("rejects an unknown role", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleRoleGrantDefaultPermissionsRequest(new lib.RoleGrantDefaultPermissionsRequest(9)),
-				new lib.NotFoundError("Role with ID 9 does not exist"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown role",
+			connection => connection.handleRoleGrantDefaultPermissionsRequest(
+				new lib.RoleGrantDefaultPermissionsRequest(9)
+			),
+			"Role with ID 9 does not exist",
+		);
 	});
 
 	t1.test("handleRoleDeleteRequest()", async t2 => {
@@ -1553,13 +1557,11 @@ t.test("ControlConnection", async t1 => {
 				1,
 			);
 		});
-		t2.test("rejects an unknown role", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleRoleDeleteRequest(new lib.RoleDeleteRequest(9)),
-				new lib.NotFoundError("Role with ID 9 does not exist"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown role",
+			connection => connection.handleRoleDeleteRequest(new lib.RoleDeleteRequest(9)),
+			"Role with ID 9 does not exist",
+		);
 	});
 
 	t1.test("handleNoteListRequest()", async t2 => {
@@ -1595,16 +1597,14 @@ t.test("ControlConnection", async t1 => {
 			const { connection } = setup(t3);
 			const details = await connection.handleUserGetRequest(new lib.UserGetRequest("tester"));
 			t3.ok(details instanceof lib.UserDetails);
-			t3.notOk(details instanceof lib.UserDetails && "tokenValidAfter" in details);
+			t3.notOk("tokenValidAfter" in details, "leaves out tokenValidAfter");
 			t3.equal(details.name, "Tester");
 		});
-		t2.test("rejects an unknown user", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleUserGetRequest(new lib.UserGetRequest("nobody")),
-				new lib.NotFoundError("User nobody does not exist"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown user",
+			connection => connection.handleUserGetRequest(new lib.UserGetRequest("nobody")),
+			"User nobody does not exist",
+		);
 	});
 
 	t1.test("handleUserListRequest()", async t2 => {
@@ -1654,13 +1654,11 @@ t.test("ControlConnection", async t1 => {
 			t3.equal(controller.users.getByName("Other")!.tokenValidAfter, before);
 			t3.equal(otherConnection.connector.terminated, 0);
 		});
-		t2.test("rejects an unknown user", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleUserRevokeTokenRequest(new lib.UserRevokeTokenRequest("nobody")),
-				new lib.NotFoundError("User 'nobody' does not exist"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown user",
+			connection => connection.handleUserRevokeTokenRequest(new lib.UserRevokeTokenRequest("nobody")),
+			"User 'nobody' does not exist",
+		);
 	});
 
 	t1.test("handleUserUpdateRolesRequest()", async t2 => {
@@ -1793,13 +1791,11 @@ t.test("ControlConnection", async t1 => {
 				new lib.InstanceBanlistUpdateEvent("Other", false, ""),
 			]);
 		});
-		t2.test("rejects an unknown user", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handleUserDeleteRequest(new lib.UserDeleteRequest("nobody")),
-				new lib.NotFoundError("User 'nobody' does not exist"),
-			);
-		});
+		testNotFound(
+			t2, "rejects an unknown user",
+			connection => connection.handleUserDeleteRequest(new lib.UserDeleteRequest("nobody")),
+			"User 'nobody' does not exist",
+		);
 	});
 
 	t1.test("handleUserBulkExportRequest()", async t2 => {
@@ -1968,8 +1964,7 @@ t.test("ControlConnection", async t1 => {
 			addUser(controller, "Mixed", undefined, { isBanned: true, banReason: "grief" });
 			await bulkImport(connection, "bans", ["lower", "Mixed"], true);
 			t3.match(userFlags(controller, "lower"), { banned: true, reason: "grief" });
-			t3.match(userFlags(controller, "Mixed"), { banned: true });
-			t3.equal(userFlags(controller, "Mixed").reason, "grief");
+			t3.match(userFlags(controller, "Mixed"), { banned: true, reason: "grief" });
 		});
 	});
 
@@ -1996,13 +1991,11 @@ t.test("ControlConnection", async t1 => {
 			await connection.handlePluginUpdateRequest(new lib.PluginUpdateRequest("p"));
 			t3.same(audits(), ["RCE | npm update --save p"]);
 		});
-		t2.test("rejects a plugin that is not installed", async t3 => {
-			const { connection } = setup(t3);
-			await t3.rejects(
-				connection.handlePluginUpdateRequest(new lib.PluginUpdateRequest("p")),
-				new lib.NotFoundError("Plugin p is not installed on this machine"),
-			);
-		});
+		testNotFound(
+			t2, "rejects a plugin that is not installed",
+			connection => connection.handlePluginUpdateRequest(new lib.PluginUpdateRequest("p")),
+			"Plugin p is not installed on this machine",
+		);
 		t2.test("rejects when plugin updates are disabled", async t3 => {
 			const { controller, connection, audits } = setup(
 				t3, { config: { "controller.allow_plugin_updates": false } },

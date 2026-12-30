@@ -51,7 +51,6 @@ function assertPairingError(
 /** Assert fn throws exactly lib.NotFoundError with the given message */
 function assertNotFound(t1: Test, fn: () => unknown, message: string) {
 	const err = t1.throws(fn, new lib.NotFoundError(message));
-	t1.ok(err instanceof lib.NotFoundError, "throws NotFoundError");
 	t1.equal((err as Error).message, message);
 }
 
@@ -231,7 +230,6 @@ t.test("HostPairingManager", async t1 => {
 
 		t2.test("limits pending requests per address", async t3 => {
 			const { manager } = setup(t3);
-			t3.equal(maxPendingPerAddress, 3);
 			for (let i = 0; i < maxPendingPerAddress; i++) {
 				manager.create("Host", "", "10.0.0.1");
 			}

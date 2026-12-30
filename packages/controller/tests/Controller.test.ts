@@ -1516,10 +1516,7 @@ t.test("Controller", async t1 => {
 			t2.test(`turns ${name} into a ${expected.name}`, async t3 => {
 				const { controller, log } = portalController(t3);
 				interceptCalls(t3, controller.modStore, "downloadMods").error = failure;
-				const error = await controller.downloadModsFromPortal([wanted("missing")], "2.0")
-					.catch((e: any) => e);
-				t3.equal(error.constructor, expected.constructor);
-				t3.equal(error.message, expected.message);
+				await t3.rejects(controller.downloadModsFromPortal([wanted("missing")], "2.0"), expected);
 				t3.same(log.messages("error"), [`Error downloading mods from portal: ${failure.message}`]);
 			});
 		}
@@ -1586,9 +1583,9 @@ t.test("Controller", async t1 => {
 		});
 		t2.test("throws when the portal fails", async t3 => {
 			const { resolve, log } = resolver(t3, [], { a: new Error("socket hang up") });
-			const error: any = await resolve(["a"]).catch((e: Error) => e);
-			t3.equal(error.constructor, lib.InternalServerError);
-			t3.equal(error.message, "Dependency resolution failed: socket hang up");
+			await t3.rejects(
+				resolve(["a"]), new lib.InternalServerError("Dependency resolution failed: socket hang up"),
+			);
 			t3.same(log.messages("error"), ["Error fetching mod from portal: socket hang up"]);
 		});
 		t2.test("asks the portal once per mod", async t3 => {
@@ -1868,9 +1865,10 @@ t.test("Controller", async t1 => {
 			const taken = await listen(t3, http.createServer());
 			const controller = newController(t3);
 			const server = http.createServer();
-			const error = await controller.listen(server, taken, "127.0.0.1").catch((e: Error) => e);
-			t3.ok(error instanceof lib.StartupError);
-			t3.match(error.message, /^Server listening failed: listen EADDRINUSE/);
+			await t3.rejects(
+				controller.listen(server, taken, "127.0.0.1"),
+				{ name: "StartupError", message: /^Server listening failed: listen EADDRINUSE/ },
+			);
 		});
 	});
 
@@ -2092,14 +2090,7 @@ t.test("Controller", async t1 => {
 		for (const [name, dst, expected] of failures) {
 			t2.test(`throws for ${name}`, async t3 => {
 				const controller = withInstances(t3);
-				let error: any;
-				try {
-					controller.sendRequest(request, dst());
-				} catch (err) {
-					error = err;
-				}
-				t3.equal(error?.constructor, expected.constructor);
-				t3.equal(error?.message, expected.message);
+				t3.throws(() => controller.sendRequest(request, dst()), expected);
 			});
 		}
 	});
@@ -2142,14 +2133,7 @@ t.test("Controller", async t1 => {
 		for (const [name, dst, expected] of failures) {
 			t2.test(`throws for ${name}`, async t3 => {
 				const controller = withInstances(t3);
-				let error: any;
-				try {
-					controller.sendEvent(event, dst());
-				} catch (err) {
-					error = err;
-				}
-				t3.equal(error?.constructor, expected.constructor);
-				t3.equal(error?.message, expected.message);
+				t3.throws(() => controller.sendEvent(event, dst()), expected);
 			});
 		}
 	});
@@ -2190,9 +2174,7 @@ t.test("Controller", async t1 => {
 			] as const) {
 				t2.test(`fails for ${name}`, async t3 => {
 					const controller = withInstances(t3);
-					const error = await (async () => controller[method]({ instanceId }))().catch((e: Error) => e);
-					t3.equal(error.constructor, expected.constructor);
-					t3.equal(error.message, expected.message);
+					await t3.rejects(async () => controller[method]({ instanceId }), expected);
 				});
 			}
 		});

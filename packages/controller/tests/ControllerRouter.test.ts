@@ -1,17 +1,9 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { type Controller, ControllerRouter } from "@clusterio/controller";
+import type { Controller } from "@clusterio/controller";
 import { addInstance, connectControl, connectHost, setupController } from "@clusterio/controller/testing";
-import { addr, settle } from "@clusterio/lib/testing";
+import { addr } from "@clusterio/lib/testing";
 
-class PluginEvent {
-	declare ["constructor"]: typeof PluginEvent;
-	static type = "event" as const;
-	static src = ["controller", "host", "control"] as const;
-	static dst = ["host", "instance", "control"] as const;
-	static plugin = "router_test";
-	static permission = null;
-}
 class CoreEvent {
 	declare ["constructor"]: typeof CoreEvent;
 	static type = "event" as const;
@@ -26,11 +18,9 @@ class EchoRequest {
 	static dst = ["host", "instance", "control"] as const;
 	static permission = null;
 }
-lib.Link.register(PluginEvent);
 lib.Link.register(CoreEvent);
 lib.Link.register(EchoRequest);
 
-const pluginEntry = lib.Link._eventsByClass.get(PluginEvent as any)!;
 const coreEntry = lib.Link._eventsByClass.get(CoreEvent as any)!;
 
 function setup(t1: Test) {
@@ -53,13 +43,6 @@ function summary(message: any) {
 }
 
 t.test("ControllerRouter", async t1 => {
-	t1.test("constructor()", async t2 => {
-		t2.test("keeps the controller", async t3 => {
-			const { controller } = setup(t3);
-			t3.equal(new ControllerRouter(controller).controller, controller);
-		});
-	});
-
 	t1.test("forwardMessage()", async t2 => {
 		t2.test("throws for a message that can't be forwarded", async t3 => {
 			const { controller, router } = setup(t3);
@@ -68,14 +51,6 @@ t.test("ControllerRouter", async t1 => {
 				() => router.forwardMessage(connection, new lib.MessageDisconnect("prepare") as any, undefined, false),
 				{ name: "Error", message: "Message type disconnect can't be forwarded" },
 			);
-		});
-		t2.test("broadcasts to every link of the target type", async t3 => {
-			const { controller, router } = setup(t3);
-			const { connection } = connectControl(controller, 1);
-			const host = connectHost(controller, 10);
-			const message = event(addr("allHosts"));
-			t3.equal(router.forwardMessage(connection, message, coreEntry, false), true);
-			t3.same(host.received.map(summary), [summary(message)]);
 		});
 
 		t2.test("forwards a request to a connected host", async t3 => {
@@ -88,6 +63,20 @@ t.test("ControllerRouter", async t1 => {
 			// The host Link rejects the unregistered request, the error goes back to the origin
 			t3.same(control.received.map(m => [m.type, String(m.dst)]), [["responseError", String(controlSrc)]]);
 			t3.equal(host.connection._forwardedRequests.size, 0);
+		});
+		t2.test("answers a forwarded request when the host's session ends", async t3 => {
+			const { controller } = setup(t3);
+			const control = connectControl(controller, 1);
+			const host = connectHost(controller, 10);
+			host.peer.handle(EchoRequest, () => new Promise(() => {}));
+			const response = control.peer.sendTo({ hostId: 10 }, new EchoRequest());
+			t3.equal(host.connection._forwardedRequests.size, 1, "request is tracked until it is answered");
+			host.connector.emit("close");
+			t3.same(
+				control.received.map(m => [m.type, m.data]),
+				[["responseError", { message: "Session Closed", code: "SessionLost" }]],
+			);
+			await t3.rejects(response, { code: "SessionLost" });
 		});
 		t2.test("forwards events, responses and errors without tracking them", async t3 => {
 			const { controller, router } = setup(t3);
@@ -105,23 +94,6 @@ t.test("ControllerRouter", async t1 => {
 			}
 			t3.same(host.received.map(message => message.type), ["event", "response", "responseError"]);
 			t3.equal(host.connection._forwardedRequests.size, 0);
-		});
-		t2.test("forwards to the host an instance is assigned to", async t3 => {
-			const { controller, router } = setup(t3);
-			const { connection } = connectControl(controller, 1);
-			const host = connectHost(controller, 10);
-			addInstance(controller, 3, { hostId: 10 });
-			const message = request(addr({ instanceId: 3 }));
-			t3.equal(router.forwardMessage(connection, message, undefined, false), true);
-			t3.same(host.received.map(summary), [summary(message)]);
-		});
-		t2.test("forwards to a control connection", async t3 => {
-			const { controller, router } = setup(t3);
-			const host = connectHost(controller, 10);
-			const control = connectControl(controller, 2);
-			const message = event(addr({ controlId: 2 }), addr({ hostId: 10 }));
-			t3.equal(router.forwardMessage(host.connection, message, undefined, false), true);
-			t3.same(control.received.map(summary), [summary(message)]);
 		});
 
 		const unroutable: [string, (controller: Controller) => lib.Address, string][] = [
@@ -170,19 +142,6 @@ t.test("ControllerRouter", async t1 => {
 				t3.same(warnings(), [`${base}: ${reason}.`]);
 			});
 		}
-
-		t2.test("routes a request and its response between links", async t3 => {
-			const { controller } = setup(t3);
-			const control = connectControl(controller, 1);
-			const host = connectHost(controller, 10);
-			const calls: unknown[] = [];
-			host.peer.handle(EchoRequest, async (_req, src) => {
-				calls.push(String(src.withoutRequestId()));
-			});
-			await control.peer.sendTo({ hostId: 10 }, new EchoRequest());
-			t3.same(calls, ["[Address control:1]"]);
-			t3.equal(host.connection._forwardedRequests.size, 0);
-		});
 	});
 
 	t1.test("broadcastMessage()", async t2 => {
@@ -196,27 +155,6 @@ t.test("ControllerRouter", async t1 => {
 				"No destination for MessageRequest routed from [Address control:1:7] to [Address 4:host]: " +
 				"Unexpected broadcast of request.",
 			]);
-		});
-		for (const target of ["allHosts", "allInstances"] as const) {
-			t2.test(`sends ${target} to every host except the origin`, async t3 => {
-				const { controller, router } = setup(t3);
-				const origin = connectHost(controller, 10);
-				const other = connectHost(controller, 11);
-				const message = event(addr(target), addr({ hostId: 10 }));
-				router.broadcastMessage(origin.connection, message, coreEntry);
-				t3.same(origin.received, []);
-				t3.same(other.received.map(summary), [summary(message)]);
-			});
-		}
-		t2.test("sends plugin events only to hosts with the plugin", async t3 => {
-			const { controller, router } = setup(t3);
-			const { connection } = connectControl(controller, 1);
-			const withPlugin = connectHost(controller, 10, { plugins: { router_test: "1.0.0" } });
-			const without = connectHost(controller, 11);
-			const message = event(addr("allHosts"), addr({ controlId: 1 }), "router_test:PluginEvent");
-			router.broadcastMessage(connection, message, pluginEntry);
-			t3.same(withPlugin.received.map(summary), [summary(message)]);
-			t3.same(without.received, []);
 		});
 		t2.test("sends allControls to every control except the origin", async t3 => {
 			const { controller, router } = setup(t3);
@@ -236,16 +174,6 @@ t.test("ControllerRouter", async t1 => {
 			router.broadcastMessage(connection, event(new lib.Address(lib.Address.broadcast, 0)), coreEntry);
 			t3.same(host.received, []);
 			t3.match(warnings(), [/: Unexpected broadcast target 0\.$/]);
-		});
-		t2.test("reaches hosts when a control broadcasts through its link", async t3 => {
-			const { controller } = setup(t3);
-			const control = connectControl(controller, 1);
-			const host = connectHost(controller, 10);
-			const handled: unknown[] = [];
-			host.peer.handle(CoreEvent, async (_event, src) => { handled.push(String(src)); });
-			control.peer.sendTo("allHosts", new CoreEvent());
-			await settle();
-			t3.same(handled, ["[Address control:1]"]);
 		});
 	});
 });

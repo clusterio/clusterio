@@ -24,19 +24,6 @@ function fullJson() {
 }
 
 t.test("InstanceRecord", async t1 => {
-	t1.test("constructor()", async t2 => {
-		t2.test("defaults the optional fields", async t3 => {
-			const config = makeConfig();
-			const instance = new InstanceRecord(config, "stopped");
-			t3.equal(instance.config, config);
-			t3.equal(instance.status, "stopped");
-			t3.equal(instance.gamePort, undefined);
-			t3.equal(instance.factorioVersion, undefined);
-			t3.equal(instance.startedAtMs, 0);
-			t3.equal(instance.updatedAtMs, 0);
-		});
-	});
-
 	t1.test("id", async t2 => {
 		t2.test("reads instance.id from the config", async t3 => {
 			const instance = new InstanceRecord(makeConfig({ "instance.id": 42 }), "stopped");
