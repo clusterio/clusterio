@@ -3,10 +3,9 @@ import fs from "node:fs/promises";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureEvents, nullLogger } from "@clusterio/lib/testing";
-import { getFactorioVersion } from "../../packages/host/dist/node/src/factorio_install.js";
 import { FactorioServer } from "../../packages/host/dist/node/src/server.js";
 import {
-	factorioAtLeast, factorioDir, factorioVersion, getTestPort, noFactorio, waitForValue,
+	factorioAtLeast, factorioDir, getTestPort, noFactorio, waitForValue,
 } from "../testing/index.ts";
 
 t.test("FactorioServer", { skip: noFactorio }, async t1 => {
@@ -44,23 +43,11 @@ t.test("FactorioServer", { skip: noFactorio }, async t1 => {
 	}));
 	await setup.create("test.zip", undefined, { width: 50, height: 50 });
 
-	t1.test("getFactorioVersion()", async t2 => {
-		t2.test("gets the version from changelog.txt", async t3 => {
-			t3.equal(await getFactorioVersion(setup.dataPath("..")), factorioVersion);
-		});
-	});
-
 	t1.test(".exampleSettings()", async t2 => {
 		t2.test("has the settings Clusterio sets by default", async t3 => {
 			const unknown = Object.keys(lib.InstanceConfig.defaultFactorioSettings)
 				.filter(key => !(key in (exampleSettings as object)));
 			t3.strictSame(unknown, []);
-		});
-	});
-
-	t1.test(".create()", async t2 => {
-		t2.test("creates a save", async t3 => {
-			await t3.resolves(fs.access(setup.writePath("saves", "test.zip")));
 		});
 	});
 

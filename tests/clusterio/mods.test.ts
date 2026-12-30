@@ -36,7 +36,7 @@ t.test("mods", async t1 => {
 
 	t1.test("mods with a path as the name in info.json are rejected", async t2 => {
 		await buildMod("path_traversing_mod", "path_traversing_mod_1.0.0");
-		await t2.rejects(ctl("mod upload path_traversing_mod_1.0.0.zip"));
+		await t2.rejects(ctl("mod upload path_traversing_mod_1.0.0.zip"), new lib.CommandError("Uploading mod failed"));
 		t2.equal(await exists("bad_path_mod_1.0.0.zip"), false);
 		t2.strictSame(await fs.readdir("mods"), []);
 	});

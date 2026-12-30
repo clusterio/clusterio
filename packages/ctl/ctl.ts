@@ -113,7 +113,8 @@ export class Ctl extends lib.Link {
 	}
 }
 
-async function loadPlugins(logger: lib.Logger, pluginList: Map<string, string>, hooks: CtlHooks) {
+/** @internal */
+export async function loadPlugins(logger: lib.Logger, pluginList: Map<string, string>, hooks: CtlHooks) {
 	let pluginInfos = await lib.loadPluginInfos(logger, pluginList);
 	lib.registerPluginMessages(pluginInfos);
 	lib.registerPluginPermissions(pluginInfos);
@@ -144,7 +145,6 @@ interface CtlArguments {
 interface InitializeParameters {
 	args: CtlArguments;
 	shouldRun: boolean;
-	ctlHooks: CtlHooks;
 	rootCommands?: lib.CommandTree;
 	ctlConfig?: lib.CtlConfig;
 }
@@ -199,8 +199,6 @@ export function createParser() {
 export async function initialize(
 	logger: lib.Logger,
 	argv: string | string[],
-	ctlHooks: CtlHooks = new CtlHooks(logger),
-	noLoggerTransport?: boolean,
 ): Promise<InitializeParameters> {
 	const parser = createParser();
 
@@ -208,32 +206,28 @@ export async function initialize(
 	// eslint-disable-next-line node/no-sync
 	let args = parser.parseSync(argv) as CtlArguments;
 
-	// Log stream for the ctl session. Skipped in testing.
-	if (!noLoggerTransport) {
-		logger.add(
-			new ConsoleTransport({
-				errorLevels: Object.keys(levels),
-				level: args.logLevel,
-				format: new lib.TerminalFormat(),
-			})
-		);
-		lib.handleUnhandledErrors(logger);
+	// Log stream for the ctl session.
+	logger.add(
+		new ConsoleTransport({
+			errorLevels: Object.keys(levels),
+			level: args.logLevel,
+			format: new lib.TerminalFormat(),
+		})
+	);
+	lib.handleUnhandledErrors(logger);
+
+	logger.verbose(`Loading available plugins from ${args.pluginList}`);
+	const pluginList = await lib.loadPluginList({ logger, pluginListPath: args.pluginList });
+
+	// If the command is plugin management we don't try to load plugins
+	if (args._[0] === "plugin") {
+		await lib.handlePluginCommand(logger, args, pluginList, args.pluginList);
+		return { args, shouldRun: false };
 	}
 
-	// Discover and load plugins. ctlHooks.size check exists to allow tests to inject plugins.
-	if (ctlHooks.addCommands.size === 0 || args._[0] === "plugin") {
-		logger.verbose(`Loading available plugins from ${args.pluginList}`);
-		const pluginList = await lib.loadPluginList({ logger, pluginListPath: args.pluginList });
-
-		// If the command is plugin management we don't try to load plugins
-		if (args._[0] === "plugin") {
-			await lib.handlePluginCommand(logger, args, pluginList, args.pluginList);
-			return { args, ctlHooks, shouldRun: false };
-		}
-
-		logger.verbose("Loading Plugins");
-		await loadPlugins(logger, pluginList, ctlHooks);
-	}
+	logger.verbose("Loading Plugins");
+	const ctlHooks = new CtlHooks(logger);
+	await loadPlugins(logger, pluginList, ctlHooks);
 
 	// Add all commands including from plugins and reparse with help and strict checking.
 	const rootCommands = await commands.registerCommands(ctlHooks, parser);
@@ -258,10 +252,10 @@ export async function initialize(
 	// Handle the config command before trying to connect.
 	if (args._[0] === "config") {
 		await lib.handleConfigCommand(logger, args, ctlConfig, ctlConfigLock);
-		return { args, ctlConfig, ctlHooks, rootCommands, shouldRun: false };
+		return { args, ctlConfig, rootCommands, shouldRun: false };
 	}
 
-	return { args, ctlConfig, ctlHooks, rootCommands, shouldRun: true };
+	return { args, ctlConfig, rootCommands, shouldRun: true };
 }
 
 export function selectTargetCommand(args: CtlArguments, rootCommands: lib.CommandTree): lib.Command {

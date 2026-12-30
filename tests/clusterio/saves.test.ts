@@ -4,6 +4,9 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { setupCluster, waitForValue, type TestInstance } from "../testing/index.ts";
 
+const invalidName = new lib.ValidationError("Save name cannot contain <>:\"\\/|?* or control characters");
+const missingSave = new lib.NotFoundError("missing.zip does not exist");
+
 /** Saves of an instance on disk with their content */
 async function savesOf(instance: TestInstance) {
 	const savesDir = path.join(instance.dir, "saves");
@@ -31,7 +34,10 @@ t.test("saves", async t1 => {
 		t2.strictSame(await savesOf(instance), unchanged);
 
 		t2.test("upload rejects names outside of the saves directory", async t3 => {
-			await t3.rejects(ctl("instance save upload saves original.zip --name ../traversal.zip"));
+			await t3.rejects(
+				ctl("instance save upload saves original.zip --name ../traversal.zip"),
+				new lib.CommandError("Uploading save failed"),
+			);
 			t3.strictSame(await savesOf(instance), unchanged);
 		});
 
@@ -39,8 +45,8 @@ t.test("saves", async t1 => {
 			await fs.unlink("original.zip");
 			await ctl("instance save download saves original.zip");
 			t3.equal(await fs.readFile("original.zip", "utf8"), "original.zip");
-			await t3.rejects(ctl("instance save download saves missing.zip"));
-			await t3.rejects(ctl("instance save download saves ../factorio-current.log"));
+			await t3.rejects(ctl("instance save download saves missing.zip"), missingSave);
+			await t3.rejects(ctl("instance save download saves ../factorio-current.log"), invalidName);
 		});
 
 		t2.test("copy, rename and delete", async t3 => {
@@ -48,21 +54,30 @@ t.test("saves", async t1 => {
 			t3.strictSame(await savesOf(instance), { "copy.zip": "original.zip", ...unchanged });
 			await ctl("instance save rename saves copy.zip renamed.zip");
 			t3.strictSame(await savesOf(instance), { ...unchanged, "renamed.zip": "original.zip" });
-			await t3.rejects(ctl("instance save copy saves original.zip renamed.zip"), "copy to an existing save");
-			await t3.rejects(ctl("instance save rename saves original.zip renamed.zip"), "rename to an existing save");
+			const taken = new lib.ConflictError("renamed.zip already exists");
+			await t3.rejects(
+				ctl("instance save copy saves original.zip renamed.zip"), taken, "copy to an existing save",
+			);
+			await t3.rejects(
+				ctl("instance save rename saves original.zip renamed.zip"), taken, "rename to an existing save",
+			);
 			await ctl("instance save delete saves renamed.zip");
 			t3.strictSame(await savesOf(instance), unchanged);
 		});
 
 		t2.test("missing saves and paths are rejected", async t3 => {
 			await fs.writeFile(path.join(instance.dir, "outside.zip"), "outside");
-			for (const command of [
-				"copy saves missing.zip new.zip", "copy saves original.zip ../new.zip",
-				"copy saves ../outside.zip new.zip",
-				"rename saves missing.zip new.zip", "rename saves original.zip ../new.zip",
-				"rename saves ../outside.zip new.zip", "delete saves missing.zip", "delete saves ../outside.zip",
-			]) {
-				await t3.rejects(ctl(`instance save ${command}`), command);
+			for (const [command, error] of [
+				["copy saves missing.zip new.zip", missingSave],
+				["copy saves original.zip ../new.zip", invalidName],
+				["copy saves ../outside.zip new.zip", invalidName],
+				["rename saves missing.zip new.zip", missingSave],
+				["rename saves original.zip ../new.zip", invalidName],
+				["rename saves ../outside.zip new.zip", invalidName],
+				["delete saves missing.zip", missingSave],
+				["delete saves ../outside.zip", invalidName],
+			] as const) {
+				await t3.rejects(ctl(`instance save ${command}`), error, command);
 			}
 			t3.strictSame(await savesOf(instance), unchanged);
 			await t3.resolves(fs.access(path.join(instance.dir, "outside.zip")));
@@ -110,12 +125,12 @@ t.test("saves", async t1 => {
 				});
 			}
 			t3.test("rejects missing saves and paths", async t4 => {
-				for (const args of [
-					`missing.zip ${target.name}`,
-					`../saves/save.zip ${target.name}`,
-					`save.zip ${target.name} ../new.zip`,
-				]) {
-					await t4.rejects(transfer(args), args);
+				for (const [args, error] of [
+					[`missing.zip ${target.name}`, missingSave],
+					[`../saves/save.zip ${target.name}`, invalidName],
+					[`save.zip ${target.name} ../new.zip`, invalidName],
+				] as const) {
+					await t4.rejects(transfer(args), error, args);
 				}
 				t4.strictSame(await savesOf(source), { "save.zip": "transferred" });
 				t4.strictSame(await savesOf(target), {});
@@ -127,11 +142,14 @@ t.test("saves", async t1 => {
 
 		t2.test("rejects instances it can't transfer between", async t3 => {
 			await upload(source, "kept.zip");
-			for (const [from, to] of [
-				["source", "source"], ["source", "unassigned"], ["unassigned", "source"],
-				["source", "1"], ["1", "source"],
-			]) {
-				await t3.rejects(ctl(`instance save transfer ${from} kept.zip ${to}`), `${from} to ${to}`);
+			for (const [from, to, error] of [
+				["source", "source", new lib.ValidationError("Source and target instance may not be the same")],
+				["source", "unassigned", new lib.ConflictError("Target instance is not assigned a host")],
+				["unassigned", "source", new lib.ConflictError("Source instance is not assigned a host")],
+				["source", "1", new lib.CommandError("No instance named 1")],
+				["1", "source", new lib.CommandError("No instance named 1")],
+			] as const) {
+				await t3.rejects(ctl(`instance save transfer ${from} kept.zip ${to}`), error, `${from} to ${to}`);
 			}
 			t3.match(await savesOf(source), { "kept.zip": "kept.zip" });
 		});

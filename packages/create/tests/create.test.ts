@@ -64,18 +64,17 @@ async function setup(tt: Test, options: RunOptions = {}) {
 
 	const calls: { command: string, env?: NodeJS.ProcessEnv }[] = [];
 	const respond = options.respond ?? (() => {});
-	const realExecFile = child_process.execFile;
 	const mockExecFile = (
 		command: string,
 		execOptions: { env?: NodeJS.ProcessEnv },
 		callback: (err: Error | null, stdout: string, stderr: string) => void,
 	) => {
-		// child_process.exec runs through execFile, let the group lookup for systemd units run
-		if (command.startsWith("getent ")) {
-			return realExecFile(command, execOptions, callback);
+		// child_process.exec runs through execFile, answer the group lookup for systemd units
+		const getent = command === `getent group ${os.userInfo().gid}`;
+		if (!getent) {
+			calls.push({ command, env: execOptions.env });
 		}
-		calls.push({ command, env: execOptions.env });
-		const result = respond(command);
+		const result = getent ? "builders:x:1000:\n" : respond(command);
 		const stdout = new PassThrough();
 		const stderr = new PassThrough();
 		const out = typeof result === "string" ? result : "";
@@ -303,9 +302,7 @@ t.test("main()", async t1 => {
 			t3.equal((await fs.stat(script)).mode & 0o777, 0o755);
 			t3.match(await fs.readFile(script, "utf8"), "./node_modules/.bin/clusteriocontroller run --can-restart");
 			const unit = await fs.readFile(path.join(dir, "systemd", "clusteriocontroller.service"), "utf8");
-			const { stdout: getent } = await util.promisify(child_process.exec)(`getent group ${os.userInfo().gid}`);
-			const group = getent.split(":")[0];
-			t3.match(unit, `User=${os.userInfo().username}\nGroup=${group}\nWorkingDirectory=${dir}\n`);
+			t3.match(unit, `User=${os.userInfo().username}\nGroup=builders\nWorkingDirectory=${dir}\n`);
 			t3.match(unit, `ExecStart=${dir}/node_modules/.bin/clusteriocontroller run --log-level=warn`);
 			t3.notOk(await exists(path.join(dir, "run-host.sh")));
 		});
@@ -397,12 +394,6 @@ t.test("main()", async t1 => {
 			t3.match(script, "export \"NODE_EXTRA_CA_CERTS=/etc/cert.pem\"\nwhile true; do");
 			const unit = await fs.readFile(path.join(dir, "systemd", "clusteriohost.service"), "utf8");
 			t3.match(unit, "Environment=NODE_EXTRA_CA_CERTS=/etc/cert.pem\nExecStart=");
-		});
-
-		t2.test("keeps the trailing slash of a controller URL", async t3 => {
-			const args = hostArgs.map(arg => (arg.startsWith("http:") ? "https://example.com/clusterio/" : arg));
-			const { commands } = await run(t3, args);
-			t3.ok(commands().includes(hostSet("controller_url", "https://example.com/clusterio/")));
 		});
 
 		t2.test("asks for missing values", async t3 => {

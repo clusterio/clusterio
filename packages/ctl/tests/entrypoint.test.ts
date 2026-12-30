@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { addHost, addUser, serveController, setupController } from "@clusterio/controller/testing";
-import { CtlHooks } from "@clusterio/ctl";
 import {
 	captureConsole, inTestdir, interceptCalls, keepExitCode, listen, plainCopy, pluginInfo, pluginPackage, readJson,
 	recordingLogger, waitFor,
@@ -269,24 +268,6 @@ t.test("bootstrap()", async t1 => {
 			t3.match(ctx.logged("fatal"), [startupError(/./)]);
 			t3.equal(process.exitCode, 1);
 		});
-	});
-});
-
-t.test("initialize()", async t1 => {
-	t1.test("doesn't load plugins or log to stderr for injected hooks", async t2 => {
-		const ctx = await setup(t2);
-		await ctx.addThrowingPlugin();
-		const { logger, transports } = recordingLogger();
-		const ctlHooks = new CtlHooks(logger);
-		ctlHooks.addCommands.attach("test", root => {
-			root.add(new lib.Command({ definition: ["injected"], handler: async () => {} }));
-		});
-		const result = await ctx.cli.initialize(logger, "injected", ctlHooks, true);
-		t2.equal(result.shouldRun, true);
-		t2.equal(result.ctlHooks, ctlHooks);
-		t2.ok(result.rootCommands!.get("injected"));
-		t2.equal(result.rootCommands!.get("throw"), undefined);
-		t2.strictSame(transports, []);
 	});
 });
 

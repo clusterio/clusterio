@@ -21,7 +21,10 @@ t.test("clusteriocontroller", async t1 => {
 				t4.match(stdout, /^[\w-]+\.[\w-]+\.[\w-]+$/m);
 			});
 			t3.test("fails if the user does not exist", async t4 => {
-				await t4.rejects(execController("bootstrap generate-user-token invalid"), { code: 1 });
+				await t4.rejects(
+					execController("bootstrap generate-user-token invalid"),
+					{ code: 1, stderr: /No user named 'invalid'/ },
+				);
 			});
 		});
 
@@ -100,7 +103,10 @@ t.test("clusteriocontroller", async t1 => {
 			t3.equal(await exists(path.join(cwd, "config-controller.json")), false);
 		});
 		t2.test("creates the config with --create-config and refuses to start without users", async t3 => {
-			await t3.rejects(execBin("controller", "run --create-config", { cwd }), { code: 1 });
+			await t3.rejects(
+				execBin("controller", "run --create-config", { cwd }),
+				{ code: 1, stderr: /Cannot start controller, no users loaded/ },
+			);
 			t3.equal(await exists(path.join(cwd, "config-controller.json")), true);
 		});
 		t2.test("starts without users with --no-check-user-count", async t3 => {
