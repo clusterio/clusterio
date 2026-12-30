@@ -3,6 +3,10 @@ import * as lib from "@clusterio/lib";
 import UserRecord from "../dist/node/src/UserRecord.js";
 import { mockClock, jsonSamples, testJsonSerialisable } from "@clusterio/lib/testing";
 
+// Names from alpha 13, read but not written
+const { last_join_at: lastJoinAt, last_leave_at: lastLeaveAt } = lib.PlayerStats.jsonSchema.properties;
+const known = new Map<object, unknown[]>([[lastJoinAt, []], [lastLeaveAt, []]]);
+
 const fullJson = {
 	token_valid_after: 12345,
 	name: "Alice",
@@ -31,7 +35,7 @@ t.test("UserRecord", async t1 => {
 	});
 
 	testJsonSerialisable(t1, UserRecord, [
-		...jsonSamples(UserRecord),
+		...jsonSamples(UserRecord, known),
 		["hand written full sample", fullJson],
 	]);
 

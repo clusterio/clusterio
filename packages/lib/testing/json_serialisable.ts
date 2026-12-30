@@ -36,7 +36,10 @@ export function jsonSerialisableClasses(module: Record<string, unknown>) {
 	return classes;
 }
 
-/** Hand written JSON samples keyed by the schema object they match, minimal first and full last */
+/**
+ * Hand written JSON samples keyed by the schema object they match, minimal
+ * first and full last. An empty list leaves out an optional property.
+ */
 export type KnownSamples = Map<object, unknown[]>;
 
 /**
@@ -54,8 +57,10 @@ const patternCandidates = ["a", "1", "1.0", "1.0.0", "a-b", "a.b", "a_b", "A", "
  * The first value is the default, the rest each change one place in it to
  * cover every branch of a union, every enum value and every known sample.
  * Only required properties are created unless `full` is set, in which case
- * every declared property is created. Throws for schemas it cannot satisfy,
- * these need a hand written sample in `known` instead.
+ * every declared property is created, with values other than the usual
+ * defaults `0`, `""` and `false` so that a dropped one shows. Throws for
+ * schemas it cannot satisfy, these need a hand written sample in `known`
+ * instead.
  *
  * @param schema - JSON schema to create values for.
  * @param full - Include optional properties.
@@ -122,12 +127,14 @@ function typeSamples(schema: any, full: boolean, known: KnownSamples | undefined
 		case "null":
 			return [["", null]];
 		case "boolean":
-			return [["", false], [`${path || "/"} = true`, true]];
+			return [["", full], [`${path || "/"} = ${!full}`, !full]];
 		case "integer":
-		case "number":
-			return [["", schema.minimum ?? (schema.exclusiveMinimum !== undefined ? schema.exclusiveMinimum + 1 : 0)]];
+		case "number": {
+			const lowest = schema.minimum ?? (schema.exclusiveMinimum !== undefined ? schema.exclusiveMinimum + 1 : 0);
+			return [["", full ? Math.min(lowest + 1, schema.maximum ?? Infinity) : lowest]];
+		}
 		case "string":
-			return [["", sampleString(schema)]];
+			return [["", sampleString(schema) || (full ? "a" : "")]];
 		case "array":
 			return arraySamples(schema, full, known, path);
 		case "object":
@@ -194,8 +201,12 @@ function arraySamples(schema: any, full: boolean, known: KnownSamples | undefine
 function objectSamples(schema: any, full: boolean, known: KnownSamples | undefined, path: string) {
 	const required = new Set<string>(schema.required ?? []);
 	const parts = Object.entries(schema.properties ?? {})
-		.filter(([key]) => full || required.has(key))
+		.filter(([key, property]) => required.has(key) || full && known?.get(property as object)?.length !== 0)
 		.map(([key, property]): [string, Sample[]] => [key, schemaSamples(property, full, known, `${path}/${key}`)]);
+	for (const [pattern, value] of full ? Object.entries(schema.patternProperties ?? {}) : []) {
+		const key = sampleString({ pattern });
+		parts.push([key, schemaSamples(value, full, known, `${path}/${key}`)]);
+	}
 	return combine(parts, values => Object.fromEntries(values));
 }
 
@@ -238,10 +249,30 @@ export function jsonSamples(Class: JsonSerialisableClass, known?: KnownSamples) 
 }
 
 /**
+ * List the paths in a JSON value that are missing or different after it went
+ * through a class. Classes may leave out `0`, `""` and `false`, as these are
+ * the usual defaults, and may add fields.
+ */
+function lostValues(json: any, serialised: any, path = ""): string[] {
+	if (json === undefined) {
+		return [];
+	}
+	if (typeof json !== "object" || json === null || typeof serialised !== "object" || serialised === null) {
+		return json === serialised ? [] : [path || "/"];
+	}
+	return Object.entries<any>(json).flatMap(([key, value]) => {
+		const omitted = !Object.hasOwn(serialised, key);
+		return omitted && [0, "", false].includes(value)
+			? []
+			: lostValues(value, serialised[key], `${path}/${key}`);
+	});
+}
+
+/**
  * Common tests for a JSON serialisable class.
  *
  * Each sample is deserialised with fromJSON, serialised with JSON.stringify,
- * then checked against the class schema and deserialised again.
+ * then checked against the class schema and the sample and deserialised again.
  *
  * @param t - Test to add the fromJSON() and toJSON() subtests to.
  * @param Class - Class under test.
@@ -260,6 +291,9 @@ export function testJsonSerialisable(
 			t1.test(`matches jsonSchema for ${name}`, async t2 => {
 				const serialised = serialise(Class.fromJSON(structuredClone(json)));
 				t2.ok(validate(serialised), "serialised value is valid", { errors: validate.errors, serialised });
+			});
+			t1.test(`keeps every value of ${name}`, async t2 => {
+				t2.strictSame(lostValues(json, serialise(Class.fromJSON(structuredClone(json)))), []);
 			});
 		}
 	});

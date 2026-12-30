@@ -7,6 +7,8 @@ import {
 // Every JSON serialisable class exported by lib gets the common tests, so new
 // classes are covered without adding anything here. Schemas the sample
 // generator cannot satisfy get hand written samples, minimal first.
+const { last_join_at: lastJoinAt, last_leave_at: lastLeaveAt } = lib.PlayerStats.jsonSchema.properties;
+const plugin = { name: "a", title: "A", version: "1.0.0" };
 const known: KnownSamples = new Map<object, unknown[]>([
 	[lib.ModInfo.jsonSchema, [
 		{ name: "a", version: "1.0.0", title: "A", author: "b" },
@@ -18,6 +20,28 @@ const known: KnownSamples = new Map<object, unknown[]>([
 	]],
 	[lib.ModDependency.jsonSchema, ["base", "? a > 1.0.0"]],
 	[lib.ModVersionEquality.jsonSchema, ["= 1.0.0", ">= 2.1.0"]],
+	// 0 is replaced with a random id
+	[lib.ModPack.jsonSchema.properties.id, [1]],
+	// Read but not written: the names from alpha 13 and a list only the save patcher uses
+	[lastJoinAt, []],
+	[lastLeaveAt, []],
+	[lib.ModuleInfo.jsonSchema.properties.files, []],
+	// loaded and enabled follow from the state
+	[lib.PluginDetails.jsonSchema, [
+		{ ...plugin, loaded: false, enabled: false },
+		{ ...plugin, state: "disabled", loaded: false, enabled: false },
+		{ ...plugin, state: "unloadOnRestart", loaded: true, enabled: false },
+		{ ...plugin, state: "loadOnRestart", loaded: false, enabled: true },
+		{ ...plugin, state: "noEntrypoint", loaded: false, enabled: false },
+		{ ...plugin, state: "pendingInstall", loaded: false, enabled: true },
+		{ ...plugin, state: "removed", loaded: false, enabled: false },
+		{ ...plugin, state: "removedLoaded", loaded: true, enabled: false },
+		{ ...plugin, state: "nameTaken", loaded: false, enabled: false },
+		{
+			...plugin, state: "loaded", loaded: true, enabled: true,
+			description: "d", npmPackage: "n", installedVersion: "1.1.0", dependencyName: "e",
+		},
+	]],
 	// The event name must be registered, the rest of the tuples is generated
 	...(lib.SubscriptionRequest.jsonSchema as any).anyOf.map(
 		(tuple: any) => [tuple.items[0], ["InstanceDetailsUpdatesEvent"]] as const

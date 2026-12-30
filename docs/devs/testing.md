@@ -170,12 +170,15 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 - Mods: `modInfo(name, version)` and `modRecord(name, version)` make mod info and mod pack entries.
 - Files and processes: `inTestdir(t)` changes into a test dir until the test ends, `readJson`, `exists`, `zipBuffer`, `writeZip`, `readZip` and `readDir` read and write fixtures, `errorWithCode` makes errors like the ones `fs` throws, `noStack` makes one without a stack trace, `lockContents` holds lock files as `LockFile` writes them.
   `keepExitCode(t)` and `setEnv(t, name, value)` restore the process state after the test, `listen(t, server)` listens on a free localhost port and `serveHttp(t, handler)` returns the URL of a server on one.
-- Schemas: `testJsonSerialisable` checks the [JSON serialisable class pattern](json-serialisable-classes.md): a value survives `JSON.stringify` and `fromJSON`, and the serialised form matches `jsonSchema`.
+- Schemas: `testJsonSerialisable` checks the [JSON serialisable class pattern](json-serialisable-classes.md): a value survives `JSON.stringify` and `fromJSON`, and the serialised form matches `jsonSchema` and has every value of the sample.
+  Only `0`, `""` and `false` may be left out, as they are the usual defaults.
   Samples are generated from the schema, with and without optional properties.
+  Those with optional properties avoid these defaults, so a field that `fromJSON` or `toJSON` forgets fails the test.
   On top of those, each union branch, enum value and boolean gets a sample where it differs from the default and everything else stays the same.
   This covers every possible value of each union without trying every combination of them.
   `packages/lib/tests/data/json_serialisable.test.ts` runs it for every serialisable class exported by `@clusterio/lib`, so new data classes and messages are covered without adding a test.
   Schemas the generator cannot satisfy, such as strings that must parse as a mod dependency, get hand written samples in that file.
+  An empty list of samples leaves out an optional property, for fields that are read but never written.
 - State machines: `testTransitionMap(t, map, { initial, terminal })` checks a `lib.StateTransitions` map: every state is reachable from `initial`, terminal states have no exits and every other state can reach a terminal state.
   Leave out `terminal` for a machine that cycles, then every state must lead back to `initial`.
   `assertTransitionPath(t, map, states)` asserts that the map allows each step of a path, such as the states a class goes through on start and stop.
