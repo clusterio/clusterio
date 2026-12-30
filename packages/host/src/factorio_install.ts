@@ -65,30 +65,6 @@ export function factorioArch(): lib.FactorioHeadlessArch {
 }
 
 /**
- * Comparison function for sorting Factorio version strings
- *
- * @param a - Version to compare.
- * @param b - Version to compare.
- * @returns 1 if a < b, 0 if a = b and -1 if a > b.
- */
-export function versionOrder(a: string, b: string) {
-	let aParts = a.split(".").map(s => Number.parseInt(s, 10));
-	let bParts = b.split(".").map(s => Number.parseInt(s, 10));
-
-	for (let i = 0; i < aParts.length; i++) {
-		if (aParts[i] === bParts[i]) {
-			continue;
-		} else if (aParts[i] < bParts[i]) {
-			return 1;
-		} else {
-			return -1;
-		}
-	}
-
-	return 0;
-}
-
-/**
  * Check if a version is the target or within a partial target
  *
  * @param version - Version to check.
@@ -196,16 +172,10 @@ export async function findVersion(
 		throw new Error(`Unable to find any ${kind}Factorio install in ${factorioDir}`);
 	}
 
-	if (lib.isPartialVersion(targetVersion)) {
-		const sorted = [...versions.keys()].sort(versionOrder);
-		const latest = sorted.find(version => matchesTargetVersion(version, targetVersion));
-		if (latest) {
-			return [path.join(factorioDir, versions.get(latest)!, "data"), latest];
-		}
-	}
-
-	if (targetVersion === "latest") {
-		const latest = [...versions.keys()].sort(versionOrder)[0];
+	const [latest] = [...versions.keys()]
+		.filter(version => matchesTargetVersion(version, targetVersion))
+		.sort((a, b) => lib.integerFullVersion(b) - lib.integerFullVersion(a));
+	if (latest) {
 		return [path.join(factorioDir, versions.get(latest)!, "data"), latest];
 	}
 

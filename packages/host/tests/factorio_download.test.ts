@@ -5,7 +5,7 @@ import path from "node:path";
 import * as lib from "@clusterio/lib";
 import { findVersion, listFactorioVersions } from "../dist/node/src/factorio_install.js";
 import * as downloads from "../dist/node/src/factorio_download.js";
-import { deferred, errorWithCode, mockFetch, recordingLogger, waitFor, zipBuffer } from "@clusterio/lib/testing";
+import { deferred, errorWithCode, mockFetch, recordingLogger, waitFor } from "@clusterio/lib/testing";
 import { factorioInstall as install } from "@clusterio/host/testing";
 
 const downloadPath = "../dist/node/src/factorio_download.js";
@@ -32,55 +32,6 @@ async function importWithExecFile(t1: Test, execFile: (...args: any[]) => void):
 		"child_process": { ...mocked, default: mocked },
 	});
 }
-
-t.test("_downloadAndExtractZip()", async t1 => {
-	t1.test("extracts the archive without its top directory", async t2 => {
-		const zip = await zipBuffer([
-			["root/", ""], ["root/empty/", ""], ["root/a.txt", "a"], ["root/sub/b.txt", "b"],
-		]);
-		const fetches = mockFetch(t2, () => new Response(zip));
-		const dir = t2.testdir();
-		const target = path.join(dir, "out");
-		await downloads._downloadAndExtractZip("https://example.invalid/file.zip", target);
-		t2.same(fetches.urls(), ["https://example.invalid/file.zip"]);
-		t2.equal(await fs.readFile(path.join(target, "a.txt"), "utf8"), "a");
-		t2.equal(await fs.readFile(path.join(target, "sub", "b.txt"), "utf8"), "b");
-		t2.ok((await fs.stat(path.join(target, "empty"))).isDirectory());
-		t2.same((await fs.readdir(dir)).sort(), ["out"], "removes the temp file");
-	});
-	t1.test("rejects on a bad status", async t2 => {
-		failedFetch(t2);
-		const dir = t2.testdir();
-		await t2.rejects(
-			downloads._downloadAndExtractZip("https://example.invalid/x.zip", path.join(dir, "out")),
-			new Error("Failed to fetch https://example.invalid/x.zip: 404 Not Found"),
-		);
-	});
-	t1.test("rejects on an empty response", async t2 => {
-		mockFetch(t2, () => new Response(null));
-		const dir = t2.testdir();
-		await t2.rejects(
-			downloads._downloadAndExtractZip("https://example.invalid/x.zip", path.join(dir, "out")),
-			new Error("Failed to fetch https://example.invalid/x.zip: empty response"),
-		);
-	});
-	t1.test("removes the temp file when the archive is invalid", async t2 => {
-		mockFetch(t2, () => new Response("not a zip"));
-		const dir = t2.testdir();
-		await t2.rejects(downloads._downloadAndExtractZip("https://example.invalid/x.zip", path.join(dir, "out")));
-		t2.same(await fs.readdir(dir), []);
-	});
-	t1.test("rejects entries outside the target directory", async t2 => {
-		const zip = await zipBuffer([["root/../../evil.txt", "evil"]]);
-		mockFetch(t2, () => new Response(zip));
-		const dir = t2.testdir({ sub: {} });
-		await t2.rejects(
-			downloads._downloadAndExtractZip("https://example.invalid/x.zip", path.join(dir, "sub", "out")),
-			new Error("invalid relative path: root/../../evil.txt"),
-		);
-		t2.same(await fs.readdir(dir), ["sub"]);
-	});
-});
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60e3);
 

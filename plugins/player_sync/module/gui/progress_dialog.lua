@@ -1,3 +1,5 @@
+local create_dialog_frame = require("modules/player_sync/gui/dialog_frame")
+
 -- Show inventory download progressbar
 local progress_dialog = {}
 
@@ -5,40 +7,9 @@ local progress_dialog = {}
 --- @param progress number
 --- @param total number
 function progress_dialog.create(player, progress, total)
-	local frame = player.gui.screen.add {
-		name = "player_sync_progress",
-		type = "frame",
-		direction = "vertical",
-	}
-
-	local titlebar = frame.add {
-		type = "flow",
-	}
-	titlebar.drag_target = frame
-
-	local title = titlebar.add {
-		type = "label",
-		style = "frame_title",
-		caption = "Player sync",
-	}
-	title.drag_target = frame
-
-	local filler = titlebar.add {
-		type = "empty-widget",
-		style = "draggable_space_header",
-	}
-	filler.style.horizontally_stretchable = true
-	filler.style.right_margin = 4
-	filler.style.height = 24
-	filler.drag_target = frame
-
-	local content = frame.add {
-		name = "player_sync_progress_dialog_content",
-		type = "frame",
-		direction = "vertical",
-		style = "inside_shallow_frame_with_padding",
-	}
-	content.style.width = 400
+	local frame, content = create_dialog_frame(
+		player, "player_sync_progress", "player_sync_progress_dialog_content", "Player sync"
+	)
 
 	local p1 = content.add {
 		type = "label",

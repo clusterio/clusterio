@@ -7,7 +7,7 @@ import yazl from "yazl";
 
 import * as lib from "@clusterio/lib";
 
-import { loadModules, patch, SaveModule } from "./patch.js";
+import { loadModules, patch, SaveModule, walkFiles } from "./patch.js";
 import { findVersion } from "./factorio_install.js";
 
 
@@ -71,18 +71,8 @@ async function zipDirectory(dirPath: string, zipPath: string) {
 	const writing = pipeline(output, fd.createWriteStream());
 	writing.catch(() => {});
 	try {
-		let dirs: [string, string][] = [[dirPath, root]];
-		while (dirs.length) {
-			let [dir, relativeDir] = dirs.pop()!;
-			for (let entry of await fs.readdir(dir, { withFileTypes: true })) {
-				let fsPath = path.join(dir, entry.name);
-				let relativePath = path.posix.join(relativeDir, entry.name);
-				if (entry.isFile()) {
-					zip.addFile(fsPath, relativePath);
-				} else if (entry.isDirectory()) {
-					dirs.push([fsPath, relativePath]);
-				}
-			}
+		for await (const [fsPath, relativePath] of walkFiles(dirPath, root)) {
+			zip.addFile(fsPath, relativePath);
 		}
 		zip.end();
 	} catch (err) {

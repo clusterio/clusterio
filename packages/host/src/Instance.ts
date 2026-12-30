@@ -18,7 +18,7 @@ import type Host from "./Host.js";
 import { InstanceHooks } from "./InstanceHooks.js";
 
 // Reject save names that would escape the instance's saves directory.
-function checkRequestSaveName(name: string) {
+export function checkRequestSaveName(name: string) {
 	try {
 		lib.checkFilename(name);
 	} catch (err: any) {
@@ -368,15 +368,13 @@ export default class Instance extends lib.Link {
 
 	async _checkOnlinePlayers() {
 		if (this.playersOnline.size) {
-			let actualPlayers = (await this.sendRcon("/players online"))
+			let actualPlayers = new Set((await this.sendRcon("/players online"))
 				.split("\n")
 				.slice(1, -1) // Remove header and trailing newline
 				.map(s => s.slice(2, -" (online)".length))
-			;
-			let left = new Set(this.playersOnline);
-			actualPlayers.map(player => left.delete(player));
-			let joined = new Set(actualPlayers);
-			this.playersOnline.forEach(player => joined.delete(player));
+			);
+			let left = this.playersOnline.difference(actualPlayers);
+			let joined = actualPlayers.difference(this.playersOnline);
 
 			for (let player of left) {
 				this._recordPlayerLeave(player, "quit");
@@ -1133,16 +1131,8 @@ end`.replace(/\r?\n/g, " ");
 		// Load a copy if it's autosave to prevent overwriting the autosave
 		if (saveName.startsWith("_autosave")) {
 			this.logger.info("Copying autosave");
-			let now = new Date();
-			let newName = util.format(
-				"%s-%s-%s %s%s %s",
-				now.getUTCFullYear(),
-				(now.getUTCMonth() + 1).toLocaleString("en", { minimumIntegerDigits: 2 }),
-				now.getUTCDate().toLocaleString("en", { minimumIntegerDigits: 2 }),
-				now.getUTCHours().toLocaleString("en", { minimumIntegerDigits: 2 }),
-				now.getUTCMinutes().toLocaleString("en", { minimumIntegerDigits: 2 }),
-				saveName,
-			);
+			const now = new Date().toISOString();
+			const newName = `${now.slice(0, 10)} ${now.slice(11, 13)}${now.slice(14, 16)} ${saveName}`;
 			// This will overwrite the save if this runs twice in the same minute.
 			await fs.copyFile(
 				this.path("saves", saveName),
