@@ -1,6 +1,7 @@
-import { Ctl, CtlHooks, initialize, runCommand } from "@clusterio/ctl";
+import { createParser, Ctl, CtlHooks, loadPlugins, runCommand } from "@clusterio/ctl";
 import * as lib from "@clusterio/lib";
 import { nullLogger } from "@clusterio/lib/testing";
+import { registerCommands } from "../../packages/ctl/dist/node/src/commands.js";
 
 /** Connector for a control connection to the controller */
 export class TestControlConnector extends lib.WebSocketClientConnector {
@@ -67,15 +68,13 @@ export class TestControl extends Ctl {
 	 * @param url - URL to connect to, the one in the config may need the test certificate to be trusted.
 	 */
 	static async connect(url: string) {
-		let initialized!: Awaited<ReturnType<typeof initialize>>;
-		await collectPrinted(async () => {
-			initialized = await initialize(nullLogger(), "config list", new CtlHooks(nullLogger()), true);
-		});
-		const { ctlConfig, ctlHooks } = initialized;
-		// The plugins are loaded again for each command as long as there are no handlers
-		ctlHooks.addCommands.attach("testing", async () => {});
-		const connector = new TestControlConnector(url, ctlConfig!.get("ctl.controller_token")!);
-		const control = new TestControl(connector, ctlConfig!, ctlHooks);
+		const logger = nullLogger();
+		const hooks = new CtlHooks(logger);
+		// Adds the config fields of the plugins, so it has to be done before loading the config
+		await loadPlugins(logger, await lib.loadPluginList({ logger, pluginListPath: "plugin-list.json" }), hooks);
+		const config = await lib.CtlConfig.fromFile("control", "config-ctl.json");
+		const connector = new TestControlConnector(url, config.get("ctl.controller_token")!);
+		const control = new TestControl(connector, config, hooks);
 		await connector.connect();
 		return control;
 	}
@@ -89,10 +88,10 @@ export class TestControl extends Ctl {
 	 */
 	async run(command: string | string[]) {
 		return await collectPrinted(async () => {
-			const { args, rootCommands, shouldRun } = await initialize(nullLogger(), command, this.hooks, true);
-			if (shouldRun) {
-				await runCommand(args, rootCommands!, this);
-			}
+			const parser = createParser();
+			const rootCommands = await registerCommands(this.hooks, parser);
+			const args = await parser.strict().exitProcess(false).fail(false).parseAsync(command);
+			await runCommand(args as Parameters<typeof runCommand>[0], rootCommands, this);
 		});
 	}
 

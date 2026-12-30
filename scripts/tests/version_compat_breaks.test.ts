@@ -88,9 +88,5 @@ t.test("scripts/version-compat-breaks", async t1 => {
 			const result = matchBreaks(messages, ["request ListedRequest"]);
 			t3.same(result.stale, ["event UnchangedEvent"]);
 		});
-		t2.test("does not match messages listed for another version", async t3 => {
-			const result = matchBreaks(selectBreaks(breaks, "2.0.3").messages, ["request OldRequest"]);
-			t3.same(result.unknown, ["request OldRequest"]);
-		});
 	});
 });

@@ -69,16 +69,22 @@ t.test("instance lifecycle", { skip: noFactorio }, async t1 => {
 				await control.sendTo({ instanceId: instance.id }, new lib.InstanceSaveDetailsListRequest())
 			).find(save => save.loaded)!.name;
 
-			for (const [reason, field, value, original] of [
-				["the Factorio version is not installed", "factorio.version", "0.1.2", "latest"],
-				["the game port is invalid", "factorio.game_port", "100000", ""],
+			for (const [reason, field, value, original, message] of [
+				[
+					"the Factorio version is not installed", "factorio.version", "0.1.2", "latest",
+					"Unable to find Factorio version 0.1.2",
+				],
+				[
+					"the game port is invalid", "factorio.game_port", "100000", "",
+					"Factorio server unexpectedly shut down with code 1",
+				],
 			]) {
 				t2.test(`fails and ends up stopped if ${reason}`, async t3 => {
 					if (command === "restart") {
 						await ctl("instance start restart");
 					}
 					await ctl(["instance", "config", "set", command, field, value]);
-					await t3.rejects(ctl(`instance ${command} ${command}`));
+					await t3.rejects(ctl(`instance ${command} ${command}`), new lib.InternalServerError(message));
 					await ctl(["instance", "config", "set", command, field, original]);
 					t3.equal(await instanceStatus(instance), "stopped");
 				});
@@ -171,7 +177,9 @@ t.test("instance lifecycle", { skip: noFactorio }, async t1 => {
 		}
 
 		t2.test("extract-players gets the players from the game", async t3 => {
-			await t3.resolves(ctl("instance extract-players running"));
+			await ctl("instance extract-players running");
+			// No player can join in a test
+			await waitForValue(t3, () => logged(/Extracted data for 0 player\(s\)/), true, "count is in the log");
 		});
 
 		t2.test("the game does not tick while no players are online", async t3 => {

@@ -41,7 +41,7 @@ t.test("subspace_storage", { skip: noFactorio }, async t1 => {
 		await waitForValue(
 			t2, () => modValue(beta, "imported"), "{{\"copper-plate\", 50, \"normal\"}}", "beta gets what there is",
 		);
-		t2.not((await stored("copper-plate"))?.normal, 50, "removed from the storage");
+		t2.notOk((await stored("copper-plate"))?.normal, "nothing is left in the storage");
 	});
 
 	t1.test("an instance gets the stored items when it starts", async t2 => {

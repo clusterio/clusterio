@@ -42,12 +42,6 @@ t.test("Integration of lib/link", async t1 => {
 		);
 	});
 
-	t1.test("connects with proper credentials", async t2 => {
-		const { connector } = setupControl(t2);
-		await connector.connect();
-		t2.equal(connector.connected, true);
-	});
-
 	for (const [name, code, error] of [
 		["ProtocolError", ConnectionClosed.ProtocolError, new lib.ProtocolError("Test")],
 		["PolicyError", ConnectionClosed.PolicyViolation, new lib.PolicyViolation("Test")],
@@ -65,6 +59,7 @@ t.test("Integration of lib/link", async t1 => {
 	t1.test("reconnects on connection lost", async t2 => {
 		const { connector } = setupControl(t2);
 		await connector.connect();
+		t2.equal(connector.connected, true, "connects with proper credentials");
 		connector._socket!.close(ConnectionClosed.NormalClosure, "Test");
 		await events.once(connector, "resume");
 	});
