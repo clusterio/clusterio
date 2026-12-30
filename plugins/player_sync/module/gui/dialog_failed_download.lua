@@ -1,3 +1,4 @@
+local create_dialog_frame = require("modules/player_sync/gui/dialog_frame")
 local ensure_character = require("modules/player_sync/ensure_character")
 local restore_position = require("modules/player_sync/restore_position")
 local get_script_data = require("modules/player_sync/get_script_data")
@@ -11,45 +12,14 @@ function dialog_failed_download.create(player, acquire_response)
 		player.gui.screen.dialog_failed_download.destroy()
 	end
 
-	local frame = player.gui.screen.add {
-		name = "dialog_failed_download",
-		type = "frame",
-		direction = "vertical",
-	}
-
-	local titlebar = frame.add {
-		type = "flow",
-	}
-	titlebar.drag_target = frame
-
 	local title_caption = "Player sync download failed"
 	if acquire_response.status == "busy" then
 		title_caption = "Inventory is in use on " .. acquire_response.message
 	end
 
-	local title = titlebar.add {
-		type = "label",
-		style = "frame_title",
-		caption = title_caption,
-	}
-	title.drag_target = frame
-
-	local filler = titlebar.add {
-		type = "empty-widget",
-		style = "draggable_space_header",
-	}
-	filler.style.horizontally_stretchable = true
-	filler.style.right_margin = 4
-	filler.style.height = 24
-	filler.drag_target = frame
-
-	local content = frame.add {
-		name = "player_sync_failed_download_content",
-		type = "frame",
-		direction = "vertical",
-		style = "inside_shallow_frame_with_padding",
-	}
-	content.style.width = 400
+	local frame, content = create_dialog_frame(
+		player, "dialog_failed_download", "player_sync_failed_download_content", title_caption
+	)
 
 	local reason
 	if acquire_response.status == "timeout" then
@@ -127,7 +97,9 @@ dialog_failed_download.events = {
 		if event.element.name == "player_sync_failed_download_abort" then
 			-- Give the player a character and let them play with that
 			local player = assert(game.get_player(event.player_index))
-			ensure_character(player)
+			if not player.ticks_to_respawn then
+				ensure_character(player)
+			end
 			local player_sync = get_script_data()
 			player.gui.screen.dialog_failed_download.destroy()
 			local player_record = player_sync.players[player.name]

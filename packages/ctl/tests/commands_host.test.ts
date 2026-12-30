@@ -11,6 +11,8 @@ t.test("host", async t1 => {
 		"host stop alpha": [[dst, new lib.HostStopRequest()]],
 		"host stop 20": [[{ hostId: 20 }, new lib.HostStopRequest()]],
 		"host restart alpha": [[dst, new lib.HostRestartRequest()]],
+		"host config reset alpha a.b": [[dst, new lib.HostConfigResetFieldRequest("a.b")]],
+		"host config reset alpha a.b c": [[dst, new lib.HostConfigResetFieldRequest("a.b", "c")]],
 		"host mark-restart-required alpha": [[dst, new lib.HostMarkRestartRequiredRequest()]],
 		"host reject ABCD-1234": [["controller", new lib.HostPairingRejectRequest("ABCD-1234")]],
 		"host revoke alpha": [["controller", new lib.HostRevokeRequest(10)]],

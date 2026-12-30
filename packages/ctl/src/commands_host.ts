@@ -1,7 +1,7 @@
 import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { asTable, print } from "./command_ops.js";
-import { editConfig, printConfig, printRestartRequired } from "./config_ops.js";
+import { editConfig, printConfig, printRestartRequired, readPropValue, readValue } from "./config_ops.js";
 
 export const hostCommands = new lib.CommandTree({ name: "host", description: "Host management" });
 hostCommands.add(new lib.Command({
@@ -166,12 +166,8 @@ hostConfigCommands.add(new lib.Command({
 		ctl: Ctl,
 	) {
 		let hostId = await lib.resolveHost(ctl, args.host);
-		if (args.stdin) {
-			args.value = (await lib.readStream(process.stdin)).toString().replace(/\r?\n$/, "");
-		} else if (args.value === undefined) {
-			args.value = "";
-		}
-		await ctl.sendTo({ hostId }, new lib.HostConfigSetFieldRequest(args.field, args.value));
+		const value = await readValue(args) ?? "";
+		await ctl.sendTo({ hostId }, new lib.HostConfigSetFieldRequest(args.field, value));
 	},
 }));
 
@@ -190,21 +186,7 @@ hostConfigCommands.add(new lib.Command({
 		ctl: Ctl
 	) {
 		let hostId = await lib.resolveHost(ctl, args.host);
-		if (args.stdin) {
-			args.value = (await lib.readStream(process.stdin)).toString().replace(/\r?\n$/, "");
-		}
-		let value;
-		try {
-			if (args.value !== undefined) {
-				value = JSON.parse(args.value);
-			}
-		} catch (err: any) {
-			// See note for the instance version of set-prop
-			if (args.stdin || /^(\[.*]|{.*}|".*")$/.test(args.value!)) {
-				throw new lib.CommandError(`In parsing value '${args.value}': ${err.message}`);
-			}
-			value = args.value;
-		}
+		const value = await readPropValue(args);
 		await ctl.sendTo({ hostId }, new lib.HostConfigSetPropRequest(args.field, args.prop, value));
 	},
 }));

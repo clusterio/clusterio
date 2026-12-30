@@ -45,7 +45,10 @@ local function download_inventory(player_name, data, number, total, components)
 		progress_dialog.remove(player)
 
 		-- Give the player a character and pretend that's the synced player data
-		if serialize.syncs(record.components, "controller") or player_record.local_controller then
+		if
+			(serialize.syncs(record.components, "controller") or player_record.local_controller)
+			and not player.ticks_to_respawn
+		then
 			ensure_character(player)
 		end
 		player_record.local_controller = nil

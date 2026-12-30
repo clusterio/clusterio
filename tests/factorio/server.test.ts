@@ -2,14 +2,12 @@ import events from "node:events";
 import fs from "node:fs/promises";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { nullLogger } from "@clusterio/lib/testing";
+import { captureEvents, nullLogger } from "@clusterio/lib/testing";
 import { getFactorioVersion } from "../../packages/host/dist/node/src/factorio_install.js";
 import { FactorioServer } from "../../packages/host/dist/node/src/server.js";
 import {
 	factorioAtLeast, factorioDir, factorioVersion, getTestPort, noFactorio, waitForValue,
 } from "../testing/index.ts";
-
-type Output = { source: string, message: string };
 
 t.test("FactorioServer", { skip: noFactorio }, async t1 => {
 	// Shared by the tests, creating the save again for each would add seconds
@@ -36,13 +34,6 @@ t.test("FactorioServer", { skip: noFactorio }, async t1 => {
 		await server.start("test.zip");
 		await server.waitForRcon();
 		return server;
-	}
-
-	/** Messages the server has output so far */
-	function captureOutput(server: FactorioServer) {
-		const messages: string[] = [];
-		server.on("output", (output: Output) => { messages.push(output.message); });
-		return messages;
 	}
 
 	const setup = await setupServer(t1);
@@ -104,7 +95,7 @@ t.test("FactorioServer", { skip: noFactorio }, async t1 => {
 		});
 
 		t2.test(".sendUdp() delivers packets to the game", { skip: noLuaUdp }, async t3 => {
-			const messages = captureOutput(server);
+			const messages = captureEvents(server, "output", output => output.message);
 			// Poll from on_tick like the clusterio module does
 			await server.sendRcon(
 				"/sc script.on_event(defines.events.on_udp_packet_received, " +
@@ -132,7 +123,7 @@ t.test("FactorioServer", { skip: noFactorio }, async t1 => {
 			server.writePath("scenarios", "test_scenario", "control.lua"),
 			"script.on_init(function() print('test_scenario init') end)\n",
 		);
-		const messages = captureOutput(server);
+		const messages = captureEvents(server, "output", output => output.message);
 		await server.startScenario("test_scenario");
 		await server.stop();
 		t2.ok(messages.includes("test_scenario init"), "scenario printed its line");
@@ -140,8 +131,7 @@ t.test("FactorioServer", { skip: noFactorio }, async t1 => {
 
 	t1.test("emits an error and exits when Factorio errors out", async t2 => {
 		const server = await startServer(t2);
-		const errors: Error[] = [];
-		server.on("error", err => { errors.push(err); });
+		const errors = captureEvents(server, "error");
 		// events.once rejects on the error event
 		const exited = new Promise<void>(resolve => { server.once("exit", () => resolve()); });
 		server.sendRcon("/c script.on_nth_tick(1, function() o.o = 1 end)").catch(() => {});

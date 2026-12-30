@@ -148,13 +148,6 @@ function hostConfigFile(fields: Record<string, unknown> = {}) {
 	});
 }
 
-/** Record the hosts shutdown is called on instead of shutting down */
-function interceptShutdown(t1: Test, host: HostModule.default, shutdowns: unknown[]) {
-	t1.intercept(host, "shutdown", {
-		value: async function(this: unknown) { shutdowns.push(this); },
-	});
-}
-
 /** Pairing that waits until cancelled */
 async function pairUntilAborted(
 	_config: lib.HostConfig, options: { signal?: AbortSignal },
@@ -387,10 +380,10 @@ t.test("host.ts", async t1 => {
 
 			t3.test("signals", async t4 => {
 				async function setupStarted(t5: Test) {
-					const shutdowns: unknown[] = [];
+					let shutdowns: () => { receiver?: unknown }[] = () => [];
 					const run = await start(t5, ["run"], {
 						files: { "config-host.json": hostConfigFile() },
-						onHost: host => { interceptShutdown(t5, host, shutdowns); },
+						onHost: host => { shutdowns = t5.capture(host, "shutdown", async () => {}); },
 					});
 					await run.logged("info", "Started host");
 					return { ...run, shutdowns };
@@ -405,8 +398,7 @@ t.test("host.ts", async t1 => {
 						// The last handler is the host's, the config lock attaches one first
 						run.handlersFor(signal).at(-1)!();
 						t5.strictSame(run.messages("info").slice(-1), [message]);
-						t5.equal(run.shutdowns.length, 1);
-						t5.equal(run.shutdowns[0], run.host);
+						t5.strictSame(run.shutdowns().map(call => call.receiver), [run.host]);
 					});
 				}
 				t4.test("stops listening for signals to cancel pairing after pairing", async t5 => {
@@ -468,11 +460,11 @@ t.test("host.ts", async t1 => {
 
 			t3.test("startup errors", async t4 => {
 				t4.test("shuts down the host when a plugin fails to load", async t5 => {
-					const shutdowns: unknown[] = [];
+					let shutdowns: () => { receiver?: unknown }[] = () => [];
 					const run = await start(t5, ["run"], {
 						files: { "config-host.json": hostConfigFile() },
 						onHost: host => {
-							interceptShutdown(t5, host, shutdowns);
+							shutdowns = t5.capture(host, "shutdown", async () => {});
 							t5.intercept(host, "loadPlugins", {
 								value: async () => { throw new lib.PluginError("broken", new Error("init failed")); },
 							});
@@ -480,7 +472,7 @@ t.test("host.ts", async t1 => {
 					});
 					await run.logged("fatal", "plugin threw an unexpected error");
 					t5.match(run.messages("fatal")[0], /broken plugin threw an unexpected error[^]*Error: init failed/);
-					t5.strictSame(shutdowns, [run.host]);
+					t5.strictSame(shutdowns().map(call => call.receiver), [run.host]);
 					t5.equal(run.connect.calls.length, 0);
 					t5.equal(process.exitCode, 1);
 				});

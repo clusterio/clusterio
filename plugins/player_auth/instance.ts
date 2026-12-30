@@ -12,7 +12,7 @@ type IpcPlayerAuth = {
 };
 
 export default async function loadInstancePlugin(context: InstancePluginContext) {
-	const { instance, host, logger, plugin } = context;
+	const { instance, host, plugin } = context;
 
 	async function sendRcon(command: string) {
 		await instance.sendRcon(command, false, plugin.name);
@@ -47,10 +47,5 @@ export default async function loadInstancePlugin(context: InstancePluginContext)
 		}
 	}
 
-	instance.server.on(
-		"ipc-player_auth",
-		(ipcPlayerAuth: IpcPlayerAuth) => handleEvent(ipcPlayerAuth).catch(
-			err => logger.error(`Error handling event:\n${err.stack}`)
-		)
-	);
+	instance.server.handle("player_auth", handleEvent);
 }

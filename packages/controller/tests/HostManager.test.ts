@@ -6,7 +6,7 @@ import { HostManager, HostRecord } from "@clusterio/controller";
 import {
 	addHost, addHostConnection, addInstance, testAuthSecret, setupController,
 } from "@clusterio/controller/testing";
-import { interceptCalls, mockClock } from "@clusterio/lib/testing";
+import { captureEvents, interceptCalls, mockClock } from "@clusterio/lib/testing";
 
 const secret = Buffer.from(testAuthSecret, "base64");
 
@@ -68,11 +68,10 @@ t.test("HostManager", async t1 => {
 		t2.test("stores a new host with tokens valid from now", async t3 => {
 			const clock = mockClock(t3, 1_234_567);
 			const { hosts } = setup(t3);
-			const updates: HostRecord[] = [];
-			hosts.records.on("update", (changed: HostRecord[]) => updates.push(...changed));
+			const updates = captureEvents(hosts.records, "update");
 			const host = hosts.createHost("New host");
 			t3.equal(hosts.getMutable(host.id), host);
-			t3.same(updates, [host]);
+			t3.same(updates, [[host]]);
 			t3.ok(host.id >= 1 && host.id < 2 ** 31);
 			t3.strictSame(host, new HostRecord(
 				host.id, "New host", "", new Map(), false, "", "", Math.floor(clock.now / 1000), host.updatedAtMs,

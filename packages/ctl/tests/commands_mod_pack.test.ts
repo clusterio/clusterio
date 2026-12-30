@@ -22,8 +22,8 @@ t.test("mod-pack show", async t1 => {
 		const { run, controller, printed } = await setupCtlController(t2);
 		const modPack = lib.ModPack.fromJSON({ id: 7, name: "pack", factorio_version: "1.1" } as any);
 		modPack.mods.set("gone", modRecord("gone"));
-		modPack.mods.set("changed", { ...modRecord("changed", "1.0.0", false), sha1: "aaa" });
-		modPack.mods.set("same", { ...modRecord("same"), sha1: "ccc" });
+		modPack.mods.set("changed", modRecord("changed", "1.0.0", false, { sha1: "aaa" }));
+		modPack.mods.set("same", modRecord("same", "1.0.0", true, { sha1: "ccc" }));
 		modPack.settings["runtime-global"].set("color", { value: { r: 1, g: 0, b: 0, a: 1 } });
 		modPack.exportManifest = new lib.ExportManifest({ settings: "settings.json" });
 		controller.modPacks.set(modPack);

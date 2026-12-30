@@ -109,13 +109,8 @@ remote.add_interface('clusterio_api', {
 		return api.events
 	end,
 
-	get_instance_id = function()
-		return compat.script_data.clusterio.instance_id
-	end,
-
-	get_instance_name = function()
-		return compat.script_data.clusterio.instance_name
-	end,
+	get_instance_id = api.get_instance_id,
+	get_instance_name = api.get_instance_name,
 
 	get_host_udp_port = function()
 		-- Not initialised until the first tick after the save is patched

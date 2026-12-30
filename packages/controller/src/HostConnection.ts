@@ -265,23 +265,7 @@ export default class HostConnection extends BaseConnection {
 		]));
 
 		// Push lists to make sure they are in sync.
-		let adminlist: Set<string> = new Set();
-		let banlist: Map<string, string> = new Map();
-		let whitelist: Set<string> = new Set();
-
-		for (let user of this._controller.users.values()) {
-			if (user.isAdmin) {
-				adminlist.add(user.id);
-			}
-			if (user.isBanned) {
-				banlist.set(user.id, user.banReason);
-			}
-			if (user.isWhitelisted) {
-				whitelist.add(user.id);
-			}
-		}
-
-		await this.send(new lib.SyncUserListsEvent(adminlist, banlist, whitelist));
+		await this.send(this._controller.users.syncUserListsEvent());
 	}
 
 	// A host may only report on instances assigned to it. Otherwise any host

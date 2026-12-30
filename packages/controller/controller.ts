@@ -19,7 +19,6 @@ import fs from "node:fs/promises";
 
 import crypto from "crypto";
 import yargs from "yargs";
-import util from "util";
 import winston from "winston";
 
 
@@ -427,9 +426,7 @@ async function initialize(logger: lib.Logger): Promise<InitializeParameters> {
 
 	if (!controllerConfig.get("controller.auth_secret")) {
 		logger.info("Generating new controller authentication secret");
-		let asyncRandomBytes = util.promisify(crypto.randomBytes);
-		let bytes = await asyncRandomBytes(256);
-		controllerConfig.set("controller.auth_secret", bytes.toString("base64"));
+		controllerConfig.set("controller.auth_secret", crypto.randomBytes(256).toString("base64"));
 		await controllerConfig.save();
 	}
 

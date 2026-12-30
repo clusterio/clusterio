@@ -1,5 +1,6 @@
 local compat = require("modules/clusterio/compat")
 local clusterio_serialize = require("modules/clusterio/serialize")
+local ensure_character = require("modules/player_sync/ensure_character")
 local character_inventories = require("modules/player_sync/define_player_inventories")
 local character_stat_keys = require("modules/player_sync/define_player_stat_keys")
 local game_view_settings_keys = require("modules/player_sync/define_game_view_settings")
@@ -8,8 +9,6 @@ local serialize = {}
 local v2_logistic_api = compat.version_ge("2.0.0")
 local v2_storage_api = compat.version_ge("2.0.0")
 local v2_remote_controller = compat.version_ge("2.0.0")
-local v2_space_platform = compat.version_ge("2.0.0")
-local v2_exit_remote_view = compat.version_ge("2.0.56")
 local v2_inventory_bonus_equipment = compat.version_ge("2.0.0")
 local recipe_notifications_api = compat.version_ge("2.0.67")
 local v2_0_quick_bar_api = compat.version_ge("2.0.0")
@@ -680,19 +679,25 @@ local function quick_bar_slot_count(player)
 	return 10 * (v2_1_quick_bar_api and player.quick_bar_width or 10)
 end
 
+--- Slot index to page and slot on it
+--- @param player LuaPlayer
+--- @param i integer
+local function quick_bar_location(player, i)
+	local width = player.quick_bar_width
+	return math.floor((i - 1) / width) + 1, ((i - 1) % width) + 1
+end
+
 --- @param player LuaPlayer
 --- @param missing table<string, QuickBarSlotEncoded.record>? Entries deserialize_quick_bar could not find the record of
 --- @return table<string, QuickBarSlotEncoded>?
 function serialize.serialize_quick_bar(player, missing)
 	local serialized
-	local width = v2_1_quick_bar_api and player.quick_bar_width
 
 	for i = 1, quick_bar_slot_count(player) do
 		local slot
 
 		if v2_1_quick_bar_api then
-			local page = math.floor((i - 1) / width) + 1
-			local page_slot = ((i - 1) % width) + 1
+			local page, page_slot = quick_bar_location(player, i)
 			slot = player.get_quick_bar_slot(page, page_slot)
 		else
 			--- @diagnostic disable-next-line: missing-parameter
@@ -715,14 +720,6 @@ function serialize.serialize_quick_bar(player, missing)
 	end
 
 	return serialized
-end
-
---- Slot index to page and slot on it
---- @param player LuaPlayer
---- @param i integer
-local function quick_bar_location(player, i)
-	local width = player.quick_bar_width
-	return math.floor((i - 1) / width) + 1, ((i - 1) % width) + 1
 end
 
 --- Set the slots whose records were not in the player's library when the data was applied. A save gets the library
@@ -754,7 +751,6 @@ function serialize.deserialize_quick_bar(player, serialized)
 	-- Every slot is set, and the ones not in the data are cleared, so a slot moved or cleared on the
 	-- previous server does not come back from this server's old copy
 	serialized = serialized or {}
-	local width = v2_1_quick_bar_api and player.quick_bar_width
 	local missing
 	for i = 1, quick_bar_slot_count(player) do
 		local entry = serialized[tostring(i)]
@@ -766,8 +762,7 @@ function serialize.deserialize_quick_bar(player, serialized)
 			missing[tostring(i)] = entry
 		end
 		if v2_1_quick_bar_api then
-			local page = math.floor((i - 1) / width) + 1
-			local page_slot = ((i - 1) % width) + 1
+			local page, page_slot = quick_bar_location(player, i)
 			player.set_quick_bar_slot(page, page_slot, slot)
 		else
 			--- @diagnostic disable-next-line: param-type-mismatch
@@ -1314,78 +1309,6 @@ function serialize.serialize_local_controller(player, components)
 		end)
 	end
 	return state
-end
-
---- Find a surface characters can exist on, used when the player is on a space platform surface
---- @param platform LuaSpacePlatform
---- @return LuaSurface
-local function find_planet_surface(platform)
-	local location = platform.space_location
-	local planet = location and game.planets[location.name]
-	if planet and planet.surface then
-		return planet.surface
-	end
-	for _, surface in pairs(game.surfaces) do
-		if not surface.platform then
-			return surface
-		end
-	end
-	error("No surface found which can hold a character")
-end
-
---- Ensure a player has a character, works from any controller type
---- @param player LuaPlayer
---- @return LuaEntity
-local function ensure_character(player)
-	-- Do nothing if the player has a valid character
-	local character = player.character
-	if character and character.valid then
-		return character
-	end
-
-	-- Exit remote view before switching controllers, this can fail if the player is on a platform
-	if v2_exit_remote_view and player.controller_type == defines.controllers.remote then
-		player.exit_remote_view()
-	end
-
-	-- Switch to god controller if create_character would fail
-	if player.controller_type ~= defines.controllers.god then
-		player.set_controller{ type = defines.controllers.god }
-	end
-
-	-- Characters can not be created on platform surfaces, restore_position will move them back into the hub
-	local surface = player.surface
-	if v2_space_platform and surface.platform then
-		local planet_surface = find_planet_surface(surface.platform)
-		local force = player.force --[[@as LuaForce]]
-		player.teleport(force.get_spawn_position(planet_surface), planet_surface)
-	end
-
-	-- create_character needs a free spot within 200 tiles and does not generate chunks to find one. It fails in a chunk
-	-- which does not exist yet, such as one the player was teleported into a moment ago, and where water or void is all
-	-- there is. The character is then made at the force's spawn. From a missing chunk it is moved back, as the game
-	-- generates the chunks around a character. Otherwise there is nowhere to stand, and it stays at the spawn.
-	if not player.create_character() then
-		surface = player.surface
-		local position = player.position --[[@as MapPosition.struct]]
-		local force = player.force --[[@as LuaForce]]
-		local missing_chunk = not surface.is_chunk_generated({ math.floor(position.x / 32), math.floor(position.y / 32) })
-		player.teleport(force.get_spawn_position(surface), surface)
-		if player.create_character() and missing_chunk then
-			player.teleport(position, surface)
-		end
-	end
-
-	-- Return the character
-	if not player.character then
-		error(string.format(
-			"Failed to create character (controller: %s, physical: %s, surface: %s, connected: %s, driving: %s)",
-			controller_to_name[player.controller_type],
-			v2_remote_controller and controller_to_name[player.physical_controller_type] or "n/a",
-			player.surface.name, tostring(player.connected), tostring(player.driving)
-		))
-	end
-	return assert(player.character)
 end
 
 --- @class FailedDeserializationPlayerData

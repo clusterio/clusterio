@@ -12,18 +12,10 @@ import util from "util";
 import * as lib from "@clusterio/lib";
 
 import type { HostConnector } from "../host.js";
-import Instance from "./Instance.js";
+import Instance, { checkRequestSaveName } from "./Instance.js";
 import InstanceConnection from "./InstanceConnection.js";
 import { HostHooks } from "./HostHooks.js";
 
-
-function checkRequestSaveName(name: string) {
-	try {
-		lib.checkFilename(name);
-	} catch (err: any) {
-		throw new lib.ValidationError(`Save name ${err.message}`);
-	}
-}
 
 async function copySaveExclusive(sourcePath: string, targetPath: string) {
 	await fs.copyFile(
@@ -659,17 +651,12 @@ export default class Host extends lib.Link {
 
 	async handleSyncUserListsEvent(event: lib.SyncUserListsEvent) {
 		let updateList = (list: Set<string>, updatedList: Set<string>, Event: lib.EventClass<unknown>) => {
-			let added = new Set(updatedList);
-			let removed = new Set(list);
-			list.forEach(el => added.delete(el));
-			updatedList.forEach(el => removed.delete(el));
-
-			for (let name of added) {
+			for (let name of updatedList.difference(list)) {
 				list.add(name);
 				this.broadcastEventToInstance(new Event(name, true));
 			}
 
-			for (let name of removed) {
+			for (let name of list.difference(updatedList)) {
 				list.delete(name);
 				this.broadcastEventToInstance(new Event(name, false));
 			}
@@ -1146,10 +1133,9 @@ export default class Host extends lib.Link {
 		checkRequestSaveName(destination);
 		let instance = this.getRequestInstance(instanceId);
 		try {
-			await fs.copyFile(
+			await copySaveExclusive(
 				path.join(instance.path, "saves", source),
 				path.join(instance.path, "saves", destination),
-				fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE
 			);
 		} catch (err: any) {
 			if (err.code === "EEXIST") {

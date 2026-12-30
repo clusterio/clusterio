@@ -2,7 +2,7 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { type Controller, InstanceManager, InstanceRecord } from "@clusterio/controller";
 import { addHostConnection, addInstance, setupController } from "@clusterio/controller/testing";
-import { interceptCalls, interceptSendTo, mockClock, settle } from "@clusterio/lib/testing";
+import { captureEvents, interceptCalls, interceptSendTo, mockClock, settle } from "@clusterio/lib/testing";
 
 /** Controller with instance 1 and a recorder on the instanceStatusChanged hook */
 function setup(t1: Test, status: lib.InstanceStatus = "unassigned", assignedHost: number | null = null) {
@@ -74,11 +74,10 @@ t.test("InstanceManager", async t1 => {
 			const instance = addInstance(controller, 1, { config: { "instance.name": "Test" } });
 			const instances = new InstanceManager(controller.instances.records, controller);
 			const fields = t3.capture(controller.hooks.instanceConfigFieldChanged, "invoke");
-			const updates: InstanceRecord[] = [];
-			instances.records.on("update", (changed: InstanceRecord[]) => updates.push(...changed));
+			const updates = captureEvents(instances.records, "update");
 			instance.config.set("instance.name", "Updated");
 			t3.same(fields().map(call => call.args), [[instance, "instance.name", "Updated", "Test"]]);
-			t3.same(updates, [instance]);
+			t3.same(updates, [[instance]]);
 		});
 	});
 
@@ -128,11 +127,10 @@ t.test("InstanceManager", async t1 => {
 	t1.test("setStatus()", async t2 => {
 		t2.test("saves the record and invokes the hook with the previous status", async t3 => {
 			const { instances, instance, calls } = setup(t3, "stopped");
-			const updates: InstanceRecord[] = [];
-			instances.records.on("update", (changed: InstanceRecord[]) => updates.push(...changed));
+			const updates = captureEvents(instances.records, "update");
 			await instances.setStatus(instance, "starting");
 			t3.equal(instance.status, "starting");
-			t3.same(updates, [instance]);
+			t3.same(updates, [[instance]]);
 			t3.same(calls, [["starting", "stopped"]]);
 		});
 		t2.test("sets startedAtMs when going from starting to running", async t3 => {
@@ -384,11 +382,10 @@ t.test("InstanceManager", async t1 => {
 			const sendTo = interceptSendTo(t3, controller);
 			const saves = t3.capture(controller, "clearSavesOfInstance");
 			const stats = t3.capture(controller.users, "clearStatsOfInstance");
-			const updates: InstanceRecord[] = [];
-			instances.records.on("update", (changed: InstanceRecord[]) => updates.push(...changed));
+			const updates = captureEvents(instances.records, "update");
 			await instances.deleteInstance(1);
 			t3.equal(instances.get(1), undefined);
-			t3.same(updates, [instance]);
+			t3.same(updates, [[instance]]);
 			t3.same(sendTo.calls, []);
 			t3.same(saves().map(call => call.args), [[1]]);
 			t3.same(stats().map(call => call.args), [[1]]);

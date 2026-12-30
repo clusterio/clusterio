@@ -1,66 +1,15 @@
 // Downloads of Factorio builds
 import fs from "node:fs/promises";
-import { createWriteStream } from "node:fs";
 import child_process from "child_process";
 import path from "path";
-import stream from "node:stream";
-import { pipeline } from "node:stream/promises";
-import type { ReadableStream } from "node:stream/web";
 import util from "util";
 
 import * as lib from "@clusterio/lib";
 import {
-	factorioArch, getFactorioVersion, isHeadless, listFactorioVersions, matchesTargetVersion, versionOrder,
+	factorioArch, getFactorioVersion, isHeadless, listFactorioVersions, matchesTargetVersion,
 } from "./factorio_install.js";
 
 const execFileAsync = util.promisify(child_process.execFile);
-
-/**
- * Downloads a ZIP file from a URL using native fetch and extracts it
- *
- * @param url - The URL of the ZIP file
- * @param targetDir - Directory to extract the ZIP into
- * @throws Network error if status of request is not ok
- */
-async function downloadAndExtractZip(url: string, targetDir: string) {
-	const res = await fetch(url);
-	if (!res.ok) {
-		throw new Error(`Failed to fetch ${url}: ${res.status} ${res.statusText}`);
-	}
-
-	if (!res.body) {
-		throw new Error(`Failed to fetch ${url}: empty response`);
-	}
-
-	// Write the download to a temp file, zip files need random access to read
-	const tmpFilePath = `${targetDir}.tmp`;
-	await fs.writeFile(tmpFilePath, stream.Readable.fromWeb(res.body as ReadableStream));
-	try {
-		const zip = await lib.ZipArchive.fromFile(tmpFilePath);
-		try {
-			await fs.mkdir(targetDir, { recursive: true });
-			for (const entry of zip.entries.values()) {
-				const parts = entry.fileName.split("/").filter(Boolean);
-				const strippedPath = parts.slice(1).join("/");
-				if (!strippedPath) {
-					continue; // This copies the behaviour of tar --strip-components 1
-				}
-
-				const entryPath = path.join(targetDir, strippedPath);
-				if (entry.fileName.endsWith("/")) {
-					await fs.mkdir(entryPath, { recursive: true });
-				} else {
-					await fs.mkdir(path.dirname(entryPath), { recursive: true });
-					await pipeline(await zip.openStream(entry), createWriteStream(entryPath));
-				}
-			}
-		} finally {
-			zip.close();
-		}
-	} finally {
-		await fs.rm(tmpFilePath);
-	}
-}
 
 // Old hosts unpacked directly into the version folder and removed the archive last.
 // A full install belongs to the user, even if there is an archive next to it.
@@ -182,7 +131,7 @@ export async function checkForUpdates(
 	const matching = availableVersions.filter(v => matchesTargetVersion(v.version, targetVersion));
 	const latestVersion = matching
 		.filter(v => process.platform !== "linux" || lib.hasFactorioHeadless(v.version, "linux", arch))
-		.sort((v1, v2) => versionOrder(v1.version, v2.version))
+		.sort((a, b) => lib.integerFullVersion(b.version) - lib.integerFullVersion(a.version))
 		[0];
 
 	if (!latestVersion) {
@@ -264,5 +213,4 @@ export async function checkForUpdates(
 }
 
 // For testing only
-export const _downloadAndExtractZip = downloadAndExtractZip;
 export const _downloadAndExtractTar = downloadAndExtractTar;

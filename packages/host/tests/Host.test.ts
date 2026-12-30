@@ -12,8 +12,8 @@ import Instance from "../dist/node/src/Instance.js";
 import type InstanceConnection from "../dist/node/src/InstanceConnection.js";
 import { setupHost, type setupInstance } from "@clusterio/host/testing";
 import {
-	addr, deferred, errorWithCode, inTestdir, interceptRcon, keepExitCode, mockFetch, nullLogger, pluginInfo,
-	readJson, recordingLogger, serveHttp, settle, zipBuffer,
+	addr, deferred, errorWithCode, inTestdir, interceptRcon, keepExitCode, mockFetch, modRecord, nullLogger,
+	pluginInfo, readJson, recordingLogger, serveHttp, settle, zipBuffer,
 } from "@clusterio/lib/testing";
 
 const unassign = (id: number) => new lib.InstanceUnassignInternalRequest(id);
@@ -76,10 +76,6 @@ async function setupMod(tt: Test, { host, dir, send }: ReturnType<typeof setupHo
 	// Stream IDs are the mod name
 	send.respond = (message: any) => Promise.resolve(`stream-${message.name}`);
 	return { modsDir, downloads };
-}
-
-function modRecord(name: string, version: string, sha1?: string) {
-	return { name, version: version as lib.SourceVersion, enabled: true, sha1 };
 }
 
 /**
@@ -700,7 +696,7 @@ t.test("Host", async t1 => {
 			const { host } = made;
 			await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			await t3.rejects(
-				host.downloadMod(modRecord("a", "1.0.0", "0".repeat(40))),
+				host.downloadMod(modRecord("a", "1.0.0", true, { sha1: "0".repeat(40) })),
 				new Error("Checksum mismatch downloading a_1.0.0.zip from controller"),
 			);
 		});
@@ -713,7 +709,7 @@ t.test("Host", async t1 => {
 			const { modsDir, downloads } = await setupMod(t3, made, () => modZip("a", "1.0.0"));
 			await fs.writeFile(path.join(modsDir, "a_1.0.0.zip"), await modZip("a", "1.0.0"));
 			const stored = await host.modStore.loadFile("a_1.0.0.zip");
-			t3.equal(await host.fetchMod(modRecord("a", "1.0.0", stored.sha1)), stored);
+			t3.equal(await host.fetchMod(modRecord("a", "1.0.0", true, { sha1: stored.sha1 })), stored);
 			t3.equal(await host.fetchMod(modRecord("a", "1.0.0")), stored, "no checksum to compare");
 			t3.same(downloads, []);
 		});
@@ -738,7 +734,7 @@ t.test("Host", async t1 => {
 			const servedPath = path.join(made.dir, "served.zip");
 			await fs.writeFile(servedPath, served);
 			const sha1 = await lib.hashFile(servedPath);
-			const modInfo = await host.fetchMod(modRecord("a", "1.0.0", sha1));
+			const modInfo = await host.fetchMod(modRecord("a", "1.0.0", true, { sha1 }));
 			t3.equal(modInfo.sha1, sha1);
 			t3.equal(downloads.length, 1);
 			t3.same(await fs.readFile(path.join(modsDir, "a_1.0.0.zip")), served);

@@ -124,6 +124,8 @@ t.test("instance", async t1 => {
 		"instance config inherit 1 factorio.settings name": [
 			["controller", new lib.InstanceConfigInheritFieldRequest(1, "factorio.settings", "name")],
 		],
+		"instance config reset one a.b": [["controller", new lib.InstanceConfigResetFieldRequest(1, "a.b")]],
+		"instance config reset one a.b c": [["controller", new lib.InstanceConfigResetFieldRequest(1, "a.b", "c")]],
 		"instance save rename one a.zip b.zip": [
 			["controller", new lib.InstanceRenameSaveRequest(1, "a.zip", "b.zip")],
 		],

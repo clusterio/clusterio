@@ -9,6 +9,8 @@ t.test("controller", async t1 => {
 	testCommands(t1, {
 		"controller stop": [["controller", new lib.ControllerStopRequest()]],
 		"controller restart": [["controller", new lib.ControllerRestartRequest()]],
+		"controller config reset a.b": [["controller", new lib.ControllerConfigResetFieldRequest("a.b")]],
+		"controller config reset a.b c": [["controller", new lib.ControllerConfigResetFieldRequest("a.b", "c")]],
 		"controller mark-restart-required": [["controller", new lib.ControllerMarkRestartRequiredRequest()]],
 	});
 });

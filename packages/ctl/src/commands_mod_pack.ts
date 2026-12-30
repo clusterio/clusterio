@@ -61,26 +61,37 @@ modPackCommands.add(new lib.Command({
 	},
 }));
 
-function setModPackSettings(
-	modPack: lib.ModPack,
-	args: {
-		boolSetting?: string[],
-		intSetting?: string[],
-		doubleSetting?: string[],
-		stringSetting?: string[],
-		colorSetting?: string[],
-	},
-) {
+const settingOptions = {
+	"bool-setting": { describe: "Set boolean setting", array: true, nargs: 3, type: "string" },
+	"int-setting": { describe: "Set int setting", array: true, nargs: 3, type: "string" },
+	"double-setting": { describe: "Set double setting", array: true, nargs: 3, type: "string" },
+	"string-setting": { describe: "Set string setting", array: true, nargs: 3, type: "string" },
+	"color-setting": { describe: "Set color setting", array: true, nargs: 3, type: "string" },
+} as const;
+
+type SettingArgs = {
+	boolSetting?: string[],
+	intSetting?: string[],
+	doubleSetting?: string[],
+	stringSetting?: string[],
+	colorSetting?: string[],
+};
+
+/** Settings of a mod pack for a scope given on the command line */
+function scopeSettings(modPack: lib.ModPack, scope: string) {
+	if (!["startup", "runtime-global", "runtime-per-user"].includes(scope)) {
+		throw new lib.CommandError(
+			`Setting scope must be one of startup, runtime-global, or runtime-per-user, not ${scope}`
+		);
+	}
+	return modPack.settings[scope as "startup" | "runtime-global" | "runtime-per-user"];
+}
+
+function setModPackSettings(modPack: lib.ModPack, args: SettingArgs) {
 	function doSettings(settings: string[], cast: (value: string) => (string | number | boolean)) {
 		for (let i = 0; i + 2 < settings.length; i += 3) {
 			const [scope, name, value] = settings.slice(i, i + 3);
-			if (!["startup", "runtime-global", "runtime-per-user"].includes(scope)) {
-				throw new lib.CommandError(
-					`Setting scope must be one of startup, runtime-global, or runtime-per-user, not ${scope}`
-				);
-			}
-			const checkedScope = scope as "startup" | "runtime-global" | "runtime-per-user";
-			modPack.settings[checkedScope].set(name, { value: cast(value) });
+			scopeSettings(modPack, scope).set(name, { value: cast(value) });
 		}
 	}
 
@@ -120,6 +131,17 @@ function setModPackSettings(
 	});
 }
 
+/** Set the Factorio version, an empty string leaves it as it is */
+function setModPackVersion(modPack: lib.ModPack, version: string | undefined) {
+	if (!version) {
+		return;
+	}
+	if (!lib.isPartialVersion(version)) {
+		throw new lib.CommandError("factorio-version must match the format digit.digit[.digit]");
+	}
+	modPack.factorioVersion = version;
+}
+
 function setModPackMods(modPack: lib.ModPack, mods: string[] | undefined) {
 	for (let mod of mods || []) {
 		const [name, version, sha1] = mod.split(":");
@@ -153,11 +175,7 @@ modPackCommands.add(new lib.Command({
 			"description": { describe: "Description for mod pack", type: "string" },
 			"mods": { describe: "Mods in the form of name:version[:sha1]", array: true, type: "string" },
 			"disabled-mods": { describe: "Mods that are in the pack but not enabled", array: true, type: "string" },
-			"bool-setting": { describe: "Set boolean setting", array: true, nargs: 3, type: "string" },
-			"int-setting": { describe: "Set int setting", array: true, nargs: 3, type: "string" },
-			"double-setting": { describe: "Set double setting", array: true, nargs: 3, type: "string" },
-			"string-setting": { describe: "Set string setting", array: true, nargs: 3, type: "string" },
-			"color-setting": { describe: "Set color setting", array: true, nargs: 3, type: "string" },
+			...settingOptions,
 		});
 	}],
 	handler: async function(
@@ -167,23 +185,13 @@ modPackCommands.add(new lib.Command({
 			description?: string,
 			mods?: string[],
 			disabledMods?: string[],
-			boolSetting?: string[],
-			intSetting?: string[],
-			doubleSetting?: string[],
-			stringSetting?: string[],
-			colorSetting?: string[],
-		},
+		} & SettingArgs,
 		ctl: Ctl,
 	) {
 		const modPack = new lib.ModPack();
 		modPack.name = args.name;
 		if (args.description) { modPack.description = args.description; }
-		if (args.factorioVersion) {
-			if (!lib.isPartialVersion(args.factorioVersion)) {
-				throw new lib.CommandError("factorio-version must match the format digit.digit[.digit]");
-			}
-			modPack.factorioVersion = args.factorioVersion;
-		}
+		setModPackVersion(modPack, args.factorioVersion);
 		setModPackMods(modPack, args.mods);
 		setModPackModsEnabled(modPack, args.disabledMods, false);
 		setModPackSettings(modPack, args);
@@ -239,11 +247,7 @@ modPackCommands.add(new lib.Command({
 			"enable-mods": { describe: "Mods to set as enabled", array: true, type: "string" },
 			"disable-mods": { describe: "Mods to set as disabled", array: true, type: "string" },
 			"remove-mods": { describe: "Name of mods to remove", array: true, type: "string" },
-			"bool-setting": { describe: "Set boolean setting", array: true, nargs: 3, type: "string" },
-			"int-setting": { describe: "Set int setting", array: true, nargs: 3, type: "string" },
-			"double-setting": { describe: "Set double setting", array: true, nargs: 3, type: "string" },
-			"string-setting": { describe: "Set string setting", array: true, nargs: 3, type: "string" },
-			"color-setting": { describe: "Set color setting", array: true, nargs: 3, type: "string" },
+			...settingOptions,
 			"remove-setting": { describe: "Remove a setting", array: true, nargs: 2, type: "string" },
 		});
 	}],
@@ -257,13 +261,8 @@ modPackCommands.add(new lib.Command({
 			enableMods?: string[],
 			disableMods?: string[],
 			removeMods?: string[],
-			boolSetting?: string[],
-			intSetting?: string[],
-			doubleSetting?: string[],
-			stringSetting?: string[],
-			colorSetting?: string[],
 			removeSetting?: string[],
-		},
+		} & SettingArgs,
 		ctl: Ctl,
 	) {
 		const modPack = await ctl.send(
@@ -272,12 +271,7 @@ modPackCommands.add(new lib.Command({
 
 		if (args.name) { modPack.name = args.name; }
 		if (args.description !== undefined) { modPack.description = args.description; }
-		if (args.factorioVersion) {
-			if (!lib.isPartialVersion(args.factorioVersion)) {
-				throw new lib.CommandError("factorio-version must match the format digit.digit[.digit]");
-			}
-			modPack.factorioVersion = args.factorioVersion;
-		}
+		setModPackVersion(modPack, args.factorioVersion);
 
 		setModPackMods(modPack, args.addMods);
 		for (let name of args.removeMods || []) {
@@ -294,15 +288,8 @@ modPackCommands.add(new lib.Command({
 		if (args.removeSetting) {
 			for (let i = 0; i + 1 < args.removeSetting.length; i += 2) {
 				const [scope, name] = args.removeSetting.slice(i, i + 2);
-				if (!["startup", "runtime-global", "runtime-per-user"].includes(scope)) {
-					throw new lib.CommandError(
-						`Setting scope must be one of startup, runtime-global, or runtime-per-user, not ${scope}`
-					);
-				}
-				const checkedScope = scope as "startup" | "runtime-global" | "runtime-per-user";
-				if (modPack.settings[checkedScope].has(name)) {
-					modPack.settings[checkedScope].delete(name);
-				} else {
+				const settings = scopeSettings(modPack, scope);
+				if (!settings.delete(name)) {
 					ctl.logger.warn(`Mod setting ${scope} ${name} did not exist on ${modPack.name}`);
 				}
 			}

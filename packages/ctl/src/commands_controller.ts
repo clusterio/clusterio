@@ -2,7 +2,7 @@ import * as lib from "@clusterio/lib";
 import type { Ctl } from "../ctl.js";
 import { asTable, print } from "./command_ops.js";
 import { readResponse } from "./controller_api.js";
-import { editConfig, printConfig, printRestartRequired } from "./config_ops.js";
+import { editConfig, printConfig, printRestartRequired, readPropValue, readValue } from "./config_ops.js";
 
 export const controllerCommands = new lib.CommandTree({ name: "controller", description: "Controller management" });
 controllerCommands.add(new lib.Command({
@@ -62,12 +62,8 @@ controllerConfigCommands.add(new lib.Command({
 		});
 	}],
 	handler: async function(args: { field: string, value?: string, stdin?: boolean }, ctl: Ctl) {
-		if (args.stdin) {
-			args.value = (await lib.readStream(process.stdin)).toString().replace(/\r?\n$/, "");
-		} else if (args.value === undefined) {
-			args.value = "";
-		}
-		await ctl.send(new lib.ControllerConfigSetFieldRequest(args.field, args.value));
+		const value = await readValue(args) ?? "";
+		await ctl.send(new lib.ControllerConfigSetFieldRequest(args.field, value));
 	},
 }));
 
@@ -81,21 +77,7 @@ controllerConfigCommands.add(new lib.Command({
 		});
 	}],
 	handler: async function(args: { field: string, prop: string, value?: string, stdin?: boolean }, ctl: Ctl) {
-		if (args.stdin) {
-			args.value = (await lib.readStream(process.stdin)).toString().replace(/\r?\n$/, "");
-		}
-		let value;
-		try {
-			if (args.value !== undefined) {
-				value = JSON.parse(args.value);
-			}
-		} catch (err: any) {
-			// See note for the instance version of set-prop
-			if (args.stdin || /^(\[.*]|{.*}|".*")$/.test(args.value!)) {
-				throw new lib.CommandError(`In parsing value '${args.value}': ${err.message}`);
-			}
-			value = args.value;
-		}
+		const value = await readPropValue(args);
 		await ctl.send(new lib.ControllerConfigSetPropRequest(args.field, args.prop, value));
 	},
 }));

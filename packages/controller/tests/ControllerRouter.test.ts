@@ -2,7 +2,7 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { type Controller, ControllerRouter } from "@clusterio/controller";
 import { addInstance, connectControl, connectHost, setupController } from "@clusterio/controller/testing";
-import { addr, recordingLogger, settle } from "@clusterio/lib/testing";
+import { addr, settle } from "@clusterio/lib/testing";
 
 class PluginEvent {
 	declare ["constructor"]: typeof PluginEvent;
@@ -34,8 +34,7 @@ const pluginEntry = lib.Link._eventsByClass.get(PluginEvent as any)!;
 const coreEntry = lib.Link._eventsByClass.get(CoreEvent as any)!;
 
 function setup(t1: Test) {
-	const log = recordingLogger();
-	const { controller } = setupController(t1, { logger: log.logger });
+	const { controller, log } = setupController(t1);
 	return { controller, router: controller.router, warnings: () => log.messages("warn") };
 }
 

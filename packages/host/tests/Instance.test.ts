@@ -6,10 +6,10 @@ import stream from "node:stream";
 import * as lib from "@clusterio/lib";
 import Instance from "../dist/node/src/Instance.js";
 import * as patchModule from "../dist/node/src/patch.js";
-import { mockHost, setupInstance } from "@clusterio/host/testing";
+import { freeplayControl, mockHost, setupInstance } from "@clusterio/host/testing";
 import {
 	addr, errorWithCode, interceptCalls, interceptRcon, interceptSendTo, mockClock, mockFetch, nullLogger, pluginInfo,
-	settle, waitFor, writeZip,
+	readJson, settle, waitFor, writeZip,
 } from "@clusterio/lib/testing";
 
 const factorioDir = path.resolve("tests", "file", "factorio");
@@ -67,7 +67,7 @@ async function writeExampleSettings(dir: string, settings: Record<string, unknow
 	}));
 }
 
-const freeplay: [string, string][] = [["world/control.lua", "require('__base__/script/freeplay/control.lua')\n"]];
+const freeplay: [string, string][] = [["world/control.lua", freeplayControl]];
 
 function modPack(json: Record<string, unknown> = {}) {
 	return lib.ModPack.fromJSON({ name: "pack", factorio_version: "2.0", ...json } as any);
@@ -324,8 +324,7 @@ t.test("Instance", async t1 => {
 			const rcon = interceptRcon(t3, made.server);
 			made.instance.notifyStatus("running");
 			made.instance.config.set("factorio.enable_whitelist", true);
-			await settle();
-			await settle();
+			await settle(2);
 			t3.same(rcon.commands(), ["/whitelist clear", "/whitelist add alice", "/whitelist enable"]);
 		});
 		t2.test("logs errors from updating the whitelist", async t3 => {
@@ -333,8 +332,7 @@ t.test("Instance", async t1 => {
 			interceptRcon(t3, server).error = new Error("no rcon");
 			instance.notifyStatus("running");
 			instance.config.set("factorio.enable_whitelist", true);
-			await settle();
-			await settle();
+			await settle(2);
 			t3.match(logs.error.args(), [[/^Error updating whitelist:\nError: no rcon/]]);
 		});
 		t2.test("stops listening once the instance exits", async t3 => {
@@ -1074,7 +1072,7 @@ t.test("Instance", async t1 => {
 			});
 			await writeExampleSettings(dir);
 			const settings = await instance.writeServerSettings(false);
-			const written = JSON.parse(await fs.readFile(path.join(dir, "server-settings.json"), "utf8"));
+			const written = await readJson(path.join(dir, "server-settings.json"));
 			t3.same(written, settings);
 			t3.equal(written.name, "x");
 			t3.equal(
@@ -1127,7 +1125,7 @@ t.test("Instance", async t1 => {
 				"foo_1.0.0.zip", "mod-list.json", "mod-settings.dat", "stray-dir",
 			]);
 			t3.equal(await fs.realpath(path.join(dir, "mods", "foo_1.0.0.zip")), path.join(modsDir, "foo_1.0.0.zip"));
-			const modList = JSON.parse(await fs.readFile(path.join(dir, "mods", "mod-list.json"), "utf8"));
+			const modList = await readJson(path.join(dir, "mods", "mod-list.json"));
 			t3.same(modList, { mods: [...pack.mods.values()] });
 			t3.same(await fs.readFile(path.join(dir, "mods", "mod-settings.dat")), pack.toModSettingsDat());
 		});
@@ -1235,7 +1233,7 @@ t.test("Instance", async t1 => {
 			});
 			await writeExampleSettings(result.dir);
 			interceptSendTo(tt, result.instance).reply(lib.ModPackGetDefaultRequest, modPack());
-			const read = async (name: string) => JSON.parse(await fs.readFile(path.join(result.dir, name), "utf8"));
+			const read = async (name: string) => readJson(path.join(result.dir, name));
 			return { ...result, read };
 		}
 		t2.test("writes settings and the user lists and syncs mods", async t3 => {
