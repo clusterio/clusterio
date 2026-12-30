@@ -411,7 +411,11 @@ t.test("bootstrap()", async t1 => {
 			t3.same(ctx.exit.calls, []);
 			t3.equal(ctx.start.calls.length, 1);
 		});
-		for (const [signal, name] of [["SIGINT", "interrupt"], ["SIGTERM", "termination"]] as const) {
+		for (const [signal, message] of [
+			["SIGINT", "Caught interrupt, shutting down"],
+			["SIGTERM", "Caught termination, shutting down"],
+			["SIGHUP", "Terminal closed, shutting down"],
+		] as const) {
 			t2.test(`stops the controller on ${signal}`, async t3 => {
 				const ctx = await setup(t3);
 				await ctx.writeConfig();
@@ -420,19 +424,9 @@ t.test("bootstrap()", async t1 => {
 				const handler = process.listeners(signal).at(-1) as () => void;
 				handler();
 				t3.equal(ctx.stop.calls.length, 1);
-				t3.ok(ctx.logged("info").includes(`Caught ${name}, shutting down`));
+				t3.ok(ctx.logged("info").includes(message), message);
 			});
 		}
-		t2.test("stops the controller on SIGHUP", async t3 => {
-			const ctx = await setup(t3);
-			await ctx.writeConfig();
-			await ctx.createAdmin();
-			await ctx.run("run");
-			const handler = process.listeners("SIGHUP").at(-1) as () => void;
-			handler();
-			t3.equal(ctx.stop.calls.length, 1);
-			t3.ok(ctx.logged("info").includes("Terminal closed, shutting down"));
-		});
 	});
 
 	t1.test("startup errors", async t2 => {

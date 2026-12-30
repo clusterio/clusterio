@@ -117,10 +117,9 @@ t.test("InstanceManager", async t1 => {
 		});
 		t2.test("throws NotFoundError for a missing instance", async t3 => {
 			const { instances } = setup(t3);
-			const err = t3.throws(
+			t3.throws(
 				() => instances.getForRequest(999), new lib.NotFoundError("Instance with ID 999 does not exist"),
 			);
-			t3.ok(err instanceof lib.NotFoundError);
 		});
 	});
 
@@ -208,11 +207,10 @@ t.test("InstanceManager", async t1 => {
 		});
 		t2.test("throws ConflictError if the id is taken", async t3 => {
 			const { instances, instance } = setup(t3);
-			const err = await t3.rejects(
+			await t3.rejects(
 				instances.createInstance(new lib.InstanceConfig("controller", { "instance.id": 1 })),
 				new lib.ConflictError("Instance with ID 1 already exists"),
 			);
-			t3.ok(err instanceof lib.ConflictError);
 			t3.equal(instances.get(1), instance);
 		});
 		t2.test("leaves storing the instance to the caller when suppressed", async t3 => {
@@ -235,11 +233,10 @@ t.test("InstanceManager", async t1 => {
 		});
 		t2.test("throws UnavailableError if the host is not connected", async t3 => {
 			const { instances, instance } = setup(t3);
-			const err = await t3.rejects(
+			await t3.rejects(
 				instances.assignInstance(1, 5),
 				new lib.UnavailableError("Target host is not connected to the controller"),
 			);
-			t3.ok(err instanceof lib.UnavailableError);
 			t3.equal(instance.config.get("instance.assigned_host"), null);
 		});
 		t2.test("does nothing if the host would not change", async t3 => {
@@ -356,10 +353,9 @@ t.test("InstanceManager", async t1 => {
 			const { controller, instances, instance } = setup(t3);
 			instance.config.set("instance.is_template", true);
 			const host = connectHost(t3, controller, 5);
-			const err = await t3.rejects(
+			await t3.rejects(
 				instances.assignInstance(1, 5), new lib.ValidationError("Templates cannot be assigned to a host"),
 			);
-			t3.ok(err instanceof lib.ValidationError);
 			t3.same(host.calls, []);
 			await instances.assignInstance(1, null);
 		});
@@ -407,10 +403,9 @@ t.test("InstanceManager", async t1 => {
 		});
 		t2.test("throws ConflictError for a template with inheritors", async t3 => {
 			const { instances, template } = await setupTemplate(t3);
-			const err = await t3.rejects(
+			await t3.rejects(
 				instances.deleteInstance(10), new lib.ConflictError("Instance is the template of 1 other instance(s)"),
 			);
-			t3.ok(err instanceof lib.ConflictError);
 			t3.equal(instances.get(10), template);
 		});
 		t2.test("throws NotFoundError for a missing instance", async t3 => {
@@ -487,11 +482,10 @@ t.test("InstanceManager", async t1 => {
 		t2.test("throws ConflictError when making an assigned instance a template", async t3 => {
 			const { instances } = setup(t3, "stopped", 5);
 			const config = instances.getMutable(1)!.config;
-			const err = t3.throws(
+			t3.throws(
 				() => instances.checkInheritance(config, true, null),
 				new lib.ConflictError("Instance must be unassigned before it can be made a template"),
 			);
-			t3.ok(err instanceof lib.ConflictError);
 			instances.checkInheritance(config, false, null);
 		});
 		t2.test("throws ConflictError when unmarking a template that has inheritors", async t3 => {
@@ -787,11 +781,10 @@ t.test("InstanceManager", async t1 => {
 		t2.test("throws ValidationError for fields that cannot be inherited", async t3 => {
 			const { instances } = await setupTemplate(t3);
 			for (const field of ["instance.name", "factorio.rcon_port", "instance.id", "no.such_field"]) {
-				const err = t3.throws(
+				t3.throws(
 					() => instances.inheritField(11, field),
 					new lib.ValidationError(`Field ${field} cannot be inherited`),
 				);
-				t3.ok(err instanceof lib.ValidationError);
 			}
 		});
 	});

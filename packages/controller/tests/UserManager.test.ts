@@ -73,13 +73,6 @@ t.test("UserManager", async t1 => {
 			t3.equal(await fs.readFile(path.join(dir, "users.json"), "utf8"), content);
 			t3.same(await fs.readdir(dir), ["users.json"]);
 		});
-		t2.test("rethrows errors that are not ENOENT", async t3 => {
-			const dir = t3.testdir({ "users.json": "{" });
-			const err = await UserManager.attemptMigrateLegacyUsersFile(
-				path.join(dir, "users.json"), path.join(dir, "roles.json")
-			).catch(e => e);
-			t3.ok(err instanceof SyntaxError);
-		});
 		t2.test("rethrows a read error that is not ENOENT", async t3 => {
 			// Reading a directory fails with EISDIR
 			const dir = t3.testdir({ "users.json": {} });

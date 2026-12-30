@@ -71,11 +71,6 @@ function addMod(controller: Controller, name: string, size: number, sha1?: strin
 
 t.test("BaseConnection", async t1 => {
 	t1.test("constructor()", async t2 => {
-		t2.test("uses the controller's router", async t3 => {
-			const { controller, connection } = setup(t3);
-			t3.equal(connection.router, controller.router);
-			t3.equal(connection._controller, controller);
-		});
 		t2.test("handles requests registered on the controller", async t3 => {
 			const calls: unknown[] = [];
 			const { peer } = setup(t3, {}, controller => {

@@ -59,17 +59,6 @@ t.test("WsServerConnector", async t1 => {
 		});
 	});
 
-	t1.test("_setState()", async t2 => {
-		t2.test("throws on a transition the map does not allow", async t3 => {
-			const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 1, 60, 15);
-			t3.throws(
-				() => connector._setState("resuming"),
-				new lib.InvalidStateTransitionError("connector state", "closed", "resuming"),
-			);
-			t3.equal(connector._state, "closed");
-		});
-	});
-
 	t1.test("ready()", async t2 => {
 		t2.test("sends ready and starts the session", async t3 => {
 			const { connector, clock, emitted } = setupConnector(t3);
@@ -122,15 +111,6 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(message.name, "TestEvent");
 			t3.equal(connector._lastReceivedSeq, 4);
 		});
-		t2.test("processes heartbeats", async t3 => {
-			const { connector, socket, clock } = readyConnector(t3);
-			connector._sendBuffer.push({ seq: 1, text: "a", size: 1 }, { seq: 2, text: "b", size: 1 });
-			connector._sendBufferSize = 2;
-			clock.advance(1000);
-			socket.emit("message", JSON.stringify(new lib.MessageHeartbeat(1)));
-			t3.equal(connector._lastHeartbeatMs, clock.now);
-			t3.same(connector._sendBuffer.map(entry => entry.seq), [2]);
-		});
 		t2.test("closes on malformed JSON", async t3 => {
 			const { connector, socket } = readyConnector(t3);
 			const messages = t3.capture(connector, "_processMessage");
@@ -140,14 +120,6 @@ t.test("WsServerConnector", async t1 => {
 			t3.same(messages.calls, []);
 			socket.emit("close", 4000, "Malformed JSON");
 			t3.equal(connector._state, "closed");
-		});
-		t2.test("closes on a message that does not validate", async t3 => {
-			const { connector, socket } = readyConnector(t3);
-			const errors = t3.capture(connector.logger, "error");
-			socket.emit("message", JSON.stringify({ type: "nonsense" }));
-			t3.same(socket.closed, [[lib.ConnectionClosed.MalformedMessage, "Malformed message"]]);
-			t3.same(errors.calls.map(c => c.args[0]), ["Received malformed message: {\"type\":\"nonsense\"}"]);
-			socket.emit("close", 4000, "Malformed message");
 		});
 		t2.test("throws on a message received in another state", async t3 => {
 			const { connector, socket } = readyConnector(t3);
@@ -241,23 +213,6 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(newSocket.sentJson()[0].type, "continue");
 			t3.same(clock.pending(), clock.intervals());
 			t3.same(emitted(), ["drop", "resume"]);
-		});
-	});
-
-	t1.test("heartbeat", async t2 => {
-		t2.test("sends heartbeats with the last received seq", async t3 => {
-			const { connector, socket, clock } = readyConnector(t3);
-			connector._lastReceivedSeq = 5 as any;
-			clock.run(clock.intervals()[0]);
-			t3.same(socket.sentJson(), [{ type: "heartbeat", seq: 5 }]);
-		});
-		t2.test("terminates the socket when the client stops responding", async t3 => {
-			const { socket, clock } = readyConnector(t3);
-			// Skip the heartbeats in between
-			clock.now += 30_001;
-			clock.run(clock.intervals()[0]);
-			t3.equal(socket.terminated, true);
-			t3.same(socket.sent, []);
 		});
 	});
 

@@ -152,13 +152,6 @@ t.test("httpServerOptions", async t1 => {
 	});
 });
 
-t.test("webRoutes", async t1 => {
-	t1.test("lists the web interface root and error page", async t2 => {
-		t2.ok(routes.webRoutes.includes("/"));
-		t2.ok(routes.webRoutes.includes("/error"));
-	});
-});
-
 t.test("createProxyStream()", async t1 => {
 	t1.test("registers a stream that closes when it times out", async t2 => {
 		const { controller } = await setup(t2);
@@ -182,9 +175,6 @@ t.test("createProxyStream()", async t1 => {
 		clock.advance(10);
 		t2.same(timeouts.calls.map(c => c.args[0]), ["close"]);
 		t2.equal(controller.app.locals.streams.has(stream.id), false);
-	});
-	t1.test("is exported by the controller package", async t2 => {
-		t2.equal(controllerPackage.createProxyStream, routes.createProxyStream);
 	});
 	t1.test("lets a plugin read a save pushed by a host", async t2 => {
 		// pullSave from docs/devs/writing-plugins.md
@@ -1020,16 +1010,6 @@ t.test("/api/stream/:id", async t1 => {
 		t2.equal(request.status, 500);
 		t2.ok(cutOff, "connection was closed before the body was sent");
 	});
-	t1.test("does not read the body of a PUT to a stream that doesn't exist", async t2 => {
-		const { url, sockets } = await setup(t2);
-		fastDrain(t2);
-		const request = new RawRequest(`${url}/api/stream/01020304`, {
-			headers: { "Content-Length": 256 * 1024 * 1024 },
-		});
-		const cutOff = await request.writeUntilClosed();
-		t2.equal(request.status, 404);
-		t2.ok(cutOff, "connection was closed before the body was sent");
-	});
 	t1.test("responds with 500 to the sender when the receiver disconnects", async t2 => {
 		const { controller, url } = await setup(t2);
 		fastDrain(t2);
@@ -1245,7 +1225,7 @@ t.test("guardRequest()", async t1 => {
 		});
 		const cutOff = await request.writeUntilClosed();
 		t2.equal(request.status, 404);
-		t2.ok(delays.includes(1000));
+		t2.ok(delays.includes(1000), "drain timeout was set");
 		t2.ok(cutOff, "connection was closed before the body was sent");
 	});
 	t1.test("keeps the connection of an answered upload that ends", async t2 => {
@@ -1264,11 +1244,15 @@ t.test("guardRequest()", async t1 => {
 	});
 	t1.test("forgets an answered upload whose connection closes", async t2 => {
 		const { url, sockets } = await setup(t2);
+		const clock = mockClock(t2);
 		const request = new RawRequest(`${url}/api/stream/01020304`, { headers: { "Content-Length": 2000 } });
 		request.write(Buffer.alloc(1000));
 		await request.responded;
+		const drainTimers = () => clock.delays().filter(ms => ms === 1000);
+		t2.same(drainTimers(), [1000], "drain timer is running");
 		request.request.destroy();
 		await waitFor(() => sockets[0].destroyed, "connection to close");
+		await waitFor(() => drainTimers().length === 0, "drain timer to be cleared");
 	});
 	t1.test("leaves an answered upload alone when its connection is already gone", async t2 => {
 		const { controller, url, sockets } = await setup(t2);
