@@ -17,6 +17,18 @@ import {
 } from "@clusterio/lib/testing";
 import { factorioInstall as install } from "@clusterio/host/testing";
 
+/** Open UDP and the whitelist watcher, returns a function that waits for RCON and the watcher to close */
+async function startUdpAndWhitelist(server: FactorioServer) {
+	const client = server._rconClient!;
+	const ended = new Promise<void>(resolve => client.once("end", () => resolve()));
+	await server._startUdp();
+	server.enableWhitelist = true;
+	await fs.writeFile(server.writePath("server-whitelist.json"), "[]");
+	server._watchWhitelist();
+	const closed = events.once(server._whitelistWatcher!, "close");
+	return () => Promise.all([ended, closed]);
+}
+
 function setupServer(t1: Test, options: Partial<FactorioServerOptions> = {}) {
 	const dir = t1.testdir();
 	return new FactorioServer(dir, dir, dir, "2.0.0", { logger: nullLogger(), rconPassword: "test", ...options });
@@ -908,18 +920,11 @@ t.test("FactorioServer", async t1 => {
 			const { server, factorio } = watched(t3, "stopping");
 			server.rconPort = rcon.port;
 			await server._startRcon();
-			const client = server._rconClient!;
-			await server._startUdp();
-			server.enableWhitelist = true;
-			await fs.writeFile(server.writePath("server-whitelist.json"), "[]");
-			server._watchWhitelist();
-			const closed = events.once(server._whitelistWatcher!, "close");
-			const ended = new Promise<void>(resolve => client.once("end", () => resolve()));
+			const closed = await startUdpAndWhitelist(server);
 			factorio.emit("exit", 0, null);
 			t3.equal(server._udpSocket, null);
 			t3.equal(server._rconClient, null);
-			await ended;
-			await closed;
+			await closed();
 		});
 		t2.test("resets when Factorio fails to spawn", async t3 => {
 			for (const [code, message] of [
@@ -939,18 +944,11 @@ t.test("FactorioServer", async t1 => {
 			factorio.pid = undefined;
 			server.rconPort = rcon.port;
 			await server._startRcon();
-			const client = server._rconClient!;
-			await server._startUdp();
-			server.enableWhitelist = true;
-			await fs.writeFile(server.writePath("server-whitelist.json"), "[]");
-			server._watchWhitelist();
-			const closed = events.once(server._whitelistWatcher!, "close");
-			const ended = new Promise<void>(resolve => client.once("end", () => resolve()));
+			const closed = await startUdpAndWhitelist(server);
 			factorio.emit("error", new Error("spawn failed"));
 			t3.equal(server._udpSocket, null);
 			t3.equal(server._state, "stopped");
-			await ended;
-			await closed;
+			await closed();
 		});
 		t2.test("leaves a spawned process to the exit handler on error", async t3 => {
 			const { server, factorio, emitted } = watched(t3);
@@ -1025,6 +1023,7 @@ t.test("FactorioServer", async t1 => {
 				"--config", server.writePath("config.ini"), "--create", server.writePath("saves", "world.zip"),
 			]);
 			await t3.rejects(fs.access(server.writePath("map-settings.json")), { code: "ENOENT" });
+			t3.equal(server.pid, null, "forgets the process once it exits");
 		});
 		t2.test("rejects when Factorio fails", async t3 => {
 			const cases: [unknown[], Error][] = [
@@ -1070,14 +1069,6 @@ t.test("FactorioServer", async t1 => {
 				server.create("world.zip"),
 				new lib.InvalidStateTransitionError("server state", "running", "creating_save"),
 			);
-		});
-		t2.test("forgets the process once it exits", async t3 => {
-			const { process: factorio } = interceptSpawn(t3);
-			const server = setupServer(t3);
-			const created = server.create("world.zip");
-			factorio.emit("exit", 0, null);
-			await created;
-			t3.equal(server.pid, null);
 		});
 	});
 	for (const method of ["start", "startScenario"] as const) {
@@ -1298,13 +1289,7 @@ t.test("FactorioServer", async t1 => {
 	t1.test("onStopTimeout()", async t2 => {
 		t2.test("closes the connections and kills the server", async t3 => {
 			const { server, factorio } = await setupRunningServer(t3);
-			const client = server._rconClient!;
-			await server._startUdp();
-			server.enableWhitelist = true;
-			await fs.writeFile(server.writePath("server-whitelist.json"), "[]");
-			server._watchWhitelist();
-			const closed = events.once(server._whitelistWatcher!, "close");
-			const ended = new Promise<void>(resolve => client.once("end", () => resolve()));
+			const closed = await startUdpAndWhitelist(server);
 			server._state = "stopping";
 			const errors = t3.capture(server._logger, "error");
 			server.onStopTimeout();
@@ -1312,8 +1297,7 @@ t.test("FactorioServer", async t1 => {
 			t3.same(factorio.signals, ["SIGKILL"]);
 			t3.equal(server._udpSocket, null);
 			t3.same(errors().map(c => c.args[0]), ["Factorio appears to have hanged, killing process"]);
-			await ended;
-			await closed;
+			await closed();
 		});
 	});
 	t1.test("stop()", async t2 => {

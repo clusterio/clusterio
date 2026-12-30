@@ -57,6 +57,14 @@ async function writeSaves(dir: string, id: number, saves: Record<string, string>
 	return savesDir;
 }
 
+/** Host with instance 7 assigned, stopped with the saves a.zip and b.zip */
+async function setupSaves(tt: Test) {
+	const made = setupHost(tt);
+	made.assign(7);
+	const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
+	return { ...made, savesDir };
+}
+
 async function modZip(name: string, version: string) {
 	const info = { name, version, title: name, author: "Author", factorio_version: "2.0" };
 	return zipBuffer([[`${name}_${version}/info.json`, JSON.stringify(info)]]);
@@ -1122,27 +1130,21 @@ t.test("Host", async t1 => {
 	});
 
 	t1.test("handleInstanceRenameSaveRequest()", async t2 => {
-		async function setup(tt: Test) {
-			const made = setupHost(tt);
-			made.assign(7);
-			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
-			return { ...made, savesDir };
-		}
 		const rename = (oldName: string, newName: string) => new lib.InstanceRenameSaveRequest(7, oldName, newName);
 		t2.test("renames the save and sends the save list", async t3 => {
-			const { host, savesDir, sent } = await setup(t3);
+			const { host, savesDir, sent } = await setupSaves(t3);
 			await host.handleInstanceRenameSaveRequest(rename("a.zip", "c.zip"));
 			t3.equal(await fs.readFile(path.join(savesDir, "c.zip"), "utf8"), "a");
 			t3.same(saveLists(sent()), [[7, ["b.zip", "c.zip"]]]);
 		});
 		t2.test("copies and deletes when the save can't be linked", async t3 => {
-			const { host, savesDir } = await setup(t3);
+			const { host, savesDir } = await setupSaves(t3);
 			t3.intercept(fs, "link", { value: async () => { throw errorWithCode("failed", "EXDEV"); } });
 			await host.handleInstanceRenameSaveRequest(rename("a.zip", "c.zip"));
 			t3.same((await fs.readdir(savesDir)).sort(), ["b.zip", "c.zip"]);
 		});
 		t2.test("rejects invalid save names", async t3 => {
-			const { host } = await setup(t3);
+			const { host } = await setupSaves(t3);
 			await t3.rejects(
 				host.handleInstanceRenameSaveRequest(rename("../a.zip", "c.zip")),
 				new lib.ValidationError("Save name cannot contain"),
@@ -1153,7 +1155,7 @@ t.test("Host", async t1 => {
 			);
 		});
 		t2.test("rejects an existing target and keeps both saves", async t3 => {
-			const { host, savesDir } = await setup(t3);
+			const { host, savesDir } = await setupSaves(t3);
 			await t3.rejects(
 				host.handleInstanceRenameSaveRequest(rename("a.zip", "b.zip")),
 				new lib.ConflictError("b.zip already exists"),
@@ -1162,20 +1164,20 @@ t.test("Host", async t1 => {
 			t3.equal(await fs.readFile(path.join(savesDir, "b.zip"), "utf8"), "b");
 		});
 		t2.test("rejects a missing save", async t3 => {
-			const { host } = await setup(t3);
+			const { host } = await setupSaves(t3);
 			await t3.rejects(
 				host.handleInstanceRenameSaveRequest(rename("missing.zip", "c.zip")),
 				new lib.NotFoundError("missing.zip does not exist"),
 			);
 		});
 		t2.test("rethrows other errors", async t3 => {
-			const { host } = await setup(t3);
+			const { host } = await setupSaves(t3);
 			t3.intercept(fs, "link", { value: async () => { throw errorWithCode("failed", "EXDEV"); } });
 			t3.intercept(fs, "copyFile", { value: async () => { throw errorWithCode("failed", "EIO"); } });
 			await t3.rejects(host.handleInstanceRenameSaveRequest(rename("a.zip", "c.zip")), { code: "EIO" });
 		});
 		t2.test("removes the new save when the old one can't be deleted", async t3 => {
-			const { host, savesDir } = await setup(t3);
+			const { host, savesDir } = await setupSaves(t3);
 			const unlink = fs.unlink;
 			t3.intercept(fs, "unlink", {
 				value: async (file: string) => {
@@ -1191,41 +1193,35 @@ t.test("Host", async t1 => {
 	});
 
 	t1.test("handleInstanceCopySaveRequest()", async t2 => {
-		async function setup(tt: Test) {
-			const made = setupHost(tt);
-			made.assign(7);
-			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
-			return { ...made, savesDir };
-		}
 		const copy = (source: string, destination: string) => new lib.InstanceCopySaveRequest(7, source, destination);
 		t2.test("copies the save and sends the save list", async t3 => {
-			const { host, savesDir, sent } = await setup(t3);
+			const { host, savesDir, sent } = await setupSaves(t3);
 			await host.handleInstanceCopySaveRequest(copy("a.zip", "c.zip"));
 			t3.equal(await fs.readFile(path.join(savesDir, "c.zip"), "utf8"), "a");
 			t3.equal(await fs.readFile(path.join(savesDir, "a.zip"), "utf8"), "a");
 			t3.same(saveLists(sent()), [[7, ["a.zip", "b.zip", "c.zip"]]]);
 		});
 		t2.test("rejects invalid save names", async t3 => {
-			const { host } = await setup(t3);
+			const { host } = await setupSaves(t3);
 			await t3.rejects(
 				host.handleInstanceCopySaveRequest(copy("a.zip", "c?.zip")),
 				new lib.ValidationError("Save name cannot contain"),
 			);
 		});
 		t2.test("rejects a missing save", async t3 => {
-			const { host } = await setup(t3);
+			const { host } = await setupSaves(t3);
 			await t3.rejects(
 				host.handleInstanceCopySaveRequest(copy("missing.zip", "c.zip")),
 				new lib.NotFoundError("missing.zip does not exist"),
 			);
 		});
 		t2.test("rethrows other errors", async t3 => {
-			const { host } = await setup(t3);
+			const { host } = await setupSaves(t3);
 			t3.intercept(fs, "copyFile", { value: async () => { throw errorWithCode("failed", "EIO"); } });
 			await t3.rejects(host.handleInstanceCopySaveRequest(copy("a.zip", "c.zip")), { code: "EIO" });
 		});
 		t2.test("rejects an existing destination as a conflict", async t3 => {
-			const { host, savesDir } = await setup(t3);
+			const { host, savesDir } = await setupSaves(t3);
 			await t3.rejects(
 				host.handleInstanceCopySaveRequest(copy("a.zip", "b.zip")),
 				new lib.ConflictError("b.zip already exists"),
@@ -1298,33 +1294,27 @@ t.test("Host", async t1 => {
 	});
 
 	t1.test("handleInstanceDeleteSaveRequest()", async t2 => {
-		async function setup(tt: Test) {
-			const made = setupHost(tt);
-			made.assign(7);
-			const savesDir = await writeSaves(made.dir, 7, { "a.zip": "a", "b.zip": "b" });
-			return { ...made, savesDir };
-		}
 		t2.test("deletes the save and sends the save list", async t3 => {
-			const { host, sent } = await setup(t3);
+			const { host, sent } = await setupSaves(t3);
 			await host.handleInstanceDeleteSaveRequest(new lib.InstanceDeleteSaveRequest(7, "a.zip"));
 			t3.same(saveLists(sent()), [[7, ["b.zip"]]]);
 		});
 		t2.test("rejects invalid save names", async t3 => {
-			const { host } = await setup(t3);
+			const { host } = await setupSaves(t3);
 			await t3.rejects(
 				host.handleInstanceDeleteSaveRequest(new lib.InstanceDeleteSaveRequest(7, "..")),
 				new lib.ValidationError("Save name cannot be named .."),
 			);
 		});
 		t2.test("rejects a missing save", async t3 => {
-			const { host } = await setup(t3);
+			const { host } = await setupSaves(t3);
 			await t3.rejects(
 				host.handleInstanceDeleteSaveRequest(new lib.InstanceDeleteSaveRequest(7, "missing.zip")),
 				new lib.NotFoundError("missing.zip does not exist"),
 			);
 		});
 		t2.test("rethrows other errors", async t3 => {
-			const { host, savesDir } = await setup(t3);
+			const { host, savesDir } = await setupSaves(t3);
 			await fs.mkdir(path.join(savesDir, "folder"));
 			await t3.rejects(
 				host.handleInstanceDeleteSaveRequest(new lib.InstanceDeleteSaveRequest(7, "folder")),

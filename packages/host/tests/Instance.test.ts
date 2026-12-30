@@ -280,21 +280,20 @@ t.test("Instance", async t1 => {
 		});
 		t2.test("defers changes made while starting until running", async t3 => {
 			const made = setupInstance(t3);
-			await writeExampleSettings(made.dir);
 			const rcon = interceptRcon(t3, made.server);
 			made.instance.notifyStatus("starting");
-			made.instance.config.set("factorio.settings", { name: "new" });
+			made.instance.config.set("factorio.enable_whitelist", true);
 			await settle();
 			t3.same(rcon.commands(), []);
 			made.instance.notifyStatus("running");
-			await waitFor(() => rcon.calls.length > 0);
-			t3.same(rcon.commands(), ["/config set name new"]);
+			await waitFor(() => rcon.calls.length >= 2);
+			t3.same(rcon.commands(), ["/whitelist clear", "/whitelist enable"]);
 		});
 		t2.test("drops changes made while starting if the instance stops", async t3 => {
 			const made = setupInstance(t3);
 			const rcon = interceptRcon(t3, made.server);
 			made.instance.notifyStatus("starting");
-			made.instance.config.set("factorio.settings", { name: "new" });
+			made.instance.config.set("factorio.enable_whitelist", true);
 			await settle();
 			made.instance.notifyStatus("stopped");
 			await settle();

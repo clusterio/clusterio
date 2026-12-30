@@ -3,11 +3,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
-import {
-	createScenario, createScenarioCommand, handleCreateScenarioCommand,
-} from "../dist/node/src/create_scenario.js";
+import { createScenario, handleCreateScenarioCommand } from "../dist/node/src/create_scenario.js";
 import { PatchInfo } from "../dist/node/src/patch.js";
-import { nullLogger, pluginInfo, readZip, recordingLogger, writeZip } from "@clusterio/lib/testing";
+import { nullLogger, pluginInfo, readDir, readZip, recordingLogger, writeZip } from "@clusterio/lib/testing";
 import { freeplayControl, freeplaySave, modulePlugin, spamModule } from "@clusterio/host/testing";
 
 const scenarioFiles = {
@@ -18,11 +16,12 @@ const scenarioFiles = {
 };
 
 // Plugin config fields only exist once added, this file runs in its own process
-lib.addPluginConfigFields([
-	{ name: "cs_enabled", version: "1.0.0", instanceEntrypoint: "instance" },
-	{ name: "cs_disabled", version: "1.0.0", instanceEntrypoint: "instance" },
-	{ name: "cs_host_only", version: "1.0.0", hostEntrypoint: "host" },
-] as any);
+const plugins = [
+	pluginInfo("cs_enabled", { version: "1.0.0", instanceEntrypoint: "instance" }),
+	pluginInfo("cs_disabled", { version: "1.0.0", instanceEntrypoint: "instance" }),
+	pluginInfo("cs_host_only", { version: "1.0.0", hostEntrypoint: "host" }),
+];
+lib.addPluginConfigFields(plugins);
 
 /** Test dir with the scenario in scenario/ and the system temp dir pointed at tmp/ */
 function setup(t1: Test, extra = {}) {
@@ -31,15 +30,15 @@ function setup(t1: Test, extra = {}) {
 	return dir;
 }
 
-async function readDir(dirPath: string) {
-	const files = new Map<string, string>();
-	for (const entry of await fs.readdir(dirPath, { recursive: true, withFileTypes: true })) {
-		if (entry.isFile()) {
-			const fsPath = path.join(entry.parentPath, entry.name);
-			files.set(path.relative(dirPath, fsPath).split(path.sep).join("/"), await fs.readFile(fsPath, "utf8"));
-		}
-	}
-	return files;
+/** Call createScenario() on the scenario in a dir made by setup(), writing to out/ without modules */
+function create(dir: string, options: Partial<Parameters<typeof createScenario>[0]> = {}) {
+	return createScenario({
+		logger: nullLogger(),
+		scenarioPath: path.join(dir, "scenario"),
+		outputPath: path.join(dir, "out"),
+		modules: [],
+		...options,
+	});
 }
 
 /** Check the scenario fixture got patched with spamModule */
@@ -58,11 +57,8 @@ const chmodSkip = (process.platform === "win32" || process.getuid?.() === 0) && 
 t.test("createScenario()", async t1 => {
 	t1.test("patches a scenario directory", async t2 => {
 		const dir = setup(t2);
-		const output = path.join(dir, "out");
-		await createScenario({
-			logger: nullLogger(), scenarioPath: path.join(dir, "scenario"), outputPath: output, modules: [spamModule()],
-		});
-		checkOutput(t2, await readDir(output));
+		await create(dir, { modules: [spamModule()] });
+		checkOutput(t2, await readDir(path.join(dir, "out")));
 		t2.strictSame(await readDir(path.join(dir, "scenario")), new Map([
 			["clusterio.json", scenarioFiles["clusterio.json"]],
 			["description.json", scenarioFiles["description.json"]],
@@ -82,20 +78,14 @@ t.test("createScenario()", async t1 => {
 			["scenario/clusterio.json", scenarioFiles["clusterio.json"]],
 			["other/file.lua", "-- other\n"],
 		]);
-		const output = path.join(dir, "out");
-		await createScenario({
-			logger: nullLogger(), scenarioPath: zipPath, outputPath: output, modules: [spamModule()],
-		});
-		checkOutput(t2, await readDir(output));
+		await create(dir, { scenarioPath: zipPath, modules: [spamModule()] });
+		checkOutput(t2, await readDir(path.join(dir, "out")));
 	});
 	t1.test("patches a freeplay save", async t2 => {
 		const dir = setup(t2);
 		const zipPath = await freeplaySave(dir);
-		const output = path.join(dir, "out");
-		await createScenario({
-			logger: nullLogger(), scenarioPath: zipPath, outputPath: output, modules: [spamModule()],
-		});
-		const files = await readDir(output);
+		await create(dir, { scenarioPath: zipPath, modules: [spamModule()] });
+		const files = await readDir(path.join(dir, "out"));
 		t2.equal(files.get("scenario.lua"), freeplayControl);
 		t2.equal(files.get("level.dat0"), "level");
 		t2.ok(files.has("modules/spam/spam.lua"));
@@ -103,13 +93,7 @@ t.test("createScenario()", async t1 => {
 	t1.test("writes a zip file when asked to", async t2 => {
 		const dir = setup(t2);
 		const output = path.join(dir, "nested", "out.zip");
-		await createScenario({
-			logger: nullLogger(),
-			scenarioPath: path.join(dir, "scenario"),
-			outputPath: output,
-			modules: [spamModule()],
-			zip: true,
-		});
+		await create(dir, { outputPath: output, modules: [spamModule()], zip: true });
 		const files = await readZip(output);
 		t2.ok([...files.keys()].every(name => name.startsWith("scenario/")), "zip root is the scenario name");
 		checkOutput(t2, new Map([...files].map(([name, content]) => [name.slice("scenario/".length), content])));
@@ -117,99 +101,43 @@ t.test("createScenario()", async t1 => {
 	});
 	t1.test("throws if the output already exists", async t2 => {
 		const dir = setup(t2);
-		await t2.rejects(
-			createScenario({
-				logger: nullLogger(), scenarioPath: path.join(dir, "scenario"), outputPath: dir, modules: [],
-			}),
-			new Error(`${dir} already exists`),
-		);
+		await t2.rejects(create(dir, { outputPath: dir }), new Error(`${dir} already exists`));
 		t2.strictSame(await fs.readdir(path.join(dir, "tmp")), [], "no temporary dir made");
 	});
 	t1.test("passes on errors checking the output", async t2 => {
 		const dir = setup(t2);
 		await t2.rejects(
-			createScenario({
-				logger: nullLogger(),
-				scenarioPath: path.join(dir, "scenario"),
-				outputPath: path.join(dir, "scenario", "scenario.lua", "out"),
-				modules: [],
-			}),
+			create(dir, { outputPath: path.join(dir, "scenario", "scenario.lua", "out") }),
 			{ code: "ENOTDIR" },
 		);
 	});
 	t1.test("throws on a missing scenario and removes the temporary dir", async t2 => {
 		const dir = setup(t2);
-		await t2.rejects(
-			createScenario({
-				logger: nullLogger(),
-				scenarioPath: path.join(dir, "missing"),
-				outputPath: path.join(dir, "out"),
-				modules: [],
-			}),
-			{ code: "ENOENT" },
-		);
+		await t2.rejects(create(dir, { scenarioPath: path.join(dir, "missing") }), { code: "ENOENT" });
 		t2.strictSame(await fs.readdir(path.join(dir, "tmp")), []);
 	});
 	t1.test("throws on an unknown scenario", async t2 => {
 		const dir = setup(t2, { "unknown": { "control.lua": "-- unknown\n" } });
-		const scenario = path.join(dir, "unknown");
 		await t2.rejects(
-			createScenario({
-				logger: nullLogger(), scenarioPath: scenario, outputPath: path.join(dir, "out"), modules: [],
-			}),
+			create(dir, { scenarioPath: path.join(dir, "unknown") }),
 			new Error("Unable to patch save, unknown scenario (3acc3be3861144e55604f5ac2f2555071885ebc4)"),
 		);
 		await t2.rejects(fs.stat(path.join(dir, "out")), { code: "ENOENT" }, "no output written");
 		t2.strictSame(await fs.readdir(path.join(dir, "tmp")), []);
 	});
-	t1.test("throws if a scenario file is unreadable", { skip: chmodSkip }, async t2 => {
-		const dir = setup(t2);
-		const unreadable = path.join(dir, "scenario", "unreadable.lua");
-		await fs.writeFile(unreadable, "");
-		await fs.chmod(unreadable, 0o000);
-		await t2.rejects(
-			createScenario({
-				logger: nullLogger(),
-				scenarioPath: path.join(dir, "scenario"),
-				outputPath: path.join(dir, "out"),
-				modules: [],
-			}),
-			{ code: "EACCES" },
-		);
-		t2.strictSame(await fs.readdir(path.join(dir, "tmp")), []);
-	});
-	t1.test("throws if a scenario directory is unreadable", { skip: chmodSkip }, async t2 => {
-		const dir = setup(t2);
-		const unreadable = path.join(dir, "scenario", "sub");
-		await fs.mkdir(unreadable);
-		await fs.chmod(unreadable, 0o000);
-		await t2.rejects(
-			createScenario({
-				logger: nullLogger(),
-				scenarioPath: path.join(dir, "scenario"),
-				outputPath: path.join(dir, "out"),
-				modules: [],
-			}),
-			{ code: "EACCES" },
-		);
-		t2.strictSame(await fs.readdir(path.join(dir, "tmp")), []);
-	});
-});
-
-t.test("createScenarioCommand()", async t1 => {
-	t1.test("defines the output positional and options", async t2 => {
-		const positionals: string[] = [];
-		const options: Record<string, { default?: unknown }> = {};
-		const yargs = {
-			positional(name: string) { positionals.push(name); return yargs; },
-			option(name: string, option: { default?: unknown }) { options[name] = option; return yargs; },
-		};
-		createScenarioCommand(yargs);
-		t2.strictSame(positionals, ["output"]);
-		t2.strictSame(Object.keys(options), ["zip", "scenario", "factorio-version", "plugins"]);
-		t2.equal(options.zip.default, false);
-		t2.equal(options["factorio-version"].default, "latest");
-	});
+	for (const [kind, make] of [
+		["file", (unreadable: string) => fs.writeFile(unreadable, "")],
+		["directory", (unreadable: string) => fs.mkdir(unreadable)],
+	] as const) {
+		t1.test(`throws if a scenario ${kind} is unreadable`, { skip: chmodSkip }, async t2 => {
+			const dir = setup(t2);
+			const unreadable = path.join(dir, "scenario", "unreadable");
+			await make(unreadable);
+			await fs.chmod(unreadable, 0o000);
+			await t2.rejects(create(dir), { code: "EACCES" });
+			t2.strictSame(await fs.readdir(path.join(dir, "tmp")), []);
+		});
+	}
 });
 
 t.test("handleCreateScenarioCommand()", async t1 => {
@@ -227,12 +155,8 @@ t.test("handleCreateScenarioCommand()", async t1 => {
 				"cs_host_only": plugin("cs_host_only"),
 			},
 		});
-		const pluginInfos = [
-			{ name: "cs_enabled", instanceEntrypoint: "instance" },
-			{ name: "cs_disabled", instanceEntrypoint: "instance" },
-			{ name: "cs_host_only", hostEntrypoint: "host" },
-		].map(({ name, ...fields }) => pluginInfo(
-			name, { ...fields, version: "1.0.0", packagePath: path.join(dir, "plugins", name, "package.json") },
+		const pluginInfos = plugins.map(info => (
+			{ ...info, packagePath: path.join(dir, "plugins", info.name, "package.json") }
 		));
 		const hostConfig = new lib.HostConfig("host", {
 			"host.factorio_directory": path.join(dir, "factorio"),

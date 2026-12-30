@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { readJson, readZip } from "@clusterio/lib/testing";
+import { readDir, readJson, readZip } from "@clusterio/lib/testing";
 
 const buildModPath = fileURLToPath(import.meta.resolve("../build_mod.js"));
 
@@ -15,18 +15,6 @@ function modFixture(info: Record<string, unknown>, files: Record<string, any> = 
 		module: { "a.lua": "-- a" },
 		...files,
 	};
-}
-
-/** Files in a directory with their content, by posix path */
-async function readTree(dir: string) {
-	const files: Record<string, string> = {};
-	for (const entry of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
-		if (entry.isFile()) {
-			const filePath = path.join(entry.parentPath, entry.name);
-			files[path.relative(dir, filePath).split(path.sep).join("/")] = await fs.readFile(filePath, "utf8");
-		}
-	}
-	return files;
 }
 
 function setup(t1: Test, info: Record<string, unknown>, files: Record<string, any> = {}) {
@@ -117,11 +105,11 @@ t.test("build()", async t1 => {
 			const { sourceDir, outputDir, logs } = setup(t3, { ...info, additional_files: {} });
 			await lib.build({ build: true, pack: false, sourceDir, outputDir });
 			const modDir = path.join(outputDir, "test_mod_1.2.3");
-			t3.strictSame(await readTree(modDir), {
-				"control.lua": "-- control",
-				"info.json": JSON.stringify(info, null, "\t"),
-				"module/a.lua": "-- a",
-			});
+			t3.strictSame(await readDir(modDir), new Map([
+				["control.lua", "-- control"],
+				["info.json", JSON.stringify(info, null, "\t")],
+				["module/a.lua", "-- a"],
+			]));
 			t3.strictSame(logs(), [`Removing potentially existing build ${modDir}`, `Building ${modDir}`]);
 		});
 		t2.test("replaces an existing build", async t3 => {

@@ -13,7 +13,7 @@ import type * as hostEntry from "../dist/node/host.js";
 import { HostConnector } from "../dist/node/host.js";
 import {
 	errorWithCode, exists, gaugeValues, inTestdir, interceptCalls, keepExitCode, nullLogger, plainCopy, readJson,
-	recordingLogger, setEnv, waitFor,
+	readZip, recordingLogger, setEnv, waitFor,
 } from "@clusterio/lib/testing";
 
 const hostPath = "../dist/node/host.js";
@@ -137,6 +137,11 @@ function hostConfigFile(fields: Record<string, unknown> = {}) {
 	});
 }
 
+/** Start the run command with the config of a paired host */
+function startRun(t1: Test, args: string[] = [], options: StartOptions = {}) {
+	return start(t1, ["run", ...args], { files: { "config-host.json": hostConfigFile() }, ...options });
+}
+
 /** Pairing that waits until cancelled */
 async function pairUntilAborted(
 	_config: lib.HostConfig, options: { signal?: AbortSignal },
@@ -256,21 +261,41 @@ t.test("host.ts", async t1 => {
 		});
 
 		t2.test("create-scenario command", async t3 => {
-			t3.test("creates a scenario without running the host", async t4 => {
+			const scenario = (content: string) => {
 				const patchInfo = new PatchInfo(0, new lib.ModuleInfo("test", "1.0.0", [], ["scenario"]), []);
+				return { "scenario.lua": content, "clusterio.json": JSON.stringify(patchInfo) };
+			};
+			const install = (installed: string) => ({ data: {
+				"changelog.txt": `Version: ${installed}\n`,
+				base: { scenarios: { freeplay: scenario(`-- ${installed}\n`) } },
+			} });
+			const installs = { tmp: {}, factorio: { "2.0": install("2.0.76"), "2.1": install("2.1.18") } };
+			t3.test("creates a scenario without running the host", async t4 => {
 				// createScenario works in the OS temporary directory
 				setEnv(t4, "TMPDIR", path.join(t4.testdirName, "tmp"));
 				const run = await start(t4, ["create-scenario", "out", "--scenario", "scenario", "--create-config"], {
-					files: {
-						scenario: { "scenario.lua": "-- scenario\n", "clusterio.json": JSON.stringify(patchInfo) },
-						tmp: {},
-					},
+					files: { scenario: scenario("-- scenario\n"), tmp: {} },
 				});
 				await run.logged("info", "Created scenario out");
 				t4.equal(await run.readFile("out/scenario.lua"), "-- scenario\n");
 				t4.strictSame(run.calls.startLogRetention.calls, []);
 				t4.equal(run.host, undefined);
 				t4.strictSame(run.messages("fatal"), []);
+			});
+			t3.test("writes the latest freeplay to a directory by default", async t4 => {
+				setEnv(t4, "TMPDIR", path.join(t4.testdirName, "tmp"));
+				const run = await start(t4, ["create-scenario", "out", "--create-config"], { files: installs });
+				await run.logged("info", "Created scenario out");
+				t4.equal(await run.readFile("out/scenario.lua"), "-- 2.1.18\n", "freeplay of the latest version");
+			});
+			t3.test("writes the freeplay of --factorio-version to a zip with --zip", async t4 => {
+				setEnv(t4, "TMPDIR", path.join(t4.testdirName, "tmp"));
+				const run = await start(t4, [
+					"create-scenario", "out.zip", "--zip", "--factorio-version", "2.0", "--create-config",
+				], { files: installs });
+				await run.logged("info", "Created scenario out.zip");
+				const files = await readZip("out.zip");
+				t4.equal(files.get("freeplay/scenario.lua"), "-- 2.0.76\n", "freeplay of the version given");
 			});
 			t3.test("reports errors from the command as unexpected", async t4 => {
 				const run = await start(t4, ["create-scenario", "out", "--plugins", "missing", "--create-config"]);
@@ -283,9 +308,7 @@ t.test("host.ts", async t1 => {
 
 		t2.test("run command", async t3 => {
 			t3.test("starts the host", async t4 => {
-				const run = await start(t4, ["run", "--user-token", "user"], {
-					files: { "config-host.json": hostConfigFile() },
-				});
+				const run = await startRun(t4, ["--user-token", "user"]);
 				await run.logged("info", "Started host");
 				const host = run.host!;
 				t4.equal(run.messages("info")[0], `Starting Clusterio host ${version}`);
@@ -319,17 +342,13 @@ t.test("host.ts", async t1 => {
 				t4.equal(process.exitCode, undefined);
 			});
 			t3.test("starts a host that can restart", async t4 => {
-				const run = await start(t4, ["run", "--can-restart"], {
-					files: { "config-host.json": hostConfigFile() },
-				});
+				const run = await startRun(t4, ["--can-restart"]);
 				await run.logged("info", "Started host");
 				t4.equal(run.host!.canRestart, true);
 				t4.equal(run.calls.ensurePaired.calls[0][1].userToken, undefined);
 			});
 			t3.test("starts in recovery mode without pairing or migrations", async t4 => {
-				const run = await start(t4, ["run", "--recovery"], {
-					files: { "config-host.json": hostConfigFile() },
-				});
+				const run = await startRun(t4, ["--recovery"]);
 				await run.logged("info", "Started host");
 				t4.strictSame(run.messages("warn"), ["Host recovery mode enabled. Some features will be disabled."]);
 				t4.equal(run.host!.recoveryMode, true);
@@ -337,9 +356,7 @@ t.test("host.ts", async t1 => {
 				t4.equal(run.calls.loadPluginMigrations.calls.length, 0);
 			});
 			t3.test("adds a log transport to the controller once connected", async t4 => {
-				const run = await start(t4, ["run"], {
-					files: { "config-host.json": hostConfigFile() },
-				});
+				const run = await startRun(t4);
 				await run.logged("info", "Started host");
 				t4.equal(run.transports.length, 2);
 				run.host!.connector.emit("connect", {});
@@ -370,8 +387,7 @@ t.test("host.ts", async t1 => {
 			t3.test("signals", async t4 => {
 				async function setupStarted(t5: Test) {
 					let shutdowns: () => { receiver?: unknown }[] = () => [];
-					const run = await start(t5, ["run"], {
-						files: { "config-host.json": hostConfigFile() },
+					const run = await startRun(t5, [], {
 						onHost: host => { shutdowns = t5.capture(host, "shutdown", async () => {}); },
 					});
 					await run.logged("info", "Started host");
@@ -401,8 +417,7 @@ t.test("host.ts", async t1 => {
 			t3.test("pairing", async t4 => {
 				for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 					t4.test(`stops waiting for approval on ${signal}`, async t5 => {
-						const run = await start(t5, ["run"], {
-							files: { "config-host.json": hostConfigFile() },
+						const run = await startRun(t5, [], {
 							ensurePaired: pairUntilAborted,
 						});
 						await waitFor(() => run.calls.ensurePaired.calls.length > 0, "pairing");
@@ -416,8 +431,7 @@ t.test("host.ts", async t1 => {
 					});
 				}
 				t4.test("exits with code 8 when the controller refuses the host", async t5 => {
-					const run = await start(t5, ["run"], {
-						files: { "config-host.json": hostConfigFile() },
+					const run = await startRun(t5, [], {
 						ensurePaired: async () => { throw new pairing.PairingError("Request was rejected", 403); },
 					});
 					await run.logged("fatal", "Unable to join the cluster");
@@ -427,16 +441,14 @@ t.test("host.ts", async t1 => {
 					t5.equal(run.handlersFor("SIGINT").length, 1);
 				});
 				t4.test("exits with code 1 on other pairing errors", async t5 => {
-					const run = await start(t5, ["run"], {
-						files: { "config-host.json": hostConfigFile() },
+					const run = await startRun(t5, [], {
 						ensurePaired: async () => { throw new pairing.PairingError("Invalid user token", 401); },
 					});
 					await run.logged("fatal", "Unable to join the cluster");
 					t5.equal(process.exitCode, 1);
 				});
 				t4.test("reports unexpected errors from pairing", async t5 => {
-					const run = await start(t5, ["run"], {
-						files: { "config-host.json": hostConfigFile() },
+					const run = await startRun(t5, [], {
 						ensurePaired: async () => { throw new Error("boom"); },
 					});
 					await run.logged("fatal", "Unexpected error occured while starting host");
@@ -450,8 +462,7 @@ t.test("host.ts", async t1 => {
 			t3.test("startup errors", async t4 => {
 				t4.test("shuts down the host when a plugin fails to load", async t5 => {
 					let shutdowns: () => { receiver?: unknown }[] = () => [];
-					const run = await start(t5, ["run"], {
-						files: { "config-host.json": hostConfigFile() },
+					const run = await startRun(t5, [], {
 						onHost: host => {
 							shutdowns = t5.capture(host, "shutdown", async () => {});
 							t5.intercept(host, "loadPlugins", {
@@ -466,8 +477,7 @@ t.test("host.ts", async t1 => {
 					t5.equal(process.exitCode, 1);
 				});
 				t4.test("reports installation errors like startup errors", async t5 => {
-					const run = await start(t5, ["run"], {
-						files: { "config-host.json": hostConfigFile() },
+					const run = await startRun(t5, [], {
 						connect: async () => { throw errorWithCode("missing", "InstallationError"); },
 					});
 					await run.logged("fatal", "Unable to to start clusteriohost");
@@ -475,8 +485,7 @@ t.test("host.ts", async t1 => {
 					t5.equal(process.exitCode, 1);
 				});
 				t4.test("does not log connection errors again", async t5 => {
-					const run = await start(t5, ["run"], {
-						files: { "config-host.json": hostConfigFile() },
+					const run = await startRun(t5, [], {
 						connect: async () => { throw new lib.WebSocketError("refused"); },
 					});
 					await waitFor(() => process.exitCode !== undefined, "exit code");
@@ -484,8 +493,7 @@ t.test("host.ts", async t1 => {
 					t5.strictSame(run.messages("fatal"), []);
 				});
 				t4.test("exits with code 8 when authentication fails", async t5 => {
-					const run = await start(t5, ["run"], {
-						files: { "config-host.json": hostConfigFile() },
+					const run = await startRun(t5, [], {
 						connect: async () => { throw new lib.AuthenticationFailed("invalid token"); },
 					});
 					await waitFor(() => process.exitCode !== undefined, "exit code");
@@ -503,9 +511,7 @@ t.test("host.ts", async t1 => {
 			t3.strictSame(await gaugeValues(run.gauge), {});
 		});
 		t2.test("sums requests pending on the host and its instances", async t3 => {
-			const run = await start(t3, ["run"], {
-				files: { "config-host.json": hostConfigFile() },
-			});
+			const run = await startRun(t3);
 			await run.logged("info", "Started host");
 			const host = run.host!;
 			t3.intercept(host, "pendingRequestCount", { value: 1 });
