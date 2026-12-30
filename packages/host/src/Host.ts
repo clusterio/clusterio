@@ -107,7 +107,7 @@ async function udpPortFree(port: number) {
  *     mapping between instance id and information about this instance.
  * @internal
  */
-async function discoverInstances(logger: lib.Logger, instancesDir: string) {
+export async function _discoverInstances(logger: lib.Logger, instancesDir: string) {
 	const instances = new Map<number, UnloadedInstance>();
 	for (let entry of await fs.readdir(instancesDir, { withFileTypes: true })) {
 		if (entry.isDirectory()) {
@@ -1345,7 +1345,7 @@ export default class Host extends lib.Link {
 	 * the host and controller with the new list of instances.
 	 */
 	async updateInstances() {
-		this.discoveredInstances = await discoverInstances(this.logger, this.config.get("host.instances_directory"));
+		this.discoveredInstances = await _discoverInstances(this.logger, this.config.get("host.instances_directory"));
 		let list = [];
 		for (let [instanceId, instance] of this.discoveredInstances) {
 			let instanceConnection = this.instanceConnections.get(instanceId);
@@ -1458,6 +1458,3 @@ ${err.stack}`
 		return !this._disconnecting && this.connector.connected;
 	}
 }
-
-// For testing only
-export const _discoverInstances = discoverInstances;

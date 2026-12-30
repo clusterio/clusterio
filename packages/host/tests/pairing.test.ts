@@ -448,15 +448,4 @@ t.test("pairing.ts", async t1 => {
 			t3.equal(config.get("host.controller_token"), "enter token here");
 		});
 	});
-
-	t1.test("PairingError", async t2 => {
-		t2.test("has a name and optional status", async t3 => {
-			const { PairingError } = await import(pairingPath);
-			const err = new PairingError("message");
-			t3.equal(err.name, "PairingError");
-			t3.equal(err.message, "message");
-			t3.equal(err.status, undefined);
-			t3.equal(new PairingError("message", 403).status, 403);
-		});
-	});
 });

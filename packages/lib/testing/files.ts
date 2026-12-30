@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import path from "node:path";
 import type { Test } from "tap";
 import * as lib from "../index.js";
 
@@ -41,6 +42,18 @@ export async function readZip(zipPath: string) {
 	} finally {
 		zip.close();
 	}
+}
+
+/** Files in a directory and its subdirectories by posix path, with their content as text */
+export async function readDir(dir: string) {
+	const files = new Map<string, string>();
+	for (const entry of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
+		if (entry.isFile()) {
+			const filePath = path.join(entry.parentPath, entry.name);
+			files.set(path.relative(dir, filePath).split(path.sep).join("/"), await fs.readFile(filePath, "utf8"));
+		}
+	}
+	return files;
 }
 
 /** Parse a JSON file */

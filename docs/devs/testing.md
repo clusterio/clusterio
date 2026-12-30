@@ -168,7 +168,7 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 - Plugins: `registerPlugin(plugin)` adds a plugin's config fields and registers its messages, skipping those already registered.
   `pluginInfo(name)` makes plugin info for code that takes it, `pluginPackage(name)` makes a plugin package for `t.testdir`.
 - Mods: `modInfo(name, version)` and `modRecord(name, version)` make mod info and mod pack entries.
-- Files and processes: `inTestdir(t)` changes into a test dir until the test ends, `readJson`, `exists`, `zipBuffer`, `writeZip` and `readZip` read and write fixtures, `errorWithCode` makes errors like the ones `fs` throws, `noStack` makes one without a stack trace, `lockContents` holds lock files as `LockFile` writes them.
+- Files and processes: `inTestdir(t)` changes into a test dir until the test ends, `readJson`, `exists`, `zipBuffer`, `writeZip`, `readZip` and `readDir` read and write fixtures, `errorWithCode` makes errors like the ones `fs` throws, `noStack` makes one without a stack trace, `lockContents` holds lock files as `LockFile` writes them.
   `keepExitCode(t)` and `setEnv(t, name, value)` restore the process state after the test, `listen(t, server)` listens on a free localhost port and `serveHttp(t, handler)` returns the URL of a server on one.
 - Schemas: `testJsonSerialisable` checks the [JSON serialisable class pattern](json-serialisable-classes.md): a value survives `JSON.stringify` and `fromJSON`, and the serialised form matches `jsonSchema`.
   Samples are generated from the schema, with and without optional properties.
