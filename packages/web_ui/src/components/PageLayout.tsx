@@ -11,7 +11,8 @@ type PageLayoutProps = {
 	}[];
 	children?: any;
 };
-function clusterName() {
+/** Name of the cluster, which the controller puts in the page */
+export function clusterName() {
 	const meta = document.querySelector<HTMLMetaElement>("meta[name=application-name]");
 	return meta?.content || "Clusterio";
 }

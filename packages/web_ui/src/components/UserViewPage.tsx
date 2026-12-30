@@ -27,9 +27,8 @@ import usePluginActions from "../util/usePluginActions";
 import Link from "./Link";
 import notify, { notifyErrorHandler } from "../util/notify";
 import { formatDuration } from "../util/time_format";
+import strcmp from "../util/strcmp";
 import { formatFirstSeen, formatLastSeen, sortFirstSeen, sortLastSeen, useUser } from "../model/user";
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 function sameIds(ids: number[], set: Set<number>) {
 	return ids.length === set.size && ids.every(id => set.has(id));

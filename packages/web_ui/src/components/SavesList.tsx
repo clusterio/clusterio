@@ -19,9 +19,9 @@ import ResourceNotes from "./ResourceNotes";
 import { useInstances } from "../model/instance";
 import { useSavesOfInstance } from "../model/saves";
 import { notifyErrorHandler } from "../util/notify";
-import { Dropzone } from "./Dropzone";
 import UploadButton from "./UploadButton";
-import { useUploadProgress } from "./UploadProgress";
+import UploadDragger from "./UploadDragger";
+import { useZipUpload } from "./UploadProgress";
 
 
 type ModalProps = {
@@ -291,7 +291,7 @@ export default function SavesList(props: { instance: lib.InstanceDetails }) {
 	let control = useContext(ControlContext);
 	let [saves] = useSavesOfInstance(props.instance.id);
 	let [starting, setStarting] = useState(false);
-	const { customRequest, list: uploadList } = useUploadProgress();
+	const { uploadProps: zipProps, list: uploadList } = useZipUpload("upload-save");
 	const tableState = useTableQueryState<lib.SaveDetails>({
 		namespace: "save", defaultSortKey: "mtimeMs", defaultSortOrder: "descend", pagination: { defaultPageSize: 10 },
 	});
@@ -421,20 +421,8 @@ export default function SavesList(props: { instance: lib.InstanceDetails }) {
 		}}
 	/>;
 
-	let uploadProps = {
-		disabled: hostOffline,
-		name: "file",
-		accept: ".zip",
-		headers: {
-			"X-Access-Token": control.connector.token || "",
-		},
-		data: {
-			instance_id: props.instance.id,
-		},
-		showUploadList: false,
-		action: `${webRoot}api/upload-save`,
-		customRequest,
-	};
+	const canUpload = Boolean(account.hasPermission("core.instance.save.upload"));
+	const uploadProps = { ...zipProps, disabled: hostOffline, data: { instance_id: props.instance.id } };
 
 	return <div>
 		<SectionHeader title="Saves" extra={<Space wrap>
@@ -444,19 +432,12 @@ export default function SavesList(props: { instance: lib.InstanceDetails }) {
 				saves={selectedSaves}
 				onDone={setSelectedNames}
 			/>}
-			{account.hasPermission("core.instance.save.upload") && <Upload {...uploadProps} >
+			{canUpload && <Upload {...uploadProps} >
 				<UploadButton disabled={hostOffline} icon={null} />
 			</Upload>}
 			{account.hasPermission("core.instance.save.create") && <CreateSaveModal instance={props.instance} />}
 		</Space>} />
 		{uploadList}
-		{
-			account.hasPermission("core.instance.save.upload")
-				? <Upload.Dragger className="save-list-dragger" openFileDialogOnClick={false} {...uploadProps}>
-					<Dropzone disabled={hostOffline} />
-					{saveTable}
-				</Upload.Dragger>
-				: saveTable
-		}
+		<UploadDragger {...uploadProps} canUpload={canUpload}>{saveTable}</UploadDragger>
 	</div>;
 }

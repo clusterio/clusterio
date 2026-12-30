@@ -1,23 +1,23 @@
-import React, { useContext, useEffect, useState } from "react";
-import { Row, Col, Card, Statistic, Progress, Button, Typography } from "antd";
+import React from "react";
+import { Row, Col, Card, Statistic, Progress, Button } from "antd";
 import { LineChartOutlined } from "@ant-design/icons";
 
 import * as lib from "@clusterio/lib";
 
 import { useAccount } from "../model/account";
+import { useConfig } from "../model/config";
 import { useHosts } from "../model/host";
 import { useInstances } from "../model/instance";
 import { useUsers, isUserOnline } from "../model/user";
 import { useSystems } from "../model/system";
 import { useSaves } from "../model/saves";
-import ControlContext from "./ControlContext";
 import PageHeader from "./PageHeader";
 import PageLayout from "./PageLayout";
+import SectionHeader from "./SectionHeader";
 import PluginExtra from "./PluginExtra";
 import LogConsole from "./LogConsole";
 import { MetricRelativeDate } from "./system_metrics";
 
-const { Title } = Typography;
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
@@ -38,13 +38,13 @@ const formatCores = (n: number) => n.toLocaleString(undefined, { maximumFraction
 
 export default function OverviewPage() {
 	const account = useAccount();
-	const control = useContext(ControlContext);
 	const [hosts] = useHosts();
 	const [instances] = useInstances();
 	const [users] = useUsers();
 	const [systems] = useSystems();
 	const [saves] = useSaves();
-	const [grafanaUrl, setGrafanaUrl] = useState<string | null>(null);
+	const [config] = useConfig("controller");
+	const grafanaUrl = config?.get("controller.grafana_url");
 
 	const canHosts = account.hasPermission("core.host.subscribe");
 	const canSystems = account.hasPermission("core.system.subscribe");
@@ -52,23 +52,6 @@ export default function OverviewPage() {
 	const canUsers = account.hasPermission("core.user.subscribe");
 	const canSaves = account.hasPermission("core.instance.save.subscribe");
 	const canLogs = account.hasPermission("core.log.follow");
-	const canConfig = account.hasPermission("core.controller.get_config");
-
-	useEffect(() => {
-		if (!canConfig) {
-			return undefined;
-		}
-		let canceled = false;
-		control.send(new lib.ControllerConfigGetRequest()).then(serialized => {
-			if (canceled) {
-				return;
-			}
-			const config = lib.ControllerConfig.fromJSON(serialized, "control");
-			const url = config.get("controller.grafana_url");
-			setGrafanaUrl(typeof url === "string" ? url : null);
-		}).catch(() => { /* link stays hidden if the config can't be read */ });
-		return () => { canceled = true; };
-	}, [control, canConfig]);
 
 	const hostList = [...hosts.values()];
 	const instanceList = [...instances.values()];
@@ -137,7 +120,7 @@ export default function OverviewPage() {
 			</Col>}
 		</Row>
 		{canLogs && <>
-			<Title level={5} style={{ marginTop: 16 }}>Recent errors</Title>
+			<SectionHeader title="Recent errors" />
 			<LogConsole all maxLevel="warn" />
 		</>}
 		<PluginExtra component="OverviewPage" />

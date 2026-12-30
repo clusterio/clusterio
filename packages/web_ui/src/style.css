@@ -390,21 +390,6 @@ tr.ant-table-row.deleted {
 	background: #441c18;
 }
 
-.sticky-notice {
-	position: sticky;
-	inset: auto auto 24px auto;
-	background: #1f1f1f;
-	padding: 24px;
-	width: auto;
-	margin: 16px auto 0;
-	box-shadow:
-		0 6px 16px 0 rgba(0, 0, 0, 0.08),
-		0 3px 6px -4px rgba(0, 0, 0, 0.12),
-		0 9px 28px 8px rgba(0, 0, 0, 0.05);
-	border-radius: 8px;
-	max-width: 384px;
-}
-
 /**
  * Tri-state segmented control:
  * represents include, exclude, or no filter

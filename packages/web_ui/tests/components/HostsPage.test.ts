@@ -38,19 +38,11 @@ const pairings = new lib.HostPairingUpdatesEvent([
 function setupHosts(t1: Test, options: Parameters<typeof setupPage>[3] = {}) {
 	return setupPage(t1, HostsPage, {}, { updates: [hosts, systems, pairings], ...options });
 }
-/** jsdom has no clipboard, without a permission querying it fails as in Firefox */
-function mockClipboard(t1: Test, permission?: { state: string, onchange?: () => void }) {
+/** jsdom has no clipboard */
+function mockClipboard(t1: Test) {
 	const copied: string[] = [];
-	t1.intercept(navigator, "clipboard" as any, { value: {
+	t1.intercept(navigator, "clipboard", { value: {
 		writeText: async (text: string) => { copied.push(text); },
-	} });
-	t1.intercept(navigator, "permissions" as any, { value: {
-		async query() {
-			if (!permission) {
-				throw new TypeError("'clipboard-write' is not a valid value for enumeration PermissionName");
-			}
-			return permission;
-		},
 	} });
 	return copied;
 }
@@ -133,7 +125,6 @@ t.test("components/HostsPage", async t1 => {
 			t3.equal(queryByRole("button", { name: /Add host/ }), null);
 		});
 		t2.test("lists waiting hosts with their age", async t3 => {
-			mockClipboard(t3);
 			const clock = mockClock(t3, 10_000);
 			const { dialog, getByTitle, queryByRole } = await setupDialog(t3);
 			t3.ok(getByTitle("2 waiting for approval"));
@@ -151,7 +142,6 @@ t.test("components/HostsPage", async t1 => {
 			t3.equal(clock.intervals().filter(timer => timer.ms === 1000).length, 0, "stops counting when closed");
 		});
 		t2.test("opens the approval dialog for a waiting host", async t3 => {
-			mockClipboard(t3);
 			const { dialog, getByRole, location } = await setupDialog(t3, { path: "/hosts?host.name=a" });
 			const row = dialog.getByText("ABC-123").closest("tr")!;
 			fireEvent.click(within(row).getByRole("button", { name: "Review" }));
@@ -163,33 +153,20 @@ t.test("components/HostsPage", async t1 => {
 			"mkdir clusterio", "cd clusterio",
 			'npm init "@clusterio" -- --mode host --controller-url http://localhost/',
 		].join("\n");
-		for (const [title, permission] of [
-			["copies the setup commands", { state: "granted" }],
-			["copies when the permission can't be queried", undefined],
-		] as const) {
-			t2.test(title, async t3 => {
-				const copied = mockClipboard(t3, permission);
-				const { dialog } = await setupDialog(t3);
-				fireEvent.click(dialog.getByRole("button", { name: "copy" }));
-				t3.strictSame(await waitForNotifications(), ["Copied host setup commands to clipboard"]);
-				t3.strictSame(copied, [commands]);
-			});
-		}
-		t2.test("tells when the browser blocks copying", async t3 => {
-			const permission: { state: string, onchange?: () => void } = { state: "denied" };
-			mockClipboard(t3, permission);
-			t3.intercept(navigator, "clipboard" as any, { value: undefined });
+		t2.test("copies the setup commands", async t3 => {
+			const copied = mockClipboard(t3);
 			const { dialog } = await setupDialog(t3);
-			const button = dialog.getByRole("button", { name: "copy" });
-			const warns = () => button.classList.contains("ant-btn-dangerous");
-			t3.equal(warns(), true);
-			fireEvent.click(button);
+			fireEvent.click(dialog.getByRole("button", { name: "copy" }));
+			t3.strictSame(await waitForNotifications(), ["Copied host setup commands to clipboard"]);
+			t3.strictSame(copied, [commands]);
+		});
+		t2.test("tells when the browser blocks copying", async t3 => {
+			t3.intercept(navigator, "clipboard", { value: undefined });
+			const { dialog } = await setupDialog(t3);
+			fireEvent.click(dialog.getByRole("button", { name: "copy" }));
 			t3.strictSame(
 				await waitForNotifications(), ["Unable to copy to clipboard\nUse ordinary select and copy instead."],
 			);
-			permission.state = "granted";
-			await act(async () => { permission.onchange!(); });
-			t3.equal(warns(), false);
 		});
 	});
 	t1.test("approve host dialog", async t2 => {

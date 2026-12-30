@@ -6,16 +6,13 @@ import {
 	exportPrototypeMetadataStore,
 } from "../../dist/browser/src/store/export_prototype_metadata_store.js";
 
-let nextId = 1;
-
 function makeIcon(name: string, x: number, y: number) {
 	return { name, type: "item", icon: { x, y, size: 64 } };
 }
 
 /** The store with an unused mod pack id, serving each path given and 404 for the rest */
 function setupMetadata(t1: Test, files: Record<string, () => Response | Promise<Response>> = {}) {
-	const id = nextId;
-	nextId += 1;
+	const { id } = new lib.ModPack();
 	const styles = mockStyleSheets(t1);
 	const log = recordingLogger();
 	const fetch = mockFetch(t1, url => files[url.replace(staticRoot, "")]?.() ?? new Response("", { status: 404 }));

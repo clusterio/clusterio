@@ -4,8 +4,7 @@ import type * as lib from "@clusterio/lib";
 
 import type { UserAccount } from "../plugin";
 import type { InstallTarget, PackageOperation, RemoteAccess } from "../components/PluginInstall";
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
+import strcmp from "./strcmp";
 
 export type Machine = {
 	name: string,

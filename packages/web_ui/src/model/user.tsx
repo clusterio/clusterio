@@ -1,6 +1,6 @@
-import React, { useCallback, useContext, useSyncExternalStore } from "react";
+import React from "react";
 import { Tag } from "antd";
-import ControlContext from "../components/ControlContext";
+import { useSubscriber } from "./subscriber";
 
 import * as lib from "@clusterio/lib";
 
@@ -13,9 +13,9 @@ export function getUserStats(user: lib.UserDetails, instanceId?: number) {
 
 export function isUserOnline(user: lib.UserDetails, instanceId?: number) {
 	if (instanceId === undefined) {
-		return user.instances && user.instances.size > 0;
+		return user.instances.size > 0;
 	}
-	return user.instances && user.instances.has(instanceId);
+	return user.instances.has(instanceId);
 }
 
 export function calculateFirstSeen(user: lib.UserDetails, instanceId?: number) {
@@ -31,10 +31,7 @@ export function calculateLastSeen(user: lib.UserDetails, instanceId?: number) {
 	if (stats.lastLeaveAt && stats.lastLeaveAt.getTime() > (stats.lastJoinAt?.getTime() ?? 0)) {
 		return stats.lastLeaveAt.getTime();
 	}
-	if (stats.lastJoinAt) {
-		return stats.lastJoinAt.getTime();
-	}
-	return undefined;
+	return stats.lastJoinAt?.getTime();
 }
 
 export function formatFirstSeen(user: lib.UserDetails, instanceId?: number) {
@@ -46,7 +43,7 @@ export function formatFirstSeen(user: lib.UserDetails, instanceId?: number) {
 }
 
 export function formatLastSeen(user: lib.UserDetails, instanceId?: number) {
-	if (user.instances && [...user.instances].some(id => instanceId === undefined || id === instanceId)) {
+	if (isUserOnline(user, instanceId)) {
 		return <Tag color="green">Online</Tag>;
 	}
 	let lastSeen = calculateLastSeen(user, instanceId);
@@ -73,14 +70,10 @@ export function sortLastSeen(
 	instanceIdA?: number,
 	instanceIdB?: number
 ) {
-	function epoch(user: lib.UserDetails, instanceId?: number) {
-		return user.instances && [...user.instances].some(id => instanceId === undefined || id === instanceId);
-	}
-
-	let epochA = epoch(userA, instanceIdA);
-	let epochB = epoch(userB, instanceIdB);
-	if (epochA !== epochB) {
-		return Number(epochA) - Number(epochB);
+	const onlineA = isUserOnline(userA, instanceIdA);
+	const onlineB = isUserOnline(userB, instanceIdB);
+	if (onlineA !== onlineB) {
+		return Number(onlineA) - Number(onlineB);
 	}
 
 	let lastSeenA = calculateLastSeen(userA, instanceIdA) || 0;
@@ -94,7 +87,5 @@ export function useUser(name?: string) {
 }
 
 export function useUsers() {
-	const control = useContext(ControlContext);
-	const subscribe = useCallback((callback: () => void) => control.users.subscribe(callback), [control]);
-	return useSyncExternalStore(subscribe, () => control.users.getSnapshot());
+	return useSubscriber(control => control.users);
 }

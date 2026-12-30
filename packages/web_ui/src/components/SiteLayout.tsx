@@ -146,13 +146,6 @@ export default function SiteLayout() {
 		menuItems.push({ type: "group", label: name, children: group, key: name });
 	}
 
-	// Prevent issues with event ordering
-	let dragChange = 0;
-	function setDraggingProxy(value: number) {
-		dragChange += value;
-		setDragging(dragging + dragChange);
-	}
-
 	// Navigate and dismiss the mobile drawer, matching hamburger menu conventions.
 	function navigateAndClose(key: string) {
 		navigate(key);
@@ -189,8 +182,8 @@ export default function SiteLayout() {
 	return <Layout
 		className="site-layout"
 		style={{ minHeight: "100vh" }}
-		onDragEnter={() => setDraggingProxy(1)}
-		onDragLeave={() => setDraggingProxy(-1)}
+		onDragEnter={() => setDragging(current => current + 1)}
+		onDragLeave={() => setDragging(current => current - 1)}
 		// Reset dragging state when dropped
 		onDrop={(e) => {
 			setDragging(0);

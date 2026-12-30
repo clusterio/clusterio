@@ -2,7 +2,7 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { deferred, mockClock } from "@clusterio/lib/testing";
 import {
-	type SetupPageOptions, act, chooseOption, fireEvent, setupControl, setupPage, settlePage,
+	type SetupPageOptions, act, chooseOption, fireEvent, optionTexts, setupControl, setupPage, settlePage,
 } from "@clusterio/web_ui/testing";
 import { type ComponentProps, createElement } from "react";
 import LogConsole, { SelectMaxLogLevel } from "../../dist/browser/src/components/LogConsole.js";
@@ -184,7 +184,6 @@ t.test("components/LogConsole", async t1 => {
 });
 
 t.test("components/LogConsole SelectMaxLogLevel", async t1 => {
-	const options = () => [...document.querySelectorAll(".ant-select-item-option-content")].map(e => e.textContent);
 	t1.test("lists the levels by severity", async t2 => {
 		const chosen: string[] = [];
 		const { getByRole } = await setupPage(t2, SelectMaxLogLevel, {
@@ -192,12 +191,12 @@ t.test("components/LogConsole SelectMaxLogLevel", async t1 => {
 		});
 		await chooseOption(getByRole("combobox"), "Warn");
 		t2.strictSame(chosen, ["warn"]);
-		t2.strictSame(options(), ["Fatal", "Error", "Warn", "Audit", "Info", "Http", "Verbose"]);
+		t2.strictSame(optionTexts(), ["Fatal", "Error", "Warn", "Audit", "Info", "Http", "Verbose"]);
 	});
 	t1.test("lists every level if none are hidden", async t2 => {
 		const { getByRole } = await setupPage(t2, SelectMaxLogLevel, { value: "info", onChange() {} });
 		fireEvent.mouseDown(getByRole("combobox"));
 		await settlePage();
-		t2.ok(options().includes("Server"));
+		t2.ok(optionTexts().includes("Server"));
 	});
 });

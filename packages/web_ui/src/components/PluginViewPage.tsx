@@ -1,4 +1,4 @@
-import React, { useEffect, useContext, useState } from "react";
+import React, { useContext } from "react";
 import { useParams } from "react-router-dom";
 import { Alert, Descriptions } from "antd";
 
@@ -9,6 +9,7 @@ import ControlContext from "./ControlContext";
 import PageLayout from "./PageLayout";
 import ResourceState from "./ResourceState";
 import SectionHeader from "./SectionHeader";
+import { usePluginList } from "../model/plugin_list";
 import useResourceState from "../util/useResourceState";
 import { usePluginInstaller } from "./PluginInstall";
 import { PluginMachinesTable, PluginUpdateButton, useLatestVersions, useMachinePlugins } from "./PluginClusterStatus";
@@ -88,20 +89,9 @@ function ControllerPlugin(props: ControllerPluginProps) {
 export default function PluginViewPage() {
 	let params = useParams();
 	const control = useContext(ControlContext);
-	let [pluginList, setPluginList] = useState<PluginWebApi[]>();
-	const [pluginListError, setPluginListError] = useState<Error | null>(null);
+	const [pluginList, pluginListError] = usePluginList();
 	let pluginName = String(params.name);
 	const { machines, unknown, refresh, error: machinesError } = useMachinePlugins();
-
-	useEffect(() => {
-		(async () => {
-			let response = await fetch(`${webRoot}api/plugins`);
-			if (!response.ok) {
-				throw new Error(`Failed to load plugin list: ${response.status} ${response.statusText}`);
-			}
-			setPluginList(await response.json());
-		})().catch(setPluginListError);
-	}, []);
 
 	const pluginMeta = pluginList?.find(p => p.name === pluginName);
 	// Plugins the controller hasn't loaded are linked to by their npm package or name on the hosts

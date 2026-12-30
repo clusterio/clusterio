@@ -311,7 +311,7 @@ t.test("components/ModsPage", async t1 => {
 					await sort(column);
 					t4.strictSame(names(), expected.toReversed());
 					await sort(column);
-					t4.strictSame(names(), ["bank", "farm", "zoo"], "back to sorting by name");
+					t4.strictSame(names(), expected);
 				});
 			}
 		});
@@ -349,8 +349,7 @@ t.test("components/ModsPage", async t1 => {
 			t3.equal(names().length, 10);
 			fireEvent.click(dialog.getByRole("listitem", { name: "3" }));
 			await chooseOption(dialog.getAllByRole("combobox").at(-1)!, "20 / page");
-			t3.equal(names().length, 20);
-			t3.equal(names()[0], "mod1");
+			t3.strictSame([names().length, names()[0]], [10, "mod21"], "on the last page that is left");
 		});
 		t2.test("shows the details of a mod", async t3 => {
 			const { dialog } = await setupSearch(t3);

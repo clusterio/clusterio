@@ -8,15 +8,9 @@ const icon = (name: string, type = "item") => (
 	{ name, type, icon: { x: 0, y: 0, size: 32, path: `__base__/graphics/${name}.png` } }
 );
 
-let nextId = 1;
 /** Mod pack with exported icons, each has its own id as the web interface keeps what it loaded */
 function makeModPack(manifest?: lib.ExportManifest) {
-	const modPack = lib.ModPack.fromJSON({} as any);
-	modPack.id = nextId;
-	nextId += 1;
-	modPack.name = "Krastorio";
-	modPack.exportManifest = manifest;
-	return modPack;
+	return Object.assign(new lib.ModPack(), { name: "Krastorio", exportManifest: manifest });
 }
 
 async function setupIcons(t1: Test, metadata: lib.ExportMetadata, search = "") {

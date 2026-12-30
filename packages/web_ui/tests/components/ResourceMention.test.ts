@@ -3,9 +3,7 @@ import * as lib from "@clusterio/lib";
 import { setupPage } from "@clusterio/web_ui/testing";
 import ResourceMention, { mentionPath, mentionPattern } from "../../dist/browser/src/components/ResourceMention.js";
 
-const modPack = lib.ModPack.fromJSON({} as any);
-modPack.id = 5;
-modPack.name = "Krastorio";
+const modPack = Object.assign(new lib.ModPack(), { id: 5, name: "Krastorio" });
 const updates = [
 	new lib.HostUpdatesEvent([new lib.HostDetails("2.0.0", "Local", 1, true)]),
 	new lib.InstanceDetailsUpdatesEvent([new lib.InstanceDetails("Nauvis", 2, 1, undefined, "stopped", undefined)]),

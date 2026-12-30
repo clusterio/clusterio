@@ -16,6 +16,7 @@ import { onFilterUser, Username, useUserFilter, userFilterCodec } from "./UsersF
 import Link from "./Link";
 import useTableQueryState from "../util/useTableQueryState";
 import useRowNavigation from "../util/useRowNavigation";
+import strcmp from "../util/strcmp";
 
 export interface UsersTableProps {
 	/** Optional instance id. If provided, stats will be filtered to that instance only */
@@ -27,8 +28,6 @@ export interface UsersTableProps {
 	/** Ant Design size prop */
 	size?: "small" | "middle" | "large";
 }
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 export default function UsersTable(
 	{ instanceId, onlyOnline = false, pagination, size }: UsersTableProps

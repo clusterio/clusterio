@@ -17,6 +17,21 @@ export async function chooseOption(select: HTMLElement, option: string) {
 	await act(() => settle());
 }
 
+/** Text of the options in the antd Select dropdowns opened */
+export function optionTexts() {
+	return [...document.querySelectorAll(".ant-select-item-option-content")].map(option => option.textContent);
+}
+
+/**
+ * Input of the form field with the given label. Queries by role and label
+ * are slow in jsdom on pages with many elements.
+ */
+export function inputByLabel(label: string) {
+	return document.getElementById(
+		screen.getByText<HTMLLabelElement>(label, { selector: "label" }).htmlFor
+	) as HTMLInputElement;
+}
+
 /**
  * Text of the cells in each body row of an antd Table.
  *

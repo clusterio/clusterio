@@ -26,12 +26,6 @@ async function setupModal(t1: Test, options: SetupPageOptions = {}, os = "linux"
 	return { ...page, calls };
 }
 
-/** Replace the clipboard, which jsdom does not have and browsers only have on https */
-function mockClipboard(t1: Test, clipboard?: object) {
-	Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
-	t1.teardown(() => { delete (navigator as any).clipboard; });
-}
-
 t.test("components/AboutModal", async t1 => {
 	t1.test("shows the size of the cluster", async t2 => {
 		const { getByText } = await setupModal(t2);
@@ -47,9 +41,17 @@ t.test("components/AboutModal", async t1 => {
 		}
 	});
 	t1.test("shows no plugins if they can't be loaded", async t2 => {
+		captureConsole(t2);
 		mockFetch(t2, () => jsonResponse({}, 500));
 		const { getByText } = await setupPage(t2, AboutModal, { open: true });
 		t2.ok(getByText("Plugins: 0"));
+		t2.match(await waitForNotifications(), [/^Failed to load plugin list\n.*500/]);
+	});
+	t1.test("does not load the plugins until opened", async t2 => {
+		let requests = 0;
+		mockFetch(t2, () => { requests += 1; return jsonResponse([]); });
+		await setupPage(t2, AboutModal, { open: false });
+		t2.equal(requests, 0);
 	});
 	t1.test("shows a build date that is not set as invalid", async t2 => {
 		setEnv(t2, "BUILD_DATE", undefined);
@@ -73,7 +75,7 @@ t.test("components/AboutModal", async t1 => {
 	t1.test("copying debug info", async t2 => {
 		t2.test("describes the cluster, account and plugins", async t3 => {
 			let copied = "";
-			mockClipboard(t3, { writeText: async (text: string) => { copied = text; } });
+			t3.intercept(navigator, "clipboard", { value: { writeText: async (text: string) => { copied = text; } } });
 			const { findByText, getByRole } = await setupModal(t3, {
 				permissions: ["core.user.list", "core.host.list"],
 			});
@@ -95,7 +97,7 @@ t.test("components/AboutModal", async t1 => {
 		});
 		t2.test("says so if the account has no roles", async t3 => {
 			let copied = "";
-			mockClipboard(t3, { writeText: async (text: string) => { copied = text; } });
+			t3.intercept(navigator, "clipboard", { value: { writeText: async (text: string) => { copied = text; } } });
 			mockFetch(t3, () => jsonResponse([]));
 			const control = setupControl(t3);
 			control.control.accountRoles = [];
@@ -104,8 +106,7 @@ t.test("components/AboutModal", async t1 => {
 			await waitFor(() => { t3.match(copied, /- Roles: None\n- Permissions: 0/); });
 		});
 		t2.test("shows an error if there is no clipboard", async t3 => {
-			captureConsole(t3);
-			mockClipboard(t3);
+			t3.intercept(navigator, "clipboard", { value: undefined });
 			const { getByRole } = await setupModal(t3);
 			fireEvent.click(getByRole("button", { name: /Copy Debug/ }));
 			await settlePage();

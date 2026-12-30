@@ -214,25 +214,19 @@ export class Control extends lib.Link {
 
 		let all = false;
 		let controller = false;
-		let hostIds: number[] = [];
-		let instanceIds: number[] = [];
+		const hostIds = new Set<number>();
+		const instanceIds = new Set<number>();
 
 		for (let filter of this.logHandlers.keys()) {
 			if (filter.all) { all = true; }
 			if (filter.controller) { controller = true; }
-			for (let hostId of filter.hostIds || []) {
-				if (!hostIds.includes(hostId)) {
-					hostIds.push(hostId);
-				}
-			}
-			for (let instanceId of filter.instanceIds || []) {
-				if (!instanceIds.includes(instanceId)) {
-					instanceIds.push(instanceId);
-				}
-			}
+			for (let hostId of filter.hostIds || []) { hostIds.add(hostId); }
+			for (let instanceId of filter.instanceIds || []) { instanceIds.add(instanceId); }
 		}
 
-		await this.send(new lib.LogSetSubscriptionsRequest(all, controller, hostIds, instanceIds, undefined));
+		await this.send(new lib.LogSetSubscriptionsRequest(
+			all, controller, [...hostIds], [...instanceIds], undefined,
+		));
 	}
 
 	async handleDebugWsMessageEvent(message: lib.DebugWsMessageEvent) {

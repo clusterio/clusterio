@@ -7,7 +7,7 @@ import * as lib from "@clusterio/lib";
 import {
 	PageLayout, PageHeader, ControlContext, FactorioIcon, notify, notifyErrorHandler,
 	useAccount, useInstances, useDefaultModPack, useExportLocale, useExportPrototypeMetadata,
-	useTableQueryState, useColumnSearch, type WebPluginContext,
+	useTableQueryState, useColumnSearch, resolveLocalisedString, saveJson, type WebPluginContext,
 } from "@clusterio/web_ui";
 import {
 	DatabaseStatsRequest, DatabaseStatsResponse, DeletePlayerDataRequest, ForceReleaseRequest,
@@ -76,11 +76,8 @@ function InventoryTable(props: { name: string, items: ItemSummary[] }) {
 
 	function getLocaleName(type: "item" | "quality", name: string) {
 		let meta = (type === "item" ? itemMetadata : qualityMetadata)?.get(name);
-		if (typeof meta?.localised_name === "string") {
-			return meta.localised_name;
-		}
 		if (meta?.localised_name) {
-			return locale.get(meta.localised_name[0]) ?? name;
+			return resolveLocalisedString(locale, meta.localised_name) ?? name;
 		}
 		if (type === "quality") {
 			return locale.get(`quality-name.${name}`) ?? name;
@@ -211,20 +208,13 @@ function PlayerActions(props: PlayerProps) {
 		props.onChange();
 	}
 
-	function download() {
-		let json = JSON.stringify(response.playerData, null, "\t");
-		let url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-		let link = document.createElement("a");
-		link.href = url;
-		link.download = `${playerName}.json`;
-		link.click();
-		URL.revokeObjectURL(url);
-	}
-
 	const canModify = account.hasPermission("player_sync.inventory.modify");
 	const acquired = response.instanceId !== undefined;
 	return <Space>
-		<Button disabled={!response.playerData} onClick={download}>Export</Button>
+		<Button
+			disabled={!response.playerData}
+			onClick={() => { saveJson(`${playerName}.json`, response.playerData!); }}
+		>Export</Button>
 		{canModify && <Upload
 			accept=".json,application/json"
 			showUploadList={false}
