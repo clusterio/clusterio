@@ -33,10 +33,7 @@ function unescape(text: string) {
 
 const chunkArg = "'((?:[^'\\\\]|\\\\.)*)'";
 
-/**
- * Running instance with the plugin loaded. zlib runs on the threadpool, so
- * tests wait real time with lib.wait before checking nothing happened.
- */
+/** Running instance with the plugin loaded */
 async function setup(t1: Test, configure?: (config: lib.InstanceConfig) => void) {
 	const loaded = await setupInstancePlugin(t1, {
 		plugin,
@@ -139,7 +136,7 @@ t.test("set_components", async t1 => {
 	t1.test("sends the synced components when one is changed while running", async t2 => {
 		const { instance, rcon } = await setup(t2);
 		instance.config.set("player_sync.rcon_chunk_size", 10);
-		await lib.wait(20);
+		await settle();
 		t2.equal(rcon.calls.length, 0, "other fields are ignored");
 		instance.config.set("player_sync.sync_force", false);
 		await waitFor(() => rcon.calls.length === 1);
@@ -151,7 +148,7 @@ t.test("set_components", async t1 => {
 		const { instance, rcon } = await setup(t2);
 		instance._status = "stopped";
 		instance.config.set("player_sync.sync_force", false);
-		await lib.wait(20);
+		await settle();
 		t2.equal(rcon.calls.length, 0);
 	});
 });
@@ -257,7 +254,7 @@ t.test("ipc-player_sync_release", async t1 => {
 			loaded.ipc("player_sync_release", { player_name: name });
 		}
 		await waitFor(() => loaded.sendTo.calls.length === 2);
-		await lib.wait(20);
+		await settle();
 		loaded.sendTo.calls.length = 0;
 		loaded.sendTo.error = undefined;
 		loaded.sendTo.reply(msg.ReleaseRequest, undefined);
@@ -275,7 +272,7 @@ t.test("ipc-player_sync_release", async t1 => {
 		t2.strictSame(released(loaded), ["a", "b"]);
 
 		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
-		await lib.wait(20);
+		await settle();
 		t2.equal(loaded.sendTo.calls.length, 2, "sent once");
 	});
 	t1.test("queues releases that lost the session while connected", async t2 => {
@@ -283,7 +280,7 @@ t.test("ipc-player_sync_release", async t1 => {
 		loaded.sendTo.error = new lib.SessionLost("Session lost");
 		loaded.ipc("player_sync_release", { player_name: "a" });
 		await waitFor(() => loaded.sendTo.calls.length === 1);
-		await lib.wait(20);
+		await settle();
 		loaded.sendTo.error = undefined;
 		loaded.sendTo.reply(msg.ReleaseRequest, undefined);
 		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
@@ -296,7 +293,7 @@ t.test("ipc-player_sync_release", async t1 => {
 		for (const event of ["drop", "resume", "close"] as const) {
 			await loaded.instance.hooks.controllerConnectionEvent.invoke(event);
 		}
-		await lib.wait(20);
+		await settle();
 		t2.equal(loaded.sendTo.calls.length, 0);
 	});
 	t1.test("stops sending queued releases when the connection drops", async t2 => {
@@ -307,7 +304,7 @@ t.test("ipc-player_sync_release", async t1 => {
 		loaded.hostConnector.connected = true;
 		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
 		await waitFor(() => loaded.sendTo.calls.length === 1);
-		await lib.wait(20);
+		await settle();
 		t2.strictSame(released(loaded), ["a"]);
 
 		loaded.hostConnector.connected = true;
@@ -323,7 +320,7 @@ t.test("ipc-player_sync_release", async t1 => {
 		});
 		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
 		await waitFor(() => loaded.sendTo.calls.length === 1);
-		await lib.wait(20);
+		await settle();
 		t2.strictSame(released(loaded), ["a"]);
 	});
 	t1.test("logs errors sending queued releases", async t2 => {
@@ -346,7 +343,7 @@ t.test("ipc-player_sync_release", async t1 => {
 		});
 		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
 		await waitFor(() => loaded.sendTo.calls.length === 1);
-		await lib.wait(20);
+		await settle();
 
 		loaded.hostConnector.connected = true;
 		loaded.sendTo.reply(msg.ReleaseRequest, undefined);
@@ -362,7 +359,7 @@ t.test("ipc-player_sync_release", async t1 => {
 		await waitFor(() => loaded.sendTo.calls.length === 1);
 		loaded.hostConnector.connected = true;
 		await loaded.instance.hooks.controllerConnectionEvent.invoke("connect");
-		await lib.wait(20);
+		await settle();
 		t2.strictSame(released(loaded), ["a"]);
 	});
 });
@@ -371,7 +368,7 @@ t.test("ipc-player_sync_upload", async t1 => {
 	async function upload(loaded: Awaited<ReturnType<typeof setup>>, playerData: object) {
 		loaded.ipc("player_sync_upload", playerData);
 		await waitFor(() => loaded.sendTo.calls.length > 0);
-		await lib.wait(20);
+		await settle();
 		return loaded.sendTo.of(msg.UploadRequest)[0];
 	}
 
@@ -410,11 +407,11 @@ t.test("ipc-player_sync_upload", async t1 => {
 		const loaded = await setup(t2);
 		loaded.hostConnector.connected = false;
 		loaded.ipc("player_sync_upload", { name: "test", generation: 2 });
-		await lib.wait(20);
+		await settle();
 		loaded.hostConnector.connected = true;
 		await loaded.instance.hooks.prepareControllerDisconnect.invoke(loaded.instance as any);
 		loaded.ipc("player_sync_upload", { name: "test", generation: 2 });
-		await lib.wait(20);
+		await settle();
 		t2.equal(loaded.sendTo.calls.length, 0);
 		t2.equal(loaded.rcon.calls.length, 0);
 
@@ -451,7 +448,7 @@ t.test("ipc-player_sync_download", async t1 => {
 	async function download(loaded: Awaited<ReturnType<typeof setup>>, request: object, chunks = 1) {
 		loaded.ipc("player_sync_download", { player_name: "test", ...request });
 		await waitFor(() => loaded.rcon.calls.length >= chunks);
-		await lib.wait(20);
+		await settle();
 		return loaded.rcon.commands();
 	}
 	function downloadCommand(playerData: object, enabled: string[] = allComponents) {

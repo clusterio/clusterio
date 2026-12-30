@@ -77,7 +77,7 @@ t.test("statistics_exporter instance", async t1 => {
 
 			await instancePlugin.gatherMetrics(instance, "statistics_exporter");
 
-			t3.same(rcon.commands(), [exportCommand]);
+			t3.same(rcon.calls, [[exportCommand, false, "statistics_exporter"]]);
 			t3.equal(instancePlugin._instanceGameTicksTotal.labels(id).get(), 100);
 			t3.equal(instancePlugin._instancePlayerCount.labels(id).get(), 3);
 			// Kill counts are not item or fluid flows, so the output direction is not filled in
@@ -198,12 +198,6 @@ t.test("statistics_exporter instance", async t1 => {
 				instancePlugin.gatherMetrics(instance, "statistics_exporter"),
 				{ message: /^Error parsing statistics JSON: [^]+, content "An error occured\n"$/ },
 			);
-		});
-
-		t2.test("sends the command with the plugin name", async t3 => {
-			const { instance, rcon } = await setup(t3, json(exportResult()));
-			await instancePlugin.gatherMetrics(instance, "statistics_exporter");
-			t3.same(rcon.calls, [[exportCommand, false, "statistics_exporter"]]);
 		});
 	});
 

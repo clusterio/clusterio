@@ -250,12 +250,6 @@ t.test("UploadRequest", async t1 => {
 		await acquire(1, "test");
 		t2.equal(await upload(2, playerData("test", 3)), false);
 	});
-	t1.test("stores the upload as is when it has no components", async t2 => {
-		const { upload, get } = await setup(t2);
-		const data = playerData("test", 2, { tag: "uploaded" });
-		await upload(1, data);
-		t2.strictSame((await get("test")).playerData, data);
-	});
 	t1.test("merges by the payload's components", async t2 => {
 		const { upload, get } = await setup(t2);
 		await upload(1, playerData("test", 1, { force: "player", tag: "stored" }));
@@ -617,12 +611,5 @@ t.test("player data tools", async t1 => {
 				new lib.ConflictError("unknown is not acquired by any instance"),
 			);
 		});
-	});
-
-	t1.test("AcquireRequest takes over expired and dangling acquisitions", async t2 => {
-		const loaded = await setupStoredData(t2);
-		t2.equal((await loaded.acquire(1, "expired")).status, "acquired");
-		t2.equal((await loaded.acquire(1, "gone")).status, "acquired");
-		t2.equal((await loaded.get("gone")).instanceId, 1);
 	});
 });

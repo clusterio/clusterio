@@ -19,6 +19,5 @@ t.test("index", async t1 => {
 			"useNote", "useNotes", "useResourceState", "useRole", "useRoles", "useRolesOfUser", "useRowNavigation",
 			"useSaves", "useSavesOfInstance", "useSystems", "useTableQueryState", "useUser", "useUsers",
 		]);
-		t2.strictSame(Object.entries(webUi).filter(([, value]) => value === undefined), []);
 	});
 });

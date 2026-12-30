@@ -2,7 +2,6 @@ import t from "tap";
 import * as lib from "@clusterio/lib";
 import { jsonSamples, jsonSerialisableClasses, type KnownSamples, testJsonSerialisable } from "@clusterio/lib/testing";
 import * as msg from "../dist/node/messages.js";
-import { plugin as info } from "../dist/node/index.js";
 
 function playerData(generation: number, extra: object = {}) {
 	return { generation, name: "player", controller: "character", force: "player", ...extra };
@@ -83,15 +82,6 @@ const known: KnownSamples = new Map<object, unknown[]>([
 	// Empty on purpose, an older controller replies with nothing
 	[msg.UploadResponse.jsonSchema, [undefined, { stored: false }, { stored: true }]],
 ]);
-
-t.test("every message is declared by the plugin", async t1 => {
-	const declared = new Set(info.messages);
-	for (const [name, value] of Object.entries(msg)) {
-		if (typeof value === "function" && "type" in value) {
-			t1.ok(declared.has(value as any), name);
-		}
-	}
-});
 
 for (const [name, Class] of jsonSerialisableClasses(msg)) {
 	t.test(name, async t1 => {

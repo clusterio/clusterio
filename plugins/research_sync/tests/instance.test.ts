@@ -167,13 +167,6 @@ t.test("instance entrypoint", async t1 => {
 			await connection("resume");
 			t3.equal(sendTo.of(ContributionEvent).length, 2, "sent once");
 		});
-		t2.test("logs errors sending", async t3 => {
-			const { sendTo, ipc, log } = await setup(t3);
-			sendTo.error = new Error("send failed");
-			ipc("research_sync:contribution", { name: "a", level: 1, contribution: 0.25 });
-			await settle();
-			t3.match(log.messages("error"), [/^Unexpected error:\nError: send failed/]);
-		});
 	});
 
 	t1.test("finished IPC", async t2 => {
@@ -196,13 +189,6 @@ t.test("instance entrypoint", async t1 => {
 			await connection("resume");
 			t3.equal(sendTo.of(SyncTechnologiesRequest).length, 2, "flag cleared");
 		});
-		t2.test("logs errors sending", async t3 => {
-			const { sendTo, ipc, log } = await setup(t3);
-			sendTo.error = new Error("send failed");
-			ipc("research_sync:finished", { name: "a", level: 2 });
-			await settle();
-			t3.match(log.messages("error"), [/^Unexpected error:\nError: send failed/]);
-		});
 	});
 
 	t1.test("queue IPC", async t2 => {
@@ -214,12 +200,6 @@ t.test("instance entrypoint", async t1 => {
 				new QueueUpdateEvent(["a", "b"], "Bob"),
 				new QueueUpdateEvent([], null),
 			]);
-		});
-		t2.test("logs errors sending", async t3 => {
-			const { sendTo, ipc, log } = await setup(t3);
-			sendTo.error = new Error("send failed");
-			ipc("research_sync:queue", { queue: [] });
-			t3.match(log.messages("error"), [/^Unexpected error:\nError: send failed/]);
 		});
 	});
 
@@ -250,13 +230,23 @@ t.test("instance entrypoint", async t1 => {
 			await settle();
 			t3.strictSame(rcon.commands(), [`/sc research_sync.apply_queue("${escaped({ queue: ["b"] })}")`]);
 		});
-		t2.test("logs errors", async t3 => {
-			const { ipc, sendTo, log } = await setup(t3);
-			sendTo.reply(QueueSyncRequest, () => Promise.reject(new Error("request failed")));
-			ipc("research_sync:follow", { queue: [] });
-			await settle();
-			t3.match(log.messages("error"), [/^Unexpected error:\nError: request failed/]);
-		});
+	});
+
+	t1.test("IPC events log errors sending", async t2 => {
+		for (const [name, payload] of [
+			["contribution", { name: "a", level: 1, contribution: 0.25 }],
+			["finished", { name: "a", level: 2 }],
+			["queue", { queue: [] }],
+			["follow", { queue: [] }],
+		] as const) {
+			t2.test(name, async t3 => {
+				const { sendTo, ipc, log } = await setup(t3);
+				sendTo.error = new Error("send failed");
+				ipc(`research_sync:${name}`, payload);
+				await settle();
+				t3.match(log.messages("error"), [/^Unexpected error:\nError: send failed/]);
+			});
+		}
 	});
 
 	t1.test("controller events", async t2 => {
