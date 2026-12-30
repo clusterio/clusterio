@@ -13,9 +13,9 @@ t.test("index", async t1 => {
 			"SavesList", "SectionHeader", "WebHooks", "bootstrap", "calculateFirstSeen", "calculateLastSeen",
 			"exportLocaleStore", "exportPrototypeMetadataStore", "formatFirstSeen", "formatLastSeen",
 			"getUserStats", "isUserOnline", "notify", "notifyErrorHandler", "resolveLocalisedString", "saveJson",
-			"sortFirstSeen", "sortLastSeen", "useAccount", "useColumnSearch", "useDefaultModPack",
+			"sortFirstSeen", "sortLastSeen", "useAccount", "useColumnSearch", "useConfig", "useDefaultModPack",
 			"useExportLocale", "useExportPrototypeMetadata", "useHost", "useHostPairings", "useHosts",
-			"useInstance", "useInstanceConfig", "useInstances", "useMod", "useModPack", "useModPacks", "useMods",
+			"useInstance", "useInstances", "useMod", "useModPack", "useModPacks", "useMods",
 			"useNote", "useNotes", "useResourceState", "useRole", "useRoles", "useRolesOfUser", "useRowNavigation",
 			"useSaves", "useSavesOfInstance", "useSystems", "useTableQueryState", "useUser", "useUsers",
 		]);

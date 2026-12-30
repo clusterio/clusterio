@@ -130,7 +130,7 @@ export default function ControllerPage() {
 	const system = systems.get("controller");
 	const [maxLevel, setMaxLevel] = useState<keyof typeof lib.levels>("info");
 	const canShowNpm = hasNpmButtonPermission(true);
-	const config = useConfig("controller");
+	const [config] = useConfig("controller");
 
 	return <PageLayout nav={[{ name: "Controller" }]}>
 		<PageHeader

@@ -12,7 +12,8 @@ import PageLayout from "./PageLayout";
 import SectionHeader from "./SectionHeader";
 import PluginExtra from "./PluginExtra";
 import { useHosts } from "../model/host";
-import { useInstanceConfig, useInstances } from "../model/instance";
+import { useConfig } from "../model/config";
+import { useInstances } from "../model/instance";
 import { useSaves } from "../model/saves";
 import InstanceList from "./InstanceList";
 import Link from "./Link";
@@ -136,8 +137,8 @@ export function CreateInstanceModal(props: {
 	const activeSave = source ? [...saves.values()].find(
 		save => save.instanceId === source.id && (sourceRunning ? save.loaded : save.loadByDefault)
 	) : undefined;
-	const sourceConfig = useInstanceConfig(source?.id);
-	const sourceSettings = sourceConfig?.["factorio.settings"] as Record<string, unknown> | undefined;
+	const [sourceConfig] = useConfig(source && { instanceId: source.id });
+	const sourceSettings = sourceConfig?.get("factorio.settings");
 	const sourceServerName = typeof sourceSettings?.name === "string" ? sourceSettings.name : undefined;
 	const copySettings = sourceSettings !== undefined && !asTemplate;
 

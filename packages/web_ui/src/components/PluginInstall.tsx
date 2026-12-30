@@ -42,7 +42,7 @@ function useRemoteAccess(): RemoteAccess {
 	const control = useContext(ControlContext);
 	const account = useAccount();
 	const [hosts] = useHosts();
-	const controllerConfig = useConfig("controller");
+	const [controllerConfig] = useConfig("controller");
 	const controllerAccess = controllerConfig ? {
 		install: controllerConfig.get("controller.allow_plugin_install"),
 		update: controllerConfig.get("controller.allow_plugin_updates"),

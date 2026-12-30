@@ -5,7 +5,7 @@ import {
 	type SetupPageOptions, chooseOption, fireEvent, inputByLabel, setupControl, setupPage, settlePage,
 	waitForNotifications,
 } from "@clusterio/web_ui/testing";
-import { createElement } from "react";
+import { createElement, useEffect, useState } from "react";
 import BaseConfigTree from "../../dist/browser/src/components/BaseConfigTree.js";
 
 class TestConfig extends lib.Config<any> {
@@ -70,7 +70,8 @@ async function setupTree(t1: Test, values: lib.ConfigSchema = {}, props: object 
 	const tree = {
 		applied,
 		stored,
-		retrieve: async () => stored.toRemote("control"),
+		/** Returns undefined if loading fails */
+		retrieve: async (): Promise<lib.ConfigSchema | undefined> => stored.toRemote("control"),
 		apply: async (fields: Fields) => {
 			for (const [name, value] of Object.entries(fields)) {
 				if (typeof value === "object") {
@@ -83,9 +84,19 @@ async function setupTree(t1: Test, values: lib.ConfigSchema = {}, props: object 
 			}
 		},
 	};
-	const page = await setupPage(t1, BaseConfigTree, {
-		ConfigClass: TestConfig as any,
-		retrieveConfig: () => tree.retrieve(),
+	/** Loads the config like the trees of each target do with useConfig */
+	function TestTree(treeProps: object) {
+		const [config, setConfig] = useState<TestConfig>();
+		const reloadConfig = async () => {
+			const loaded = await tree.retrieve();
+			if (loaded) {
+				setConfig(TestConfig.fromJSON(loaded, "control"));
+			}
+		};
+		useEffect(() => { reloadConfig(); }, []);
+		return createElement(BaseConfigTree, { config, reloadConfig, ...treeProps } as any);
+	}
+	const page = await setupPage(t1, TestTree, {
 		setConfig: async (fields: Fields) => {
 			applied.push(fields);
 			await tree.apply(fields);
@@ -141,14 +152,9 @@ t.test("components/BaseConfigTree", async t1 => {
 		t2.notOk(page.queryByRole("button", { name: "Apply" }));
 	});
 	t1.test("shows a spinner until the config is loaded", async t2 => {
-		const { page } = await setupTree(t2, {}, { retrieveConfig: () => new Promise(() => {}) });
+		const { page } = await setupTree(t2, {}, { config: undefined });
 		t2.ok(page.container.querySelector("[aria-busy=true]"));
 		t2.equal(page.container.textContent, "Config");
-	});
-	t1.test("shows errors from loading the config", async t2 => {
-		captureConsole(t2);
-		await setupTree(t2, {}, { retrieveConfig: async () => { throw new Error("Host is offline"); } });
-		t2.strictSame(await waitForNotifications(), ["Error loading config\nHost is offline"]);
 	});
 	t1.test("leaves out hidden and inaccessible fields", async t2 => {
 		const { page } = await setupTree(t2);
@@ -172,7 +178,7 @@ t.test("components/BaseConfigTree", async t1 => {
 			static fieldDefinitions = { "test.odd": { type: "matrix" as "string", optional: true } };
 		}
 		captureConsole(t2); // antd warns about the text in place of an input
-		const { page } = await setupTree(t2, {}, { ConfigClass: OddConfig, retrieveConfig: async () => ({}) });
+		const { page } = await setupTree(t2, {}, { config: OddConfig.fromJSON({}, "control") });
 		t2.ok(page.getByText("Unknown type matrix"));
 	});
 	t1.test("masks credentials", async t2 => {
@@ -251,13 +257,11 @@ t.test("components/BaseConfigTree", async t1 => {
 			t3.strictSame(stored.get("map.sizes"), { max: 30 });
 			t3.notOk(page.queryByLabelText("\"min\""));
 		});
-		t2.test("shows errors from loading the applied config", async t3 => {
-			captureConsole(t3);
+		t2.test("can be done again if the applied config fails to load", async t3 => {
 			const tree = await setupTree(t3);
 			await tree.change("Name", "Fulgora");
-			tree.retrieve = async () => { throw new Error("Host is offline"); };
+			tree.retrieve = async () => undefined;
 			await tree.click("Apply");
-			t3.strictSame(await waitForNotifications(), ["Error loading config\nHost is offline"]);
 			await tree.change("Name", "Gleba");
 			t3.equal(tree.button("Apply").disabled, false, "no longer busy");
 			await tree.click("Apply");
@@ -282,9 +286,11 @@ t.test("components/BaseConfigTree", async t1 => {
 			const tree = await setupTree(t3);
 			tree.apply = async () => { throw new Error("Request rejected"); };
 			await tree.change("Name", "Fulgora");
+			tree.stored.set("test.limit", 20, "control");
 			await tree.click("Apply");
 			t3.strictSame(await waitForNotifications(), ["Request rejected"]);
 			t3.equal(tree.input("Name").value, "Fulgora");
+			t3.equal(tree.input("Limit").value, "20", "other fields show the reloaded config");
 			t3.equal(tree.button("Apply").disabled, false);
 		});
 	});

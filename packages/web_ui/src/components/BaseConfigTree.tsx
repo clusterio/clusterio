@@ -13,9 +13,9 @@ import ControlContext from "./ControlContext";
 import SectionHeader from "./SectionHeader";
 import { InputComponent, InputComponentProps } from "../plugin";
 import type { Control } from "../util/websocket";
-import notify, { notifyErrorHandler } from "../util/notify";
+import notify from "../util/notify";
 
-function getInitialValues(config: lib.Config<any>, props: BaseConfigTreeProps) {
+function getInitialValues(config: lib.Config<any>) {
 	let initialValues: any = {};
 	for (let [name, def] of Object.entries(config.constructor.fieldDefinitions)) {
 		if (!config.canAccess(name, lib.ConfigAccess.read)) {
@@ -117,16 +117,18 @@ type LinkState = {
 };
 
 type BaseConfigTreeProps = {
-	ConfigClass: typeof lib.ControllerConfig | typeof lib.HostConfig | typeof lib.InstanceConfig;
+	/** Undefined while loading, see useConfig */
+	config?: lib.Config<any>;
+	/** Called after applying, config should then change to the applied one */
+	reloadConfig: () => Promise<void>;
 	inheritance?: ConfigInheritance;
-	retrieveConfig: () => Promise<lib.ConfigSchema>;
 	setConfig: (fields: Record<string, string | Record<string, string>>) => Promise<void>;
-	id?: number;
 	onApply?: () => void;
 	available?: boolean;
 };
 export default function BaseConfigTree(props: BaseConfigTreeProps) {
-	let [config, setConfig] = useState<lib.Config<any>|null>(null);
+	// Copy of the config that also has the properties being added
+	let [config, setConfig] = useState(props.config);
 	let [form] = Form.useForm();
 	let [changedFields, setChangedFields] = useState<Set<string>>(new Set());
 	let [errorFields, setErrorFields] = useState(new Map<string, string>());
@@ -136,19 +138,16 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 	const available = props.available ?? true;
 	const control = useContext(ControlContext);
 
-	async function updateConfig() {
-		let serializedConfig = await props.retrieveConfig();
-		const newConfig = props.ConfigClass.fromJSON(serializedConfig, "control");
-		setConfig(newConfig);
-		return newConfig;
-	}
 	useEffect(() => {
-		if (available) {
-			updateConfig().then(updatedConfig => {
-				form.setFieldsValue(getInitialValues(updatedConfig, props));
-			}).catch(notifyErrorHandler("Error loading config"));
+		setConfig(props.config);
+		if (props.config) {
+			// Changes that are not applied are kept
+			form.setFieldsValue(Object.fromEntries(
+				Object.entries(getInitialValues(props.config))
+					.filter(([key]) => !changedFields.has(key) && !linking.has(key))
+			));
 		}
-	}, [props.id, available]);
+	}, [props.config]);
 
 	if (!available) {
 		return <>
@@ -159,7 +158,7 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 		</>;
 	}
 
-	if (config === null) {
+	if (!config) {
 		return <>
 			<SectionHeader title="Config" />
 			<Card size="small" className="config-container">
@@ -209,7 +208,6 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 		errorFields,
 		config,
 		setConfig,
-		props.ConfigClass,
 		onValuesChange,
 		{ inheritance: props.inheritance, unlinking, setUnlinking, linking, setLinking },
 	);
@@ -250,23 +248,12 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 							return;
 						}
 
-						let applied = false;
 						try {
 							await applyChanges(fields);
-							applied = true;
 						} catch (err: any) {
 							notify(err.message, "error");
 						}
-
-						try {
-							const newConfig = await updateConfig();
-							if (applied) {
-								// Linking can change other values
-								form.setFieldsValue(getInitialValues(newConfig, props));
-							}
-						} catch (err: any) {
-							notifyErrorHandler("Error loading config")(err);
-						}
+						await props.reloadConfig();
 						setApplying(false);
 
 						if (props.onApply) {
@@ -318,7 +305,6 @@ function computeTreeData(
 	errorFields: Map<string, string>,
 	config: lib.Config<any>,
 	setConfig: (newConfig: lib.Config<any>) => void,
-	ConfigClass: BaseConfigTreeProps["ConfigClass"],
 	onValuesChange: (changedValues: object) => void,
 	link: LinkState,
 ) {
@@ -415,6 +401,7 @@ function computeTreeData(
 	}
 
 	let treeData = [];
+	const ConfigClass = config.constructor as typeof lib.Config<any>;
 	const propsMap = new Map<string, [fieldName: string, prop: string]>();
 	const definitions: Record<string, lib.FieldDefinition | undefined> = ConfigClass.fieldDefinitions;
 
@@ -550,7 +537,7 @@ function computeTreeData(
 										return;
 									}
 									if (!value || !Object.prototype.hasOwnProperty.call(value, propName)) {
-										let newConfig = ConfigClass.fromJSON(config!.toJSON(), "control");
+										let newConfig = ConfigClass.fromJSON(config.toJSON(), "control");
 										(newConfig as lib.Config<any>).setProp(fieldName, propName, null);
 										setConfig(newConfig);
 									}

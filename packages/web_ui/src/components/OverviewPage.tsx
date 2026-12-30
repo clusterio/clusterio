@@ -43,7 +43,8 @@ export default function OverviewPage() {
 	const [users] = useUsers();
 	const [systems] = useSystems();
 	const [saves] = useSaves();
-	const grafanaUrl = useConfig("controller")?.get("controller.grafana_url");
+	const [config] = useConfig("controller");
+	const grafanaUrl = config?.get("controller.grafana_url");
 
 	const canHosts = account.hasPermission("core.host.subscribe");
 	const canSystems = account.hasPermission("core.system.subscribe");

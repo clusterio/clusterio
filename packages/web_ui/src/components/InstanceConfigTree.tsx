@@ -1,4 +1,4 @@
-import React, { useContext, useRef } from "react";
+import React, { useContext } from "react";
 import { Alert } from "antd";
 
 import * as lib from "@clusterio/lib";
@@ -6,6 +6,7 @@ import * as lib from "@clusterio/lib";
 import BaseConfigTree, { ConfigInheritance } from "./BaseConfigTree";
 import ControlContext from "./ControlContext";
 import Link from "./Link";
+import { useConfig } from "../model/config";
 import { useInstance } from "../model/instance";
 
 
@@ -29,16 +30,11 @@ function TemplateNotice(props: { templateId: number }) {
 
 export default function InstanceConfigTree(props: InstanceConfigTreeProps) {
 	let control = useContext(ControlContext);
-	const templateConfig = useRef<lib.ConfigSchema>({});
-
-	async function retrieveConfig() {
-		const config = await control.send(new lib.InstanceConfigGetRequest(props.id));
-		const templateId = config["instance.template_id"];
-		templateConfig.current = typeof templateId === "number"
-			? await control.send(new lib.InstanceConfigGetRequest(templateId))
-			: {};
-		return config;
-	}
+	const [instanceConfig, reloadConfig] = useConfig({ instanceId: props.id });
+	const templateId = instanceConfig?.get("instance.template_id") ?? undefined;
+	const [templateConfig, reloadTemplate] = useConfig(
+		templateId !== undefined ? { instanceId: templateId } : undefined
+	);
 
 	async function setConfig(fields: Record<string, string | Record<string, string>>) {
 		await control.send(new lib.InstanceConfigSetRequest(props.id, fields));
@@ -54,22 +50,18 @@ export default function InstanceConfigTree(props: InstanceConfigTreeProps) {
 			await control.send(new lib.InstanceConfigInheritFieldRequest(props.id, field, prop));
 		},
 		templateValue: (field, prop) => {
-			const value = templateConfig.current[field] as any;
+			const value = templateConfig?.get(field as keyof lib.InstanceConfigFields) as any;
 			return prop === undefined ? value : value?.[prop];
 		},
-		notice: (config) => {
-			const templateId = (config as lib.InstanceConfig).get("instance.template_id");
-			return templateId !== null ? <TemplateNotice templateId={templateId} /> : null;
-		},
+		notice: () => (templateId !== undefined ? <TemplateNotice templateId={templateId} /> : null),
 	};
 
 	// Remount when moving to another instance so changes are never applied to it
 	return <BaseConfigTree
 		key={props.id}
-		ConfigClass={lib.InstanceConfig}
-		retrieveConfig={retrieveConfig}
+		config={templateId === undefined || templateConfig ? instanceConfig : undefined}
+		reloadConfig={async () => { await Promise.all([reloadConfig(), reloadTemplate()]); }}
 		setConfig={setConfig}
 		inheritance={inheritance}
-		id={props.id}
 	/>;
 }

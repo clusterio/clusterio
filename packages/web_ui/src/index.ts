@@ -7,6 +7,7 @@ export { resolveLocalisedString } from "./util/locale";
 export { saveJson } from "./util/save_file";
 
 export * from "./model/account";
+export * from "./model/config";
 export * from "./model/export_locale";
 export * from "./model/export_prototype_metadata";
 export * from "./model/host";

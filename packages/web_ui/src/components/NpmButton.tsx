@@ -20,7 +20,7 @@ export function NpmButton(props: {
 	const [restart, setRestart] = useState(false);
 
 	const isController = props.target === "controller";
-	const config = useConfig(props.target);
+	const [config] = useConfig(props.target);
 	// Assume it's allowed if the config can't be read so the request can still be sent
 	const allowed = (config instanceof lib.ControllerConfig
 		? config.get("controller.allow_remote_updates")
