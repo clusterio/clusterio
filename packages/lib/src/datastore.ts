@@ -39,40 +39,51 @@ export class MemoryDatastoreProvider<
 	}
 }
 
-// Store all data within a json object file and validate the result against a schema
-export class JsonDatastoreProvider<
+type JsonProviderOptions<K, V, Raw, J, Serialized> = {
+	logger: Logger,
+	filePath: string,
+	fromJson?: (json: J) => V,
+	migrations?: (rawJson: Raw) => Serialized,
+	finalise?: (obj: V, map: Map<K, V>) => V | undefined,
+};
+
+// The file is loaded and saved the same way for each layout, subclasses define the layout
+abstract class JsonFileDatastoreProvider<
+	K extends DatastoreKey,
 	V extends DatastoreValue,
-	J, // Intermediate type returned from migrations
-> extends DatastoreProvider<string, V> {
+	Raw, // Content of the file
+	J, // Intermediate type of each value returned from migrations
+	Serialized,
+> extends DatastoreProvider<K, V> {
 	private logger: Logger;
 	private filePath: string;
 	private fromJson: (json: J) => V;
-	private migrations: (rawJson: Record<string, unknown>) => Record<string, J>;
-	private finalise: (obj: V, map: Map<string, V>) => V | undefined;
+	private migrations: (rawJson: Raw) => Serialized;
+	private finalise: (obj: V, map: Map<K, V>) => V | undefined;
 
-	constructor(options: {
-		logger: Logger,
-		filePath: string,
-		fromJson?: (json: J) => V,
-		migrations?: (rawJson: Record<string, unknown>) => Record<string, J>,
-		finalise?: (obj: V, map: Map<string, V>) => V | undefined,
-	}) {
+	constructor(options: JsonProviderOptions<K, V, Raw, J, Serialized>) {
 		super();
 		this.logger = options.logger;
 		this.filePath = options.filePath;
 		this.fromJson = options.fromJson ?? (v => v as any as V);
-		this.migrations = options.migrations ?? (v => v as Record<string, J>);
+		this.migrations = options.migrations ?? (v => v as any as Serialized);
 		this.finalise = options.finalise ?? (v => v);
 	}
 
+	// Content to write to the file
+	protected abstract toFile(data: Map<K, V>): unknown;
+
+	// Values in the file and a function returning the key to store each under
+	protected abstract fromFile(serialized: Serialized): Iterable<[raw: J, getKey: (value: V) => K]>;
+
 	// Save the data to the json file
-	async save(data: Map<string, V>) {
+	async save(data: Map<K, V>) {
 		this.logger.verbose(`Saving ${this.filePath}`);
-		await atomicOverwriteFile(this.filePath, JSON.stringify(Object.fromEntries(data), null, "\t"));
+		await atomicOverwriteFile(this.filePath, JSON.stringify(this.toFile(data), null, "\t"));
 	}
 
 	// Load the data from the json file
-	async load(): Promise<Map<string, V>> {
+	async load(): Promise<Map<K, V>> {
 		// Read the raw json from the file
 		let rawJson;
 		try {
@@ -85,15 +96,12 @@ export class JsonDatastoreProvider<
 			return new Map();
 		}
 
-		// Apply migrations
-		const serialized = this.migrations(rawJson);
-
 		// Convert to data class objects
 		let serializedCount = 0;
-		const result = new Map<string, V>();
-		for (const [key, raw] of Object.entries(serialized)) {
+		const result = new Map<K, V>();
+		for (const [raw, getKey] of this.fromFile(this.migrations(rawJson))) {
 			const final = this.finalise(this.fromJson(raw), result);
-			if (final !== undefined) { result.set(key, final); }
+			if (final !== undefined) { result.set(getKey(final), final); }
 			serializedCount += 1;
 		}
 
@@ -110,74 +118,36 @@ export class JsonDatastoreProvider<
 	}
 }
 
+// Store all data within a json object file, for values that do not contain their key
+export class JsonDatastoreProvider<
+	V extends DatastoreValue,
+	J, // Intermediate type returned from migrations
+> extends JsonFileDatastoreProvider<string, V, Record<string, unknown>, J, Record<string, J>> {
+	protected toFile(data: Map<string, V>) {
+		return Object.fromEntries(data);
+	}
+
+	protected* fromFile(serialized: Record<string, J>): Iterable<[J, () => string]> {
+		for (const [key, raw] of Object.entries(serialized)) {
+			yield [raw, () => key];
+		}
+	}
+}
+
 // Store all data within a json array file where each element has a unique id
 export class JsonIdDatastoreProvider<
 	V extends DatastoreValue & { id: DatastoreKey },
 	J, // Intermediate type returned from migrations
-> extends DatastoreProvider<V["id"], V> {
-	private logger: Logger;
-	private filePath: string;
-	private fromJson: (json: J) => V;
-	private migrations: (rawJson: Array<unknown>) => Array<J>;
-	private finalise: (obj: V, map: Map<V["id"], V>) => V | undefined;
-
-	constructor(options: {
-		logger: Logger,
-		filePath: string,
-		fromJson?: (json: J) => V,
-		migrations?: (rawJson: Array<unknown>) => Array<J>,
-		finalise?: (obj: V, map: Map<V["id"], V>) => V | undefined,
-	}) {
-		super();
-		this.logger = options.logger;
-		this.filePath = options.filePath;
-		this.fromJson = options.fromJson ?? (v => v as any as V);
-		this.migrations = options.migrations ?? (v => v as Array<J>);
-		this.finalise = options.finalise ?? (v => v);
+> extends JsonFileDatastoreProvider<V["id"], V, Array<unknown>, J, Array<J>> {
+	protected toFile(data: Map<V["id"], V>) {
+		return [...data.values()];
 	}
 
-	// Save the data to the json file
-	async save(data: Map<V["id"], V>) {
-		this.logger.verbose(`Saving ${this.filePath}`);
-		await atomicOverwriteFile(this.filePath, JSON.stringify([...data.values()], null, "\t"));
-	}
-
-	// Load the data from the json file
-	async load(): Promise<Map<V["id"], V>> {
-		// Read the raw json from the file
-		let rawJson;
-		try {
-			this.logger.verbose(`Loading ${this.filePath}`);
-			rawJson = JSON.parse(await fs.readFile(this.filePath, { encoding: "utf8" }));
-		} catch (err: any) {
-			if (err.code !== "ENOENT") {
-				throw err;
-			}
-			return new Map();
-		}
-
-		// Apply migrations
-		const serialized = this.migrations(rawJson);
-
-		// Convert to data class objects
-		let serializedCount = 0;
-		const result = new Map<V["id"], V>();
+	// The id is read from the value as finalise can change it
+	protected* fromFile(serialized: Array<J>): Iterable<[J, (value: V) => V["id"]]> {
 		for (const raw of serialized) {
-			const final = this.finalise(this.fromJson(raw), result);
-			if (final !== undefined) { result.set(final.id, final); }
-			serializedCount += 1;
+			yield [raw, value => value.id];
 		}
-
-		// Save a backup if the map does not contain all values (happens where there are duplicates)
-		if (result.size < serializedCount) {
-			const backupPath = `${this.filePath}.${Date.now()}.bak`;
-			this.logger.warn(
-				`Duplicates detected in ${this.filePath}, a backup was written to: ${backupPath}`
-			);
-			await atomicOverwriteFile(backupPath, JSON.stringify(rawJson, null, "\t"));
-		}
-
-		return result;
 	}
 }
 
@@ -290,8 +260,7 @@ export class KeyValueDatastore<
 
 	// Set the value in the datastore, be careful of race conditions if you await any functions before calling set
 	set(key: K, value: V) {
-		this.data.set(key, value);
-		this.touch([[key, value]]);
+		this.setMany([[key, value]]);
 	}
 
 	// Set many values at once from an array of key value pairs
@@ -304,11 +273,7 @@ export class KeyValueDatastore<
 
 	// Delete a value in the datastore
 	delete(key: K) {
-		const value = this.data.get(key);
-		if (value !== undefined) {
-			this.data.delete(key);
-			this.touch([[key, value, true]]);
-		}
+		this.deleteMany([key]);
 	}
 
 	// Delete many values at once from an array of keys
@@ -367,10 +332,7 @@ export class SubscribableDatastore<
 
 	// Set the value in the datastore, be careful of race conditions if you await any functions before calling set
 	set(value: V) {
-		this.incrementLastUpdatedMs();
-		this.data.set(value.id, value);
-		value.updatedAtMs = this.lastUpdatedAtMs;
-		this.touch([value]);
+		this.setMany([value]);
 	}
 
 	// Set many values at once from an array of key value pairs
@@ -385,11 +347,7 @@ export class SubscribableDatastore<
 
 	// Delete a value in the datastore
 	delete(value: V) {
-		this.incrementLastUpdatedMs();
-		this.data.delete(value.id);
-		value.updatedAtMs = this.lastUpdatedAtMs;
-		value.isDeleted = true;
-		this.touch([value]);
+		this.deleteMany([value]);
 	}
 
 	// Delete many values at once from an array of values

@@ -4,6 +4,7 @@
  */
 import crypto from "crypto";
 import fs from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
 
 
 /**
@@ -12,21 +13,10 @@ import fs from "node:fs/promises";
  * @param stream - Node stream of the content to hash.
  * @returns hash of the stream.
  */
-export function hashStream(stream: NodeJS.ReadableStream): Promise<string> {
-	return new Promise((resolve, reject) => {
-		let hasher = crypto.createHash("sha1");
-		hasher.setEncoding("hex");
-		hasher.on("finish", () => {
-			resolve(hasher.read());
-		});
-
-		stream.on("error", (error) => {
-			// the docs doesn't say anything about what's passed on error
-			reject(error);
-		});
-
-		stream.pipe(hasher);
-	});
+export async function hashStream(stream: NodeJS.ReadableStream) {
+	const hasher = crypto.createHash("sha1");
+	await pipeline(stream, hasher);
+	return hasher.digest("hex");
 }
 
 /**

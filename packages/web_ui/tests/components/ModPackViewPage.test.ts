@@ -1,7 +1,7 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import {
-	captureConsole, deferred, jsonResponse, mockClock, mockFetch, modInfo, modRecord,
+	captureConsole, jsonResponse, mockClock, mockFetch, modInfo, modRecord,
 } from "@clusterio/lib/testing";
 import {
 	type SetupPageOptions, act, chooseFiles, chooseOption, clickColumn, fireEvent, mockUploads, screen, setupControl,
@@ -489,7 +489,7 @@ t.test("components/ModPackViewPage", async t1 => {
 		});
 		t2.test("ignores responses to earlier searches", async t3 => {
 			const { getByPlaceholderText, queryByText, sendTo } = await setupAdd(t3);
-			const slow = deferred();
+			const slow = Promise.withResolvers<void>();
 			sendTo.reply(lib.ModSearchRequest, async ({ query }) => {
 				if (query === "slow") {
 					await slow.promise;
@@ -645,7 +645,7 @@ t.test("components/ModPackViewPage", async t1 => {
 			for (const fail of [false, true]) {
 				t3.test(fail ? "error" : "result", async t4 => {
 					const { dialog, sendTo } = await setupDownload(t4, []);
-					const response = deferred<InstanceType<typeof Response>>();
+					const response = Promise.withResolvers<InstanceType<typeof Response>>();
 					await click("Close", dialog.querySelector<HTMLElement>(".ant-modal-footer")!);
 					sendTo.reply(lib.ModDependencyResolveRequest, () => response.promise);
 					await click("Download Dependencies");

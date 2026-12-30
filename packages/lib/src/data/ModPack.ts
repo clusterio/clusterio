@@ -476,28 +476,12 @@ export default class ModPack {
 				description: `Factorio ${version} with no extra mods.`,
 				factorio_version: version,
 			} as any)),
-		...(["2.0"] as const)
+		...(["2.0", "2.1"] as const)
 			.map(version => this.fromJSON({
 				name: `Space Age ${version}`,
 				description: `Factorio ${version} with Space Age expansion.`,
 				factorio_version: version,
-				mods: [
-					{ name: "elevated-rails", enabled: true, version: normaliseFullVersion(version) },
-					{ name: "quality", enabled: true, version: normaliseFullVersion(version) },
-					{ name: "space-age", enabled: true, version: normaliseFullVersion(version) },
-				],
-			} as any)),
-		...(["2.1"] as const)
-			.map(version => this.fromJSON({
-				name: `Space Age ${version}`,
-				description: `Factorio ${version} with Space Age expansion.`,
-				factorio_version: version,
-				mods: [
-					{ name: "elevated-rails", enabled: true, version: normaliseFullVersion(version) },
-					{ name: "quality", enabled: true, version: normaliseFullVersion(version) },
-					{ name: "space-age", enabled: true, version: normaliseFullVersion(version) },
-					{ name: "recycler", enabled: true, version: normaliseFullVersion(version) },
-				],
+				mods: this.getBuiltinMods(version).map(mod => ({ ...mod, enabled: true })),
 			} as any)),
 	];
 

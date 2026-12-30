@@ -1,7 +1,7 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { setupInstancePlugin } from "@clusterio/host/testing";
-import { deferred, settle } from "@clusterio/lib/testing";
+import { settle } from "@clusterio/lib/testing";
 import instanceEntrypoint from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
 import {
@@ -104,7 +104,7 @@ t.test("instance entrypoint", async t1 => {
 			const { handle, start, rcon } = await setup(t3);
 			await start();
 			rcon.calls.length = 0;
-			const first = deferred<string>();
+			const first = Promise.withResolvers<string>();
 			let running = 0;
 			let maxRunning = 0;
 			rcon.respond = async () => {
@@ -242,7 +242,7 @@ t.test("instance entrypoint", async t1 => {
 			const { ipc, handle, sendTo, start, rcon } = await setup(t3);
 			await start();
 			rcon.calls.length = 0;
-			const reply = deferred<string[]>();
+			const reply = Promise.withResolvers<string[]>();
 			sendTo.reply(QueueSyncRequest, () => reply.promise);
 			ipc("research_sync:follow", { queue: ["a"] });
 			await handle(new QueueEvent(["b"], null, null));

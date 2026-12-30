@@ -1,7 +1,7 @@
 import stream from "node:stream";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { deferred, interceptCalls, mockClock, recordingLogger, settle } from "@clusterio/lib/testing";
+import { interceptCalls, mockClock, recordingLogger, settle } from "@clusterio/lib/testing";
 
 const nbsp = "\u{A0}";
 
@@ -228,7 +228,7 @@ t.test("AsyncSerialCallback", async t1 => {
 			for (let ticks = 0; ticks < 6; ticks++) {
 				let running = 0;
 				let maxRunning = 0;
-				const finish = deferred();
+				const finish = Promise.withResolvers<void>();
 				const serialiser = new lib.AsyncSerialCallback(async () => {
 					running += 1;
 					maxRunning = Math.max(maxRunning, running);

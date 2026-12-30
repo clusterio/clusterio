@@ -9,6 +9,8 @@ Pull requests have a changelog section that is parsed and formatted by `node scr
 Entries reference an issue, or `#this` for the pull request itself, which the script replaces with the pull request number.
 The prepare release script below adds its output to CHANGELOG.md, but changes to mods still have to be copied into the changelogs in the mod directories by hand.
 
+The statistics compare the last release tag with the checked out commit, run `git fetch upstream --tags` first if the tag is missing.
+
 If the script fails due to GitHub's 60/hour public access rate limit, you can set the `GH_TOKEN` environment variable to a fine-grained personal access token which has a much higher rate limits.
 
 ## Packages

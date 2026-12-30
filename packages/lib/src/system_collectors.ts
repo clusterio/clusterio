@@ -33,19 +33,23 @@ systemInfo.labels({
 	"node": process.version,
 }).set(1);
 
+function totalCpuMs(times: os.CpuInfo["times"]) {
+	return times.user + times.idle + times.irq + times.nice + times.sys;
+}
+
+function setPerCore(collector: Gauge, getMs: (times: os.CpuInfo["times"]) => number) {
+	for (const [core, { times }] of os.cpus().entries()) {
+		collector.labels(String(core)).set(getMs(times) / 1000);
+	}
+}
+
 export const systemCpuSecondsTotal = new Gauge(
 	"system_cpu_seconds_total",
 	"Total system CPU time spent in seconds.",
 	{
 		labels: ["core"],
 		callback: function(collector) {
-			const cpus = os.cpus();
-			for (let i = 0; i < cpus.length; i++) {
-				const times = cpus[i].times;
-				collector.labels(String(i)).set(
-					(times.user + times.idle + times.irq + times.nice + times.sys) / 1000
-				);
-			}
+			setPerCore(collector, totalCpuMs);
 		},
 	},
 );
@@ -56,13 +60,7 @@ export const systemCpuIdleSecondsTotal = new Gauge(
 	{
 		labels: ["core"],
 		callback: function(collector) {
-			const cpus = os.cpus();
-			for (let i = 0; i < cpus.length; i++) {
-				const times = cpus[i].times;
-				collector.labels(String(i)).set(
-					times.idle / 1000
-				);
-			}
+			setPerCore(collector, times => times.idle);
 		},
 	},
 );
@@ -109,18 +107,7 @@ export const systemDiskAvailableBytes = new Gauge(
 	},
 );
 
-function minZip<T>(a: T[], b: T[]): [T, T][] {
-	const length = Math.min(a.length, b.length);
-	const result = [];
-	result.length = length;
-	for (let i = 0; i < length; i++) {
-		result[i] = [a[i], b[i]] as [T, T];
-	}
-	return result;
-}
-
-let previousTotalCpuMs: number[] = [];
-let previousIdleCpuMs: number[] = [];
+let previousCpuMs: { total: number, idle: number }[] = [];
 export async function gatherSystemInfo(
 	id: SystemInfo["id"],
 	canRestart: boolean,
@@ -128,16 +115,14 @@ export async function gatherSystemInfo(
 	startedAtMs: number,
 	plugins?: PluginDetails[],
 ) {
-	const cpus = os.cpus();
-	const currentTotalCpuMs = cpus.map(({ times }) => times.user + times.idle + times.irq + times.nice + times.sys);
-	const currentIdleCpuMs = cpus.map(({ times }) => times.idle);
-	const deltaTotalCpuMs = minZip(previousTotalCpuMs, currentTotalCpuMs).map(([prev, curr]) => curr - prev);
-	const deltaIdleCpuMs = minZip(previousIdleCpuMs, currentIdleCpuMs).map(([prev, curr]) => curr - prev);
-	const cpuUsage = minZip(deltaTotalCpuMs, deltaIdleCpuMs).map(
-		([total, idle]) => (total <= 0 ? 0 : (total - idle) / total)
-	);
-	previousTotalCpuMs = currentTotalCpuMs;
-	previousIdleCpuMs = currentIdleCpuMs;
+	const cpuMs = os.cpus().map(({ times }) => ({ total: totalCpuMs(times), idle: times.idle }));
+	// Cores can come and go between calls.
+	const cpuUsage = cpuMs.slice(0, previousCpuMs.length).map(({ total, idle }, core) => {
+		const deltaTotal = total - previousCpuMs[core].total;
+		const deltaIdle = idle - previousCpuMs[core].idle;
+		return deltaTotal <= 0 ? 0 : (deltaTotal - deltaIdle) / deltaTotal;
+	});
+	previousCpuMs = cpuMs;
 	const stats = await fs.statfs(".");
 	let diskCapacity = stats.blocks * stats.bsize;
 	let diskAvailable = stats.bavail * stats.bsize;

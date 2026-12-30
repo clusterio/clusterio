@@ -444,10 +444,9 @@ export class LogIndex {
 			return true;
 		}
 
-		const hasOwnProperty = Object.prototype.hasOwnProperty;
-		if (maxLevel && hasOwnProperty.call(levels, maxLevel)) {
+		if (maxLevel && Object.hasOwn(levels, maxLevel)) {
 			let fileLevels = [...entry.levels].map(
-				fileLevel => (hasOwnProperty.call(levels, fileLevel) ? levels[fileLevel] : levels.verbose)
+				fileLevel => (Object.hasOwn(levels, fileLevel) ? levels[fileLevel] : levels.verbose)
 			);
 			if (fileLevels.every(level => level > levels[maxLevel])) {
 				return false;

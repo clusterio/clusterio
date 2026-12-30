@@ -15,7 +15,7 @@ import {
 import type Controller from "../dist/node/src/Controller.js";
 import * as routes from "../dist/node/src/routes.js";
 import {
-	deferred, errorWithCode, inTestdir, interceptCalls, mockClock, waitFor, zipBuffer,
+	errorWithCode, interceptCalls, inTestdir, mockClock, waitFor, zipBuffer,
 } from "@clusterio/lib/testing";
 
 const modInfo = JSON.stringify({
@@ -545,7 +545,7 @@ t.test("GET /metrics", async t1 => {
 	t1.test("shares one gather between concurrent requests", async t2 => {
 		const { controller, url, adminToken } = await setup(t2);
 		let calls = 0;
-		const blocked = deferred();
+		const blocked = Promise.withResolvers<void>();
 		controller.hooks.metrics.attach("test", async () => {
 			calls += 1;
 			await blocked.promise;
@@ -1178,8 +1178,8 @@ t.test("guardRequest()", async t1 => {
 	});
 	t1.test("stops measuring a request body once it is received", async t2 => {
 		const { controller, url, clock, sockets } = await setupGuard(t2, 1);
-		const received = deferred();
-		const respond = deferred();
+		const received = Promise.withResolvers<void>();
+		const respond = Promise.withResolvers<void>();
 		controller.app.post("/slow", async (req: http.IncomingMessage, res: any) => {
 			for await (const _chunk of req) { /* discard */ }
 			received.resolve();

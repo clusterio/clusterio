@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { deferred, mockClock } from "@clusterio/lib/testing";
+import { mockClock } from "@clusterio/lib/testing";
 
 // Cache whose fetches return 1, 2, 3, ... and count calls
 function counting() {
@@ -56,7 +56,7 @@ t.test("ValueCache", async t1 => {
 		t2.test("shares a fetch in flight between callers", async t3 => {
 			mockClock(t3);
 			let calls = 0;
-			const fetched = deferred<number>();
+			const fetched = Promise.withResolvers<number>();
 			const cache = new lib.ValueCache(() => { calls += 1; return fetched.promise; });
 			const first = cache.get();
 			const second = cache.get(1000);

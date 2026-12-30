@@ -33,3 +33,16 @@ t.test("HostPairingDetails", async t1 => {
 		});
 	});
 });
+
+t.test("normalisePairingCode()", async t1 => {
+	t1.test("upper cases and inserts the dash", async t2 => {
+		t2.equal(lib.normalisePairingCode("abcdef"), "ABC-DEF");
+		t2.equal(lib.normalisePairingCode("abc-def"), "ABC-DEF");
+		t2.equal(lib.normalisePairingCode(" a b c . d e f "), "ABC-DEF");
+	});
+	t1.test("keeps codes of the wrong length", async t2 => {
+		t2.equal(lib.normalisePairingCode(""), "-");
+		t2.equal(lib.normalisePairingCode("ab"), "AB-");
+		t2.equal(lib.normalisePairingCode("abcdefgh"), "ABC-DEFGH");
+	});
+});

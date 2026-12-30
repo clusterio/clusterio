@@ -1,10 +1,10 @@
 import type { Test } from "tap";
-import type * as lib from "../index.js";
+import * as lib from "../index.js";
 
 /** Logger that discards everything logged to it */
 export function nullLogger(): lib.Logger {
 	const logger: Record<string, unknown> = { child: () => nullLogger(), log: () => {} };
-	for (const level of ["fatal", "error", "warn", "audit", "info", "http", "server", "verbose"]) {
+	for (const level of Object.keys(lib.levels)) {
 		logger[level] = () => {};
 	}
 	return logger as unknown as lib.Logger;
@@ -19,7 +19,7 @@ export function recordingLogger() {
 		child: () => logger,
 		log: (level: string, message: string) => { records.push([level, message]); },
 	};
-	for (const level of ["fatal", "error", "warn", "audit", "info", "http", "server", "verbose"]) {
+	for (const level of Object.keys(lib.levels)) {
 		logger[level] = (message: string) => { records.push([level, message]); };
 	}
 	return {

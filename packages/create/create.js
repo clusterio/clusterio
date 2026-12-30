@@ -9,7 +9,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import stream from "node:stream";
 import util from "node:util";
 import yargs from "yargs";
 
@@ -53,48 +52,6 @@ const factorioLocations = {
 	],
 };
 
-
-export class LineSplitter extends stream.Transform {
-	constructor(options) {
-		super(options);
-		this._partial = null;
-	}
-
-	_transform(chunk, encoding, callback) {
-		if (this._partial) {
-			chunk = Buffer.concat([this._partial, chunk]);
-			this._partial = null;
-		}
-
-		while (chunk.length) {
-			let end = chunk.indexOf("\n");
-			if (end === -1) {
-				this._partial = chunk;
-				break;
-			}
-
-			let next = end + 1;
-			// Eat carriage return as well if present
-			if (end >= 1 && chunk[end-1] === "\r".charCodeAt(0)) {
-				end -= 1;
-			}
-
-			let line = chunk.slice(0, end);
-			chunk = chunk.slice(next);
-			this.push(line);
-		}
-		callback();
-	}
-
-	_flush(callback) {
-		if (this._partial) {
-			this.push(this._partial);
-			this._partial = null;
-		}
-		callback();
-	}
-}
-
 export class InstallError extends Error { }
 
 export async function pathExists(filePath) {
@@ -137,12 +94,10 @@ async function execFile(cmd, args) {
 				}
 			}
 		);
-		let stdout = new LineSplitter({ readableObjectMode: true });
-		stdout.on("data", line => { logger.verbose(line.toString()); });
-		child.stdout.pipe(stdout);
-		let stderr = new LineSplitter({ readableObjectMode: true });
-		stderr.on("data", line => { logger.verbose(`err: ${line.toString()}`); });
-		child.stderr.pipe(stderr);
+		readline.createInterface({ input: child.stdout })
+			.on("line", line => { logger.verbose(line); });
+		readline.createInterface({ input: child.stderr })
+			.on("line", line => { logger.verbose(`err: ${line}`); });
 	});
 }
 
@@ -296,29 +251,22 @@ async function migrateRename(args) {
 	}
 
 	async function migrateLog(inputFile, outputFile) {
-		let lineStream = new LineSplitter({ readableObjectMode: true });
-		let file = await fs.open(inputFile);
-		file.createReadStream({ autoClose: false }).pipe(lineStream);
-		let lines = [];
-
-		try {
-			for await (let inputLine of lineStream) {
-				try {
-					lines.push(Buffer.from(JSON.stringify(renameLogLine(JSON.parse(inputLine)))));
-					lines.push(Buffer.from("\n"));
-				} catch (err) {
-					if (!(err instanceof SyntaxError)) {
-						throw err;
-					}
-					logger.warn(`Invalid log line: ${inputLine.toString()}`);
-					lines.push(inputLine);
-					lines.push(Buffer.from("\n"));
-				}
-			}
-		} finally {
-			await file.close();
+		let inputLines = (await fs.readFile(inputFile, "utf8")).split(/\r?\n/);
+		if (inputLines.at(-1) === "") {
+			inputLines.pop();
 		}
-		await atomicOverwriteFile(outputFile, Buffer.concat(lines));
+		let lines = inputLines.map(line => {
+			try {
+				return JSON.stringify(renameLogLine(JSON.parse(line)));
+			} catch (err) {
+				if (!(err instanceof SyntaxError)) {
+					throw err;
+				}
+				logger.warn(`Invalid log line: ${line}`);
+				return line;
+			}
+		});
+		await atomicOverwriteFile(outputFile, lines.map(line => `${line}\n`).join(""));
 	}
 
 	async function migrateLogsDir(inputLogs, outputLogs) {

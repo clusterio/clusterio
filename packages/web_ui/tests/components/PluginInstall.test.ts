@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred } from "@clusterio/lib/testing";
+import { captureConsole } from "@clusterio/lib/testing";
 import {
 	type SetupPluginClusterOptions, act, setupControl, setupHook, setupPage, setupPluginCluster, settlePage,
 	waitForNotifications,
@@ -55,7 +55,7 @@ t.test("components/PluginInstall", async t1 => {
 			});
 			t3.test("ignores responses arriving after permission was lost", async t4 => {
 				const control = setupPluginCluster(t4, { hosts: { alpha: {} } });
-				const response = deferred();
+				const response = Promise.withResolvers<void>();
 				const denied = { "controller.allow_plugin_install": false, "host.allow_plugin_install": false } as any;
 				control.sendTo
 					.reply(lib.ControllerConfigGetRequest, () => response.promise.then(() => denied))
@@ -78,7 +78,7 @@ t.test("components/PluginInstall", async t1 => {
 
 		t2.test("installs on one machine at a time", async t3 => {
 			const { done, result, sendTo } = await setupInstaller(t3);
-			const response = deferred();
+			const response = Promise.withResolvers<void>();
 			sendTo.reply(lib.PluginInstallRequest, () => response.promise);
 			const installs = () => sendTo.calls.filter(([, message]) => message instanceof lib.PluginInstallRequest);
 			await act(async () => { result.current.install("foo", [controller, alpha]); });
@@ -119,7 +119,7 @@ t.test("components/PluginInstall", async t1 => {
 		});
 		t2.test("refuses to install while machines restart", async t3 => {
 			const { result, sendTo } = await setupInstaller(t3);
-			const restarted = deferred();
+			const restarted = Promise.withResolvers<void>();
 			await act(async () => { result.current.restart(() => restarted.promise); });
 			t3.equal(result.current.restarting, true);
 			await act(() => result.current.install("foo", [alpha]));

@@ -4,6 +4,7 @@ import events from "events";
 import { WebSocket } from "#WebSocket";
 import * as libData from "../data/index.js";
 import * as libErrors from "../errors.js";
+import * as libHelpers from "../helpers.js";
 import type { Logger } from "../logging.js";
 import ExponentialBackoff from "../ExponentialBackoff.js";
 import { checkStateTransition, type StateTransitions } from "../state_machine.js";
@@ -407,17 +408,8 @@ export abstract class WebSocketBaseConnector<
 		this.setClosing();
 		this._sendInternal(new libData.MessageDisconnect("prepare"));
 
-		let timeout: ReturnType<typeof setTimeout> | undefined;
-		let waitTimeout = new Promise(resolve => { timeout = setTimeout(resolve, 10000); }); // Make Configurable?
-		try {
-			await Promise.race([
-				waitTimeout,
-				events.once(this, "close"),
-				events.once(this, "disconnectReady"),
-			]);
-		} finally {
-			clearTimeout(timeout);
-		}
+		const ready = Promise.race([events.once(this, "close"), events.once(this, "disconnectReady")]);
+		await libHelpers.timeout<unknown>(ready, 10000, undefined); // Make Configurable?
 
 		await this.close(code, reason);
 	}

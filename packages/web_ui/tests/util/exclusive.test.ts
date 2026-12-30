@@ -1,5 +1,4 @@
 import t from "tap";
-import { deferred } from "@clusterio/lib/testing";
 import { ExclusiveRunner } from "../../dist/browser/src/util/exclusive.js";
 
 t.test("util/exclusive", async t1 => {
@@ -7,7 +6,7 @@ t.test("util/exclusive", async t1 => {
 		t2.test("refuses a restart while an install is running", async t3 => {
 			const states: (string | undefined)[] = [];
 			const runner = new ExclusiveRunner<string>(state => states.push(state));
-			const task = deferred();
+			const task = Promise.withResolvers<void>();
 			const install = runner.run("installing", () => task.promise);
 			let restarted = false;
 			t3.equal(await runner.run("restarting", async () => { restarted = true; }), false);
@@ -18,7 +17,7 @@ t.test("util/exclusive", async t1 => {
 		});
 		t2.test("refuses an install while a restart is running", async t3 => {
 			const runner = new ExclusiveRunner(() => {});
-			const task = deferred();
+			const task = Promise.withResolvers<void>();
 			const restart = runner.run("restarting", () => task.promise);
 			t3.equal(await runner.run("installing", async () => {}), false);
 			task.resolve();

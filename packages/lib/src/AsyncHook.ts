@@ -93,13 +93,9 @@ export class AsyncHook<
 		}
 	}
 
-	/**
-	 * Invoke all handlers attached to this hook.
-	 *
-	 * Any return values are discarded.
-	 */
-	async invoke(...args: Args): Promise<void> {
-		await Promise.all(
+	/** Results are in the order of the handlers, undefined for those that failed. */
+	private _invokeAll(args: Args) {
+		return Promise.all(
 			[...this._handlers.entries()].map(
 				([name, handler]) => this._invokeHandler(name, handler, args)
 			)
@@ -109,14 +105,19 @@ export class AsyncHook<
 	/**
 	 * Invoke all handlers attached to this hook.
 	 *
+	 * Any return values are discarded.
+	 */
+	async invoke(...args: Args): Promise<void> {
+		await this._invokeAll(args);
+	}
+
+	/**
+	 * Invoke all handlers attached to this hook.
+	 *
 	 * Returns all successful results.
 	 */
 	async collect(...args: Args): Promise<Exclude<Awaited<Result>, void>[]> {
-		const results = await Promise.all(
-			[...this._handlers.entries()].map(
-				([name, handler]) => this._invokeHandler(name, handler, args)
-			)
-		);
+		const results = await this._invokeAll(args);
 
 		return results.filter(
 			(result): result is Exclude<Awaited<Result>, void> => result !== undefined
@@ -129,16 +130,13 @@ export class AsyncHook<
 	 * Returns all successful results and their source.
 	 */
 	async collectEntries(...args: Args): Promise<[string, Result][]> {
-		const results = await Promise.all(
-			[...this._handlers.entries()].map(async ([name, handler]) => {
-				const result = await this._invokeHandler(name, handler, args);
-				return result !== undefined ? [name, result] as [string, Result] : undefined;
-			})
-		);
+		// Handlers can be attached and detached while waiting for the results.
+		const names = [...this._handlers.keys()];
+		const results = await this._invokeAll(args);
 
-		return results.filter(
-			(entry): entry is [string, Result] => entry !== undefined
-		);
+		return results
+			.map((result, index) => [names[index], result] as [string, Result])
+			.filter(([, result]) => result !== undefined);
 	}
 }
 

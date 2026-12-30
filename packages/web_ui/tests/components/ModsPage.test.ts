@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred, modInfo } from "@clusterio/lib/testing";
+import { captureConsole, modInfo } from "@clusterio/lib/testing";
 import {
 	type SetupPageOptions, chooseFiles, chooseOption, clickColumn, fireEvent, mockUploads, screen, setupControl,
 	setupPage, settlePage, tableRows, waitForNotifications, within,
@@ -397,7 +397,7 @@ t.test("components/ModsPage", async t1 => {
 		});
 		t2.test("only shows mods of the version chosen last", async t3 => {
 			const { dialog, names, sendTo } = await setupSearch(t3);
-			const slow = deferred();
+			const slow = Promise.withResolvers<void>();
 			sendTo.reply(lib.ModPortalGetAllRequest, async ({ factorioVersion }) => {
 				if (factorioVersion === "0.18") {
 					await slow.promise;

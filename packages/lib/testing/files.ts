@@ -78,6 +78,11 @@ export function errorWithCode(message: string, code: string) {
 	return Object.assign(new Error(message), { code });
 }
 
+/** Error without a stack trace, for code that falls back to the message */
+export function noStack(message = "no stack") {
+	return Object.assign(new Error(message), { stack: undefined });
+}
+
 /**
  * Lock file contents as LockFile writes them: held by this process, by
  * another process that is running (tap, the parent) and by one that exited.

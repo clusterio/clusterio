@@ -158,6 +158,9 @@ export async function atomicOverwriteFile(
 // Reserved names by almost all filesystems
 const badNames = [".", ".."];
 
+const badChars = /[<>:"\/\\|?*\x00-\x1f]/;
+const badEnd = /[. ]$/;
+
 // Reserved namespaces in Windows
 const oneToNine = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const badWinNamespaces = [
@@ -175,9 +178,6 @@ const badWinNamespaces = [
 export function checkFilename(name: string) {
 	// All of these are bad in Windows only, except for /, . and ..
 	// See: https://docs.microsoft.com/en-us/windows/win32/fileio/naming-a-file
-	const badChars = /[<>:"\/\\|?*\x00-\x1f]/g;
-	const badEnd = /[. ]$/;
-
 	if (typeof name !== "string") {
 		throw new Error("must be a string");
 	}
@@ -214,15 +214,11 @@ export function checkFilename(name: string) {
  * @returns Filename suitable to use in the filesystem
  */
 export function cleanFilename(name: string) {
-	// copied from checkFilename due to RegExp with global flag containing state.
-	const badChars = /[<>:"\/\\|?*\x00-\x1f]/g;
-	const badEnd = /[. ]$/;
-
 	if (typeof name !== "string") {
 		throw new Error("name must be a string");
 	}
 
-	if (name === "" || badNames.includes(name.toUpperCase())) {
+	if (name === "" || badNames.includes(name)) {
 		name += "_";
 	}
 
@@ -230,7 +226,7 @@ export function cleanFilename(name: string) {
 		name = [`${name.split(".")[0]}_`, ...name.split(".").slice(1)].join(".");
 	}
 
-	name = name.replace(badChars, "_");
+	name = name.replace(new RegExp(badChars, "g"), "_");
 	name = name.replace(badEnd, "_");
 
 	return name;

@@ -482,12 +482,7 @@ export class Link {
 	 * method.
 	 */
 	async prepareDisconnect() {
-		let promises = [];
-		for (let pending of this._pendingRequests.values()) {
-			promises.push(pending.promise.then(() => {}, () => {}));
-		}
-
-		await Promise.all(promises);
+		await Promise.allSettled([...this._pendingRequests.values()].map(pending => pending.promise));
 	}
 
 	/**
@@ -672,23 +667,31 @@ export class Link {
 		}
 	}
 
-	static requestFromJSON<Req, Res>(Request: RequestClass<Req, Res>, name: string): (json: any) => Request<Req, Res> {
-		if (Request.fromJSON) {
-			if (!Request.jsonSchema) {
-				throw new Error(`Request ${name} has static fromJSON but is missing static jsonSchema`);
+	private static _messageFromJSON<T>(
+		Class: Partial<JSONDeserialisable<T>> & { new(...args: any): T },
+		kind: "Request" | "Event",
+		name: string,
+	): (json: any) => T {
+		if (Class.fromJSON) {
+			if (!Class.jsonSchema) {
+				throw new Error(`${kind} ${name} has static fromJSON but is missing static jsonSchema`);
 			}
-			let validate = libSchema.compile(Request.jsonSchema as any);
+			let validate = libSchema.compile(Class.jsonSchema as any);
 			return (json: any) => {
 				if (!validate(json)) {
-					throw new libErrors.InvalidMessage(`Request ${name} failed validation`, validate.errors);
+					throw new libErrors.InvalidMessage(`${kind} ${name} failed validation`, validate.errors);
 				}
-				return Request.fromJSON!(json);
+				return Class.fromJSON!(json);
 			};
 		}
-		if (Request.jsonSchema) {
-			throw new Error(`Request ${name} has static jsonSchema but is missing static fromJSON`);
+		if (Class.jsonSchema) {
+			throw new Error(`${kind} ${name} has static jsonSchema but is missing static fromJSON`);
 		}
-		return () => new Request();
+		return () => new Class();
+	}
+
+	static requestFromJSON<Req, Res>(Request: RequestClass<Req, Res>, name: string): (json: any) => Request<Req, Res> {
+		return this._messageFromJSON(Request, "Request", name);
 	}
 
 	static responseFromJSON<T>(Response: Partial<JSONDeserialisable<T>>, name: string) {
@@ -773,22 +776,7 @@ export class Link {
 	}
 
 	static eventFromJSON<T>(Event: EventClass<T>, name: string) {
-		if (Event.fromJSON) {
-			if (!Event.jsonSchema) {
-				throw new Error(`Event ${name} has static fromJSON but is missing static jsonSchema`);
-			}
-			let validate = libSchema.compile(Event.jsonSchema as any);
-			return (json: any) => {
-				if (!validate(json)) {
-					throw new libErrors.InvalidMessage(`Event ${name} failed validation`, validate.errors);
-				}
-				return Event.fromJSON!(json);
-			};
-		}
-		if (Event.jsonSchema) {
-			throw new Error(`Event ${name} has static jsonSchema but is missing static fromJSON`);
-		}
-		return (json: any) => new Event();
+		return this._messageFromJSON(Event, "Event", name);
 	}
 
 	static _eventsByName = new Map<string, EventEntry>();

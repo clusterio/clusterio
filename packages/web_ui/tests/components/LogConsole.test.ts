@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { deferred, mockClock } from "@clusterio/lib/testing";
+import { mockClock } from "@clusterio/lib/testing";
 import {
 	type SetupPageOptions, act, chooseOption, fireEvent, optionTexts, setupControl, setupPage, settlePage,
 } from "@clusterio/web_ui/testing";
@@ -71,8 +71,8 @@ t.test("components/LogConsole", async t1 => {
 	for (const outcome of ["response", "error"]) {
 		t1.test(`ignores a late ${outcome} for a previous filter`, async t2 => {
 			const control = setupControl(t2);
-			const info = deferred<any>();
-			const error = deferred<any>();
+			const info = Promise.withResolvers<any>();
+			const error = Promise.withResolvers<any>();
 			control.sendTo.reply(lib.LogQueryRequest, ({ maxLevel }) => (maxLevel === "info" ? info : error).promise);
 			const { container, rerender } = await setupPage(
 				t2, LogConsole, { all: true, maxLevel: "info" }, { control },

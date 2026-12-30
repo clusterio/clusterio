@@ -1,5 +1,6 @@
+import child_process from "node:child_process";
 import t from "tap";
-import { jsonResponse, mockFetch } from "@clusterio/lib/testing";
+import { interceptCalls, jsonResponse, mockFetch } from "@clusterio/lib/testing";
 
 import { generateReleaseNotes } from "../pr_to_changelog.mts";
 
@@ -25,14 +26,20 @@ t.test("scripts/pr_to_changelog", async t1 => {
 						return jsonResponse(releases);
 					}
 					if (url.includes("/compare/")) {
-						return new Headers(init?.headers).get("Accept") === "application/vnd.github.diff"
-							? new Response("", { headers: { "Content-Type": "application/vnd.github.diff" } })
-							: jsonResponse({ total_commits: 0 });
+						return jsonResponse({ total_commits: 1234 });
 					}
 					return jsonResponse([]);
 				});
-				await generateReleaseNotes();
+				const execFile = interceptCalls(t3, child_process, "execFile", (...args: any[]) => {
+					args.at(-1)(null, { stdout: " 1000 files changed, 1 insertion(+), 22 deletions(-)\n" });
+				});
+				const notes = await generateReleaseNotes();
 				t3.match(fetched.urls().find(url => url.includes("/compare/")), `/compare/${expected}...master`);
+				t3.strictSame(execFile.calls[0].slice(0, 2), ["git", ["diff", "--shortstat", expected, "HEAD"]]);
+				t3.match(
+					notes.github,
+					"Commits: 1,234  Pull Requests: 0  Files Changed: 1,000  Additions: +1  Deletions: -22",
+				);
 			});
 		}
 	});

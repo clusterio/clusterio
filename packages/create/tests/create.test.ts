@@ -7,7 +7,7 @@ import readline from "node:readline";
 import { PassThrough } from "node:stream";
 import util from "node:util";
 import {
-	captureConsole, collect, errorWithCode, exists, inTestdir, keepExitCode, mockFetch, readJson,
+	captureConsole, errorWithCode, exists, inTestdir, keepExitCode, mockFetch, readJson,
 } from "@clusterio/lib/testing";
 
 type Create = typeof import("../create.js");
@@ -132,31 +132,6 @@ const standaloneArgs = [
 	"--mode", "standalone", "--admin", "admin", "--http-port", "8123", "--public-address", "localhost",
 	"--factorio-dir", "/opt/factorio", "--remote-npm", "--plugins",
 ];
-
-t.test("LineSplitter", async t1 => {
-	async function split(chunks: string[]) {
-		const { LineSplitter }: Create = await t1.mockImport(createPath);
-		const splitter = new LineSplitter({ readableObjectMode: true });
-		for (const chunk of chunks) {
-			splitter.write(Buffer.from(chunk));
-		}
-		splitter.end();
-		return (await collect<Buffer>(splitter)).map(String);
-	}
-
-	t1.test("splits lines across chunks", async t2 => {
-		t2.same(await split(["a\nb", "c\n", "d\n"]), ["a", "bc", "d"]);
-	});
-	t1.test("strips carriage returns", async t2 => {
-		t2.same(await split(["a\r\nb\r\n"]), ["a", "b"]);
-	});
-	t1.test("keeps empty lines", async t2 => {
-		t2.same(await split(["a\n", "\n", "\r\nb\n"]), ["a", "", "", "b"]);
-	});
-	t1.test("pushes a last line without newline on end", async t2 => {
-		t2.same(await split(["a\nb"]), ["a", "b"]);
-	});
-});
 
 t.test("pathExists()", async t1 => {
 	const { pathExists }: Create = await t1.mockImport(createPath);

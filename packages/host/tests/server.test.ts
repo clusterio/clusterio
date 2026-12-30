@@ -1,6 +1,5 @@
 import t, { type Test } from "tap";
 import child_process from "node:child_process";
-import crypto from "node:crypto";
 import dgram from "node:dgram";
 import events from "node:events";
 import fs from "node:fs/promises";
@@ -13,8 +12,8 @@ import {
 	FactorioServer, type FactorioServerOptions, factorioServerStateTransitions as transitions,
 } from "../dist/node/src/server.js";
 import {
-	assertTransitionPath, errorWithCode, interceptCalls, listen, mockClock, nullLogger, recordingLogger, settle,
-	testTransitionMap, waitFor,
+	assertTransitionPath, errorWithCode, interceptCalls, listen, mockClock, noStack, nullLogger, recordingLogger,
+	settle, testTransitionMap, waitFor,
 } from "@clusterio/lib/testing";
 import { factorioInstall as install } from "@clusterio/host/testing";
 
@@ -116,8 +115,6 @@ async function captureLuaUdp(t1: Test) {
 	return { socket, received, port: socket.address().port };
 }
 
-const noStack = () => Object.assign(new Error("no stack"), { stack: undefined });
-
 t.test("factorioServerStateTransitions", async t1 => {
 	testTransitionMap(t1, transitions, { initial: "new", terminal: ["stopped"] });
 	t1.test("allows the paths the server takes", async t2 => {
@@ -139,22 +136,6 @@ t.test("_randomDynamicPort()", async t1 => {
 			const port = hostServer._randomDynamicPort();
 			t2.ok(Number.isInteger(port) && port >= 49152 && port <= 65535, `${port} in range`);
 		}
-	});
-});
-
-t.test("_generatePassword()", async t1 => {
-	t1.test("returns an alphanumeric password of the given length", async t2 => {
-		const password = await hostServer._generatePassword(10);
-		t2.match(password, /^[a-zA-Z0-9]{10}$/);
-	});
-	t1.test("draws more bytes until the password is long enough", async t2 => {
-		// Bytes of a, @ (invalid), 0x80 | Z (cropped to Z) then the second draw
-		const draws = [Buffer.from([0x61, 0x40, 0xda]), Buffer.from([0x30, 0x30, 0x30, 0x30, 0x30, 0x30])];
-		const sizes = t2.capture(crypto, "randomBytes", ((_size: number, callback: any) => {
-			callback(null, draws.shift());
-		}) as any);
-		t2.equal(await hostServer._generatePassword(3), "aZ0");
-		t2.same(sizes().map(c => c.args[0]), [9, 3]);
 	});
 });
 

@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred } from "@clusterio/lib/testing";
+import { captureConsole } from "@clusterio/lib/testing";
 import {
 	fireEvent, makeInstance, openMenu, settlePage, setupPage, waitForNotifications, within,
 } from "@clusterio/web_ui/testing";
@@ -24,7 +24,7 @@ t.test("components/InstanceControlButton", async t1 => {
 			const { getByRole, sendTo } = await setupButton(t2, status, undefined, {
 				onFinish: () => { finished += 1; },
 			});
-			const reply = deferred();
+			const reply = Promise.withResolvers<void>();
 			sendTo.reply(Request, () => reply.promise);
 			const button = getByRole("button", { name: label });
 			fireEvent.click(button);

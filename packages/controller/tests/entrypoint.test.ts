@@ -11,7 +11,7 @@ import * as lib from "@clusterio/lib";
 import * as ControllerModule from "../dist/node/src/Controller.js";
 import { addHost, addInstance } from "@clusterio/controller/testing";
 import {
-	errorWithCode, exists, interceptCalls, keepExitCode, plainCopy, readJson, recordingLogger,
+	errorWithCode, exists, gaugeValues, interceptCalls, keepExitCode, plainCopy, readJson, recordingLogger,
 } from "@clusterio/lib/testing";
 
 const controllerPath = "../dist/node/controller.js";
@@ -146,13 +146,6 @@ async function setup(t1: Test, options: {
 		},
 		logged: messages,
 	};
-}
-
-async function samples(gauge: lib.Gauge) {
-	for await (const result of gauge.collect()) {
-		return Object.fromEntries(result.samples.get("")!);
-	}
-	throw new Error("collector yielded nothing");
 }
 
 t.test("bootstrap()", async t1 => {
@@ -493,12 +486,12 @@ t.test("metrics", async t1 => {
 
 	t1.test("reports nothing before the controller runs", async t2 => {
 		const ctx = await setup(t2);
-		t2.strictSame(await samples(ctx.gauges.get(names.pending)!), { "": 0 });
-		t2.strictSame(await samples(ctx.gauges.get(names.hosts)!), {});
-		t2.strictSame(await samples(ctx.gauges.get(names.instances)!), {});
-		t2.strictSame(await samples(ctx.gauges.get(names.connections)!), { "": 0 });
-		t2.strictSame(await samples(ctx.gauges.get(names.activeHosts)!), { "": 0 });
-		t2.strictSame(await samples(ctx.gauges.get(names.clients)!), {});
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.pending)!), { "": 0 });
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.hosts)!), {});
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.instances)!), {});
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.connections)!), { "": 0 });
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.activeHosts)!), { "": 0 });
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.clients)!), {});
 	});
 	t1.test("reports the running controller", async t2 => {
 		const ctx = await setup(t2);
@@ -515,15 +508,15 @@ t.test("metrics", async t1 => {
 		for (let i = 0; i < 5; i++) {
 			controller.wsServer.activeConnectors.set(i, {} as any);
 		}
-		t2.strictSame(await samples(ctx.gauges.get(names.pending)!), { "": 9 });
-		t2.strictSame(await samples(ctx.gauges.get(names.hosts)!), { 'host_id="7",host_name="host seven"': 1 });
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.pending)!), { "": 9 });
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.hosts)!), { 'host_id="7",host_name="host seven"': 1 });
 		t2.strictSame(
-			await samples(ctx.gauges.get(names.instances)!),
+			await gaugeValues(ctx.gauges.get(names.instances)!),
 			{ 'instance_id="9",instance_name="nine",host_id="7"': 1 },
 		);
-		t2.strictSame(await samples(ctx.gauges.get(names.connections)!), { "": 5 });
-		t2.strictSame(await samples(ctx.gauges.get(names.activeHosts)!), { "": 2 });
-		t2.strictSame(await samples(ctx.gauges.get(names.clients)!), { 'type="host"': 2, 'type="control"': 1 });
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.connections)!), { "": 5 });
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.activeHosts)!), { "": 2 });
+		t2.strictSame(await gaugeValues(ctx.gauges.get(names.clients)!), { 'type="host"': 2, 'type="control"': 1 });
 	});
 });
 

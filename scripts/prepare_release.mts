@@ -50,19 +50,6 @@ export function releaseNotes(text: string, version: string) {
 		.replaceAll(/\[@([\w-]+)\]\(<https:\/\/github\.com\/\1>\)/g, "@$1");
 }
 
-async function packageFiles() {
-	const files: string[] = [];
-	for (const parent of ["packages", "plugins"]) {
-		for (const entry of await fs.readdir(path.join(root, parent), { withFileTypes: true })) {
-			const file = path.join(parent, entry.name, "package.json");
-			if (entry.isDirectory() && await fs.stat(path.join(root, file)).catch(() => null)) {
-				files.push(file);
-			}
-		}
-	}
-	return files;
-}
-
 async function main() {
 	const args = process.argv.slice(2);
 	const force = args.includes("--force");
@@ -93,7 +80,10 @@ async function main() {
 	const changelogPath = path.join(root, "CHANGELOG.md");
 	const changelog = addChangelogEntry(await fs.readFile(changelogPath, "utf8"), version, notes.changelog);
 
-	const files = await packageFiles();
+	const files: string[] = [];
+	for await (const file of fs.glob("{packages,plugins}/*/package.json", { cwd: root })) {
+		files.push(file);
+	}
 	for (const file of files) {
 		const filePath = path.join(root, file);
 		await fs.writeFile(filePath, setPackageVersion(await fs.readFile(filePath, "utf8"), version));

@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred, waitFor } from "@clusterio/lib/testing";
+import { captureConsole, waitFor } from "@clusterio/lib/testing";
 import {
 	type SetupControlOptions, fireEvent, mockDefaultModPack, screen, setupPage, settlePage, setupWebPlugin, tableRows,
 	waitForNotifications, within,
@@ -190,7 +190,7 @@ t.test("web", async t1 => {
 		});
 		t2.test("ignores a response for the player shown before", async t3 => {
 			const { sendTo } = await setupPlayers(t3);
-			const slow = deferred<GetPlayerDataResponse>();
+			const slow = Promise.withResolvers<GetPlayerDataResponse>();
 			sendTo.reply(GetPlayerDataRequest, ({ playerName }) => (
 				playerName === "bob" ? slow.promise : new GetPlayerDataResponse(makePlayerData({ generation: 20 }))
 			));
@@ -236,7 +236,7 @@ t.test("web", async t1 => {
 		});
 		t2.test("does not reload a player that is no longer shown", async t3 => {
 			const { drawer, sendTo } = await setupPlayer(t3);
-			const response = deferred();
+			const response = Promise.withResolvers<void>();
 			sendTo.reply(DeletePlayerDataRequest, () => response.promise);
 			await clickAndConfirm(drawer.getByTitle("Delete"), "Delete");
 			await openPlayer("bob");

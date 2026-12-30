@@ -5,7 +5,7 @@ import path from "node:path";
 import * as lib from "@clusterio/lib";
 import { findVersion, listFactorioVersions } from "../dist/node/src/factorio_install.js";
 import * as downloads from "../dist/node/src/factorio_download.js";
-import { deferred, errorWithCode, mockFetch, recordingLogger, waitFor } from "@clusterio/lib/testing";
+import { errorWithCode, mockFetch, recordingLogger, waitFor } from "@clusterio/lib/testing";
 import { factorioInstall as install } from "@clusterio/host/testing";
 
 const downloadPath = "../dist/node/src/factorio_download.js";
@@ -240,7 +240,7 @@ t.test("checkForUpdates()", async t1 => {
 	});
 	t1.test("downloads once when checked concurrently", async t2 => {
 		const { logger, info } = setup(t2);
-		const released = deferred();
+		const released = Promise.withResolvers<void>();
 		const fetches = mockFetch(t2, async () => {
 			await released.promise;
 			return new Response("", { status: 500, statusText: "Error" });
@@ -268,8 +268,8 @@ t.test("checkForUpdates()", async t1 => {
 	}
 	// Copy of the module with a tar that unpacks everything, then doesn't exit until released
 	async function importWithHeldTar(t2: Test) {
-		const unpacked = deferred();
-		const release = deferred();
+		const unpacked = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
 		const { checkForUpdates } = await importWithExecFile(t2, async (cmd, args, callback) => {
 			await unpackInstall(cmd, args, async () => {
 				unpacked.resolve();
@@ -386,7 +386,7 @@ t.test("checkForUpdates()", async t1 => {
 	t1.test("uses the existing install when it can't be downloaded again", async t2 => {
 		const { logger, messages } = recordingLogger();
 		setup(t2);
-		const released = deferred();
+		const released = Promise.withResolvers<void>();
 		const fetches = mockFetch(t2, async () => {
 			await released.promise;
 			return new Response("", { status: 404, statusText: "Not Found" });

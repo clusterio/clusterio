@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import { setupInstancePlugin } from "@clusterio/host/testing";
-import { deferred, settle } from "@clusterio/lib/testing";
+import { settle } from "@clusterio/lib/testing";
 import instanceEntrypoint, * as instancePlugin from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
 
@@ -250,7 +250,7 @@ t.test("statistics_exporter instance", async t1 => {
 		});
 
 		t2.test("returns after the command timeout, keeping the previous values", async t3 => {
-			const reply = deferred<string>();
+			const reply = Promise.withResolvers<string>();
 			const { instance, id } = await setup(t3, json(exportResult({ game_tick: 1 })), reply.promise);
 			instance.config.set("statistics_exporter.command_timeout", 0.01);
 

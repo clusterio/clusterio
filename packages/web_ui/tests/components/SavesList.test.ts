@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred } from "@clusterio/lib/testing";
+import { captureConsole } from "@clusterio/lib/testing";
 import {
 	act, chooseOption, fireEvent, makeInstance, makeSave, screen, settlePage, setupPage, tableRows,
 	waitFor, waitForNotifications, within,
@@ -203,7 +203,7 @@ t.test("components/SavesList", async t1 => {
 	t1.test("transfer", async t2 => {
 		t2.test("moves a save to another instance", async t3 => {
 			const { dialog, expand, queryByRole, sendTo } = await setupSaves(t3);
-			const reply = deferred<string>();
+			const reply = Promise.withResolvers<string>();
 			sendTo.reply(lib.InstanceTransferSaveRequest, () => reply.promise);
 			await press(expand("beta.zip"), "Transfer");
 			await chooseOption(dialog().getByLabelText("Target Instance"), "Vulcanus");

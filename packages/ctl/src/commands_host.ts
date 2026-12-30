@@ -53,11 +53,6 @@ function formatAge(ms: number) {
 	return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
 }
 
-/** Strip case and separators the same way the controller does when matching pairing codes */
-function plainCode(code: string) {
-	return code.toUpperCase().replace(/[^0-9A-Z]/g, "");
-}
-
 hostCommands.add(new lib.Command({
 	definition: ["pending", "List host installers waiting for approval"],
 	handler: async function(args: object, ctl: Ctl) {
@@ -89,7 +84,7 @@ hostCommands.add(new lib.Command({
 		let name = args.name?.trim();
 		if (name === undefined) {
 			let requests = await ctl.send(new lib.HostPairingListRequest());
-			name = requests.find(request => plainCode(request.code) === plainCode(args.code))?.name;
+			name = requests.find(request => request.code === lib.normalisePairingCode(args.code))?.name;
 		}
 		let hostId = await ctl.send(new lib.HostPairingApproveRequest(args.code, args.name));
 		ctl.output.result(

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred } from "@clusterio/lib/testing";
+import { captureConsole } from "@clusterio/lib/testing";
 import {
 	type SetupPluginClusterOptions, chooseOption, fireEvent, makePlugin, screen, setupPage, setupPluginCluster,
 	settlePage, tableRows, waitForNotifications,
@@ -79,7 +79,7 @@ t.test("components/PluginBrowser", async t1 => {
 		});
 		t2.test("ignores responses to earlier searches", async t3 => {
 			const { search, sendTo } = await setupBrowser(t3);
-			const slow = deferred();
+			const slow = Promise.withResolvers<void>();
 			sendTo.reply(lib.PluginSearchRequest, async ({ query }) => {
 				if (query === "slow") {
 					await slow.promise;

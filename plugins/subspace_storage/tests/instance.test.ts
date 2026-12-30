@@ -1,7 +1,7 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { setupInstancePlugin } from "@clusterio/host/testing";
-import { deferred, mockClock, settle } from "@clusterio/lib/testing";
+import { mockClock, settle } from "@clusterio/lib/testing";
 import instanceEntrypoint from "../dist/node/instance.js";
 import { plugin } from "../dist/node/index.js";
 import { GetStorageRequest, Item, PlaceEvent, RemoveRequest, UpdateStorageEvent } from "../dist/node/messages.js";
@@ -201,7 +201,7 @@ t.test("inventory updates", async t1 => {
 		const { clock, start, update, rcon, log } = await setup(t2);
 		const { inventory } = await start();
 		rcon.calls.length = 0;
-		const reply = deferred<string>();
+		const reply = Promise.withResolvers<string>();
 		rcon.queue(reply.promise);
 		await update([new Item("a", 3), new Item("b", 1)]);
 		clock.run(inventory);
@@ -248,7 +248,7 @@ t.test("autoPauseChanged hook", async t1 => {
 t.test("stop hook clears the intervals and waits for pending tasks", async t1 => {
 	const { clock, instance, start, ipc, rcon } = await setup(t1);
 	const { ping: pingInterval, inventory } = await start();
-	const reply = deferred<string>();
+	const reply = Promise.withResolvers<string>();
 	rcon.respond = () => reply.promise;
 	ipc("subspace_storage:orders", [["a", 5, "normal"]]);
 	clock.run(inventory);

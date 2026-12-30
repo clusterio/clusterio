@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred } from "@clusterio/lib/testing";
+import { captureConsole } from "@clusterio/lib/testing";
 import {
 	type SetupPageOptions, fireEvent, setupPage, settlePage, waitForNotifications,
 } from "@clusterio/web_ui/testing";
@@ -108,7 +108,7 @@ t.test("components/ResourceNotes", async t1 => {
 			await click("Edit");
 			t3.equal(editor().value, "old");
 			write("new");
-			const response = deferred();
+			const response = Promise.withResolvers<void>();
 			sendTo.reply(lib.NoteSetRequest, () => response.promise);
 			await click("Save");
 			t3.equal((getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled, true);

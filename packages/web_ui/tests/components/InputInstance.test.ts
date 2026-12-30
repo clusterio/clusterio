@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole, deferred } from "@clusterio/lib/testing";
+import { captureConsole } from "@clusterio/lib/testing";
 import { chooseOption, fireEvent, optionTexts, setupControl, setupPage, settlePage } from "@clusterio/web_ui/testing";
 import {
 	InputInstance, InputInstanceTemplate, InputInstanceWithAll,
@@ -49,7 +49,7 @@ for (const { Component, update, options, value } of inputs) {
 		});
 		t1.test("is disabled until the options are loaded", async t2 => {
 			const control = setupControl(t2);
-			const response = deferred<boolean>();
+			const response = Promise.withResolvers<boolean>();
 			control.sendTo.reply(lib.SubscriptionRequest, () => response.promise);
 			const { getByRole } = await setupPage(t2, Component, makeProps().props, { control });
 			t2.equal((getByRole("combobox") as HTMLInputElement).disabled, true);

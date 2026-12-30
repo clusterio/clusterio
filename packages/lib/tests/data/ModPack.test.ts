@@ -369,8 +369,8 @@ t.test("ModPack", async t1 => {
 				["Base Game 1.1", "1.1", ["base"]],
 				["Base Game 2.0", "2.0", ["base"]],
 				["Base Game 2.1", "2.1", ["base"]],
-				["Space Age 2.0", "2.0", ["elevated-rails", "quality", "space-age", "base"]],
-				["Space Age 2.1", "2.1", ["elevated-rails", "quality", "space-age", "recycler", "base"]],
+				["Space Age 2.0", "2.0", ["base", "elevated-rails", "quality", "space-age"]],
+				["Space Age 2.1", "2.1", ["base", "elevated-rails", "quality", "space-age", "recycler"]],
 			]);
 		});
 	});

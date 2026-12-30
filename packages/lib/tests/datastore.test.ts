@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
 import {
-	captureEvents, deferred, mockClock, nullLogger, readJson, recordingLogger, settle,
+	captureEvents, mockClock, nullLogger, readJson, recordingLogger, settle,
 } from "@clusterio/lib/testing";
 
 type Value = { id: number, name: string, updatedAtMs: number, isDeleted: boolean };
@@ -268,7 +268,7 @@ t.test("Datastore", async t1 => {
 		});
 		t2.test("writes overlapping saves in order with the latest data", async t3 => {
 			const provider = new RecordingProvider();
-			const blocked = deferred();
+			const blocked = Promise.withResolvers<void>();
 			const save = provider.save.bind(provider);
 			provider.save = async data => {
 				const snapshot = new Map(data);

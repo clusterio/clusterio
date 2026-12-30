@@ -14,8 +14,8 @@ import {
 	addHost, addHostConnection, addInstance, setupController, type SetupControllerOptions,
 } from "@clusterio/controller/testing";
 import {
-	assertTransitionPath, captureEvents, deferred, interceptCalls, jsonResponse, keepExitCode, listen, mockClock,
-	mockFetch, modInfo, nullLogger, readJson, recordingLogger, settle, testTransitionMap,
+	assertTransitionPath, captureEvents, findCollector, interceptCalls, jsonResponse, keepExitCode, listen,
+	mockClock, mockFetch, modInfo, noStack, nullLogger, readJson, recordingLogger, settle, testTransitionMap,
 } from "@clusterio/lib/testing";
 
 const controllerPackageJson = fileURLToPath(import.meta.resolve("@clusterio/controller/package.json"));
@@ -52,7 +52,7 @@ function withInstances(t1: Test) {
 /** Controller whose shutdown waits until finishStop is called */
 function setupRunningController(t1: Test) {
 	const controller = newController(t1);
-	const stop = deferred();
+	const stop = Promise.withResolvers<void>();
 	t1.intercept(controller, "_stopInternal", {
 		value: () => {
 			controller._setState("stopping");
@@ -88,13 +88,6 @@ function setupStartable(t1: Test, fields: Record<string, unknown> = {}, plugins:
 	t1.teardown(() => controller.stop());
 	const args = { logDirectory: path.join(made.dir, "logs"), _: ["run"] } as any;
 	return { ...made, logger: made.log.logger, args, listens };
-}
-
-/** Error without a stack trace */
-function noStack() {
-	const error = new Error("no stack");
-	error.stack = undefined;
-	return error;
 }
 
 /** Make Vite's HMR server listen on a free port instead of its fixed one */
@@ -549,15 +542,13 @@ t.test("Controller", async t1 => {
 			await fs.mkdir(path.join(dir, "logs", "host"), { recursive: true });
 			await fs.writeFile(path.join(dir, "logs", "host", "host-2026-01-01.log"), "12345");
 			await controller.start(args);
-			const gauge = lib.defaultRegistry.collectors.find(
-				(collector: any) => collector.metric?.name === "clusterio_controller_log_bytes",
-			) as any;
+			const gauge = findCollector("clusterio_controller_log_bytes");
 			await gauge.callback(gauge);
 			t3.equal(gauge.get(), 5);
 		});
 		t2.test("stops after starting when stopped while starting", async t3 => {
 			const controller = newController(t3);
-			const start = deferred();
+			const start = Promise.withResolvers<void>();
 			t3.intercept(controller, "_startInternal", {
 				value: async () => {
 					await start.promise;

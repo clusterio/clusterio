@@ -1,14 +1,17 @@
-import crypto from "node:crypto";
 import events from "node:events";
 import http from "node:http";
-import type net from "node:net";
-import t from "tap";
+import { createRequire } from "node:module";
+import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import {
 	addr, assertTransitionPath, captureEvents, interceptCalls, listen, mockClock, MockSocket, nullLogger,
 	recordedConnector, recordingLogger, setEnv, settle, TestClientConnector, testTransitionMap,
 	TestWebSocketConnector, waitFor,
 } from "@clusterio/lib/testing";
+
+// ws is a dependency of lib, not of the tests.
+const require = createRequire(import.meta.resolve("@clusterio/lib/package.json"));
+const { WebSocketServer } = require("ws");
 
 const control = addr({ controlId: 1 });
 const controller = addr("controller");
@@ -90,43 +93,30 @@ function hello() {
 }
 
 /**
- * Minimal WebSocket server, sends the given text frames on connect and
- * answers close frames unless answerClose is false. Refuses paths under /refuse/.
+ * WebSocket server that sends the given text frames on connect and answers
+ * close frames unless answerClose is false. Refuses paths under /refuse/.
  */
-async function wsServer(t1: any, frames: string[], answerClose = true) {
+async function wsServer(t1: Test, frames: string[], answerClose = true) {
 	const urls: string[] = [];
-	const sockets = new Set<net.Socket>();
-	const server = http.createServer((req, res) => { res.statusCode = 404; res.end(); });
-	server.on("upgrade", (req, socket: net.Socket) => {
-		urls.push(req.url!);
-		sockets.add(socket);
-		if (req.url!.startsWith("/refuse/")) {
-			socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
-			return;
-		}
-		const accept = crypto.createHash("sha1")
-			.update(`${req.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
-			.digest("base64");
-		socket.write(
-			"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-			`Sec-WebSocket-Accept: ${accept}\r\n\r\n`
-		);
+	const server = http.createServer();
+	const wss = new WebSocketServer({
+		server,
+		verifyClient: ({ req }: { req: http.IncomingMessage }) => {
+			urls.push(req.url!);
+			return !req.url!.startsWith("/refuse/");
+		},
+	});
+	wss.on("connection", (socket: any) => {
 		for (const text of frames) {
-			const payload = Buffer.from(text);
-			const header = Buffer.from([0x81, 126, 0, 0]);
-			header.writeUInt16BE(payload.length, 2);
-			socket.write(Buffer.concat([header, payload]));
+			socket.send(text);
 		}
-		socket.on("data", data => {
-			// Client frames are masked, the first byte is still FIN + opcode
-			if (data[0] === 0x88 && answerClose) {
-				socket.end(Buffer.from([0x88, 0]));
-			}
-		});
+		if (!answerClose) {
+			socket.pause();
+		}
 	});
 	const port = await listen(t1, server);
 	t1.teardown(() => {
-		for (const socket of sockets) { socket.destroy(); }
+		for (const socket of wss.clients) { socket.terminate(); }
 	});
 	return { url: `http://127.0.0.1:${port}/`, urls };
 }
