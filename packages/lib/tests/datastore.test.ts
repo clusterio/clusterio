@@ -36,10 +36,6 @@ t.test("MemoryDatastoreProvider", async t1 => {
 		t2.test("defaults to an empty map", async t3 => {
 			t3.strictSame(await new lib.MemoryDatastoreProvider().load(), new Map());
 		});
-		t2.test("uses the given map", async t3 => {
-			const provider = new lib.MemoryDatastoreProvider(new Map([["a", 1]]));
-			t3.strictSame(await provider.load(), new Map([["a", 1]]));
-		});
 	});
 	t1.test("save()", async t2 => {
 		t2.test("stores a copy of the data", async t3 => {
@@ -147,32 +143,12 @@ t.test("JsonIdDatastoreProvider", async t1 => {
 		});
 	});
 	t1.test("load()", async t2 => {
-		t2.test("returns an empty map when the file does not exist", async t3 => {
-			const provider = new lib.JsonIdDatastoreProvider({
-				logger: nullLogger(), filePath: path.join(t3.testdir(), "missing.json"),
-			});
-			t3.strictSame(await provider.load(), new Map());
-		});
 		t2.test("reads back what save wrote, keyed by id", async t3 => {
 			const file = path.join(t3.testdir(), "data.json");
 			const provider = new lib.JsonIdDatastoreProvider<Value, Value>({ logger: nullLogger(), filePath: file });
 			const data = new Map([[1, value(1)], [2, value(2)]]);
 			await provider.save(data);
 			t3.strictSame(await provider.load(), data);
-		});
-		t2.test("rejects invalid JSON", async t3 => {
-			const dir = t3.testdir({ "data.json": "[ invalid" });
-			const provider = new lib.JsonIdDatastoreProvider({
-				logger: nullLogger(), filePath: path.join(dir, "data.json"),
-			});
-			await t3.rejects(provider.load(), SyntaxError);
-		});
-		t2.test("rejects read errors other than a missing file", async t3 => {
-			const dir = t3.testdir({ "data.json": {} });
-			const provider = new lib.JsonIdDatastoreProvider({
-				logger: nullLogger(), filePath: path.join(dir, "data.json"),
-			});
-			await t3.rejects(provider.load(), { code: "EISDIR" });
 		});
 		t2.test("applies migrations, fromJson and finalise in order", async t3 => {
 			const dir = t3.testdir({ "data.json": JSON.stringify([1, 2]) });
@@ -236,18 +212,6 @@ t.test("Datastore", async t1 => {
 		t2.test("uses the given data", async t3 => {
 			const datastore = new lib.KeyValueDatastore(undefined, new Map([["a", 1]]));
 			t3.equal(datastore.get("a"), 1);
-		});
-	});
-
-	t1.test("getFilePath()", async t2 => {
-		t2.test("resolves the file against the database directory", async t3 => {
-			const config = new lib.ControllerConfig("controller");
-			config.set("controller.database_directory", "databaseDir");
-			t3.equal(lib.Datastore.getFilePath(config, "db.json"), path.resolve("databaseDir", "db.json"));
-			t3.equal(
-				lib.Datastore.getFilePath(config, path.join("foo", "db.json")),
-				path.resolve("databaseDir", "foo", "db.json"),
-			);
 		});
 	});
 

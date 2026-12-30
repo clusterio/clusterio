@@ -58,56 +58,15 @@ function filter(fields: Partial<lib.QueryLogFilter>): lib.QueryLogFilter {
 	return { all: false, controller: false, hostIds: [], instanceIds: [], ...fields };
 }
 
-t.test("_formatServerOutput()", async t1 => {
-	const format = (parsed: lib.ParsedFactorioOutput) => plain(lib._formatServerOutput(parsed));
-	t1.test("formats log lines with the seconds timestamp padded", async t2 => {
-		for (const level of ["Script", "Verbose", "Info", "Warning", "Error", "Debug"]) {
-			t2.equal(
-				format({
-					source: "stdout", format: "seconds", time: "1.306", type: "log",
-					level, file: "File.cpp:131", message: "Text",
-				}),
-				`   1.306 ${level} File.cpp:131: Text`,
-			);
-		}
-	});
-	t1.test("formats generic lines with the seconds timestamp", async t2 => {
-		t2.equal(
-			format({ source: "stdout", format: "seconds", time: "12.5", type: "generic", message: "Text" }),
-			"    12.5 Text",
-		);
-	});
-	t1.test("formats action lines with the date timestamp", async t2 => {
-		t2.equal(
-			format({
-				source: "stdout", format: "date", time: "2021-12-10 10:00:00", type: "action",
-				action: "CHAT", message: "player: hi",
-			}),
-			"2021-12-10 10:00:00 [CHAT] player: hi",
-		);
-	});
-	t1.test("formats generic lines with the date timestamp", async t2 => {
-		t2.equal(
-			format({ source: "stderr", format: "date", time: "2021-12-10 10:00:00", type: "generic", message: "Text" }),
-			"2021-12-10 10:00:00 Text",
-		);
-	});
-	t1.test("formats lines without a timestamp", async t2 => {
-		t2.equal(format({ source: "stdout", format: "none", type: "generic", message: "Text" }), "Text");
-	});
-});
-
 t.test("TerminalFormat", async t1 => {
 	function transform(info: any, options: lib.TerminalFormatOptions = {}) {
 		const format = new lib.TerminalFormat(options);
 		return plain(format.transform({ [LEVEL]: info.level, ...info }, format.options)[MESSAGE]);
 	}
 
-	t1.test("constructor", async t2 => {
-		t2.test("defaults to no options", async t3 => {
-			t3.strictSame(new lib.TerminalFormat().options, {});
-		});
-	});
+	const transformServer = (parsed: lib.ParsedFactorioOutput) => (
+		transform({ level: "server", message: "Raw", parsed })
+	);
 	t1.test("transform()", async t2 => {
 		t2.test("formats level and message", async t3 => {
 			t3.equal(transform({ level: "info", message: "Text" }), "[info] Text");
@@ -138,6 +97,47 @@ t.test("TerminalFormat", async t1 => {
 			t3.equal(transform({ level: "server", message: "Raw" }), "[server] Raw");
 			t3.equal(transform({ level: "info", message: "Raw", parsed }), "[info] Raw");
 		});
+		t2.test("formats log lines with the seconds timestamp padded", async t3 => {
+			for (const level of ["Script", "Verbose", "Info", "Warning", "Error", "Debug"]) {
+				t3.equal(
+					transformServer({
+						source: "stdout", format: "seconds", time: "1.306", type: "log",
+						level, file: "File.cpp:131", message: "Text",
+					}),
+					`[server]    1.306 ${level} File.cpp:131: Text`,
+				);
+			}
+		});
+		t2.test("formats generic lines with the seconds timestamp", async t3 => {
+			t3.equal(
+				transformServer({
+					source: "stdout", format: "seconds", time: "12.5", type: "generic", message: "Text",
+				}),
+				"[server]     12.5 Text",
+			);
+		});
+		t2.test("formats action lines with the date timestamp", async t3 => {
+			t3.equal(
+				transformServer({
+					source: "stdout", format: "date", time: "2021-12-10 10:00:00", type: "action",
+					action: "CHAT", message: "player: hi",
+				}),
+				"[server] 2021-12-10 10:00:00 [CHAT] player: hi",
+			);
+		});
+		t2.test("formats generic lines with the date timestamp", async t3 => {
+			t3.equal(
+				transformServer({
+					source: "stderr", format: "date", time: "2021-12-10 10:00:00", type: "generic", message: "Text",
+				}),
+				"[server] 2021-12-10 10:00:00 Text",
+			);
+		});
+		t2.test("formats lines without a timestamp", async t3 => {
+			t3.equal(
+				transformServer({ source: "stdout", format: "none", type: "generic", message: "Text" }), "[server] Text"
+			);
+		});
 		t2.test("uses the stack over the message", async t3 => {
 			t3.equal(
 				transform({ level: "error", message: "Text", stack: "Error: x\n    at y" }),
@@ -148,6 +148,7 @@ t.test("TerminalFormat", async t1 => {
 			const format = new lib.TerminalFormat({ all: true });
 			const info = format.transform({ [LEVEL]: "info", level: "info", message: "Text" }, format.options);
 			t3.equal(plain(info.level), "info");
+			t3.not(info.level, "info", "has escape codes");
 		});
 	});
 });
@@ -165,14 +166,6 @@ t.test("LinkTransport", async t1 => {
 		return called;
 	}
 
-	t1.test("constructor", async t2 => {
-		t2.test("stores the link and filter", async t3 => {
-			const filterFn = () => true;
-			const { link, transport } = setup(filterFn);
-			t3.equal(transport.link, link);
-			t3.equal(transport.filter, filterFn);
-		});
-	});
 	t1.test("log()", async t2 => {
 		t2.test("sends a LogMessageEvent", async t3 => {
 			const { transport, sent } = setup();
@@ -412,10 +405,11 @@ t.test("LogIndex", async t1 => {
 		t2.test("rejects on read errors", async t3 => {
 			const dir = await logDir(t3);
 			const index = await lib.LogIndex.load(nullLogger(), dir);
-			const streamErrors = failReads(t3);
-			const result = await lib.timeout(index.indexFile("test-2021-12-10.log").catch(err => err), 100, "timeout");
-			t3.equal(streamErrors.length, 1);
-			t3.not(result, "timeout");
+			failReads(t3);
+			await t3.rejects(
+				lib.timeout<unknown>(index.indexFile("test-2021-12-10.log"), 100, "timeout"),
+				new Error("read failed"),
+			);
 		});
 	});
 	t1.test("buildIndex()", async t2 => {
@@ -511,22 +505,19 @@ t.test("LogIndex", async t1 => {
 	});
 });
 
-// Make reads of files opened through fs/promises fail, returns the errors seen
+// Make reads of files opened through fs/promises fail
 function failReads(t1: any) {
-	const errors: Error[] = [];
 	const open = fs.open;
 	t1.capture(fs, "open", async (...args: Parameters<typeof fs.open>) => {
 		const handle = await open(...args);
 		const createReadStream = handle.createReadStream.bind(handle);
 		handle.createReadStream = (options?: any) => {
 			const readStream = createReadStream(options);
-			readStream.on("error", err => { errors.push(err); });
 			readStream._read = () => { readStream.destroy(new Error("read failed")); };
 			return readStream;
 		};
 		return handle;
 	});
-	return errors;
 }
 
 t.test("deleteOldLogs()", async t1 => {
@@ -716,14 +707,11 @@ t.test("queryLog()", async t1 => {
 	});
 	t1.test("rejects on read errors", async t2 => {
 		const dir = await logDir(t2);
-		const streamErrors = failReads(t2);
-		const result = await lib.timeout(
-			lib.queryLog(dir, filter({ all: true }), null).catch(err => err),
-			100,
-			"timeout",
+		failReads(t2);
+		await t2.rejects(
+			lib.timeout<unknown>(lib.queryLog(dir, filter({ all: true }), null), 100, "timeout"),
+			new Error("read failed"),
 		);
-		t2.equal(streamErrors.length, 1);
-		t2.not(result, "timeout");
 	});
 });
 

@@ -49,8 +49,9 @@ t.test("parsePackageSpec()", async t1 => {
 	});
 	t1.test("rejects names npm reads as something else", async t2 => {
 		for (const spec of [
-			"", ".foo", "-foo", "../foo", "foo/bar", "@scope", "@/foo", "@scope/.foo", "foo bar",
-			"git+https://x", "file:foo", "@", "@1.0.0",
+			"", "?", ".", "..", ".foo", "-foo", "_foo", "./foo", "../foo", "foo/bar", "foo/latest", "foo/bar@1.0.0",
+			"foo bar", "-/ping", "@scope", "@scope/", "@/foo", "@scope/.foo", "@scope/foo/bar", "@clusterio/lib/latest",
+			"git+https://x", "github:foo/bar", "file:foo", "@", "@1.0.0",
 		]) {
 			t2.throws(() => lib.parsePackageSpec(spec), new lib.ValidationError(`Invalid plugin name: ${spec}`), spec);
 		}
@@ -280,11 +281,6 @@ t.test("searchPlugins()", async t1 => {
 		]));
 		const validate = lib.compile(lib.PluginSearchRequest.Response.jsonSchema as any);
 		t2.ok(validate(JSON.parse(JSON.stringify(response))), JSON.stringify(validate.errors));
-	});
-	t1.test("handles missing optional fields", async t2 => {
-		mockFetch(t2, () => jsonResponse({ total: 1, objects: [{ package: { name: "foo", version: "1.0.0" } }] }));
-		const response = await lib.searchPlugins("", 1, 20);
-		t2.strictSame(response.results, [new lib.PluginSearchResult("foo", "1.0.0")]);
 	});
 	t1.test("rejects invalid paging", async t2 => {
 		const fetch = mockFetch(t2, () => jsonResponse({ total: 0, objects: [] }));

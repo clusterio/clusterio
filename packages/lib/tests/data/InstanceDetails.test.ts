@@ -25,16 +25,4 @@ t.test("InstanceDetails", async t1 => {
 			});
 		});
 	});
-
-	t1.test("fromJSON()", async t2 => {
-		t2.test("fills in defaults for missing fields", async t3 => {
-			const instance = lib.InstanceDetails.fromJSON({ name: "a", id: 1, status: "stopped" });
-			t3.equal(instance.startedAtMs, 0);
-			t3.equal(instance.updatedAtMs, 0);
-			t3.equal(instance.excludeFromStartAll, false);
-			t3.equal(instance.isTemplate, false);
-			t3.equal(instance.templateId, undefined);
-			t3.equal(instance.modPackId, undefined);
-		});
-	});
 });

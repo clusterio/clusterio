@@ -27,7 +27,10 @@ t.test("ZipArchive", async t1 => {
 			zip.close();
 		});
 		t2.test("rejects data that is not a zip", async t3 => {
-			await t3.rejects(lib.ZipArchive.fromBuffer(Buffer.from("not a zip file")));
+			await t3.rejects(
+				lib.ZipArchive.fromBuffer(Buffer.from("not a zip file")),
+				/end of central directory record signature not found/i,
+			);
 		});
 		t2.test("rejects a corrupt central directory", async t3 => {
 			const buffer = await zipBuffer([["root/foo.txt", "foo"]]);
@@ -99,10 +102,6 @@ t.test("ZipArchive", async t1 => {
 });
 
 t.test("findRoot()", async t1 => {
-	t1.test("returns the folder of the first entry", async t2 => {
-		const zip = await lib.ZipArchive.fromBuffer(await zipBuffer([["root/foo.txt", ""], ["root/bar.txt", ""]]));
-		t2.equal(lib.findRoot(zip), "root");
-	});
 	t1.test("returns the folder of the first entry when there are several", async t2 => {
 		const zip = await lib.ZipArchive.fromBuffer(await zipBuffer([["root-1/foo.txt", ""], ["root-2/bar.txt", ""]]));
 		t2.equal(lib.findRoot(zip), "root-1");

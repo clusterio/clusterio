@@ -2,10 +2,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { addr, inTestdir, interceptCalls, jsonResponse, mockFetch, serveHttp } from "@clusterio/lib/testing";
+import {
+	addr, exchangeStrings, inTestdir, interceptCalls, jsonResponse, mockFetch, serveHttp,
+} from "@clusterio/lib/testing";
 import { setupCtl, type SetupCtlOptions } from "@clusterio/ctl/testing";
 import { setupCluster, testCommands } from "./cluster.ts";
-import { exchangeString } from "./exchange_string.ts";
 
 function makeInstance(id: number, name: string, status: lib.InstanceStatus = "stopped", excludeFromStartAll = false) {
 	return new lib.InstanceDetails(
@@ -249,6 +250,7 @@ t.test("instance save list", async t1 => {
 });
 
 t.test("map settings of save create and load-scenario", async t1 => {
+	const exchangeString = exchangeStrings.default_v1_1;
 	const { map_gen_settings: mapGenSettings, map_settings: mapSettings } = lib.readMapExchangeString(exchangeString);
 
 	t1.test("save create defaults to world.zip", async t2 => {

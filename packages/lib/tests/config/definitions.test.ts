@@ -101,50 +101,20 @@ t.test("InstanceConfig", async t1 => {
 		t2.equal(config.getDefault("factorio.shutdown_timeout"), 300);
 	});
 
-	t1.test("factorio.sync_adminlist", async t2 => {
-		t2.test("is converted from true to enabled", async t3 => {
-			const config = new lib.InstanceConfig("controller", { "factorio.sync_adminlist": true });
-			t3.equal(config.get("factorio.sync_adminlist"), "enabled");
+	for (const field of ["factorio.sync_adminlist", "factorio.sync_whitelist", "factorio.sync_banlist"] as const) {
+		t1.test(field, async t2 => {
+			t2.test("is converted from true to enabled", async t3 => {
+				t3.equal(new lib.InstanceConfig("controller", { [field]: true }).get(field), "enabled");
+			});
+			t2.test("is converted from false to disabled", async t3 => {
+				t3.equal(new lib.InstanceConfig("controller", { [field]: false }).get(field), "disabled");
+			});
+			t2.test("keeps values that are not booleans", async t3 => {
+				const config = new lib.InstanceConfig("controller", { [field]: "bidirectional" });
+				t3.equal(config.get(field), "bidirectional");
+			});
 		});
-		t2.test("is converted from false to disabled", async t3 => {
-			const config = new lib.InstanceConfig("controller", { "factorio.sync_adminlist": false });
-			t3.equal(config.get("factorio.sync_adminlist"), "disabled");
-		});
-		t2.test("keeps values that are not booleans", async t3 => {
-			const config = new lib.InstanceConfig("controller", { "factorio.sync_adminlist": "bidirectional" });
-			t3.equal(config.get("factorio.sync_adminlist"), "bidirectional");
-		});
-	});
-
-	t1.test("factorio.sync_whitelist", async t2 => {
-		t2.test("is converted from true to enabled", async t3 => {
-			const config = new lib.InstanceConfig("controller", { "factorio.sync_whitelist": true });
-			t3.equal(config.get("factorio.sync_whitelist"), "enabled");
-		});
-		t2.test("is converted from false to disabled", async t3 => {
-			const config = new lib.InstanceConfig("controller", { "factorio.sync_whitelist": false });
-			t3.equal(config.get("factorio.sync_whitelist"), "disabled");
-		});
-		t2.test("keeps values that are not booleans", async t3 => {
-			const config = new lib.InstanceConfig("controller", { "factorio.sync_whitelist": "bidirectional" });
-			t3.equal(config.get("factorio.sync_whitelist"), "bidirectional");
-		});
-	});
-
-	t1.test("factorio.sync_banlist", async t2 => {
-		t2.test("is converted from true to enabled", async t3 => {
-			const config = new lib.InstanceConfig("controller", { "factorio.sync_banlist": true });
-			t3.equal(config.get("factorio.sync_banlist"), "enabled");
-		});
-		t2.test("is converted from false to disabled", async t3 => {
-			const config = new lib.InstanceConfig("controller", { "factorio.sync_banlist": false });
-			t3.equal(config.get("factorio.sync_banlist"), "disabled");
-		});
-		t2.test("keeps values that are not booleans", async t3 => {
-			const config = new lib.InstanceConfig("controller", { "factorio.sync_banlist": "bidirectional" });
-			t3.equal(config.get("factorio.sync_banlist"), "bidirectional");
-		});
-	});
+	}
 
 	t1.test("migrations()", async t2 => {
 		t2.test("does nothing without old fields", async t3 => {

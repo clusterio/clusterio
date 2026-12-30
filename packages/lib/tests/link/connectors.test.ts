@@ -556,6 +556,7 @@ t.test("WebSocketBaseConnector", async t1 => {
 		});
 		t2.test("sends prepare and closes once the other side is ready", async t3 => {
 			const { connector, socket } = base();
+			mockClock(t3); // Keeps the 10 second timeout from closing it
 			const close = interceptCalls(t3, connector, "close");
 			const done = connector.disconnect(4000, "Bye");
 			t3.equal(connector._closing, true);
@@ -567,6 +568,7 @@ t.test("WebSocketBaseConnector", async t1 => {
 		});
 		t2.test("closes if the connection closes first", async t3 => {
 			const { connector } = base();
+			mockClock(t3);
 			const close = interceptCalls(t3, connector, "close");
 			const done = connector.disconnect();
 			connector.emit("close");

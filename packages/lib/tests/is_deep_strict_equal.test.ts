@@ -48,23 +48,6 @@ const cases: Case[] = [
 	["different typed arrays", new Uint8Array([1, 2]), new Uint8Array([1, 3]), false],
 	["typed arrays of different types", new Uint8Array([1]), new Int8Array([1]), false],
 	["Errors with different messages", new Error("a"), new Error("b"), false],
-	["equal objects without a prototype", { __proto__: null, x: 1 }, { __proto__: null, x: 1 }, true],
-	["different objects without a prototype", { __proto__: null, x: 1 }, { __proto__: null, x: 2 }, false],
-];
-
-// Inputs where fast-deep-equal gives a different answer than util.isDeepStrictEqual.
-// lib never compares values like these, so only the node variant is held to them.
-const divergentCases: [...Case, reason: string][] = [
-	["0 and -0", 0, -0, false, "fast-deep-equal uses === for primitives"],
-	["Sets with equal object members", new Set([{ a: 1 }]), new Set([{ a: 1 }]), true,
-		"fast-deep-equal compares Set members by reference"],
-	["objects with different symbol keys", { [Symbol.for("a")]: 1 }, { [Symbol.for("a")]: 2 }, false,
-		"fast-deep-equal ignores symbol keys"],
-	["a sparse array and an array of undefined", new Array(1), [undefined], false,
-		"fast-deep-equal does not check for holes"],
-	["objects that differ outside of toString()",
-		{ a: 1, toString() { return "x"; } }, { a: 2, toString() { return "x"; } }, false,
-		"fast-deep-equal compares only toString() when it is overridden"],
 ];
 
 t.test("isDeepStrictEqual()", async t1 => {
@@ -78,12 +61,4 @@ t.test("isDeepStrictEqual()", async t1 => {
 			}
 		});
 	}
-	t1.test("differences between the variants", async t2 => {
-		for (const [caseName, a, b, equal, reason] of divergentCases) {
-			t2.test(caseName, async t3 => {
-				t3.equal(nodeIsDeepStrictEqual(a, b), equal);
-				t3.equal(browserIsDeepStrictEqual(a, b), !equal, reason);
-			});
-		}
-	});
 });

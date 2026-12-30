@@ -73,7 +73,10 @@ t.test("validators", async t1 => {
 	t1.test("greaterThanEqualZero()", async t2 => {
 		t2.test("accepts zero and rejects negative values", async t3 => {
 			t3.doesNotThrow(() => validators.greaterThanEqualZero(0));
-			t3.throws(() => validators.greaterThanEqualZero(-1), Error);
+			t3.throws(
+				() => validators.greaterThanEqualZero(-1),
+				new Error("Value must be greater than or equal to 0"),
+			);
 		});
 	});
 

@@ -150,10 +150,8 @@ export class AsyncHookCollection {
 	protected newHook<
 		Args extends unknown[],
 		Result = void,
-	> (
-		_logger = this._logger
-	) {
-		const hook = new AsyncHook<Args, Result>(_logger);
+	>() {
+		const hook = new AsyncHook<Args, Result>(this._logger);
 		this.hooks.push(hook);
 		return hook;
 	}

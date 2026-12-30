@@ -2,7 +2,7 @@ import t, { type Test } from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
 import stream from "node:stream";
-import yargs from "yargs";
+import yargs, { type Argv } from "yargs";
 import * as lib from "@clusterio/lib";
 import {
 	inTestdir, keepExitCode, lockContents, nullLogger, pluginPackage, readJson, recordingLogger, setEnv,
@@ -48,6 +48,10 @@ exec sh -c "\${command%\\"}"
 `;
 
 const installPackageJson = JSON.stringify({ name: "clusterio-install", private: true });
+const installWithPlugin = {
+	"package.json": installPackageJson,
+	"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
+};
 
 // Run the test in a fresh directory with the mock npm first on PATH
 async function setup(t1: Test, files: Record<string, any> = {}, mode?: string) {
@@ -62,6 +66,14 @@ async function setup(t1: Test, files: Record<string, any> = {}, mode?: string) {
 function capturePrint(t1: Test) {
 	const log = t1.capture(console, "log");
 	return () => log().map(c => c.args.join(" "));
+}
+
+function parseCommand(name: string, builder: (args: Argv) => void, argv: string[]) {
+	return yargs(argv)
+		.command(name, name, builder)
+		.exitProcess(false)
+		.fail((msg: string, err: Error) => { throw err ?? new Error(msg); })
+		.parse();
 }
 
 async function pluginCommand(
@@ -80,13 +92,7 @@ async function pluginCommand(
 }
 
 t.test("pluginCommand()", async t1 => {
-	function parse(argv: string[]) {
-		return yargs(argv)
-			.command("plugin", "plugin", lib.pluginCommand)
-			.exitProcess(false)
-			.fail((msg: string, err: Error) => { throw err ?? new Error(msg); })
-			.parse();
-	}
+	const parse = (argv: string[]) => parseCommand("plugin", lib.pluginCommand, argv);
 
 	t1.test("parses the subcommands", async t2 => {
 		t2.match(await parse(["plugin", "install", "pkg"]), { _: ["plugin", "install"], package: "pkg" });
@@ -156,10 +162,7 @@ t.test("handlePluginCommand()", async t1 => {
 		});
 
 		t2.test("installs and adds a plugin", async t3 => {
-			const dir = await setup(t3, {
-				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
-			});
+			const dir = await setup(t3, installWithPlugin);
 			const print = capturePrint(t3);
 			const logger = nullLogger();
 			const log = t3.capture(logger, "log");
@@ -178,10 +181,7 @@ t.test("handlePluginCommand()", async t1 => {
 		});
 
 		t2.test("reports a plugin that is already installed", async t3 => {
-			const dir = await setup(t3, {
-				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
-			});
+			const dir = await setup(t3, installWithPlugin);
 			const print = capturePrint(t3);
 			const pluginList = new Map();
 			const spec = path.join(dir, "plugin");
@@ -198,10 +198,7 @@ t.test("handlePluginCommand()", async t1 => {
 		});
 
 		t2.test("reports a listed plugin whose package was just installed", async t3 => {
-			const dir = await setup(t3, {
-				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
-			});
+			const dir = await setup(t3, installWithPlugin);
 			const print = capturePrint(t3);
 			const pluginList = new Map([["my_plugin", "my_plugin_pkg"]]);
 			await pluginCommand(nullLogger(), pluginList, "install", path.join(dir, "plugin"));
@@ -260,10 +257,7 @@ t.test("handlePluginCommand()", async t1 => {
 		});
 
 		t2.test("runs npm.cmd through the shell on Windows", async t3 => {
-			const dir = await setup(t3, {
-				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
-			});
+			const dir = await setup(t3, installWithPlugin);
 			// Only npm.cmd is on PATH, and a .cmd file only runs through a shell
 			await fs.rename(path.join(dir, "bin", "npm"), path.join(dir, "bin", "npm.js"));
 			const npmCmd = '#!/bin/sh\nexec node "$(dirname "$0")/npm.js" "$@"\n';
@@ -372,10 +366,7 @@ t.test("handlePluginCommand()", async t1 => {
 		});
 
 		t2.test("rejects anything that is not a path", async t3 => {
-			await setup(t3, {
-				"package.json": installPackageJson,
-				"plugin": pluginPackage("my_plugin_pkg", {}, "my_plugin"),
-			});
+			await setup(t3, installWithPlugin);
 			for (const name of ["plugin", "@clusterio/plugin-global_chat", ".hidden", "..."]) {
 				process.exitCode = undefined;
 				const { logger, messages } = recordingLogger();
@@ -481,13 +472,7 @@ t.test("handlePluginCommand()", async t1 => {
 });
 
 t.test("configCommand()", async t1 => {
-	function parse(argv: string[]) {
-		return yargs(argv)
-			.command("config", "config", lib.configCommand)
-			.exitProcess(false)
-			.fail((msg: string, err: Error) => { throw err ?? new Error(msg); })
-			.parse();
-	}
+	const parse = (argv: string[]) => parseCommand("config", lib.configCommand, argv);
 
 	t1.test("parses the subcommands", async t2 => {
 		t2.match(await parse(["config", "create"]), { _: ["config", "create"] });
@@ -608,19 +593,11 @@ t.test("handleConfigCommand()", async t1 => {
 			t3.equal(process.exitCode, 1);
 			t3.equal(ctx.config.get("ctl.max_reconnect_delay"), 60);
 		});
-		t2.test("rethrows other errors", async t3 => {
+		t2.test("releases the lock and rethrows when saving fails", async t3 => {
 			const ctx = await setupConfig(t3);
 			t3.capture(ctx.config, "save", async () => { throw new Error("disk full"); });
 			await t3.rejects(run(ctx, "set", { field: "ctl.controller_url", value: "x" }), new Error("disk full"));
-			await ctx.lock.release().catch(() => {});
-		});
-		t2.test("releases the lock when saving fails", async t3 => {
-			const ctx = await setupConfig(t3);
-			t3.capture(ctx.config, "save", async () => { throw new Error("disk full"); });
-			await run(ctx, "set", { field: "ctl.controller_url", value: "x" }).catch(() => {});
-			const held = await fs.access(`${ctx.file}.lock`).then(() => true, () => false);
-			await ctx.lock.release().catch(() => {});
-			t3.equal(held, false);
+			await t3.rejects(fs.access(`${ctx.file}.lock`), { code: "ENOENT" }, "releases the lock");
 		});
 		t2.test("fails when the lock is held", async t3 => {
 			const ctx = await setupConfig(t3);

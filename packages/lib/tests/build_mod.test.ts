@@ -125,17 +125,12 @@ t.test("build()", async t1 => {
 			t3.strictSame(logs(), [`Removing potentially existing build ${modDir}`, `Building ${modDir}`]);
 		});
 		t2.test("replaces an existing build", async t3 => {
-			const { sourceDir, outputDir } = setup(t3, { ...info, additional_files: {} });
+			const { sourceDir, outputDir } = setup(t3, info);
 			const modDir = path.join(outputDir, "test_mod_1.2.3");
 			await fs.mkdir(modDir);
 			await fs.writeFile(path.join(modDir, "stale.lua"), "");
 			await lib.build({ build: true, pack: false, sourceDir, outputDir });
 			t3.notOk((await fs.readdir(modDir)).includes("stale.lua"));
-		});
-		t2.test("copies a mod without additional_files", async t3 => {
-			const { sourceDir, outputDir } = setup(t3, info);
-			await lib.build({ build: true, pack: false, sourceDir, outputDir });
-			t3.ok((await fs.readdir(path.join(outputDir, "test_mod_1.2.3"))).includes("info.json"));
 		});
 		t2.test("adds additional files relative to the source dir like pack does", async t3 => {
 			const { sourceDir, outputDir } = setup(t3, { ...info, additional_files: { "x.lua": ["module", "a.lua"] } });
@@ -234,7 +229,7 @@ t.test("command line", async t1 => {
 	});
 	t1.test("takes the options", async t2 => {
 		const dir = t2.testdir({
-			mod: modFixture({ ...info, additional_files: {} }),
+			mod: modFixture(info),
 			out: { "test_mod_0.0.1.zip": "" },
 		});
 		const { code, output } = await runCli(

@@ -1,9 +1,8 @@
 import zlib from "node:zlib";
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { errorWithCode } from "@clusterio/lib/testing";
+import { errorWithCode, exchangeStrings as strings } from "@clusterio/lib/testing";
 
-import * as strings from "./exchange_string/strings.ts";
 import * as settings from "./exchange_string/settings.ts";
 
 // Inflated payload of an exchange string
@@ -27,78 +26,38 @@ function random(seed: number) {
 }
 
 t.test("readMapExchangeString()", async t1 => {
-	t1.test("parses 1.1 strings", async t2 => {
-		t2.strictSame(lib.readMapExchangeString(strings.default), {
-			version: [1, 1, 33, 0],
-			unknown: 0,
-			map_gen_settings: settings.default_map_gen_settings,
-			map_settings: settings.default_map_settings,
-			checksum: 3169422966,
+	const cases: [name: string, string: string, version: number[], mapGen: object, map: object, checksum: number][] = [
+		["default 1.1", strings.default_v1_1, [1, 1, 33, 0],
+			settings.default_map_gen_settings, settings.default_map_settings, 3169422966],
+		["modified 1.1", strings.modified_v1_1, [1, 1, 33, 0],
+			settings.modified_map_gen_settings, settings.modified_map_settings, 4092204126],
+		["2.0", strings.modified_v2, [2, 0, 47, 0],
+			settings.modified_v2_map_gen_settings, settings.modified_v2_map_settings, 979461261],
+		["2.0 Space Age", strings.modified_space_age, [2, 0, 47, 0],
+			settings.modified_space_age_map_gen_settings, settings.modified_v2_map_settings, 1746300027],
+		["2.1.9", strings.modified_v2_1, [2, 1, 9, 3],
+			settings.modified_v2_1_map_gen_settings, settings.modified_v2_1_map_settings, 3180296799],
+		["2.1.14", strings.modified_v2_1_13, [2, 1, 14, 1],
+			settings.modified_v2_1_map_gen_settings, settings.modified_v2_1_13_map_settings, 272054359],
+		["2.1.17", strings.modified_v2_1_17, [2, 1, 17, 0],
+			settings.modified_v2_1_map_gen_settings, settings.modified_v2_1_13_map_settings, 1073352633],
+		["2.1.18", strings.modified_v2_1_18, [2, 1, 18, 4],
+			settings.modified_v2_1_map_gen_settings, settings.modified_v2_1_18_map_settings, 1437579271],
+	];
+	for (const [name, string, version, map_gen_settings, map_settings, checksum] of cases) {
+		t1.test(`parses a ${name} string`, async t2 => {
+			t2.strictSame(
+				lib.readMapExchangeString(string),
+				{ version, unknown: 0, map_gen_settings, map_settings, checksum },
+			);
 		});
-		t2.strictSame(lib.readMapExchangeString(strings.modified), {
-			version: [1, 1, 33, 0],
-			unknown: 0,
-			map_gen_settings: settings.modified_map_gen_settings,
-			map_settings: settings.modified_map_settings,
-			checksum: 4092204126,
-		});
-	});
-	t1.test("parses 2.0 strings", async t2 => {
-		t2.strictSame(lib.readMapExchangeString(strings.modified_v2), {
-			version: [2, 0, 47, 0],
-			unknown: 0,
-			map_gen_settings: settings.modified_v2_map_gen_settings,
-			map_settings: settings.modified_v2_map_settings,
-			checksum: 979461261,
-		});
-		t2.strictSame(lib.readMapExchangeString(strings.modified_space_age), {
-			version: [2, 0, 47, 0],
-			unknown: 0,
-			map_gen_settings: settings.modified_space_age_map_gen_settings,
-			map_settings: settings.modified_v2_map_settings,
-			checksum: 1746300027,
-		});
-	});
-	t1.test("parses 2.1 strings before 2.1.13", async t2 => {
-		t2.strictSame(lib.readMapExchangeString(strings.modified_v2_1), {
-			version: [2, 1, 9, 3],
-			unknown: 0,
-			map_gen_settings: settings.modified_v2_1_map_gen_settings,
-			map_settings: settings.modified_v2_1_map_settings,
-			checksum: 3180296799,
-		});
-	});
-	t1.test("parses 2.1.13 to 2.1.17 strings", async t2 => {
-		t2.strictSame(lib.readMapExchangeString(strings.modified_v2_1_13), {
-			version: [2, 1, 14, 1],
-			unknown: 0,
-			map_gen_settings: settings.modified_v2_1_map_gen_settings,
-			map_settings: settings.modified_v2_1_13_map_settings,
-			checksum: 272054359,
-		});
-		t2.strictSame(lib.readMapExchangeString(strings.modified_v2_1_17), {
-			version: [2, 1, 17, 0],
-			unknown: 0,
-			map_gen_settings: settings.modified_v2_1_map_gen_settings,
-			map_settings: settings.modified_v2_1_13_map_settings,
-			checksum: 1073352633,
-		});
-	});
-	t1.test("parses 2.1.18 strings", async t2 => {
-		t2.strictSame(lib.readMapExchangeString(strings.modified_v2_1_18), {
-			version: [2, 1, 18, 4],
-			unknown: 0,
-			map_gen_settings: settings.modified_v2_1_map_gen_settings,
-			map_settings: settings.modified_v2_1_18_map_settings,
-			checksum: 1437579271,
-		});
-	});
+	}
 	t1.test("ignores whitespace", async t2 => {
 		const spaced = strings.modified_v2.replace(/(.{10})/g, "$1 \t\r\n");
 		t2.strictSame(lib.readMapExchangeString(spaced), lib.readMapExchangeString(strings.modified_v2));
 	});
 	t1.test("reads strings longer than 254 bytes", async t2 => {
-		const data = payload(strings.default);
+		const data = payload(strings.default_v1_1);
 		const coal = Buffer.from([4, ...Buffer.from("coal")]);
 		const index = data.indexOf(coal);
 		t2.not(index, -1);
@@ -138,7 +97,7 @@ t.test("readMapExchangeString()", async t1 => {
 		});
 	});
 	t1.test("reads positions relative to the previous one", async t2 => {
-		const data = payload(strings.default);
+		const data = payload(strings.default_v1_1);
 		// One absolute starting point at 0, 0, then an empty property_expression_names and the cliff name
 		const points = Buffer.from([1, 0xff, 0x7f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, ...Buffer.from("cliff")]);
 		const index = data.indexOf(points);
@@ -158,15 +117,15 @@ t.test("readMapExchangeString()", async t1 => {
 	});
 
 	t1.test("reads the string between the markers and ignores text around them", async t2 => {
-		const expected = lib.readMapExchangeString(strings.default);
-		t2.strictSame(lib.readMapExchangeString(`Map: ${strings.default} (copied)`), expected);
-		t2.strictSame(lib.readMapExchangeString(`<<<${strings.default}>>>`), expected);
+		const expected = lib.readMapExchangeString(strings.default_v1_1);
+		t2.strictSame(lib.readMapExchangeString(`Map: ${strings.default_v1_1} (copied)`), expected);
+		t2.strictSame(lib.readMapExchangeString(`<<<${strings.default_v1_1}>>>`), expected);
 	});
 	t1.test("rejects text that is not an exchange string", async t2 => {
 		t2.throws(() => lib.readMapExchangeString("<<blah>>"), new Error("Not a map exchange string"));
 		t2.throws(() => lib.readMapExchangeString(">>><<<"), new Error("Not a map exchange string"));
 		t2.throws(
-			() => lib.readMapExchangeString(strings.default.slice(0, 100)),
+			() => lib.readMapExchangeString(strings.default_v1_1.slice(0, 100)),
 			new Error("Not a map exchange string")
 		);
 	});
@@ -199,7 +158,7 @@ t.test("readMapExchangeString()", async t1 => {
 			"../../dist/node/src/factorio/exchange_string.js",
 			{ "#zlib_sync": { inflateSync: () => { throw error; } } },
 		);
-		t2.throws(() => readMapExchangeString(strings.default), error);
+		t2.throws(() => readMapExchangeString(strings.default_v1_1), error);
 	});
 	t1.test("rejects random data", async t2 => {
 		for (let i = 0; i < 100; i++) {
@@ -216,7 +175,7 @@ t.test("readMapExchangeString()", async t1 => {
 		}
 	});
 	t1.test("rejects data after the end", async t2 => {
-		const data = Buffer.concat([payload(strings.default), Buffer.from("junk")]);
+		const data = Buffer.concat([payload(strings.default_v1_1), Buffer.from("junk")]);
 		t2.throws(
 			() => lib.readMapExchangeString(encode(data)),
 			new Error("Malformed map exchange string: data after end")

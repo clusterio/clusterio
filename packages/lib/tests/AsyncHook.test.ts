@@ -189,11 +189,6 @@ t.test("AsyncHookCollection", async t1 => {
 	class TestHooks extends lib.AsyncHookCollection {
 		first = this.newHook<[], number>();
 		second = this.newHook();
-		custom: lib.AsyncHook<[]>;
-		constructor(logger: lib.Logger, customLogger?: lib.Logger) {
-			super(logger);
-			this.custom = this.newHook(customLogger);
-		}
 	}
 
 	t1.test("newHook()", async t2 => {
@@ -203,15 +198,6 @@ t.test("AsyncHookCollection", async t1 => {
 			hooks.second.attach("alpha", () => { throw new Error("test"); });
 			await hooks.second.invoke();
 			t3.equal(messages("error").length, 1);
-		});
-		t2.test("accepts a logger for the hook", async t3 => {
-			const collection = recordingLogger();
-			const custom = recordingLogger();
-			const hooks = new TestHooks(collection.logger, custom.logger);
-			hooks.custom.attach("alpha", () => { throw new Error("test"); });
-			await hooks.custom.invoke();
-			t3.equal(collection.messages("error").length, 0);
-			t3.equal(custom.messages("error").length, 1);
 		});
 	});
 

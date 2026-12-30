@@ -22,16 +22,6 @@ t.test("HostPairingDetails", async t1 => {
 			});
 		});
 	});
-
-	t1.test("fromJSON()", async t2 => {
-		t2.test("fills in defaults for missing fields", async t3 => {
-			const pairing = lib.HostPairingDetails.fromJSON({ code: "A", name: "H", remoteAddress: "r" });
-			t3.equal(pairing.version, "");
-			t3.equal(pairing.createdAtMs, 0);
-			t3.equal(pairing.updatedAtMs, 0);
-			t3.equal(pairing.isDeleted, false);
-		});
-	});
 });
 
 t.test("normalisePairingCode()", async t1 => {

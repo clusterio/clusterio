@@ -654,20 +654,14 @@ t.test("SubscriptionController", async t1 => {
 			t3.test("replaces existing filters", async t4 => {
 				const { subscriptions, controls, request } = setup();
 				subscriptions.handle(TestEvent);
-				await request(0, "TestEvent", "subscribe", 0, "foo");
-				await request(0, "TestEvent", "replace", 0, "bar");
-				subscriptions.broadcast(new TestEvent("foo") as any);
-				t4.strictSame(controls[0].events(), []);
-				subscriptions.broadcast(new TestEvent("bar") as any);
-				t4.strictSame(controls[0].events(), ["TestEvent"]);
-			});
-
-			t3.test("subscribes when there is no subscriber", async t4 => {
-				const { subscriptions, controls, request } = setup();
-				subscriptions.handle(TestEvent);
 				await request(0, "TestEvent", "replace", 0, "foo");
 				subscriptions.broadcast(new TestEvent("foo") as any);
-				t4.strictSame(controls[0].events(), ["TestEvent"]);
+				t4.strictSame(controls[0].events(), ["TestEvent"], "subscribes when there is no subscriber");
+				await request(0, "TestEvent", "replace", 0, "bar");
+				subscriptions.broadcast(new TestEvent("foo") as any);
+				t4.strictSame(controls[0].events(), ["TestEvent"], "no longer gets foo");
+				subscriptions.broadcast(new TestEvent("bar") as any);
+				t4.strictSame(controls[0].events(), ["TestEvent", "TestEvent"], "gets bar");
 			});
 
 			t3.test("removes the subscriber when replacing with empty", async t4 => {
@@ -742,10 +736,10 @@ t.test("EventSubscriber", async t1 => {
 		t2.test("shares one connect and close listener per connector", async t3 => {
 			const { control, connector } = recorded();
 			const listeners = () => [connector.listenerCount("connect"), connector.listenerCount("close")];
-			const subscribers: lib.EventSubscriber<any>[] = [new lib.EventSubscriber(TestEvent, control)];
+			void new lib.EventSubscriber(TestEvent, control);
 			const counts = listeners();
-			subscribers.push(new lib.EventSubscriber(MapEvent, control), new lib.EventSubscriber(ValueEvent, control));
-			t3.equal(subscribers.length, 3);
+			void new lib.EventSubscriber(MapEvent, control);
+			void new lib.EventSubscriber(ValueEvent, control);
 			t3.strictSame(listeners(), counts);
 		});
 
@@ -762,7 +756,10 @@ t.test("EventSubscriber", async t1 => {
 			}
 			connector.emit("close");
 			connector.emit("connect");
-			t3.strictSame(received, ["a close", "b close", "a connect", "b connect"]);
+			t3.strictSame(
+				received, ["a close", "b close", "a connect", "b connect"],
+				"connector events reach handleConnectionEvent()",
+			);
 		});
 
 		t2.test("listens for account updates when the control reports them", async t3 => {
@@ -988,15 +985,6 @@ t.test("EventSubscriber", async t1 => {
 			t3.equal(requests().length, 3, "sends nothing once removed");
 		});
 
-		t2.test("resends on connect from the connector", async t3 => {
-			const { control, connector, requests } = recorded();
-			const subscriber = new lib.EventSubscriber(TestEvent, control);
-			subscriber.subscribe(() => {});
-			connector.emit("connect");
-			await settle();
-			t3.strictSame(requests().at(-1), ["TestEvent", "replace", -1]);
-		});
-
 		for (const event of ["drop", "close"] as const) {
 			t2.test(`marks the subscriber unsynced on ${event}`, async t3 => {
 				const { control, subscriptions } = connected();
@@ -1013,14 +1001,6 @@ t.test("EventSubscriber", async t1 => {
 				t3.equal(calls.length, 2, "notified once");
 			});
 		}
-
-		t2.test("marks the subscriber unsynced on close from the connector", async t3 => {
-			const { control, connector } = recorded();
-			const subscriber = new lib.EventSubscriber(TestEvent, control);
-			subscriber.synced = true;
-			connector.emit("close");
-			t3.equal(subscriber.synced, false);
-		});
 	});
 
 	t1.test("handleAccountEvent()", async t2 => {

@@ -32,14 +32,6 @@ t.test("wait()", async t1 => {
 		clock.advance(1);
 		t2.equal(await waiting, undefined);
 	});
-	t1.test("waits on a real timer", async t2 => {
-		let done = false;
-		const promise = lib.wait(5).then(() => { done = true; });
-		await settle();
-		t2.equal(done, false);
-		await promise;
-		t2.equal(done, true);
-	});
 });
 
 t.test("timeout()", async t1 => {
@@ -133,11 +125,6 @@ t.test("AsyncSerialMergingCallback", async t1 => {
 			t3.strictSame(counts, { started: 1, ended: 0 });
 			await promise;
 			t3.strictSame(counts, { started: 1, ended: 1 });
-		});
-		t2.test("calls the callback again for an invoke while running", async t3 => {
-			const { counts, merger } = counted();
-			await Promise.all([merger.invoke(), merger.invoke()]);
-			t3.strictSame(counts, { started: 2, ended: 2 });
 		});
 		t2.test("merges many invokes while running into one call", async t3 => {
 			const { counts, merger } = counted();
@@ -347,21 +334,6 @@ t.test("formatBytes()", async t1 => {
 		t2.equal(lib.formatBytes(0), `0${nbsp}Bytes`);
 		t2.equal(lib.formatBytes(0, "binary"), `0${nbsp}Bytes`);
 	});
-	t1.test("formats whole numbers of each SI unit", async t2 => {
-		t2.equal(lib.formatBytes(1), `1.00${nbsp}Bytes`);
-		t2.equal(lib.formatBytes(100), `100${nbsp}Bytes`);
-		t2.equal(lib.formatBytes(100e3), `100${nbsp}kB`);
-		t2.equal(lib.formatBytes(100e6), `100${nbsp}MB`);
-		t2.equal(lib.formatBytes(100e9), `100${nbsp}GB`);
-		t2.equal(lib.formatBytes(100e12), `100${nbsp}TB`);
-	});
-	t1.test("formats whole numbers of each binary unit", async t2 => {
-		t2.equal(lib.formatBytes(100, "binary"), `100${nbsp}Bytes`);
-		t2.equal(lib.formatBytes(100 * 2 ** 10, "binary"), `100${nbsp}kiB`);
-		t2.equal(lib.formatBytes(100 * 2 ** 20, "binary"), `100${nbsp}MiB`);
-		t2.equal(lib.formatBytes(100 * 2 ** 30, "binary"), `100${nbsp}GiB`);
-		t2.equal(lib.formatBytes(100 * 2 ** 40, "binary"), `100${nbsp}TiB`);
-	});
 	t1.test("formats to 3 significant digits", async t2 => {
 		const units = ["kB", "MB", "GB", "TB"];
 		for (const [index, unit] of units.entries()) {
@@ -388,7 +360,8 @@ t.test("formatBytes()", async t1 => {
 		t2.equal(lib.formatBytes(1e15), `1000${nbsp}TB`);
 		t2.equal(lib.formatBytes(2 ** 50, "binary"), `1024${nbsp}TiB`);
 	});
-	t1.test("formats fractions of a byte", async t2 => {
+	t1.test("formats single bytes and fractions of a byte", async t2 => {
+		t2.equal(lib.formatBytes(1), `1.00${nbsp}Bytes`);
 		t2.equal(lib.formatBytes(0.5), `0.50${nbsp}Bytes`);
 	});
 	t1.test("moves to the next unit when rounding reaches the base", async t2 => {

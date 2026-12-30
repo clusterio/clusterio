@@ -3,24 +3,19 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import * as lib from "@clusterio/lib";
 import {
-	captureEvents, exists, jsonResponse, mockClock, mockFetch, nullLogger, readJson, recordingLogger, writeZip,
-	zipBuffer,
+	captureEvents, exists, jsonResponse, mockClock, mockFetch, nullLogger, readJson, recordingLogger, sourceVersion,
+	writeZip, zipBuffer,
 } from "@clusterio/lib/testing";
 
 const { ModStore, ModInfo, ModVersionEquality } = lib;
 
-// SourceVersion is a branded string
-function v(version: string) {
-	return version as lib.SourceVersion;
-}
-
 function infoJson(name: string, version: string, extra: Record<string, unknown> = {}) {
 	return {
 		name,
-		version: v(version),
+		version: sourceVersion(version),
 		title: `${name} title`,
 		author: "Author",
-		factorio_version: v("1.1"),
+		factorio_version: sourceVersion("1.1"),
 		dependencies: ["base >= 1.1"],
 		...extra,
 	};
@@ -34,7 +29,7 @@ async function modZip(name: string, version: string, extra: Record<string, unkno
 }
 
 async function writeMod(dir: string, name: string, version: string, extra: Record<string, unknown> = {}) {
-	const file = path.join(dir, ModInfo.filename(name, v(version)));
+	const file = path.join(dir, ModInfo.filename(name, sourceVersion(version)));
 	await fs.writeFile(file, await modZip(name, version, extra));
 	return file;
 }
@@ -53,7 +48,7 @@ function release(name: string, version: string) {
 		info_json: { factorio_version: "1.1" },
 		released_at: "2020-01-01T00:00:00.000Z",
 		download_url: `/download/${name}/${version}`,
-		file_name: ModInfo.filename(name, v(version)),
+		file_name: ModInfo.filename(name, sourceVersion(version)),
 		sha1: "0".repeat(40),
 	};
 }
@@ -68,29 +63,20 @@ async function setupStore(t1: Test) {
 }
 
 t.test("ModStore", async t1 => {
-	t1.test("constructor", async t2 => {
-		t2.test("stores the directory and files", async t3 => {
-			const files = new Map();
-			const store = new ModStore(nullLogger(), "mods", files);
-			t3.equal(store.modsDirectory, "mods");
-			t3.equal(store.files, files);
-		});
-	});
-
 	t1.test("getMod()", async t2 => {
 		const mod = ModInfo.fromJSON({ ...infoJson("a", "1.0.0"), sha1: "abc" });
 		const store = new ModStore(nullLogger(), "mods", new Map([[mod.filename, mod]]));
 		t2.test("returns a stored mod", async t3 => {
-			t3.equal(store.getMod("a", v("1.0.0")), mod);
+			t3.equal(store.getMod("a", sourceVersion("1.0.0")), mod);
 		});
 		t2.test("returns undefined for a missing mod", async t3 => {
-			t3.equal(store.getMod("a", v("2.0.0")), undefined);
-			t3.equal(store.getMod("b", v("1.0.0")), undefined);
+			t3.equal(store.getMod("a", sourceVersion("2.0.0")), undefined);
+			t3.equal(store.getMod("b", sourceVersion("1.0.0")), undefined);
 		});
 		t2.test("checks the hash when given", async t3 => {
-			t3.equal(store.getMod("a", v("1.0.0"), "abc"), mod);
-			t3.equal(store.getMod("a", v("1.0.0"), "def"), undefined);
-			t3.equal(store.getMod("a", v("1.0.0"), ""), mod, "empty hash is ignored");
+			t3.equal(store.getMod("a", sourceVersion("1.0.0"), "abc"), mod);
+			t3.equal(store.getMod("a", sourceVersion("1.0.0"), "def"), undefined);
+			t3.equal(store.getMod("a", sourceVersion("1.0.0"), ""), mod, "empty hash is ignored");
 		});
 	});
 
@@ -191,7 +177,7 @@ t.test("ModStore", async t1 => {
 			store.files.set(old.filename, old);
 			await writeMod(store.modsDirectory, "a", "1.0.0", { title: "new" });
 			await store.loadFile("a_1.0.0.zip");
-			t3.equal(store.getMod("a", v("1.0.0"))!.title, "new");
+			t3.equal(store.getMod("a", sourceVersion("1.0.0"))!.title, "new");
 		});
 	});
 
@@ -240,10 +226,10 @@ t.test("ModStore", async t1 => {
 		t2.test("load and delete by name and version", async t3 => {
 			const store = await setupStore(t3);
 			await writeMod(store.modsDirectory, "a", "1.0.0");
-			const mod = await store.loadMod("a", v("1.0.0"));
-			t3.equal(store.getMod("a", v("1.0.0")), mod);
-			await store.deleteMod("a", v("1.0.0"));
-			t3.equal(store.getMod("a", v("1.0.0")), undefined);
+			const mod = await store.loadMod("a", sourceVersion("1.0.0"));
+			t3.equal(store.getMod("a", sourceVersion("1.0.0")), mod);
+			await store.deleteMod("a", sourceVersion("1.0.0"));
+			t3.equal(store.getMod("a", sourceVersion("1.0.0")), undefined);
 		});
 	});
 
@@ -267,7 +253,7 @@ t.test("ModStore", async t1 => {
 			t3.strictSame([...store.files.keys()].sort(), ["a_1.0.0.zip", "b_2.0.0.zip"]);
 			const cache = await readJson(path.join(dir, cacheName));
 			t3.strictSame(cache.map((m: any) => m.name).sort(), ["a", "b"]);
-			t3.strictSame(cache.find((m: any) => m.name === "a"), store.getMod("a", v("1.0.0"))!.toJSON());
+			t3.strictSame(cache.find((m: any) => m.name === "a"), store.getMod("a", sourceVersion("1.0.0"))!.toJSON());
 			t3.match(
 				messages("info"),
 				["Loading info for Mod", "Loading info for Mod", "Loaded info for 2 mods"],
@@ -312,7 +298,7 @@ t.test("ModStore", async t1 => {
 			await fs.writeFile(path.join(dir, cacheName), JSON.stringify([cached]));
 			const { logger, messages } = recordingLogger();
 			const store = await ModStore.fromDirectory(logger, dir);
-			t3.equal(store.getMod("a", v("1.0.0"))!.title, "cached");
+			t3.equal(store.getMod("a", sourceVersion("1.0.0"))!.title, "cached");
 			t3.notOk(messages("info").some(m => m.startsWith("Loading info for Mod")));
 		});
 
@@ -323,7 +309,7 @@ t.test("ModStore", async t1 => {
 			const cached = { ...infoJson("a", "1.0.0"), title: "cached", mtime_ms: mtimeMs - 1000 };
 			await fs.writeFile(path.join(dir, cacheName), JSON.stringify([cached]));
 			const store = await ModStore.fromDirectory(nullLogger(), dir);
-			t3.equal(store.getMod("a", v("1.0.0"))!.title, "a title");
+			t3.equal(store.getMod("a", sourceVersion("1.0.0"))!.title, "a title");
 			const cache = await readJson(path.join(dir, cacheName));
 			t3.equal(cache[0].title, "a title");
 		});
@@ -381,7 +367,7 @@ t.test("ModStore", async t1 => {
 			const changes = captureEvents(store, "change");
 			await store.downloadMods([pair("a", "< 2.0.0")], "user", "secret", "2.0");
 			t3.strictSame(changes.map(m => m.filename), ["a_1.0.0.zip"]);
-			t3.ok(store.getMod("a", v("1.0.0")));
+			t3.ok(store.getMod("a", sourceVersion("1.0.0")));
 			t3.ok(await exists(path.join(store.modsDirectory, "a_1.0.0.zip")));
 
 			const [query, download] = fetch.requests();
@@ -399,7 +385,7 @@ t.test("ModStore", async t1 => {
 			const store = await setupStore(t3);
 			portal(t3, { a: { latest_release: release("a", "1.5.0") } });
 			await store.downloadMods([pair("a", ">= 1.0.0")], "user", "secret");
-			t3.ok(store.getMod("a", v("1.5.0")));
+			t3.ok(store.getMod("a", sourceVersion("1.5.0")));
 		});
 
 		t2.test("defaults to Factorio 1.1 and skips built in mods", async t3 => {

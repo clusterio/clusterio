@@ -1,5 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { sourceVersion } from "@clusterio/lib/testing";
 
 const { ModVersionEquality, ModVersionRange } = lib;
 
@@ -9,10 +10,6 @@ function eq(spec: string) {
 
 function int(version: string) {
 	return lib.integerPartialVersion(version as lib.PartialVersion);
-}
-
-function src(version: string) {
-	return version as lib.SourceVersion;
 }
 
 t.test("isVersionEquality()", async t1 => {
@@ -49,8 +46,8 @@ t.test("isSourceVersion()", async t1 => {
 
 t.test("integerSourceVersion()", async t1 => {
 	t1.test("compares equal to the normalised full version", async t2 => {
-		t2.equal(lib.integerSourceVersion(src("01.02.03")), lib.integerFullVersion("1.2.3"));
-		t2.equal(lib.integerSourceVersion(src("1.2")), lib.integerFullVersion("1.2.0"));
+		t2.equal(lib.integerSourceVersion(sourceVersion("01.02.03")), lib.integerFullVersion("1.2.3"));
+		t2.equal(lib.integerSourceVersion(sourceVersion("1.2")), lib.integerFullVersion("1.2.0"));
 	});
 });
 
@@ -194,9 +191,9 @@ t.test("ModVersionEquality", async t1 => {
 	t1.test("testVersion()", async t2 => {
 		t2.test("reads the version leniently", async t3 => {
 			const versionEquality = eq("= 1.1.0");
-			t3.equal(versionEquality.testVersion(src("01.1")), true);
-			t3.equal(versionEquality.testVersion(src(" 1.01.0-rc1")), true);
-			t3.equal(versionEquality.testVersion(src("1.1.1")), false);
+			t3.equal(versionEquality.testVersion(sourceVersion("01.1")), true);
+			t3.equal(versionEquality.testVersion(sourceVersion(" 1.01.0-rc1")), true);
+			t3.equal(versionEquality.testVersion(sourceVersion("1.1.1")), false);
 		});
 	});
 
@@ -314,8 +311,8 @@ t.test("ModVersionRange", async t1 => {
 		});
 		t2.test("reads source versions leniently", async t3 => {
 			const range = new ModVersionRange(eq(">= 1.1"), eq("<= 1.1"));
-			t3.equal(range.testVersion(src(" 01.01.00-rc")), true);
-			t3.equal(range.testVersion(src(" 1.2")), false);
+			t3.equal(range.testVersion(sourceVersion(" 01.01.00-rc")), true);
+			t3.equal(range.testVersion(sourceVersion(" 1.2")), false);
 		});
 	});
 
@@ -327,26 +324,23 @@ t.test("ModVersionRange", async t1 => {
 			return [r.minVersion.toString(), r.maxVersion.toString()];
 		}
 
-		t2.test("< lowers the maximum", async t3 => {
-			const r = range(">= 1.0", "<= 2.0");
-			r.combineVersion(eq("< 2.0"));
-			t3.strictSame(bounds(r), [">= 1.0", "< 2.0"]);
-		});
-		t2.test("< keeps a lower maximum", async t3 => {
-			const r = range(">= 1.0", "< 1.5");
-			r.combineVersion(eq("< 2.0"));
-			t3.strictSame(bounds(r), [">= 1.0", "< 1.5"]);
-		});
-		t2.test("<= lowers the maximum", async t3 => {
-			const r = range(">= 1.0", "<= 2.0");
-			r.combineVersion(eq("<= 1.5"));
-			t3.strictSame(bounds(r), [">= 1.0", "<= 1.5"]);
-		});
-		t2.test("<= keeps a stricter maximum at the same version", async t3 => {
-			const r = range(">= 1.0", "< 2.0");
-			r.combineVersion(eq("<= 2.0"));
-			t3.strictSame(bounds(r), [">= 1.0", "< 2.0"]);
-		});
+		const cases: [name: string, min: string, max: string, combined: string, expected: string[]][] = [
+			["< lowers the maximum", ">= 1.0", "<= 2.0", "< 2.0", [">= 1.0", "< 2.0"]],
+			["< keeps a lower maximum", ">= 1.0", "< 1.5", "< 2.0", [">= 1.0", "< 1.5"]],
+			["<= lowers the maximum", ">= 1.0", "<= 2.0", "<= 1.5", [">= 1.0", "<= 1.5"]],
+			["<= keeps a stricter maximum at the same version", ">= 1.0", "< 2.0", "<= 2.0", [">= 1.0", "< 2.0"]],
+			[">= raises the minimum", ">= 1.0", "<= 2.0", ">= 1.5", [">= 1.5", "<= 2.0"]],
+			[">= keeps a stricter minimum at the same version", "> 1.0", "<= 2.0", ">= 1.0", ["> 1.0", "<= 2.0"]],
+			["> raises the minimum", ">= 1.0", "<= 2.0", "> 1.0", ["> 1.0", "<= 2.0"]],
+			["> keeps a higher minimum", ">= 1.5", "<= 2.0", "> 1.0", [">= 1.5", "<= 2.0"]],
+		];
+		for (const [name, min, max, combined, expected] of cases) {
+			t2.test(name, async t3 => {
+				const r = range(min, max);
+				r.combineVersion(eq(combined));
+				t3.strictSame(bounds(r), expected);
+			});
+		}
 		t2.test("= narrows to a version inside the range", async t3 => {
 			const r = range(">= 1.0", "<= 2.0");
 			r.combineVersion(eq("= 1.5"));
@@ -366,26 +360,6 @@ t.test("ModVersionRange", async t1 => {
 			const other = eq("> 1.5");
 			other.equality = "==" as any;
 			t3.throws(() => r.combineVersion(other), new Error("unreachable"));
-		});
-		t2.test(">= raises the minimum", async t3 => {
-			const r = range(">= 1.0", "<= 2.0");
-			r.combineVersion(eq(">= 1.5"));
-			t3.strictSame(bounds(r), [">= 1.5", "<= 2.0"]);
-		});
-		t2.test(">= keeps a stricter minimum at the same version", async t3 => {
-			const r = range("> 1.0", "<= 2.0");
-			r.combineVersion(eq(">= 1.0"));
-			t3.strictSame(bounds(r), ["> 1.0", "<= 2.0"]);
-		});
-		t2.test("> raises the minimum", async t3 => {
-			const r = range(">= 1.0", "<= 2.0");
-			r.combineVersion(eq("> 1.0"));
-			t3.strictSame(bounds(r), ["> 1.0", "<= 2.0"]);
-		});
-		t2.test("> keeps a higher minimum", async t3 => {
-			const r = range(">= 1.5", "<= 2.0");
-			r.combineVersion(eq("> 1.0"));
-			t3.strictSame(bounds(r), [">= 1.5", "<= 2.0"]);
 		});
 		t2.test("conflicting bounds make the range invalid", async t3 => {
 			const r = new ModVersionRange();

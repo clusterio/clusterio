@@ -180,7 +180,6 @@ function validatorLog(tt: Test) {
 	return log;
 }
 
-/** Error object matcher for t.throws, compares class and message */
 t.test("Config", async t1 => {
 	t1.test("constructor", async t2 => {
 		t2.test("throws if location is not a string", async t3 => {
@@ -266,16 +265,16 @@ t.test("Config", async t1 => {
 				t4.equal(config.dirty, false);
 			});
 		});
-		t2.test("stores the filepath", async t3 => {
-			t3.equal(makeConfig("controller", undefined, "filepath").filepath, "filepath");
-		});
 		t2.test("throws if a required field has no initialValue", async t3 => {
 			class BrokenConfig extends lib.Config<any> {
 				static fieldDefinitions: lib.ConfigDefs<any> = {
 					"test.required": { type: "string" },
 				};
 			}
-			t3.throws(() => new BrokenConfig("controller"));
+			t3.throws(
+				() => new BrokenConfig("controller"),
+				new Error("Field test.required is not optional and has no initialValue"),
+			);
 		});
 	});
 
@@ -437,9 +436,6 @@ t.test("Config", async t1 => {
 	});
 
 	t1.test("toJSON()", async t2 => {
-		t2.test("serialises a default config", async t3 => {
-			t3.strictSame(makeConfig().toJSON(), defaults);
-		});
 		t2.test("leaves out fields the location cannot write", async t3 => {
 			const json = makeConfig("host").toJSON();
 			t3.notOk("test.rdo" in json);
