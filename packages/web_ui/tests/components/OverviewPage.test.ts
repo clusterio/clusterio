@@ -90,15 +90,16 @@ t.test("components/OverviewPage", async t1 => {
 			t2.notOk(queryByRole("link", { name: /Grafana/ }));
 		});
 	}
-	t1.test("ignores the config if the page is closed before it arrives", async t2 => {
+	t1.test("ignores the config if the permission is revoked before it arrives", async t2 => {
 		const control = setupControl(t2, { updates });
-		let respond!: (config: lib.ConfigSchema) => void;
+		const response = Promise.withResolvers<lib.ConfigSchema>();
 		control.sendTo.reply(lib.LogQueryRequest, { log: [] });
-		control.sendTo.reply(lib.ControllerConfigGetRequest, () => new Promise(resolve => { respond = resolve; }));
-		const { container, unmount } = await setupPage(t2, OverviewPage, {}, { control });
-		unmount();
-		respond({ "controller.grafana_url": "https://grafana.example.com/" });
+		control.sendTo.reply(lib.ControllerConfigGetRequest, () => response.promise);
+		const { getByText, queryByRole } = await setupPage(t2, OverviewPage, {}, { control });
+		await control.setPermissions(["core.host.subscribe"]);
+		response.resolve({ "controller.grafana_url": "https://grafana.example.com/" });
 		await settlePage(2);
-		t2.equal(container.textContent, "");
+		t2.ok(getByText("Hosts connected"), "the page is still open");
+		t2.notOk(queryByRole("link", { name: /Grafana/ }));
 	});
 });

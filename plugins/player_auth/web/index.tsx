@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { notifyErrorHandler, type WebPluginContext } from "@clusterio/web_ui";
 import { Alert, Button, Form, Input, Modal, Space, Spin, Typography } from "antd";
 
-import { PlayerAuthServer } from "../messages.js";
+import type { PlayerAuthServer } from "../messages.js";
 import "./style.css";
 
 const { Paragraph, Text } = Typography;

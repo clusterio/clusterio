@@ -2,11 +2,10 @@ import net from "net";
 import express, { type Request, type Response } from "express";
 import jwt from "jsonwebtoken";
 
-import { Static } from "@sinclair/typebox";
 import type { ControllerPluginContext } from "@clusterio/controller";
 import { basicType, NotFoundError, randomString } from "@clusterio/lib";
 
-import { FetchPlayerCodeRequest, PlayerAuthServer, SetVerifyCodeRequest } from "./messages.js";
+import { FetchPlayerCodeRequest, type PlayerAuthServer, SetVerifyCodeRequest } from "./messages.js";
 
 
 // ji1lI, 0oOQ, and 2Z are not present to ease reading.
@@ -31,7 +30,7 @@ export default async function loadControllerPlugin(context: ControllerPluginCont
 	}, 60e3).unref();
 
 	controller.app.get("/api/player_auth/servers", (req: Request, res: Response) => {
-		const servers: Static<typeof PlayerAuthServer.jsonSchema>[] = [];
+		const servers: PlayerAuthServer[] = [];
 
 		for (const instance of controller.instances.values()) {
 			const pluginLoaded = instance.config.get("player_auth.load_plugin");
