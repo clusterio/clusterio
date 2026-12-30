@@ -78,6 +78,6 @@ t.test("instance.ts", async t1 => {
 		t2.equal(rcon.calls.length, 1);
 		const logged = log.messages("error");
 		t2.equal(logged.length, 1);
-		t2.match(logged[0], /^Error handling event:\nError: rcon failed\n/);
+		t2.match(logged[0], /^Error handling ipc-player_auth:\nError: rcon failed\n/);
 	});
 });

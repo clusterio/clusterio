@@ -44,7 +44,7 @@ t.test("components/ModDetails", async t1 => {
 	t1.test("shows errors with the mod file", async t2 => {
 		for (const [error, text] of [["missing", /is missing/], ["bad_checksum", /does not match/]] as const) {
 			t2.test(error, async t3 => {
-				await setupPage(t3, ModDetails, props({ ...modRecord("rail"), error }));
+				await setupPage(t3, ModDetails, props(modRecord("rail", "1.0.0", true, { error })));
 				t3.match(details()["exclamation-circle Error"] ?? details().Error, text);
 			});
 		}
@@ -53,7 +53,7 @@ t.test("components/ModDetails", async t1 => {
 		const info = modInfo("rail", "1.2.3", {
 			factorio_version: "1.1", dependencies: ["! enemy", "missing", "old >= 2.0.0", "good"],
 		});
-		const mod: lib.ModRecord = { ...modRecord("rail", "1.2.3", true, info), warning: "wrong_factorio_version" };
+		const mod: lib.ModRecord = modRecord("rail", "1.2.3", true, { info, warning: "wrong_factorio_version" });
 		const { getAllByRole } = await setupPage(t2, ModDetails, props(mod, [
 			modRecord("enemy"), modRecord("old"), modRecord("good"),
 		]));

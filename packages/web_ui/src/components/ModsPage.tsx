@@ -21,14 +21,13 @@ import SectionHeader from "./SectionHeader";
 import useTableQueryState from "../util/useTableQueryState";
 import useColumnSearch from "../util/useColumnSearch";
 import useRowNavigation from "../util/useRowNavigation";
+import strcmp from "../util/strcmp";
 import Link from "./Link";
 import ModDetails from "./ModDetails";
-import { Dropzone } from "./Dropzone";
 import UploadButton from "./UploadButton";
-import { useUploadProgress } from "./UploadProgress";
+import UploadDragger from "./UploadDragger";
+import { useZipUpload } from "./UploadProgress";
 import { InputPartialVersion } from "./InputVersion";
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 // Type alias for the mod structure derived from the library response
 type ModPortalModType = InstanceType<typeof lib.ModPortalGetAllRequest.Response>["mods"][number];
@@ -164,11 +163,7 @@ function SearchModsButton() {
 	const [loading, setLoading] = useState<boolean>(false);
 	const [error, setError] = useState<Error | null>(null);
 
-	// State for client-side pagination and sorting
 	const [page, setPage] = useState(1);
-	const [pageSize, setPageSize] = useState(10);
-	const [sort, setSort] = useState<string>("name");
-	const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
 
 	// Function to handle download from Mod Portal to Controller
 	const handleControllerDownload = (
@@ -228,59 +223,16 @@ function SearchModsButton() {
 		// Re-fetch when modal opens or factorio version changes
 	}, [open, factorioVersion, control]);
 
-
-	// Memoize the filtered, sorted, and paginated mods
-	const displayedMods = useMemo(() => {
-		let filtered = allMods;
-
-		// Apply search filter (case-insensitive)
-		if (searchText) {
-			const lowerSearchText = searchText.toLowerCase();
-			filtered = filtered.filter(mod => mod.name.toLowerCase().includes(lowerSearchText)
-				|| mod.title.toLowerCase().includes(lowerSearchText)
-			);
-		}
-
-		// Apply sorting
-		filtered = [...filtered].sort((a, b) => {
-			// Handle specific types if necessary (e.g., numbers, dates)
-			if (sort === "downloads_count") {
-				return sortOrder === "asc"
-					? a.downloads_count - b.downloads_count
-					: b.downloads_count - a.downloads_count;
-			}
-
-			// Default string comparison
-			const key = sort as keyof ModPortalModType;
-			const comparison = strcmp(String(a[key]), String(b[key]));
-			return sortOrder === "asc" ? comparison : -comparison;
-		});
-
-		// Apply pagination
-		const startIndex = (page - 1) * pageSize;
-		return filtered.slice(startIndex, startIndex + pageSize);
-
-	}, [allMods, searchText, sort, sortOrder, page, pageSize]);
-
-	// Calculate total results based on the filtered list *before* pagination
-	const totalResults = useMemo(() => {
-		let filtered = allMods;
-		if (searchText) {
-			const lowerSearchText = searchText.toLowerCase();
-			filtered = filtered.filter(mod => mod.name.toLowerCase().includes(lowerSearchText)
-				|| mod.title.toLowerCase().includes(lowerSearchText)
-			);
-		}
-		return filtered.length;
+	const filteredMods = useMemo(() => {
+		const text = searchText.toLowerCase();
+		return allMods.filter(mod => (
+			mod.name.toLowerCase().includes(text) || mod.title.toLowerCase().includes(text)
+		));
 	}, [allMods, searchText]);
 
-	// Update search text from form
-	const handleSearch = (changedValues: any, allValues: any) => {
-		const nameValue = allValues.name;
-		if (nameValue !== searchText) {
-			setSearchText(nameValue || "");
-			setPage(1);
-		}
+	const handleSearch = (_changed: unknown, values: { name: string }) => {
+		setSearchText(values.name);
+		setPage(1);
 	};
 
 	const handleVersionChange = (version: lib.MajorMinorVersion) => {
@@ -290,41 +242,6 @@ function SearchModsButton() {
 			setLoading(true); // Show loading indicator immediately
 			setPage(1);
 		}
-	};
-
-	// Update pagination and sorting state when table changes
-	const handleTableChange = (
-		pagination: any,
-		filters: any,
-		sorter: any
-	) => {
-		if (pagination.current !== page) {
-			setPage(pagination.current);
-		}
-		if (pagination.pageSize !== pageSize) {
-			setPageSize(pagination.pageSize);
-			setPage(1); // Reset to first page if page size changes
-		}
-
-		// Update sort state if sorter exists and has changed
-		if (sorter.field && (sorter.field !== sort || sorter.order !== (sortOrder === "asc" ? "ascend" : "descend"))) {
-			setSort(sorter.field);
-			setSortOrder(sorter.order === "ascend" ? "asc" : "desc");
-			setPage(1); // Reset to first page on sort change
-		} else if (!sorter.field && (sort !== "name" || sortOrder !== "asc")) { // Reset only if not already default
-			// Clear sort if column header clicked without order - default to name ascending
-			setSort("name");
-			setSortOrder("asc");
-			setPage(1);
-		}
-	};
-
-	// Helper to get antd sort order format
-	const getColumnSortOrder = (columnKey: string): "ascend" | "descend" | undefined => {
-		if (sort === columnKey) {
-			return sortOrder === "asc" ? "ascend" : "descend";
-		}
-		return undefined;
 	};
 
 	return <>
@@ -373,17 +290,11 @@ function SearchModsButton() {
 			/>}
 
 			<Table
-				dataSource={displayedMods}
+				dataSource={filteredMods}
 				rowKey={record => record.name}
 				loading={loading}
-				onChange={handleTableChange}
-				pagination={{
-					current: page,
-					pageSize: pageSize,
-					total: totalResults,
-					showSizeChanger: true,
-					pageSizeOptions: ["10", "20", "50", "100"],
-				}}
+				sortDirections={["ascend", "descend", "ascend"]}
+				pagination={{ current: page, onChange: setPage, showSizeChanger: true }}
 				expandable={{
 					expandedRowRender: record => (
 						<div>
@@ -423,29 +334,26 @@ function SearchModsButton() {
 						title: "Name",
 						dataIndex: "name",
 						key: "name",
-						sorter: true,
-						sortOrder: getColumnSortOrder("name"),
+						defaultSortOrder: "ascend",
+						sorter: (a, b) => strcmp(a.name, b.name),
 					},
 					{
 						title: "Title",
 						dataIndex: "title",
 						key: "title",
-						sorter: true,
-						sortOrder: getColumnSortOrder("title"),
+						sorter: (a, b) => strcmp(a.title, b.title),
 					},
 					{
 						title: "Author",
 						dataIndex: "owner",
 						key: "owner",
-						sorter: true,
-						sortOrder: getColumnSortOrder("owner"),
+						sorter: (a, b) => strcmp(a.owner, b.owner),
 					},
 					{
 						title: "Downloads",
 						dataIndex: "downloads_count",
 						key: "downloads_count",
-						sorter: true,
-						sortOrder: getColumnSortOrder("downloads_count"),
+						sorter: (a, b) => a.downloads_count - b.downloads_count,
 						align: "right",
 						render: (count) => count.toLocaleString(),
 					},
@@ -503,7 +411,7 @@ export default function ModsPage() {
 	let account = useAccount();
 	let control = useContext(ControlContext);
 	let [mods] = useMods();
-	const { customRequest, list: uploadList } = useUploadProgress();
+	const { uploadProps, list: uploadList } = useZipUpload("upload-mod");
 	let [modPacks] = useModPacks();
 	const modPackTable = useTableQueryState<lib.ModPack>({
 		namespace: "modPack", defaultSortKey: "name",
@@ -551,23 +459,7 @@ export default function ModsPage() {
 		</Space>;
 	}
 
-	let uploadButton;
-	if (account.hasPermission("core.mod.upload")) {
-		uploadButton = <Upload
-			name="file"
-			accept=".zip"
-			multiple
-			showUploadList={false}
-			headers={{
-				"X-Access-Token": control.connector.token!,
-			}}
-			action={`${webRoot}api/upload-mod`}
-			customRequest={customRequest}
-		>
-			<UploadButton />
-		</Upload>;
-	}
-
+	const canUpload = Boolean(account.hasPermission("core.mod.upload"));
 	const modsTable = <Table
 		columns={[
 			{
@@ -668,29 +560,11 @@ export default function ModsPage() {
 		/>
 		<SectionHeader title="Stored Mods" extra={<Space wrap>
 			<SearchModsButton />
-			{uploadButton}
+			{canUpload && <Upload {...uploadProps} multiple><UploadButton /></Upload>}
 		</Space>} />
 		{uploadList}
 
-		{account.hasPermission("core.mod.upload")
-			? <Upload.Dragger
-				className="save-list-dragger"
-				openFileDialogOnClick={false}
-				name="file"
-				accept=".zip"
-				multiple
-				headers={{
-					"X-Access-Token": control.connector.token!,
-				}}
-				action={`${webRoot}api/upload-mod`}
-				customRequest={customRequest}
-				showUploadList={false}
-			>
-				<Dropzone />
-				{modsTable}
-			</Upload.Dragger>
-			: modsTable
-		}
+		<UploadDragger {...uploadProps} multiple canUpload={canUpload}>{modsTable}</UploadDragger>
 		<PluginExtra component="ModsPage" />
 	</PageLayout>;
 }

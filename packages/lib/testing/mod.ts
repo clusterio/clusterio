@@ -17,8 +17,10 @@ export function modInfo(name: string, version = "1.0.0", extra: Record<string, u
  * @param name - Mod name.
  * @param version - Mod version.
  * @param enabled - Whether the mod is enabled.
- * @param info - Info of the mod, left out if undefined.
+ * @param extra - Other fields of the record, such as sha1 or info.
  */
-export function modRecord(name: string, version = "1.0.0", enabled = true, info?: lib.ModInfo): lib.ModRecord {
-	return { name, version: version as lib.SourceVersion, enabled, ...(info ? { info } : {}) };
+export function modRecord(
+	name: string, version = "1.0.0", enabled = true, extra: Omit<lib.ModRecord, "name" | "version" | "enabled"> = {},
+): lib.ModRecord {
+	return { name, version: version as lib.SourceVersion, enabled, ...extra };
 }

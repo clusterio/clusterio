@@ -27,9 +27,8 @@ import { formatDuration } from "../util/time_format";
 import useTableQueryState from "../util/useTableQueryState";
 import useColumnSearch from "../util/useColumnSearch";
 import useRowNavigation from "../util/useRowNavigation";
+import strcmp from "../util/strcmp";
 import Link from "./Link";
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 
 /** Current time in milliseconds, updated every second while active */
@@ -250,22 +249,8 @@ function AddHostButton() {
 }
 
 function CopyButton({ text, message }: { text: string, message: string }) {
-	let [clipboardPermision, setClipboardPermission] = useState<PermissionState>("granted");
-	useEffect(() => {
-		(async () => {
-			try {
-				const result = await navigator.permissions.query({ name: "clipboard-write" as PermissionName });
-				setClipboardPermission(result.state);
-				result.onchange = () => { setClipboardPermission(result.state); };
-			} catch {
-				// Some browsers do not support querying "clipboard-write"
-			}
-		})();
-	}, []);
-
 	return <Button
 		className="copy-button"
-		danger={clipboardPermision !== "granted"}
 		onClick={async () => {
 			if (await copyText(text)) {
 				notify(message);

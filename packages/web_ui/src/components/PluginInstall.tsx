@@ -4,6 +4,7 @@ import { Alert, Typography } from "antd";
 import * as lib from "@clusterio/lib";
 
 import { useAccount } from "../model/account";
+import { useConfig } from "../model/config";
 import { useHosts } from "../model/host";
 import { ExclusiveRunner } from "../util/exclusive";
 import notify, { notifyErrorHandler } from "../util/notify";
@@ -41,30 +42,14 @@ function useRemoteAccess(): RemoteAccess {
 	const control = useContext(ControlContext);
 	const account = useAccount();
 	const [hosts] = useHosts();
-	const [controllerAccess, setControllerAccess] = useState(defaultAccess);
+	const [controllerConfig] = useConfig("controller");
+	const controllerAccess = controllerConfig ? {
+		install: controllerConfig.get("controller.allow_plugin_install"),
+		update: controllerConfig.get("controller.allow_plugin_updates"),
+	} : defaultAccess;
 	const [hostsAccess, setHostsAccess] = useState(new Map<number, MachineAccess>());
 	const connectedHostIds = [...hosts.values()].filter(host => host.connected).map(host => host.id);
-	const canGetControllerConfig = account.hasPermission("core.controller.get_config");
 	const canGetHostConfig = account.hasPermission("core.host.get_config");
-
-	useEffect(() => {
-		if (!canGetControllerConfig) {
-			setControllerAccess(defaultAccess);
-			return undefined;
-		}
-		let canceled = false;
-		control.send(new lib.ControllerConfigGetRequest()).then(serializedConfig => {
-			if (canceled) {
-				return;
-			}
-			const config = lib.ControllerConfig.fromJSON(serializedConfig, "control");
-			setControllerAccess({
-				install: config.get("controller.allow_plugin_install"),
-				update: config.get("controller.allow_plugin_updates"),
-			});
-		}).catch(notifyErrorHandler("Failed to fetch controller config"));
-		return () => { canceled = true; };
-	}, [canGetControllerConfig]);
 
 	useEffect(() => {
 		if (!canGetHostConfig) {

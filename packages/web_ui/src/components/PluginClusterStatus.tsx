@@ -16,9 +16,9 @@ import {
 	Machine, MachinePlugin, MachinePlugins, PluginStatus, SkippedOperation, UpdatePlan,
 	compareVersions, machineStatusLabels, planMachineUpdate, planUpdate,
 } from "../util/plugin_status";
+import strcmp from "../util/strcmp";
 
 const { Text } = Typography;
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 const latestVersionsRefreshMs = 60e3;
 
 function plural(count: number, word: string) {

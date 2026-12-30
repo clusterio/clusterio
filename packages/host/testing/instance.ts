@@ -136,11 +136,11 @@ export type SetupInstancePluginOptions = SetupInstanceOptions & {
  *
  * RCON commands and messages sent are intercepted, handle() calls the
  * handlers the plugin registered with messages from the controller and
- * the plugin logs to a recording logger.
+ * the plugin and the Factorio server log to a recording logger.
  *
  * @param t - Test the instance belongs to.
  * @param options - Plugin, entrypoint and setupInstance options.
- * @returns what setupInstance returns plus the interceptors, the plugin's
+ * @returns what setupInstance returns plus the interceptors, their
  *     log, a handler caller and ipc() to emit IPC events from Factorio.
  */
 export async function setupInstancePlugin(t: Test, options: SetupInstancePluginOptions) {
@@ -152,6 +152,7 @@ export async function setupInstancePlugin(t: Test, options: SetupInstancePluginO
 	const rcon = interceptRcon(t, instance);
 	const sendTo = interceptSendTo(t, instance);
 	const log = recordingLogger();
+	instance.server._logger = log.logger;
 	const plugin = await options.entrypoint({
 		instance, host, logger: log.logger, plugin: info, plugins: {} as lib.PluginRegistry,
 	});

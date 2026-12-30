@@ -1,5 +1,4 @@
-import { useCallback, useContext, useSyncExternalStore } from "react";
-import ControlContext from "../components/ControlContext";
+import { useSubscriber } from "./subscriber";
 
 import * as lib from "@clusterio/lib";
 
@@ -10,7 +9,5 @@ export function useNote(resourceType: string, resourceId?: string | number) {
 }
 
 export function useNotes() {
-	const control = useContext(ControlContext);
-	const subscribe = useCallback((callback: () => void) => control.notes.subscribe(callback), [control]);
-	return useSyncExternalStore(subscribe, () => control.notes.getSnapshot());
+	return useSubscriber(control => control.notes);
 }

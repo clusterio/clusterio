@@ -1,6 +1,6 @@
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { fireEvent, setupControl, setupPage, settlePage } from "@clusterio/web_ui/testing";
+import { fireEvent, inputByLabel, setupControl, setupPage, settlePage } from "@clusterio/web_ui/testing";
 import { createElement } from "react";
 import InstanceConfigTree from "../../dist/browser/src/components/InstanceConfigTree.js";
 
@@ -44,9 +44,7 @@ async function setupTree(t1: Test, id = 2) {
 		...page,
 		button,
 		configs,
-		input: (label: string) => document.getElementById(
-			(page.getByText(label, { selector: "label" }) as HTMLLabelElement).htmlFor
-		) as HTMLInputElement,
+		input: inputByLabel,
 		applyDisabled: () => button("Apply").disabled,
 		async click(name: string) {
 			fireEvent.click(button(name));

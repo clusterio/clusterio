@@ -45,7 +45,7 @@ function num(n: number) {
 
 t.test("getInstalledModUpdates()", async t1 => {
 	t1.test("finds the newest installed version for the same Factorio version", async t2 => {
-		const pack = [modRecord("a", "1.0.0", true, modInfo("a", "1.0.0", { factorio_version: "2.0" }))];
+		const pack = [modRecord("a", "1.0.0", true, { info: modInfo("a", "1.0.0", { factorio_version: "2.0" }) })];
 		const installed = [
 			modInfo("a", "1.1.0", { factorio_version: "2.0" }),
 			modInfo("a", "1.3.0", { factorio_version: "2.0" }),
@@ -54,7 +54,7 @@ t.test("getInstalledModUpdates()", async t1 => {
 		t2.strictSame(lib.getInstalledModUpdates(pack, installed), new Map([["a", "1.3.0"]]));
 	});
 	t1.test("ignores older, equal, other Factorio and other mod versions", async t2 => {
-		const pack = [modRecord("a", "1.0.0", true, modInfo("a", "1.0.0", { factorio_version: "2.0" }))];
+		const pack = [modRecord("a", "1.0.0", true, { info: modInfo("a", "1.0.0", { factorio_version: "2.0" }) })];
 		const installed = [
 			modInfo("a", "0.9.0", { factorio_version: "2.0" }),
 			modInfo("a", "1.0.0", { factorio_version: "2.0" }),
@@ -72,7 +72,7 @@ t.test("getInstalledModUpdates()", async t1 => {
 t.test("applyModRecordAdvisories()", async t1 => {
 	t1.test("advises enabling a disabled recommended dependency", async t2 => {
 		const mods = [
-			modRecord("a", "1.0.0", true, modInfo("a", "1.0.0", { dependencies: ["+ b", "+ c"] })),
+			modRecord("a", "1.0.0", true, { info: modInfo("a", "1.0.0", { dependencies: ["+ b", "+ c"] }) }),
 			modRecord("b", "1.0.0", false),
 		];
 		const result = lib.applyModRecordAdvisories(mods);
@@ -83,7 +83,9 @@ t.test("applyModRecordAdvisories()", async t1 => {
 	});
 	t1.test("does not advise for enabled targets, wrong versions or other dependency types", async t2 => {
 		const mods = [
-			modRecord("a", "1.0.0", true, modInfo("a", "1.0.0", { dependencies: ["+ b", "+ c >= 2.0", "d", "? e"] })),
+			modRecord("a", "1.0.0", true, {
+				info: modInfo("a", "1.0.0", { dependencies: ["+ b", "+ c >= 2.0", "d", "? e"] }),
+			}),
 			modRecord("b", "1.0.0", true),
 			modRecord("c", "1.0.0", false),
 			modRecord("d", "1.0.0", false),
@@ -94,14 +96,14 @@ t.test("applyModRecordAdvisories()", async t1 => {
 	});
 	t1.test("ignores recommendations from disabled mods", async t2 => {
 		const mods = [
-			modRecord("a", "1.0.0", false, modInfo("a", "1.0.0", { dependencies: ["+ b"] })),
+			modRecord("a", "1.0.0", false, { info: modInfo("a", "1.0.0", { dependencies: ["+ b"] }) }),
 			modRecord("b", "1.0.0", false),
 		];
 		t2.equal(lib.applyModRecordAdvisories(mods).some(m => "advisories" in m), false);
 	});
 	t1.test("accepts a recommended dependency with a matching version", async t2 => {
 		const mods = [
-			modRecord("a", "1.0.0", true, modInfo("a", "1.0.0", { dependencies: ["+ b >= 1.0"] })),
+			modRecord("a", "1.0.0", true, { info: modInfo("a", "1.0.0", { dependencies: ["+ b >= 1.0"] }) }),
 			modRecord("b", "1.0.0", false),
 		];
 		t2.equal(lib.applyModRecordAdvisories(mods)[1].advisories.length, 1);

@@ -15,7 +15,7 @@ import {
 import type Controller from "../dist/node/src/Controller.js";
 import * as routes from "../dist/node/src/routes.js";
 import {
-	errorWithCode, inTestdir, interceptCalls, mockClock, recordingLogger, waitFor, zipBuffer,
+	errorWithCode, interceptCalls, inTestdir, mockClock, waitFor, zipBuffer,
 } from "@clusterio/lib/testing";
 
 const modInfo = JSON.stringify({
@@ -46,9 +46,7 @@ type SetupOptions = {
 
 /** Controller app served on localhost, with an admin and a player that has no permissions */
 async function setup(t1: Test, options: SetupOptions = {}) {
-	const log = recordingLogger();
-	const { controller, dir } = setupController(t1, {
-		logger: log.logger,
+	const { controller, dir, log } = setupController(t1, {
 		dir: options.dir,
 	});
 	const admin = addUser(controller, "admin", ["core.admin"]);

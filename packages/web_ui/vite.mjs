@@ -198,7 +198,7 @@ function browserCompat() {
 					alias: [{ find: /^node:(.*)$/, replacement: "$1" }],
 				},
 				build: {
-					target: "es2022",
+					target: "es2024",
 					sourcemap: true,
 					assetsDir: "static",
 					chunkSizeWarningLimit: 2048,

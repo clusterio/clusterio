@@ -1,9 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback, useContext, useState } from "react";
 import { Button, List, Progress, Typography, type UploadProps } from "antd";
 
 import * as lib from "@clusterio/lib";
 
 import notify, { notifyErrorHandler } from "../util/notify";
+import ControlContext from "./ControlContext";
 
 type CustomRequest = NonNullable<UploadProps["customRequest"]>;
 
@@ -90,4 +91,23 @@ export function useUploadProgress(): { customRequest: CustomRequest, list: React
 	/> : null;
 
 	return { customRequest, list };
+}
+
+/**
+ * Upload zip files to one of the upload endpoints on the controller
+ * @param endpoint - Name of the endpoint under api/.
+ * @returns uploadProps to pass to antd Upload components, and the list to render.
+ */
+export function useZipUpload(endpoint: string): { uploadProps: UploadProps, list: React.ReactNode } {
+	const control = useContext(ControlContext);
+	const { customRequest, list } = useUploadProgress();
+	const uploadProps = {
+		name: "file",
+		accept: ".zip",
+		headers: { "X-Access-Token": control.connector.token! },
+		showUploadList: false,
+		action: `${webRoot}api/${endpoint}`,
+		customRequest,
+	};
+	return { uploadProps, list };
 }

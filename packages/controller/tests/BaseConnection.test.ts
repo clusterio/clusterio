@@ -6,7 +6,7 @@ import Controller from "../dist/node/src/Controller.js";
 import BaseConnection from "../dist/node/src/BaseConnection.js";
 import { addMods, controllerPeer, setupController, type SetupControllerOptions } from "@clusterio/controller/testing";
 import {
-	addr, collect, interceptCalls, modInfo, recordingLogger, settle, TestWebSocketConnector,
+	addr, collect, interceptCalls, modInfo, settle, TestWebSocketConnector,
 } from "@clusterio/lib/testing";
 
 class TestRequest {
@@ -57,8 +57,7 @@ function setup(t1: Test, options: SetupControllerOptions = {}, register?: (contr
 
 /** BaseConnection on a WebSocket connector, which can disconnect */
 function setupWs(t1: Test) {
-	const log = recordingLogger();
-	const { controller } = setupController(t1, { logger: log.logger });
+	const { controller, log } = setupController(t1);
 	const connector = new TestWebSocketConnector(addr("controller"), addr({ controlId: 1 }));
 	const connection = new BaseConnection(connector, controller);
 	return { controller, connection, connector, errors: () => log.messages("error") };

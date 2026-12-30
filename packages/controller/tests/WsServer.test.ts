@@ -7,7 +7,7 @@ import packageJson from "@clusterio/controller/package.json" with { type: "json"
 import {
 	MockServerSocket, addHost, addUser, serveController, testAuthSecret, setupController,
 } from "@clusterio/controller/testing";
-import { findCollector, interceptCalls, mockClock, recordingLogger, settle } from "@clusterio/lib/testing";
+import { captureEvents, findCollector, interceptCalls, mockClock, settle } from "@clusterio/lib/testing";
 
 const secret = Buffer.from(testAuthSecret, "base64");
 const version = packageJson.version;
@@ -28,8 +28,7 @@ function req(remoteAddress = "10.0.0.1", headers = {}, remoteFamily = "IPv4") {
 
 /** Controller whose WsServer connectors are terminated on teardown */
 function setup(t1: Test, config: Record<string, unknown> = {}) {
-	const log = recordingLogger();
-	const { controller } = setupController(t1, { logger: log.logger, config: {
+	const { controller, log } = setupController(t1, { config: {
 		"controller.trusted_proxies": "127.0.0.0/8, ::1",
 		"controller.system_metrics_interval": 0,
 		...config,
@@ -201,8 +200,7 @@ t.test("WsServer", async t1 => {
 		});
 		t2.test("counts messages and emits them as debug events", async t3 => {
 			const { controller, wsServer } = setup(t3);
-			const debug: any[] = [];
-			controller.debugEvents.on("message", event => debug.push(event));
+			const debug = captureEvents(controller.debugEvents, "message");
 			const inBefore = metric("message", "in");
 			const outBefore = metric("message", "out");
 			const connectionsBefore = metric("connections");
@@ -219,8 +217,7 @@ t.test("WsServer", async t1 => {
 		});
 		t2.test("does not dump messages on sockets that ignore the dump", async t3 => {
 			const { controller, wsServer } = setup(t3);
-			const debug: any[] = [];
-			controller.debugEvents.on("message", event => debug.push(event));
+			const debug = captureEvents(controller.debugEvents, "message");
 			const socket = mockSocket() as any;
 			socket.clusterio_ignore_dump = true;
 			wsServer.handleConnection(socket, req());

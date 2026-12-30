@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from "react";
 import {
-	Button, Card, Checkbox, Form, FormInstance, Input, InputNumber, Select, Space, Spin, Tooltip, Tree, Typography,
+	Button, Card, Checkbox, Form, FormInstance, Input, InputNumber, Select, Space, Spin, Tooltip, Tree,
 } from "antd";
 import DisconnectOutlined from "@ant-design/icons/DisconnectOutlined";
 import LinkOutlined from "@ant-design/icons/LinkOutlined";
@@ -10,14 +10,12 @@ import RollbackOutlined from "@ant-design/icons/RollbackOutlined";
 import * as lib from "@clusterio/lib";
 
 import ControlContext from "./ControlContext";
+import SectionHeader from "./SectionHeader";
 import { InputComponent, InputComponentProps } from "../plugin";
 import type { Control } from "../util/websocket";
-import notify, { notifyErrorHandler } from "../util/notify";
+import notify from "../util/notify";
 
-const { Title } = Typography;
-
-
-function getInitialValues(config: lib.Config<any>, props: BaseConfigTreeProps) {
+function getInitialValues(config: lib.Config<any>) {
 	let initialValues: any = {};
 	for (let [name, def] of Object.entries(config.constructor.fieldDefinitions)) {
 		if (!config.canAccess(name, lib.ConfigAccess.read)) {
@@ -119,16 +117,18 @@ type LinkState = {
 };
 
 type BaseConfigTreeProps = {
-	ConfigClass: typeof lib.ControllerConfig | typeof lib.HostConfig | typeof lib.InstanceConfig;
+	/** Undefined while loading, see useConfig */
+	config?: lib.Config<any>;
+	/** Called after applying, config should then change to the applied one */
+	reloadConfig: () => Promise<void>;
 	inheritance?: ConfigInheritance;
-	retrieveConfig: () => Promise<lib.ConfigSchema>;
 	setConfig: (fields: Record<string, string | Record<string, string>>) => Promise<void>;
-	id?: number;
 	onApply?: () => void;
 	available?: boolean;
 };
 export default function BaseConfigTree(props: BaseConfigTreeProps) {
-	let [config, setConfig] = useState<lib.Config<any>|null>(null);
+	// Copy of the config that also has the properties being added
+	let [config, setConfig] = useState(props.config);
 	let [form] = Form.useForm();
 	let [changedFields, setChangedFields] = useState<Set<string>>(new Set());
 	let [errorFields, setErrorFields] = useState(new Map<string, string>());
@@ -138,32 +138,29 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 	const available = props.available ?? true;
 	const control = useContext(ControlContext);
 
-	async function updateConfig() {
-		let serializedConfig = await props.retrieveConfig();
-		const newConfig = props.ConfigClass.fromJSON(serializedConfig, "control");
-		setConfig(newConfig);
-		return newConfig;
-	}
 	useEffect(() => {
-		if (available) {
-			updateConfig().then(updatedConfig => {
-				form.setFieldsValue(getInitialValues(updatedConfig, props));
-			}).catch(notifyErrorHandler("Error loading config"));
+		setConfig(props.config);
+		if (props.config) {
+			// Changes that are not applied are kept
+			form.setFieldsValue(Object.fromEntries(
+				Object.entries(getInitialValues(props.config))
+					.filter(([key]) => !changedFields.has(key) && !linking.has(key))
+			));
 		}
-	}, [props.id, available]);
+	}, [props.config]);
 
 	if (!available) {
 		return <>
-			<Title level={5} style={{ marginTop: 16 }}>Config</Title>
+			<SectionHeader title="Config" />
 			<Card size="small" className="config-container">
 				Config is currently unavailable.
 			</Card>
 		</>;
 	}
 
-	if (config === null) {
+	if (!config) {
 		return <>
-			<Title level={5} style={{ marginTop: 16 }}>Config</Title>
+			<SectionHeader title="Config" />
 			<Card size="small" className="config-container">
 				<Spin size="large" />
 			</Card>
@@ -211,15 +208,14 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 		errorFields,
 		config,
 		setConfig,
-		props.ConfigClass,
 		onValuesChange,
 		{ inheritance: props.inheritance, unlinking, setUnlinking, linking, setLinking },
 	);
 
 	return <>
-		<Title level={5} style={{ marginTop: 16 }}>
-			Config
-			<Space style={{ float: "right" }}>
+		<SectionHeader
+			title="Config"
+			extra={<Space>
 				<Button
 					type="primary"
 					size="small"
@@ -252,23 +248,12 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 							return;
 						}
 
-						let applied = false;
 						try {
 							await applyChanges(fields);
-							applied = true;
 						} catch (err: any) {
 							notify(err.message, "error");
 						}
-
-						try {
-							const newConfig = await updateConfig();
-							if (applied) {
-								// Linking can change other values
-								form.setFieldsValue(getInitialValues(newConfig, props));
-							}
-						} catch (err: any) {
-							notifyErrorHandler("Error loading config")(err);
-						}
+						await props.reloadConfig();
 						setApplying(false);
 
 						if (props.onApply) {
@@ -291,8 +276,8 @@ export default function BaseConfigTree(props: BaseConfigTreeProps) {
 				>
 					Revert
 				</Button>
-			</Space>
-		</Title>
+			</Space>}
+		/>
 		<Card size="small" className="config-container">
 			{props.inheritance?.notice?.(config)}
 			<Form
@@ -320,7 +305,6 @@ function computeTreeData(
 	errorFields: Map<string, string>,
 	config: lib.Config<any>,
 	setConfig: (newConfig: lib.Config<any>) => void,
-	ConfigClass: BaseConfigTreeProps["ConfigClass"],
 	onValuesChange: (changedValues: object) => void,
 	link: LinkState,
 ) {
@@ -417,8 +401,29 @@ function computeTreeData(
 	}
 
 	let treeData = [];
+	const ConfigClass = config.constructor as typeof lib.Config<any>;
 	const propsMap = new Map<string, [fieldName: string, prop: string]>();
 	const definitions: Record<string, lib.FieldDefinition | undefined> = ConfigClass.fieldDefinitions;
+
+	/** Run the validator of a staged field with the values in the form for the fields it depends on */
+	function validateStaged(def: lib.FieldDefinition, fieldValue: any, getFieldValue: (name: string) => any) {
+		for (const dependsOn of def.dependsOn ?? []) {
+			// Undefined for a property that is not set
+			const dependsOnDef = definitions[dependsOn];
+			try {
+				if (propsMap.has(dependsOn)) {
+					const [name, prop] = propsMap.get(dependsOn)!;
+					config.stageProp(name, prop, JSON.parse(getFieldValue(dependsOn)));
+				} else if (dependsOnDef && dependsOnDef.type !== "object") {
+					config.stage(dependsOn, getFieldValue(dependsOn));
+				}
+			} catch (err: any) {
+				throw new Error(`Failed to fetch field ${dependsOn}: ${err.message}`);
+			}
+		}
+		def.validator!(fieldValue, config.staging);
+	}
+
 	const groups = new Map<string, { [name: string]: lib.FieldDefinition }>();
 	for (let [fieldName, def] of Object.entries(ConfigClass.fieldDefinitions)) {
 		const [groupName, field] = lib.splitOn(".", fieldName);
@@ -495,22 +500,7 @@ function computeTreeData(
 								if (!def.validator) { return; }
 								config.stageProp(fieldName, prop, fieldValue);
 
-								for (const dependsOn of def.dependsOn ?? []) {
-									// Undefined for a property that is not set
-									const dependsOnDef = definitions[dependsOn];
-									try {
-										if (propsMap.has(dependsOn)) {
-											const [name, otherProp] = propsMap.get(dependsOn)!;
-											config.stageProp(name, otherProp, JSON.parse(getFieldValue(dependsOn)));
-										} else if (dependsOnDef && dependsOnDef.type !== "object") {
-											config.stage(dependsOn, getFieldValue(dependsOn));
-										}
-									} catch (err) {
-										throw new Error(`Failed to fetch field: ${dependsOn}`);
-									}
-								}
-
-								def.validator(fieldValue, config.staging);
+								validateStaged(def, fieldValue, getFieldValue);
 							}})]}
 						>
 							<Input className="json-input" disabled={isReadonly(canWrite, propPath, fieldName, prop)} />
@@ -547,7 +537,7 @@ function computeTreeData(
 										return;
 									}
 									if (!value || !Object.prototype.hasOwnProperty.call(value, propName)) {
-										let newConfig = ConfigClass.fromJSON(config!.toJSON(), "control");
+										let newConfig = ConfigClass.fromJSON(config.toJSON(), "control");
 										(newConfig as lib.Config<any>).setProp(fieldName, propName, null);
 										setConfig(newConfig);
 									}
@@ -590,22 +580,7 @@ function computeTreeData(
 						validator: async (_, fieldValue) => {
 							if (!def.validator) { return; }
 							config.stage(fieldName, fieldValue);
-
-							for (const dependsOn of def.dependsOn ?? []) {
-								const dependsOnDef = definitions[dependsOn];
-								try {
-									if (propsMap.has(dependsOn)) {
-										const [name, prop] = propsMap.get(dependsOn)!;
-										config.stageProp(name, prop, JSON.parse(getFieldValue(dependsOn)));
-									} else if (dependsOnDef && dependsOnDef.type !== "object") {
-										config.stage(dependsOn, getFieldValue(dependsOn));
-									}
-								} catch (err) {
-									throw new Error(`Failed to fetch field: ${dependsOn}`);
-								}
-							}
-
-							def.validator(fieldValue, config.staging);
+							validateStaged(def, fieldValue, getFieldValue);
 						},
 					})]}
 				>

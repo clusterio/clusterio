@@ -1,5 +1,4 @@
-import { useCallback, useContext, useSyncExternalStore } from "react";
-import ControlContext from "../components/ControlContext";
+import { useSubscriber } from "./subscriber";
 
 import * as lib from "@clusterio/lib";
 
@@ -17,7 +16,5 @@ export function useRole(id?: number) {
 }
 
 export function useRoles() {
-	const control = useContext(ControlContext);
-	const subscribe = useCallback((callback: () => void) => control.roles.subscribe(callback), [control]);
-	return useSyncExternalStore(subscribe, () => control.roles.getSnapshot());
+	return useSubscriber(control => control.roles);
 }

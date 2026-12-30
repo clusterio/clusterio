@@ -9,19 +9,20 @@ import { useAccount } from "../model/account";
 import ControlContext from "./ControlContext";
 import PageHeader from "./PageHeader";
 import PageLayout from "./PageLayout";
+import SectionHeader from "./SectionHeader";
 import PluginExtra from "./PluginExtra";
 import { useHosts } from "../model/host";
-import { useInstanceConfig, useInstances } from "../model/instance";
+import { useConfig } from "../model/config";
+import { useInstances } from "../model/instance";
 import { useSaves } from "../model/saves";
 import InstanceList from "./InstanceList";
 import Link from "./Link";
 import useRowNavigation from "../util/useRowNavigation";
 import { notifyErrorHandler } from "../util/notify";
 import type { Control } from "../util/websocket";
+import strcmp from "../util/strcmp";
 
 type SaveMode = "none" | "copy" | "save_and_copy";
-
-const strcmp = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
 
 function ConfigSourceFields(props: {
 	instances: ReturnType<typeof useInstances>[0];
@@ -136,8 +137,8 @@ export function CreateInstanceModal(props: {
 	const activeSave = source ? [...saves.values()].find(
 		save => save.instanceId === source.id && (sourceRunning ? save.loaded : save.loadByDefault)
 	) : undefined;
-	const sourceConfig = useInstanceConfig(source?.id);
-	const sourceSettings = sourceConfig?.["factorio.settings"] as Record<string, unknown> | undefined;
+	const [sourceConfig] = useConfig(source && { instanceId: source.id });
+	const sourceSettings = sourceConfig?.get("factorio.settings");
 	const sourceServerName = typeof sourceSettings?.name === "string" ? sourceSettings.name : undefined;
 	const copySettings = sourceSettings !== undefined && !asTemplate;
 
@@ -384,7 +385,7 @@ export default function InstancesPage() {
 
 		<InstanceList instances={plainInstances} />
 		{hasTemplates && <>
-			<Typography.Title level={5} style={{ marginTop: 16 }}>Templates</Typography.Title>
+			<SectionHeader title="Templates" />
 			<TemplateList instances={instances} />
 		</>}
 		<PluginExtra component="InstancesPage" />

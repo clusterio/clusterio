@@ -1,8 +1,8 @@
 import t, { type Test } from "tap";
 import fs from "node:fs/promises";
 import path from "node:path";
-import util from "node:util";
-import zlib from "node:zlib";
+import { createJimp } from "@jimp/core";
+import jimpPng from "@jimp/js-png";
 import * as lib from "@clusterio/lib";
 import { FactorioServer } from "../dist/node/src/server.js";
 import {
@@ -10,10 +10,9 @@ import {
 	_loadLayeredIcon, _loadSimpleIcon,
 } from "../dist/node/src/export.js";
 import { definesPrototypesFallback } from "../dist/node/src/export_fallback.js";
-import { captureConsole, collect, interceptCalls, recordingLogger, zipBuffer } from "@clusterio/lib/testing";
+import { captureConsole, collect, interceptCalls, readZip, recordingLogger, zipBuffer } from "@clusterio/lib/testing";
 
-const deflate = util.promisify(zlib.deflate);
-const inflate = util.promisify(zlib.inflate);
+const Jimp = createJimp({ formats: [jimpPng] });
 
 type Rgba = [number, number, number, number];
 const red: Rgba = [255, 0, 0, 255];
@@ -21,88 +20,17 @@ const blue: Rgba = [0, 0, 255, 255];
 const white: Rgba = [255, 255, 255, 255];
 const clear: Rgba = [0, 0, 0, 0];
 
-function chunk(type: string, data: Buffer) {
-	const length = Buffer.alloc(4);
-	length.writeUInt32BE(data.length);
-	const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
-	const crc = Buffer.alloc(4);
-	crc.writeUInt32BE(zlib.crc32(body));
-	return Buffer.concat([length, body, crc]);
-}
-
 /** Encode an RGBA PNG where pixel(x, y) gives the colour of each pixel */
 async function png(width: number, height: number, pixel: (x: number, y: number) => Rgba) {
-	const ihdr = Buffer.alloc(13);
-	ihdr.writeUInt32BE(width, 0);
-	ihdr.writeUInt32BE(height, 4);
-	ihdr.set([8, 6, 0, 0, 0], 8);
-	const raw = Buffer.alloc(height * (1 + width * 4));
+	const data = Buffer.alloc(width * height * 4);
 	for (let y = 0; y < height; y++) {
 		for (let x = 0; x < width; x++) {
-			raw.set(pixel(x, y), y * (1 + width * 4) + 1 + x * 4);
+			data.set(pixel(x, y), (y * width + x) * 4);
 		}
 	}
-	return Buffer.concat([
-		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-		chunk("IHDR", ihdr),
-		chunk("IDAT", await deflate(raw)),
-		chunk("IEND", Buffer.alloc(0)),
-	]);
+	return await new Jimp({ width, height, data }).getBuffer("image/png");
 }
 const solid = async (size: number, colour: Rgba) => png(size, size, () => colour);
-
-function paeth(a: number, b: number, c: number) {
-	const p = a + b - c;
-	const pa = Math.abs(p - a);
-	const pb = Math.abs(p - b);
-	const pc = Math.abs(p - c);
-	if (pa <= pb && pa <= pc) {
-		return a;
-	}
-	return pb <= pc ? b : c;
-}
-
-/** Decode an 8-bit RGBA non-interlaced PNG */
-async function decodePng(buffer: Buffer) {
-	let pos = 8;
-	let width = 0;
-	let height = 0;
-	const idat: Buffer[] = [];
-	while (pos < buffer.length) {
-		const length = buffer.readUInt32BE(pos);
-		const type = buffer.toString("ascii", pos + 4, pos + 8);
-		const data = buffer.subarray(pos + 8, pos + 8 + length);
-		if (type === "IHDR") {
-			width = data.readUInt32BE(0);
-			height = data.readUInt32BE(4);
-			if (data[8] !== 8 || data[9] !== 6 || data[12] !== 0) {
-				throw new Error("Unsupported PNG format");
-			}
-		} else if (type === "IDAT") {
-			idat.push(data);
-		}
-		pos += 12 + length;
-	}
-	const raw = await inflate(Buffer.concat(idat));
-	const stride = width * 4;
-	const out = Buffer.alloc(height * stride);
-	for (let y = 0; y < height; y++) {
-		const filter = raw[y * (stride + 1)];
-		for (let i = 0; i < stride; i++) {
-			const value = raw[y * (stride + 1) + 1 + i];
-			const a = i >= 4 ? out[y * stride + i - 4] : 0;
-			const b = y > 0 ? out[(y - 1) * stride + i] : 0;
-			const c = i >= 4 && y > 0 ? out[(y - 1) * stride + i - 4] : 0;
-			const predictor = [0, a, b, (a + b) >> 1, paeth(a, b, c)][filter];
-			out[y * stride + i] = (value + predictor) & 0xff;
-		}
-	}
-	return {
-		width,
-		height,
-		pixel: (x: number, y: number) => [...out.subarray((y * width + x) * 4, (y * width + x + 1) * 4)],
-	};
-}
 
 /** RGBA of a jimp image pixel */
 interface Image {
@@ -206,6 +134,12 @@ async function readExport(zip: Awaited<ReturnType<typeof exportData>>) {
 }
 const json = (buffer: Buffer) => JSON.parse(buffer.toString("utf8"));
 
+/** Read info.json of the export mod */
+async function readExportInfo(modsDir: string) {
+	const files = await readZip(path.join(modsDir, "export_0.0.0.zip"));
+	return JSON.parse(files.get("export_0.0.0/info.json")!);
+}
+
 const redIcon = "__base__/graphics/icons/red.png";
 const blueIcon = "__mymod__/graphics/blue.png";
 const whiteIcon = "__mymod__/graphics/white.png";
@@ -274,13 +208,13 @@ t.test("exportData()", async t1 => {
 			fluid: [{ name: "water", type: "fluid", icon: icon(64, blueIcon) }],
 			recipe: [{ name: "missing", type: "recipe" }],
 		});
-		const sheet = await decodePng(files["export/spritesheet.png"]);
-		t2.same([sheet.width, sheet.height], [1024, 32]);
-		t2.same(sheet.pixel(0, 0), red);
-		t2.same(sheet.pixel(31, 31), red);
-		t2.same(sheet.pixel(32, 0), blue);
-		t2.same(sheet.pixel(95, 31), blue);
-		t2.same(sheet.pixel(96, 0), clear);
+		const sheet = await Jimp.fromBuffer(files["export/spritesheet.png"]);
+		t2.same([sheet.bitmap.width, sheet.bitmap.height], [1024, 32]);
+		t2.same(pixelOf(sheet, 0, 0), red);
+		t2.same(pixelOf(sheet, 31, 31), red);
+		t2.same(pixelOf(sheet, 32, 0), blue);
+		t2.same(pixelOf(sheet, 95, 31), blue);
+		t2.same(pixelOf(sheet, 96, 0), clear);
 
 		t2.same(error(), ["Unable to find unknown in settings prototypes"]);
 		t2.match(warn(), [
@@ -298,12 +232,7 @@ t.test("exportData()", async t1 => {
 		let info: any;
 		const { start, kill } = mockFactorioRun(t2, server, {
 			async during() {
-				const zip = await lib.ZipArchive.fromFile(path.join(modsDir, "export_0.0.0.zip"));
-				try {
-					info = json((await zip.readFile("export_0.0.0/info.json"))!);
-				} finally {
-					zip.close();
-				}
+				info = await readExportInfo(modsDir);
 			},
 		});
 		await readExport(await exportData(server));
@@ -319,9 +248,7 @@ t.test("exportData()", async t1 => {
 		let info: any;
 		mockFactorioRun(t2, server, {
 			async during() {
-				const zip = await lib.ZipArchive.fromFile(path.join(modsDir, "export_0.0.0.zip"));
-				info = json((await zip.readFile("export_0.0.0/info.json"))!);
-				zip.close();
+				info = await readExportInfo(modsDir);
 			},
 		});
 		await readExport(await exportData(server));
@@ -359,8 +286,8 @@ t.test("exportData()", async t1 => {
 		const { server, info } = await setupServer(t2);
 		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron" }] });
 		const files = await readExport(await exportData(server));
-		const sheet = await decodePng(files["export/spritesheet.png"]);
-		t2.same([sheet.width, sheet.height], [1024, 1]);
+		const sheet = await Jimp.fromBuffer(files["export/spritesheet.png"]);
+		t2.same([sheet.bitmap.width, sheet.bitmap.height], [1024, 1]);
 		t2.same(json(files["export/metadata.json"]), { item: [{ name: "iron", type: "item" }] });
 		t2.same(info(), ["Exported 0 item icons", "Export complete: 0 icons on 0 row(s)"]);
 	});
@@ -373,11 +300,11 @@ t.test("exportData()", async t1 => {
 		}
 		mockFactorioRun(t2, server, { prototypes, modList: { mymod: "1.0.0" } });
 		const files = await readExport(await exportData(server));
-		const sheet = await decodePng(files["export/spritesheet.png"]);
-		t2.same([sheet.width, sheet.height], [1024, 64]);
-		t2.same(sheet.pixel(1023, 31), red);
-		t2.same(sheet.pixel(0, 32), blue);
-		t2.same(sheet.pixel(32, 32), clear);
+		const sheet = await Jimp.fromBuffer(files["export/spritesheet.png"]);
+		t2.same([sheet.bitmap.width, sheet.bitmap.height], [1024, 64]);
+		t2.same(pixelOf(sheet, 1023, 31), red);
+		t2.same(pixelOf(sheet, 0, 32), blue);
+		t2.same(pixelOf(sheet, 32, 32), clear);
 		t2.same(json(files["export/metadata.json"]).item[32].icon, { x: 0, y: 32, size: 32, path: blueIcon });
 		t2.equal(info().at(-1), "Export complete: 33 icons on 2 row(s)");
 	});
@@ -385,7 +312,7 @@ t.test("exportData()", async t1 => {
 		const { server, warn } = await setupServer(t2, { full: false, extraInstalls: [["2.0.7", true]] });
 		mockFactorioRun(t2, server, { prototypes: [{ type: "item", name: "iron", icon: redIcon }] });
 		const files = await readExport(await exportData(server));
-		t2.same((await decodePng(files["export/spritesheet.png"])).pixel(0, 0), red);
+		t2.same(pixelOf(await Jimp.fromBuffer(files["export/spritesheet.png"]), 0, 0), red);
 		t2.same(warn(), []);
 	});
 	t1.test("explains missing base game icons on a headless server without a full install", async t2 => {
@@ -427,7 +354,7 @@ t.test("exportData()", async t1 => {
 			modOrder: ["core", "mymod"],
 		});
 		const files = await readExport(await exportData(server));
-		t2.same((await decodePng(files["export/spritesheet.png"])).pixel(0, 0), blue);
+		t2.same(pixelOf(await Jimp.fromBuffer(files["export/spritesheet.png"]), 0, 0), blue);
 		// One for the zip read by both locale and icons, one for the export read back by the test
 		t2.equal(close().length, 2);
 	});

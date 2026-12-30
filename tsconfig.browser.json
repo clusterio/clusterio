@@ -1,10 +1,10 @@
 {
 	"extends": "./tsconfig.base.json",
 	"compilerOptions": {
-		"lib": ["dom", "es2023"],
+		"lib": ["dom", "es2024"],
 		"module": "es2022",
 		"moduleResolution": "bundler",
-		"target": "es2022",
+		"target": "es2024",
 		"jsx": "react-jsx",
 		"noEmitOnError": true,
 		"outDir": "${configDir}/dist/browser",

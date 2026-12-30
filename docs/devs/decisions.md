@@ -42,6 +42,7 @@ If there is a particular issue or concern you would like the team to comment on 
     - [Vite](#vite)
 8. Supportability
     - [Breaking Changes](#breaking-changes)
+    - [Browsers](#browsers)
     - [Distribution](#distribution)
     - [Factorio](#factorio)
     - [General Support](#general-support)
@@ -394,6 +395,18 @@ During the alpha stage every alpha was allowed to contain breaking changes, as l
 From 2.0 onwards changes which require action from people running a cluster, such as changes to configs, stored data or the command line, are held back for the next major version.
 Changes to the plugin API may still be made in minor versions.
 Plugin authors should check the changelog when a new minor version is released, non-trivial changes come with a migration guide such as [Migrating Plugins to 2.1](/docs/devs/plugin-migration-to-2.1.md).
+
+
+### Browsers
+
+🧾 30th December 2026 | [Github PR #1353](https://github.com/clusterio/clusterio/pull/1353)
+
+> The web interface may use ES2024 features, and does not support browsers without them.
+
+We wanted to use `Map.groupBy` in the web interface and had no documented minimum for browsers.
+We chose ES2024 because it dates from a similar period to NodeJS v22 and v24, the versions we support.
+Chrome 119, Firefox 128 and Safari 17.4 are the first versions with it.
+Firefox only got `Atomics.waitAsync` in version 145, and we do not use it.
 
 
 ### Distribution

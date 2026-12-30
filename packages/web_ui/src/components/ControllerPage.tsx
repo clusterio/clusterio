@@ -1,5 +1,5 @@
-import React, { useContext, useEffect, useState } from "react";
-import { Descriptions, Flex, Modal, Popconfirm, Space, Tooltip, Typography } from "antd";
+import React, { useContext, useState } from "react";
+import { Descriptions, Modal, Popconfirm, Space, Tooltip } from "antd";
 import { ExclamationCircleOutlined } from "@ant-design/icons";
 
 import * as lib from "@clusterio/lib";
@@ -11,18 +11,19 @@ import {
 	MetricDiskUsed, MetricDiskRatio, MetricRelativeDate,
 } from "./system_metrics";
 import { useAccount } from "../model/account";
+import { useConfig } from "../model/config";
 import { useSystems } from "../model/system";
 import ControlContext from "./ControlContext";
 import ControllerConfigTree from "./ControllerConfigTree";
 import PageHeader from "./PageHeader";
 import PageLayout from "./PageLayout";
+import SectionHeader from "./SectionHeader";
 import notify, { notifyErrorHandler } from "../util/notify";
 import webUiPackage from "../../package.json";
 import { hasNpmButtonPermission, NpmButton } from "./NpmButton";
 import usePluginActions from "../util/usePluginActions";
 import VariableDropdownButton, { VariableDropdownButtonProps } from "./VariableDropdownButton";
 
-const { Title } = Typography;
 
 type ControllerControlButtonProps = { canRestart?: boolean, restartRequired?: boolean };
 
@@ -123,34 +124,13 @@ function formatListen(config: lib.ControllerConfig) {
 	return listen.join(", ");
 }
 
-function useControllerConfig() {
-	const account = useAccount();
-	const control = useContext(ControlContext);
-	const [config, setConfig] = useState<lib.ControllerConfig>();
-	const canConfig = account.hasPermission("core.controller.get_config");
-
-	useEffect(() => {
-		if (!canConfig) {
-			return undefined;
-		}
-		let canceled = false;
-		control.send(new lib.ControllerConfigGetRequest()).then(serialized => {
-			if (!canceled) {
-				setConfig(lib.ControllerConfig.fromJSON(serialized, "control"));
-			}
-		}).catch(notifyErrorHandler("Error loading controller config"));
-		return () => { canceled = true; };
-	}, [control, canConfig]);
-	return config;
-}
-
 export default function ControllerPage() {
 	const account = useAccount();
 	const [systems] = useSystems();
 	const system = systems.get("controller");
 	const [maxLevel, setMaxLevel] = useState<keyof typeof lib.levels>("info");
 	const canShowNpm = hasNpmButtonPermission(true);
-	const config = useControllerConfig();
+	const [config] = useConfig("controller");
 
 	return <PageLayout nav={[{ name: "Controller" }]}>
 		<PageHeader
@@ -189,14 +169,14 @@ export default function ControllerPage() {
 			</Descriptions.Item>}
 		</Descriptions>
 		{account.hasPermission("core.log.follow") && <>
-			<Flex justify="space-between" align="baseline">
-				<Title level={5} style={{ marginTop: 16 }}>Console</Title>
-				<SelectMaxLogLevel
+			<SectionHeader
+				title="Console"
+				extra={<SelectMaxLogLevel
 					value={maxLevel}
 					onChange={setMaxLevel}
 					hidden={["server"]}
-				/>
-			</Flex>
+				/>}
+			/>
 			<LogConsole controller={true} maxLevel={maxLevel}/>
 		</>}
 		{account.hasPermission("core.controller.get_config") && <ControllerConfigTree />}

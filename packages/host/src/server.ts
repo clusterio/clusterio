@@ -145,6 +145,20 @@ interface Heuristic {
 	action(this: FactorioServer, parsed: lib.ParsedFactorioOutput): void;
 }
 
+// On windows the Factorio server will wait for input on the console input buffer
+// before shutting down.  Since we can't send input there we terminate the server
+// process when this happens.
+function killIfWindows(this: FactorioServer) {
+	if (process.platform === "win32") {
+		this._server!.kill();
+		// Notify that the server is being killed after the last message
+		// is logged so that it doesn't look like it was killed unnecessarily.
+		process.nextTick(() => {
+			this._logger.info("Killing Factorio process to avoid it hanging forever.");
+		});
+	}
+}
+
 // These are filters applied to the output from Factorio.  The filter
 // syntax is a set of properties to test for in the parsed output.  If
 // the property is a RegExp it's tested using the RegExp.  If it's an
@@ -218,33 +232,14 @@ const outputHeuristics: Heuristic[] = [
 			type: "generic",
 			message: "Quitting: multiplayer error.",
 		},
-		action: function(parsed) {
-			// On windows the Factorio server will wait for input on the console input buffer
-			// before shutting down.  Since we can't send input there we terminate the server
-			// process when this happens.
-			if (process.platform === "win32") {
-				this._server!.kill();
-				// Notify that the server is being killed after the last message
-				// is logged so that it doesn't look like it was killed unnecessarily.
-				process.nextTick(() => {
-					this._logger.info("Killing Factorio process to avoid it hanging forever.");
-				});
-			}
-		},
+		action: killIfWindows,
 	},
 	{
 		filter: {
 			type: "log",
 			message: /^updateTick\(\d+\) changing state from\(Disconnected\) to\(Closed\)$/,
 		},
-		action: function() {
-			if (process.platform === "win32") {
-				this._server!.kill();
-				process.nextTick(() => {
-					this._logger.info("Killing Factorio process to avoid it hanging forever.");
-				});
-			}
-		},
+		action: killIfWindows,
 	},
 
 	// Messages that might be tha cause of an unexpected shutdown.
@@ -354,7 +349,7 @@ type FactorioServerEvents = {
 	"whitelist-change": [ added: string[], removed: string[] ],
 
 	// Private Events
-	"_rcon-failed": [],
+	"_rcon-failed": [ err: Error ],
 	"_autosave": [ name: string ]
 	"_saving": [],
 	"_saved": [],
@@ -538,7 +533,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	// TODO at the moment this is just a helper function, it has the potential for schema checking
 	handle<Event>(eventName: string, handler: (event: Event) => Promise<void>) {
 		this.on(`ipc-${eventName}`, (event) => handler(event).catch((err: Error) => {
-			this._logger.error(`Error handling ipc event:\n${err.stack ?? err.message}`);
+			this._logger.error(`Error handling ipc-${eventName}:\n${err.stack ?? err.message}`);
 		}));
 	}
 
@@ -743,7 +738,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._rconClient = null;
 		this._rconReady = false;
 		this._rconError = err;
-		this.emit("_rcon-failed");
+		this.emit("_rcon-failed", err);
 	}
 
 	_parseWhitelist(content: string): Set<string> {
@@ -901,6 +896,16 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this._server!.stderr.pipe(stderr);
 	}
 
+	_closeConnections() {
+		if (this._rconClient) {
+			this._rconClient.end().catch(() => {});
+		}
+		this._stopUdp();
+		if (this._whitelistWatcher) {
+			this._whitelistWatcher.close();
+		}
+	}
+
 	_resetState(next: "new" | "stopped") {
 		this._setState(next);
 		this._server = null;
@@ -950,15 +955,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				this._clearStopTimeout();
 			}
 
-			if (this._rconClient) {
-				this._rconClient.end().catch(() => {});
-			}
-			this._stopUdp();
-
-			if (this._whitelistWatcher) {
-				this._whitelistWatcher.close();
-			}
-
+			this._closeConnections();
 			this._resetState("stopped");
 			this.emit("exit");
 		});
@@ -974,15 +971,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				return;
 			}
 
-			if (this._rconClient) {
-				this._rconClient.end().catch(() => {});
-			}
-			this._stopUdp();
-
-			if (this._whitelistWatcher) {
-				this._whitelistWatcher.close();
-			}
-
+			this._closeConnections();
 			this._resetState("stopped");
 			this.emit("exit");
 		});
@@ -993,17 +982,23 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		this.emit("game-ready");
 	}
 
-	// Rejects if the process exits first, with the error emitted with the exit if there was one.
-	async _waitForReady() {
-		if (this._gameReady) {
-			return;
-		}
+	// Not using events.once here as it rejects on error events, which are not
+	// emitted when the process exits while stopping.  Rejects if the process exits
+	// first, with the error emitted with the exit if there was one.
+	async _waitForEventOrExit(
+		readyEvent: "game-ready" | "rcon-ready",
+		exitMessage: string,
+		failedEvent?: "_rcon-failed",
+	) {
 		await new Promise<void>((resolve, reject) => {
 			let exitError: Error | undefined;
 			const cleanup = () => {
 				this.off("error", onError);
-				this.off("game-ready", onReady);
+				this.off(readyEvent, onReady);
 				this.off("exit", onExit);
+				if (failedEvent) {
+					this.off(failedEvent, onFailed);
+				}
 			};
 			const onError = (err: Error) => {
 				exitError = err;
@@ -1012,14 +1007,28 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 				cleanup();
 				resolve();
 			};
+			const onFailed = (err: Error) => {
+				cleanup();
+				reject(err);
+			};
 			const onExit = () => {
 				cleanup();
-				reject(exitError ?? new Error("Factorio server exited before it was ready"));
+				reject(exitError ?? new Error(exitMessage));
 			};
 			this.on("error", onError);
-			this.once("game-ready", onReady);
+			this.once(readyEvent, onReady);
 			this.once("exit", onExit);
+			if (failedEvent) {
+				this.once(failedEvent, onFailed);
+			}
 		});
+	}
+
+	async _waitForReady() {
+		if (this._gameReady) {
+			return;
+		}
+		await this._waitForEventOrExit("game-ready", "Factorio server exited before it was ready");
 	}
 
 	/**
@@ -1088,15 +1097,8 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		}
 	}
 
-	/**
-	 * Start server
-	 *
-	 * Spawn the Factorio server with the --start-server argument to
-	 * start the given save
-	 *
-	 * @param {string} save - Name of the save to run.
-	 */
-	async start(save: string) {
+	// Spawns the server and waits for it to be ready
+	async _startServer(startArgs: string[], mapGenSettings?: object, mapSettings?: object) {
 		this._checkLuaUdpVersion();
 		this._setState("starting");
 
@@ -1105,11 +1107,12 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 			// If this this thread yields then the server will be left in an invalid transient state
 			/* eslint-disable node/no-sync */
 			this._writeConfigIniSync();
+			this._writeMapSettingsSync(mapGenSettings, mapSettings);
 			this._server = child_process.spawn(
 				this.binaryPath(),
 				[
 					"--config", this.writePath("config.ini"),
-					"--start-server", this.writePath("saves", save),
+					...startArgs,
 					"--port", String(this.gamePort),
 					"--rcon-port", String(this.rconPort),
 					"--rcon-password", this.rconPassword,
@@ -1135,6 +1138,18 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		}
 
 		await this._waitForReady();
+	}
+
+	/**
+	 * Start server
+	 *
+	 * Spawn the Factorio server with the --start-server argument to
+	 * start the given save
+	 *
+	 * @param {string} save - Name of the save to run.
+	 */
+	async start(save: string) {
+		await this._startServer(["--start-server", this.writePath("saves", save)]);
 	}
 
 	/**
@@ -1151,52 +1166,13 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 	 *     Map setting to pass via --map-settings.
 	 */
 	async startScenario(scenario: string, seed?: number, mapGenSettings?: object, mapSettings?: object) {
-		this._checkLuaUdpVersion();
-		this._setState("starting");
-
-		try {
-			// Everything between _setState and _watchExit must be sync and call _resetState on error
-			// If this this thread yields then the server will be left in an invalid transient state
-			/* eslint-disable node/no-sync */
-			this._writeConfigIniSync();
-			this._writeMapSettingsSync(mapGenSettings, mapSettings);
-			this._server = child_process.spawn(
-				this.binaryPath(),
-				[
-					"--config", this.writePath("config.ini"),
-					"--start-server-load-scenario", scenario,
-					...(seed !== undefined ? ["--map-gen-seed", String(seed)] : []),
-					...(mapGenSettings !== undefined
-						? ["--map-gen-settings", this.writePath("map-gen-settings.json")] : []
-					),
-					...(mapSettings !== undefined ? ["--map-settings", this.writePath("map-settings.json")] : []),
-					"--port", String(this.gamePort),
-					"--rcon-port", String(this.rconPort),
-					"--rcon-password", this.rconPassword,
-					...(this.enableLuaUdp ? ["--enable-lua-udp", String(this.luaUdpPort)] : []),
-					...(this.enableWhitelist ? ["--use-server-whitelist"] : []),
-					...(this.enableAuthserverBans ? ["--use-authserver-bans"] : []),
-					...(this.verboseLogging ? ["--verbose"] : []),
-					...(this.consoleLogging ? ["--console-log", this.writePath("console.log")] : []),
-				],
-				{
-					detached: true,
-					stdio: "pipe",
-				}
-			);
-			this._watchWhitelist();
-			this._attachStdio();
-			this._watchExit();
-			this._setState("running");
-			/* eslint-enable node/no-sync */
-		} catch (err: any) {
-			this._resetState("stopped");
-			throw new lib.EnvironmentError(`Unexpected error:\n${err.stack}`);
-		}
-
-		await this._waitForReady();
+		await this._startServer([
+			"--start-server-load-scenario", scenario,
+			...(seed !== undefined ? ["--map-gen-seed", String(seed)] : []),
+			...(mapGenSettings !== undefined ? ["--map-gen-settings", this.writePath("map-gen-settings.json")] : []),
+			...(mapSettings !== undefined ? ["--map-settings", this.writePath("map-settings.json")] : []),
+		], mapGenSettings, mapSettings);
 	}
-
 
 	/**
 	 * Wait for the RCON connection to be established
@@ -1210,37 +1186,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 		if (this._rconError) {
 			throw this._rconError;
 		}
-		// Not using events.once here as it rejects on error events, which are not
-		// emitted when the process exits while stopping.  Rejects with the error
-		// emitted with the exit, if there was one, for the caller to report.
-		await new Promise<void>((resolve, reject) => {
-			let exitError: Error | undefined;
-			const cleanup = () => {
-				this.off("error", onError);
-				this.off("rcon-ready", onRconReady);
-				this.off("_rcon-failed", onRconFailed);
-				this.off("exit", onExit);
-			};
-			const onError = (err: Error) => {
-				exitError = err;
-			};
-			const onRconReady = () => {
-				cleanup();
-				resolve();
-			};
-			const onRconFailed = () => {
-				cleanup();
-				reject(this._rconError);
-			};
-			const onExit = () => {
-				cleanup();
-				reject(exitError ?? new Error("RCON connection lost"));
-			};
-			this.on("error", onError);
-			this.once("rcon-ready", onRconReady);
-			this.once("_rcon-failed", onRconFailed);
-			this.once("exit", onExit);
-		});
+		await this._waitForEventOrExit("rcon-ready", "RCON connection lost", "_rcon-failed");
 	}
 
 	/**
@@ -1320,13 +1266,7 @@ export class FactorioServer extends events.EventEmitter<FactorioServerEvents> {
 
 	onStopTimeout() {
 		this._logger.error("Factorio appears to have hanged, killing process");
-		if (this._rconClient) {
-			this._rconClient.end().catch(() => {});
-		}
-		this._stopUdp();
-		if (this._whitelistWatcher) {
-			this._whitelistWatcher.close();
-		}
+		this._closeConnections();
 		this._setState("killing");
 		this._server!.kill("SIGKILL");
 	}

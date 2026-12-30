@@ -1,7 +1,7 @@
 import t from "tap";
 import path from "node:path";
 import {
-	findVersion, getFactorioVersion, isHeadless, listFactorioVersions, versionOrder,
+	findVersion, getFactorioVersion, isHeadless, listFactorioVersions,
 } from "../dist/node/src/factorio_install.js";
 import { factorioInstall as install } from "@clusterio/host/testing";
 
@@ -46,19 +46,6 @@ t.test("isHeadless()", async t1 => {
 	});
 	t1.test("rethrows other errors", async t2 => {
 		await t2.rejects(isHeadless("\0"), { code: "ERR_INVALID_ARG_VALUE" });
-	});
-});
-
-t.test("versionOrder()", async t1 => {
-	t1.test("sorts versions newest first", async t2 => {
-		const versions = ["1.2.3", "0.1.4", "0.1.2", "1.2.3", "0.1.5", "1.10.2"];
-		versions.sort(versionOrder);
-		t2.same(versions, ["1.10.2", "1.2.3", "1.2.3", "0.1.5", "0.1.4", "0.1.2"]);
-	});
-	t1.test("compares versions", async t2 => {
-		t2.equal(versionOrder("1.0.0", "1.0.0"), 0);
-		t2.equal(versionOrder("1.0.0", "1.0.1"), 1);
-		t2.equal(versionOrder("2.0.0", "1.9.9"), -1);
 	});
 });
 

@@ -14,8 +14,8 @@ import {
 	addHost, addHostConnection, addInstance, setupController, type SetupControllerOptions,
 } from "@clusterio/controller/testing";
 import {
-	assertTransitionPath, findCollector, interceptCalls, jsonResponse, keepExitCode, listen, mockClock, mockFetch,
-	modInfo, noStack, nullLogger, readJson, recordingLogger, settle, testTransitionMap,
+	assertTransitionPath, captureEvents, findCollector, interceptCalls, jsonResponse, keepExitCode, listen,
+	mockClock, mockFetch, modInfo, noStack, nullLogger, readJson, recordingLogger, settle, testTransitionMap,
 } from "@clusterio/lib/testing";
 
 const controllerPackageJson = fileURLToPath(import.meta.resolve("@clusterio/controller/package.json"));
@@ -1169,13 +1169,12 @@ t.test("Controller", async t1 => {
 				return modPack;
 			});
 			modPacks.setMany(packs);
-			const updates: number[] = [];
-			modPacks.on("update", (updated: lib.ModPack[]) => updates.push(...updated.map(pack => pack.id)));
+			const updates = captureEvents(modPacks, "update", (updated: lib.ModPack[]) => updated.map(pack => pack.id));
 			const log = recordingLogger();
 			await Controller.validateExports(log.logger, modPacks, dir);
 			t3.ok(modPacks.get(1)!.exportManifest);
 			t3.same([2, 3, 4, 5].filter(id => modPacks.get(id)!.exportManifest), []);
-			t3.same(updates, [2, 3, 4]);
+			t3.same(updates, [[2, 3, 4]]);
 			t3.same(
 				log.messages("warn")[0], "Removing export data of mod pack pack 2 (id 2): missing metadata.def.json",
 			);
@@ -1845,12 +1844,13 @@ t.test("Controller", async t1 => {
 		});
 		t2.test("warns about a missing manifest only for plugins that need a web build", async t3 => {
 			const dir = t3.testdir();
+			const packagePath = path.join(dir, "package.json");
 			const { controller, log } = setup(t3, {
 				dir,
 				config: { "wait_off.load_plugin": false, "restart_test.load_plugin": false },
 				plugins: [
-					{ name: "wait_off", requirePath: dir, controllerEntrypoint: "controller.js" },
-					{ name: "restart_test", requirePath: dir },
+					{ name: "wait_off", requirePath: dir, packagePath, controllerEntrypoint: "controller.js" },
+					{ name: "restart_test", requirePath: dir, packagePath },
 				] as any,
 			});
 			await controller.loadPlugins();
@@ -1860,15 +1860,6 @@ t.test("Controller", async t1 => {
 			interceptCalls(t3, Controller, "loadJsonObject").error = noStack();
 			await controller.loadPlugins();
 			t3.same(log.messages("warn")[1], "Unable to load dist/web/manifest.json for plugin wait_off\nno stack");
-		});
-		t2.test("reads the manifest from a path that is not a file URL", async t3 => {
-			const controller = newController(t3, {
-				config: { "restart_test.load_plugin": false },
-				plugins: [{ name: "restart_test", requirePath: "data:text/plain,x" }] as any,
-			});
-			const reads = interceptCalls(t3, Controller, "loadJsonObject", async () => ({ main: "x" }));
-			await controller.loadPlugins();
-			t3.match(reads.calls, [[/^data:text\/plain,x\/dist\/web\/manifest\.json$/, true]]);
 		});
 	});
 
@@ -2063,9 +2054,25 @@ t.test("Controller", async t1 => {
 		});
 	});
 
+	const addr = lib.Address.fromShorthand;
+	/** Destinations both sendRequest and sendEvent throw for */
+	const undeliverable: [string, () => lib.Address, Error][] = [
+		["loopback", () => addr("controller"),
+			new Error(`Message would return back to sender ${addr("controller")}.`)],
+		["a missing control connection", () => addr({ controlId: 99 }),
+			new lib.NotFoundError("Target control connection does not exist.")],
+		["a missing instance", () => addr({ instanceId: 99 }),
+			new lib.NotFoundError("Instance with ID 99 does not exist")],
+		["an unassigned instance", () => addr({ instanceId: 2 }),
+			new lib.ConflictError("Instance is not assigned to a host")],
+		["an instance on a disconnected host", () => addr({ instanceId: 1 }),
+			new lib.UnavailableError("Host containing instance is not connected")],
+		["a disconnected host", () => addr({ hostId: 99 }), new lib.UnavailableError("Host is not connected")],
+		["an unknown address type", () => new lib.Address(99 as any, 99), new Error("Unknown address type 99")],
+	];
+
 	t1.test("sendRequest()", async t2 => {
 		const request = new lib.SystemInfoRequest();
-		const addr = lib.Address.fromShorthand;
 		t2.test("sends to control connections, instances and hosts", async t3 => {
 			const controller = withInstances(t3);
 			const control = controlConnection({});
@@ -2077,21 +2084,10 @@ t.test("Controller", async t1 => {
 			t3.same(control.sent.map(([, dst]: any) => dst.id), [3]);
 			t3.same(host.calls.map(([dst]: any) => dst.id), [1, 5]);
 		});
-		const failures: [string, () => lib.Address, Error][] = [
-			["loopback", () => addr("controller"),
-				new Error(`Message would return back to sender ${addr("controller")}.`)],
-			["a missing control connection", () => addr({ controlId: 99 }),
-				new lib.NotFoundError("Target control connection does not exist.")],
-			["a missing instance", () => addr({ instanceId: 99 }),
-				new lib.NotFoundError("Instance with ID 99 does not exist")],
-			["an unassigned instance", () => addr({ instanceId: 2 }),
-				new lib.ConflictError("Instance is not assigned to a host")],
-			["an instance on a disconnected host", () => addr({ instanceId: 1 }),
-				new lib.UnavailableError("Host containing instance is not connected")],
-			["a disconnected host", () => addr({ hostId: 99 }), new lib.UnavailableError("Host is not connected")],
+		const failures: typeof undeliverable = [
+			...undeliverable,
 			["a broadcast", () => new lib.Address(lib.Address.broadcast, lib.Address.host),
 				new Error(`Unknown address type ${lib.Address.broadcast}`)],
-			["an unknown address type", () => new lib.Address(99 as any, 99), new Error("Unknown address type 99")],
 		];
 		for (const [name, dst, expected] of failures) {
 			t2.test(`throws for ${name}`, async t3 => {
@@ -2110,7 +2106,6 @@ t.test("Controller", async t1 => {
 
 	t1.test("sendEvent()", async t2 => {
 		const event = new lib.SystemInfoUpdateEvent([]);
-		const addr = lib.Address.fromShorthand;
 		t2.test("sends to control connections, instances and hosts", async t3 => {
 			const controller = withInstances(t3);
 			const control = controlConnection({});
@@ -2139,20 +2134,12 @@ t.test("Controller", async t1 => {
 			t3.equal(withPlugin.calls.length, 2);
 			t3.equal(without.calls.length, 1);
 		});
-		const failures: [string, () => lib.Address, string][] = [
-			["loopback", () => addr("controller"), `Message would return back to sender ${addr("controller")}.`],
-			["a missing control connection", () => addr({ controlId: 99 }),
-				"Target control connection does not exist."],
-			["a missing instance", () => addr({ instanceId: 99 }), "Instance with ID 99 does not exist"],
-			["an unassigned instance", () => addr({ instanceId: 2 }), "Instance is not assigned to a host"],
-			["an instance on a disconnected host", () => addr({ instanceId: 1 }),
-				"Host containing instance is not connected"],
-			["a disconnected host", () => addr({ hostId: 99 }), "Host is not connected"],
+		const failures: typeof undeliverable = [
+			...undeliverable,
 			["an unexpected broadcast", () => new lib.Address(lib.Address.broadcast, 99),
-				"Unexpected broadcast target 99"],
-			["an unknown address type", () => new lib.Address(99 as any, 99), "Unknown address type 99"],
+				new Error("Unexpected broadcast target 99")],
 		];
-		for (const [name, dst, message] of failures) {
+		for (const [name, dst, expected] of failures) {
 			t2.test(`throws for ${name}`, async t3 => {
 				const controller = withInstances(t3);
 				let error: any;
@@ -2161,8 +2148,8 @@ t.test("Controller", async t1 => {
 				} catch (err) {
 					error = err;
 				}
-				t3.equal(error?.constructor, Error);
-				t3.equal(error?.message, message);
+				t3.equal(error?.constructor, expected.constructor);
+				t3.equal(error?.message, expected.message);
 			});
 		}
 	});
@@ -2180,42 +2167,34 @@ t.test("Controller", async t1 => {
 			const request = new InstanceRequest();
 			const event = new InstanceEvent();
 			t3.equal(await controller.sendToHostByInstanceId(request), "response");
-			t3.equal(await controller.sendToHostByInstanceId(event), undefined);
+			t3.equal(controller.sendToHostByInstanceId(event), undefined);
 			t3.same(host.messages(), [request, event]);
 		});
-		t2.test("rejects unknown message types", async t3 => {
+		t2.test("throws for events that can't be delivered", async t3 => {
+			t3.throws(() => withInstances(t3).sendToHostByInstanceId(new InstanceEvent()), {
+				message: "Host containing instance is not connected",
+			});
+		});
+		t2.test("throws for unknown message types", async t3 => {
 			class Odd { static type = "odd"; }
-			await t3.rejects(withInstances(t3).sendToHostByInstanceId(new Odd()), { message: "Unknown type odd." });
+			t3.throws(() => withInstances(t3).sendToHostByInstanceId(new Odd()), { message: "Unknown type odd." });
 		});
 	});
 
-	t1.test("sendRequestToHostByInstanceId()", async t2 => {
-		t2.test("rejects for an unassigned instance", async t3 => {
-			const error = await withInstances(t3).sendRequestToHostByInstanceId({ instanceId: 2 })
-				.catch((e: Error) => e);
-			t3.equal(error.constructor, lib.ConflictError);
-			t3.equal(error.message, "Instance is not assigned to a host");
+	for (const method of ["sendRequestToHostByInstanceId", "sendEventToHostByInstanceId"] as const) {
+		t1.test(`${method}()`, async t2 => {
+			for (const [name, instanceId, expected] of [
+				["an unassigned instance", 2, new lib.ConflictError("Instance is not assigned to a host")],
+				["a disconnected host", 1, new lib.UnavailableError("Host containing instance is not connected")],
+				["a missing instance", 9, new lib.NotFoundError("Instance with ID 9 does not exist")],
+			] as const) {
+				t2.test(`fails for ${name}`, async t3 => {
+					const controller = withInstances(t3);
+					const error = await (async () => controller[method]({ instanceId }))().catch((e: Error) => e);
+					t3.equal(error.constructor, expected.constructor);
+					t3.equal(error.message, expected.message);
+				});
+			}
 		});
-		t2.test("rejects for a disconnected host", async t3 => {
-			const error = await withInstances(t3).sendRequestToHostByInstanceId({ instanceId: 1 })
-				.catch((e: Error) => e);
-			t3.equal(error.constructor, lib.UnavailableError);
-			t3.equal(error.message, "Host containing instance is not connected");
-		});
-		t2.test("rejects for a missing instance", async t3 => {
-			const error = await withInstances(t3).sendRequestToHostByInstanceId({ instanceId: 9 })
-				.catch((e: Error) => e);
-			t3.equal(error.constructor, lib.NotFoundError);
-		});
-	});
-
-	t1.test("sendEventToHostByInstanceId()", async t2 => {
-		t2.test("drops events for unassigned instances and disconnected hosts", async t3 => {
-			const controller = withInstances(t3);
-			const other = addHostConnection(t3, controller, 6).sendTo;
-			t3.equal(controller.sendEventToHostByInstanceId({ instanceId: 2 }), undefined);
-			t3.equal(controller.sendEventToHostByInstanceId({ instanceId: 1 }), undefined);
-			t3.same(other.calls, []);
-		});
-	});
+	}
 });

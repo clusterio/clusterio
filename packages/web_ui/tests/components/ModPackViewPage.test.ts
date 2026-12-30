@@ -7,14 +7,7 @@ import {
 	type SetupPageOptions, act, chooseFiles, chooseOption, clickColumn, fireEvent, mockUploads, screen, setupControl,
 	setupPage, settlePage, tableRows, waitFor, waitForNotifications, within,
 } from "@clusterio/web_ui/testing";
-
-/** Clipboard permission, asked for when the page is loaded */
-const makePermission = () => Object.assign(new window.EventTarget(), { state: "granted" });
-const permissions = { "clipboard-read": makePermission(), "clipboard-write": makePermission() };
-t.intercept(navigator, "permissions", {
-	value: { query: async ({ name }: { name: keyof typeof permissions }) => permissions[name] },
-});
-const { default: ModPackViewPage } = await import("../../dist/browser/src/components/ModPackViewPage.js");
+import ModPackViewPage from "../../dist/browser/src/components/ModPackViewPage.js";
 
 type PackFields = {
 	mods?: lib.ModRecord[], settings?: Partial<Record<string, Record<string, unknown>>>, version?: string,
@@ -54,10 +47,7 @@ async function setupPack(t1: Test, { pack, stored = [], files = {}, ...options }
 		path: "/mods/mod-packs/1/view", route: "/mods/mod-packs/:id/view", ...options, control,
 	});
 	await settlePage(3);
-	const notice = page.getByText;
-	const unsaved = () => (
-		notice("You have unsaved changes").closest<HTMLElement>(".sticky-notice")!.style.visibility === "visible"
-	);
+	const unsaved = () => page.queryByText("You have unsaved changes") !== null;
 	/** Apply the changes and return the mod pack sent */
 	async function apply() {
 		if (!unsaved()) {
@@ -264,31 +254,13 @@ t.test("components/ModPackViewPage", async t1 => {
 			await act(async () => clock.advance(200));
 			t3.notOk(queryByRole("tooltip"));
 		});
-		t2.test("depends on the permission to write to the clipboard", async t3 => {
-			async function deny(name: keyof typeof permissions) {
-				await act(async () => {
-					permissions[name].state = "denied";
-					permissions[name].dispatchEvent(new window.Event("change"));
-				});
-			}
-			t3.teardown(() => Object.values(permissions).forEach(permission => { permission.state = "granted"; }));
-			const { findByText, getByRole } = await setupExport(t3, async () => { });
-			const button = getByRole("button", { name: "Copy" }) as HTMLButtonElement;
-			await deny("clipboard-read");
-			t3.equal(button.disabled, false);
-			await deny("clipboard-write");
-			t3.equal(button.disabled, true);
-			fireEvent.mouseEnter(button.closest("span") ?? button);
-			t3.ok(await findByText("Clipboard interaction is blocked by the browser."));
-		});
 		t2.test("shows when copying fails", async t3 => {
-			const { log, queryByText } = await setupExport(t3, async () => { throw new Error("Not allowed"); });
+			const { queryByText } = await setupExport(t3, async () => { throw new Error("Not allowed"); });
 			await click("Copy");
 			t3.strictSame(await waitForNotifications(), [
 				"Unable to copy to clipboard\nUse ordinary select and copy instead.",
 			]);
 			t3.notOk(queryByText("Copied!"));
-			t3.match(log.messages("error"), [/Writing to clipboard failed:\nError: Not allowed/]);
 		});
 		t2.test("closes", async t3 => {
 			const { queryByRole } = await setupExport(t3, async () => { });
@@ -822,28 +794,38 @@ t.test("components/ModPackViewPage", async t1 => {
 			t3.ok(formItem("Use flags"));
 		});
 
-		t2.test("logs when the export can't be loaded", async t3 => {
-			for (const [status, level, message] of [
-				[404, "warn", 'Mod pack asset "settings" is missing on the controller'],
-				[500, "error", 'Error loading mod pack asset "settings" (500): Broken'],
-			] as const) {
-				t3.test(String(status), async t4 => {
-					const { emit, fetch, log } = await setupPack(t4);
-					fetch.respond = () => new Response("Broken", { status });
-					await emit(new lib.ModPackUpdatesEvent([
-						makePack({ assets: { settings: "settings.json" }, updatedAtMs: 1 }),
-					]));
-					await settlePage(3);
-					t4.strictSame(log.messages(level), [message]);
-				});
-			}
+		t2.test("logs when the exported settings are missing", async t3 => {
+			const { log } = await setupPack(t3, { pack: { assets: { settings: "settings.json" } } });
+			t3.strictSame(log.messages("warn"), ["Mod pack settings are missing on the controller"]);
 		});
-		t2.test("shows the error when the controller can't be reached", async t3 => {
+		t2.test("shows the error when the exported settings can't be loaded", async t3 => {
 			captureConsole(t3);
 			const { emit, fetch } = await setupPack(t3);
-			fetch.error = new Error("Failed to fetch");
-			await emit(new lib.ModPackUpdatesEvent([makePack({ assets: { locale: "locale.json" }, updatedAtMs: 1 })]));
-			t3.strictSame(await waitForNotifications(), ['Loading mod pack asset "locale" failed\nFailed to fetch']);
+			fetch.respond = () => new Response("Broken", { status: 500, statusText: "Internal Server Error" });
+			await emit(new lib.ModPackUpdatesEvent([
+				makePack({ assets: { settings: "settings.json" }, updatedAtMs: 1 }),
+			]));
+			t3.strictSame(
+				await waitForNotifications(),
+				["Error loading mod pack settings\nServer returned 500 Internal Server Error"],
+			);
+		});
+		t2.test("ignores exported settings replaced while loading", async t3 => {
+			const settings = (name: string) => ({
+				"bool-setting": { [name]: { type: "bool-setting", name, setting_type: "startup" } },
+			});
+			const { emit, fetch, queryByText } = await setupPack(t3);
+			const slow = Promise.withResolvers<Response>();
+			for (const [version, response] of [slow.promise, jsonResponse(settings("new"))].entries()) {
+				fetch.respond = () => response as any;
+				await emit(new lib.ModPackUpdatesEvent([
+					makePack({ assets: { settings: `settings.${version}.json` }, updatedAtMs: version + 1 }),
+				]));
+			}
+			slow.resolve(jsonResponse(settings("old")));
+			await settlePage(3);
+			t3.ok(queryByText("new"));
+			t3.notOk(queryByText("old"));
 		});
 	});
 });

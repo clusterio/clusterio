@@ -9,6 +9,32 @@ import { Type, Static } from "@sinclair/typebox";
 import * as lib from "@clusterio/lib";
 
 /**
+ * Files in a directory and its subdirectories
+ *
+ * Not readdir's recursive option, as that changes the order of the files and
+ * gives paths with backslashes on Windows.
+ *
+ * @param rootDir - Directory to look in.
+ * @param prefix - Path to prepend to the relative paths.
+ * @yields the path of each file and its posix path relative to rootDir.
+ */
+export async function* walkFiles(rootDir: string, prefix = ""): AsyncGenerator<[fsPath: string, relativePath: string]> {
+	const dirs: [string, string][] = [[rootDir, prefix]];
+	while (dirs.length) {
+		const [dir, relativeDir] = dirs.pop()!;
+		for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+			const fsPath = path.join(dir, entry.name);
+			const relativePath = path.posix.join(relativeDir, entry.name);
+			if (entry.isFile()) {
+				yield [fsPath, relativePath];
+			} else if (entry.isDirectory()) {
+				dirs.push([fsPath, relativePath]);
+			}
+		}
+	}
+}
+
+/**
  * Describes a module that can be patched into a save
  */
 export class SaveModule {
@@ -35,26 +61,14 @@ export class SaveModule {
 	}
 
 	async loadFiles(moduleDirectory: string) {
-		let dirs: [string, string][] = [[moduleDirectory, ""]];
-		while (dirs.length) {
-			let [dir, relativeDir] = dirs.pop()!;
-			for (let entry of await fs.readdir(dir, { withFileTypes: true })) {
-				let fsPath = path.join(dir, entry.name);
-				let relativePath = path.posix.join(relativeDir, entry.name);
-
-				if (entry.isFile()) {
-					let savePath = SaveModule.moduleFilePath(relativePath, this.info.name);
-					this.files.set(savePath, await fs.readFile(fsPath));
-					if (relativePath === "module_exports.lua") {
-						this.files.set(
-							`modules/${this.info.name}.lua`,
-							Buffer.from(`return require("modules/${this.info.name}/module_exports")`, "utf-8")
-						);
-					}
-
-				} else if (entry.isDirectory()) {
-					dirs.push([fsPath, relativePath]);
-				}
+		for await (const [fsPath, relativePath] of walkFiles(moduleDirectory)) {
+			let savePath = SaveModule.moduleFilePath(relativePath, this.info.name);
+			this.files.set(savePath, await fs.readFile(fsPath));
+			if (relativePath === "module_exports.lua") {
+				this.files.set(
+					`modules/${this.info.name}.lua`,
+					Buffer.from(`return require("modules/${this.info.name}/module_exports")`, "utf-8")
+				);
 			}
 		}
 	}

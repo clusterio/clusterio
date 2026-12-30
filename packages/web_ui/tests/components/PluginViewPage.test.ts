@@ -1,9 +1,10 @@
 import t, { type Test } from "tap";
 import type * as lib from "@clusterio/lib";
 import { PluginUpdateRequest } from "@clusterio/lib";
-import { jsonResponse, mockFetch, pluginInfo } from "@clusterio/lib/testing";
+import { captureConsole, jsonResponse, mockFetch, pluginInfo } from "@clusterio/lib/testing";
 import {
 	type SetupPluginClusterOptions, fireEvent, makePlugin, screen, setupPage, setupPluginCluster, settlePage, tableRows,
+	waitForNotifications, within,
 } from "@clusterio/web_ui/testing";
 import PluginViewPage from "../../dist/browser/src/components/PluginViewPage.js";
 
@@ -112,10 +113,12 @@ t.test("components/PluginViewPage", async t1 => {
 		t2.ok(getByText("Plugin foo was not found."));
 	});
 	t1.test("shows the error when the plugins can't be loaded", async t2 => {
-		const { getByText } = await setupPlugin(t2, {
+		captureConsole(t2);
+		const { container } = await setupPlugin(t2, {
 			respond: () => new Response("", { status: 500, statusText: "Internal Server Error" }),
 		});
-		t2.ok(getByText("Failed to load plugin list: 500 Internal Server Error"));
+		t2.ok(within(container).getByText("Failed to load plugin list: 500 Internal Server Error"));
+		t2.equal((await waitForNotifications()).length, 1);
 	});
 	t1.test("needs permission to show plugins the controller has not loaded", async t2 => {
 		const permissions: lib.PermissionName[] = ["core.host.subscribe"];

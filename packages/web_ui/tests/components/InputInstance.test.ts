@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole } from "@clusterio/lib/testing";
-import { chooseOption, fireEvent, setupControl, setupPage, settlePage } from "@clusterio/web_ui/testing";
+import { chooseOption, fireEvent, optionTexts, setupControl, setupPage, settlePage } from "@clusterio/web_ui/testing";
 import {
 	InputInstance, InputInstanceTemplate, InputInstanceWithAll,
 } from "../../dist/browser/src/components/InputInstance.js";
@@ -12,9 +12,7 @@ const nauvis = new lib.InstanceDetails("Nauvis", 1, undefined, undefined, "stopp
 const template = new lib.InstanceDetails("Base", 2, undefined, undefined, "unassigned", undefined);
 template.isTemplate = true;
 const instances = new lib.InstanceDetailsUpdatesEvent([nauvis, template]);
-const modPack = lib.ModPack.fromJSON({} as any);
-modPack.id = 5;
-modPack.name = "Krastorio";
+const modPack = Object.assign(new lib.ModPack(), { id: 5, name: "Krastorio" });
 
 const inputs = [
 	{ Component: InputInstance, update: instances, options: ["Nauvis"], value: 1 },
@@ -32,9 +30,6 @@ function makeProps(value: number | null = null) {
 	const fieldDefinition: lib.FieldDefinition = { type: "number", optional: true };
 	return { changes, props: { fieldDefinition, value, onChange: (next: unknown) => { changes.push(next); } } };
 }
-const optionTexts = () => (
-	[...document.querySelectorAll(".ant-select-item-option-content")].map(option => option.textContent)
-);
 
 for (const { Component, update, options, value } of inputs) {
 	t.test(`components/${Component.name}`, async t1 => {

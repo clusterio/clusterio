@@ -4,14 +4,13 @@ import * as lib from "@clusterio/lib";
 
 import BaseConfigTree from "./BaseConfigTree";
 import ControlContext from "./ControlContext";
+import { useConfig } from "../model/config";
 
 
 export default function HostConfigTree(props: { id: number, available: boolean }) {
 	let control = useContext(ControlContext);
 
-	async function retrieveConfig() {
-		return await control.sendTo({ hostId: props.id }, new lib.HostConfigGetRequest());
-	}
+	const [config, reloadConfig] = useConfig(props.available ? { hostId: props.id } : undefined);
 
 	async function setConfig(fields: Record<string, string | Record<string, string>>) {
 		await control.sendTo({ hostId: props.id }, new lib.HostConfigSetRequest(fields));
@@ -20,10 +19,9 @@ export default function HostConfigTree(props: { id: number, available: boolean }
 	// Remount when moving to another host so changes are never applied to it
 	return <BaseConfigTree
 		key={props.id}
-		ConfigClass={lib.HostConfig}
-		retrieveConfig={retrieveConfig}
+		config={config}
+		reloadConfig={reloadConfig}
 		setConfig={setConfig}
-		id={props.id}
 		available={props.available}
 	/>;
 }

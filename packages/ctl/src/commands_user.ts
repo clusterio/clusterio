@@ -169,32 +169,37 @@ userCommands.add(new lib.Command({
 	},
 }));
 
-async function handleImportOrRestore(args: {
+type UserListArgs = {
 	filepath: string,
 	users: boolean,
 	bans: boolean,
 	admins: boolean,
 	whitelist: boolean,
-	backup?: boolean,
-}, ctl: Ctl, restore: boolean) {
-	let importType: ConstructorParameters<typeof lib.UserBulkImportRequest>[0];
-	const data = await lib.readJsonFile(args.filepath);
-	const optionCount = [args.users, args.bans, args.admins, args.whitelist]
-		.reduce((acc, bool) => (bool ? acc + 1 : acc), 0);
+};
 
-	if (optionCount > 1) {
+/** Checks that at most one list option is given, returns true if one is */
+function checkSingleList(args: UserListArgs) {
+	const count = [args.users, args.bans, args.admins, args.whitelist].filter(Boolean).length;
+	if (count > 1) {
 		throw new lib.CommandError("Can not specify multiple options");
 	}
+	return count === 1;
+}
+
+async function handleImportOrRestore(args: UserListArgs & { backup?: boolean }, ctl: Ctl, restore: boolean) {
+	let importType: ConstructorParameters<typeof lib.UserBulkImportRequest>[0];
+	const data = await lib.readJsonFile(args.filepath);
+	const guess = !checkSingleList(args);
 
 	// Assign based on options or attempt to guess based on filename
 	const filename = path.basename(args.filepath);
-	if (args.users || (optionCount === 0 && data.export_version)) {
+	if (args.users || (guess && data.export_version)) {
 		importType = "users";
-	} else if (args.bans || (optionCount === 0 && filename.includes("ban"))) {
+	} else if (args.bans || (guess && filename.includes("ban"))) {
 		importType = "bans";
-	} else if (args.admins || (optionCount === 0 && filename.includes("admin"))) {
+	} else if (args.admins || (guess && filename.includes("admin"))) {
 		importType = "admins";
-	} else if (args.whitelist || (optionCount === 0 && filename.includes("whitelist"))) {
+	} else if (args.whitelist || (guess && filename.includes("whitelist"))) {
 		importType = "whitelist";
 	} else {
 		throw new lib.CommandError("Unknown json file, please specify an option");
@@ -205,7 +210,7 @@ async function handleImportOrRestore(args: {
 	);
 
 	let backupFile: string | undefined;
-	if (restore && backup && args.backup) {
+	if (restore && args.backup) {
 		backupFile = `${importType}-backup.json`;
 		await fs.writeFile(backupFile, JSON.stringify(backup, undefined, "\t"));
 	}
@@ -227,7 +232,7 @@ userCommands.add(new lib.Command({
 			"whitelist": { describe: "Import whitelist json", nargs: 0, type: "boolean", default: false },
 		});
 	}],
-	handler: async function(args: any, ctl: any) {
+	handler: async function(args: UserListArgs, ctl: Ctl) {
 		await handleImportOrRestore(args, ctl, false);
 	},
 }));
@@ -243,7 +248,7 @@ userCommands.add(new lib.Command({
 			"backup": { describe: "Save a backup to the cwd, --no-backup to skip", type: "boolean", default: true },
 		});
 	}],
-	handler: async function(args: any, ctl: any) {
+	handler: async function(args: UserListArgs & { backup: boolean }, ctl: Ctl) {
 		await handleImportOrRestore(args, ctl, true);
 	},
 }));
@@ -258,20 +263,9 @@ userCommands.add(new lib.Command({
 			"whitelist": { describe: "Export whitelist json", nargs: 0, type: "boolean", default: false },
 		});
 	}],
-	handler: async function(args: {
-		filepath: string,
-		users: boolean,
-		bans: boolean,
-		admins: boolean,
-		whitelist: boolean,
-	}, ctl: Ctl) {
+	handler: async function(args: UserListArgs, ctl: Ctl) {
 		let exportType = "users" as ConstructorParameters<typeof lib.UserBulkExportRequest>[0];
-		const optionCount = [args.users, args.bans, args.admins, args.whitelist]
-			.reduce((acc, bool) => (bool ? acc + 1 : acc), 0);
-
-		if (optionCount > 1) {
-			throw new lib.CommandError("Can not specify multiple options");
-		}
+		checkSingleList(args);
 
 		if (args.bans) {
 			exportType = "bans";

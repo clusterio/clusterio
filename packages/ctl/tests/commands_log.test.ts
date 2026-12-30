@@ -1,6 +1,5 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { captureConsole } from "@clusterio/lib/testing";
 import { setupCluster } from "./cluster.ts";
 
 const noTarget = new lib.CommandError("At least one of --all, --controller, --host and --instance must be passed");
@@ -39,16 +38,16 @@ t.test("log query", async t1 => {
 	] as lib.LogEntry[];
 
 	t1.test("prints the last entries in chronological order", async t2 => {
-		const { run, sendTo } = await setupCluster(t2);
-		const printed = captureConsole(t2);
+		const { run, sendTo, printed } = await setupCluster(t2);
 		sendTo.reply(lib.LogQueryRequest, new lib.LogQueryRequest.Response(entries));
 		await run("log query --all");
 		t2.strictSame(sendTo.of(lib.LogQueryRequest), [
 			new lib.LogQueryRequest(true, false, [], [], undefined, 1000, "desc"),
 		]);
-		t2.strictSame(printed.map(([method]) => method), ["log", "log"]);
-		t2.match(printed[0][1], /2026-01-01 00:00:01.*first/);
-		t2.match(printed[1][1], /2026-01-01 00:00:02.*second/);
+		const lines = printed();
+		t2.equal(lines.length, 2);
+		t2.match(lines[0], /2026-01-01 00:00:01.*first/);
+		t2.match(lines[1], /2026-01-01 00:00:02.*second/);
 	});
 	t1.test("passes on the filters and keeps the order with --start", async t2 => {
 		const { run, sendTo, printed } = await setupCluster(t2, { format: "json" });
