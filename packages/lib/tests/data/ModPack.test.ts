@@ -2,13 +2,9 @@
 import t from "tap";
 import zlib from "node:zlib";
 import * as lib from "@clusterio/lib";
-import { modInfo, modRecord, nullLogger, recordingLogger } from "@clusterio/lib/testing";
+import { modInfo, modRecord, nullLogger, recordingLogger, sourceVersion } from "@clusterio/lib/testing";
 
 const { ModPack, ModInfo } = lib;
-
-function src(version: string) {
-	return version as lib.SourceVersion;
-}
 
 function packString(json: unknown) {
 	return zlib.deflateSync(typeof json === "string" ? json : JSON.stringify(json)).toString("base64");
@@ -110,7 +106,7 @@ t.test("applyModRecordAdvisories()", async t1 => {
 	});
 	t1.test("advises newer available versions only", async t2 => {
 		const mods = [modRecord("a", "1.0.0"), modRecord("b", "1.0.0"), modRecord("c", "1.0.0")];
-		const updates = new Map([["a", src("1.1.0")], ["b", src("1.0.0")]]);
+		const updates = new Map([["a", sourceVersion("1.1.0")], ["b", sourceVersion("1.0.0")]]);
 		const result = lib.applyModRecordAdvisories(mods, updates);
 		t2.strictSame(result[0].advisories, [{ type: "update_available", version: "1.1.0" }]);
 		t2.equal("advisories" in result[1], false);
@@ -118,7 +114,7 @@ t.test("applyModRecordAdvisories()", async t1 => {
 	});
 	t1.test("does not modify the input records", async t2 => {
 		const mods = [modRecord("a", "1.0.0")];
-		lib.applyModRecordAdvisories(mods, new Map([["a", src("2.0.0")]]));
+		lib.applyModRecordAdvisories(mods, new Map([["a", sourceVersion("2.0.0")]]));
 		t2.strictSame(mods, [modRecord("a", "1.0.0")]);
 	});
 });

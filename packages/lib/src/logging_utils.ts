@@ -664,6 +664,3 @@ export function handleUnhandledErrors(logger: Logger) {
 	});
 
 }
-
-// for testing only
-export const _formatServerOutput = formatServerOutput;

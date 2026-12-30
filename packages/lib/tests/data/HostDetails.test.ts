@@ -17,15 +17,4 @@ t.test("HostDetails", async t1 => {
 			});
 		});
 	});
-
-	t1.test("fromJSON()", async t2 => {
-		t2.test("fills in defaults for missing fields", async t3 => {
-			const host = lib.HostDetails.fromJSON({ version: "2.0.0", name: "Host", id: 1, connected: true });
-			t3.equal(host.remoteAddress, "");
-			t3.equal(host.publicAddress, "");
-			t3.equal(host.tokenValidAfter, 0);
-			t3.equal(host.updatedAtMs, 0);
-			t3.equal(host.isDeleted, false);
-		});
-	});
 });

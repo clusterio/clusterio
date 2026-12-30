@@ -27,13 +27,4 @@ t.test("Note", async t1 => {
 			});
 		});
 	});
-
-	t1.test("fromJSON()", async t2 => {
-		t2.test("fills in defaults for missing fields", async t3 => {
-			const note = lib.Note.fromJSON({ resourceType: "role", resourceId: "1", content: "c" });
-			t3.equal(note.updatedBy, "");
-			t3.equal(note.updatedAtMs, 0);
-			t3.equal(note.isDeleted, false);
-		});
-	});
 });

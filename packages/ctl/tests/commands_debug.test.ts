@@ -1,7 +1,7 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
+import { exchangeStrings } from "@clusterio/lib/testing";
 import { setupCtl } from "@clusterio/ctl/testing";
-import { exchangeString } from "./exchange_string.ts";
 
 t.test("debug dump-ws", async t1 => {
 	const { run, sendTo, control, printed } = await setupCtl(t1);
@@ -14,16 +14,16 @@ t.test("debug dump-ws", async t1 => {
 });
 
 t.test("debug parse-exchange-string", async t1 => {
-	const parsed = lib.readMapExchangeString(exchangeString);
+	const parsed = lib.readMapExchangeString(exchangeStrings.default_v1_1);
 
 	t1.test("prints the contents on one line", async t2 => {
 		const { run, printed } = await setupCtl(t2);
-		await run(["debug", "parse-exchange-string", exchangeString]);
+		await run(["debug", "parse-exchange-string", exchangeStrings.default_v1_1]);
 		t2.strictSame(printed(), [JSON.stringify(parsed)]);
 	});
 	t1.test("indents the contents with --pretty", async t2 => {
 		const { run, printed } = await setupCtl(t2);
-		await run(["debug", "parse-exchange-string", exchangeString, "--pretty"]);
+		await run(["debug", "parse-exchange-string", exchangeStrings.default_v1_1, "--pretty"]);
 		t2.strictSame(printed(), JSON.stringify(parsed, null, 2).split("\n"));
 	});
 	t1.test("fails on a malformed string", async t2 => {

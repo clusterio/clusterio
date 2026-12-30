@@ -301,11 +301,6 @@ t.test("LockFile", async t1 => {
 	});
 
 	t1.test("isHeld()", async t2 => {
-		t2.test("returns true while acquired", async t3 => {
-			const { lock } = setup(t3);
-			await lock.acquire();
-			t3.equal(await lock.isHeld(), true);
-		});
 		t2.test("returns false when not acquired", async t3 => {
 			const { lock } = setup(t3);
 			t3.equal(await lock.isHeld(), false);

@@ -82,14 +82,8 @@ t.test("data after the end of the stream", async t1 => {
 t.test("deflateSync()", async t1 => {
 	for (const [name, zlibSync] of variants) {
 		t1.test(name, async t2 => {
-			t2.test("deflates a string", async t3 => {
-				t3.equal(zlib.inflateSync(zlibSync.deflateSync(text)).toString(), text);
-			});
-			t2.test("encodes strings as UTF-8", async t3 => {
+			t2.test("deflates strings as UTF-8", async t3 => {
 				t3.equal(zlib.inflateSync(zlibSync.deflateSync(unicode)).toString(), unicode);
-			});
-			t2.test("deflates bytes", async t3 => {
-				t3.equal(zlib.inflateSync(zlibSync.deflateSync(new TextEncoder().encode(text))).toString(), text);
 			});
 			t2.test("deflates empty input", async t3 => {
 				t3.equal(zlib.inflateSync(zlibSync.deflateSync("")).length, 0);
@@ -98,7 +92,7 @@ t.test("deflateSync()", async t1 => {
 				t3.type(zlibSync.deflateSync(text), Uint8Array);
 			});
 			for (const [otherName, other] of variants) {
-				t2.test(`round trips through the ${otherName} inflateSync()`, async t3 => {
+				t2.test(`deflates bytes the ${otherName} inflateSync() reads back`, async t3 => {
 					const bytes = new Uint8Array([0, 1, 2, 255, 254]);
 					t3.strictSame(Buffer.from(other.inflateSync(zlibSync.deflateSync(bytes))), Buffer.from(bytes));
 				});

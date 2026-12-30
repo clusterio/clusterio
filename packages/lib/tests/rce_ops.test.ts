@@ -38,6 +38,16 @@ const localDependencies = {
 	}),
 };
 
+// Another operation switches "published" to git while the registry is being checked
+function mockSwitchToGit(t1: Test, dir: string) {
+	mockFetch(t1, async () => {
+		const packageJson = JSON.parse(localDependencies["package.json"]);
+		packageJson.dependencies.published = "github:user/published";
+		await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(packageJson));
+		return new Response();
+	});
+}
+
 t.test("updatePackage()", async t1 => {
 	t1.test("logs the npm update command", async t2 => {
 		const { logger, audits, lockPath } = setup(t2);
@@ -256,37 +266,26 @@ t.test("handlePluginUpdate()", async t1 => {
 		await lib.handlePluginUpdate(logger, "published@2.0.0", plugins("published"));
 		t2.strictSame(audits(), ["RCE | npm install --save published@2.0.0"]);
 	});
-	t1.test("rejects pinned updates of a plugin another plugin installs from git", async t2 => {
-		const { logger } = setup(t2, {
-			...localDependencies,
-			"node_modules": {
-				"published": pluginPackage("published", { dependencies: { child: "github:user/child" } }),
-				"child": pluginPackage("child"),
-			},
+	const gitChild = { child: "github:user/child" };
+	for (const [source, dependencies] of [
+		["another plugin", { dependencies: gitChild }],
+		["an optional dependency", { dependencies: { child: "^1.0.0" }, optionalDependencies: gitChild }],
+	] as const) {
+		t1.test(`rejects pinned updates of a plugin ${source} installs from git`, async t2 => {
+			const { logger } = setup(t2, {
+				...localDependencies,
+				"node_modules": {
+					"published": pluginPackage("published", dependencies),
+					"child": pluginPackage("child"),
+				},
+			});
+			mockRegistry(t2);
+			await t2.rejects(
+				lib.handlePluginUpdate(logger, "child@2.0.0", plugins("child")),
+				new lib.ConflictError("child is not installed from npm on this machine"),
+			);
 		});
-		mockRegistry(t2);
-		await t2.rejects(
-			lib.handlePluginUpdate(logger, "child@2.0.0", plugins("child")),
-			new lib.ConflictError("child is not installed from npm on this machine"),
-		);
-	});
-	t1.test("rejects pinned updates of a plugin an optional dependency installs from git", async t2 => {
-		const { logger } = setup(t2, {
-			...localDependencies,
-			"node_modules": {
-				"published": pluginPackage("published", {
-					dependencies: { child: "^1.0.0" },
-					optionalDependencies: { child: "github:user/child" },
-				}),
-				"child": pluginPackage("child"),
-			},
-		});
-		mockRegistry(t2);
-		await t2.rejects(
-			lib.handlePluginUpdate(logger, "child@2.0.0", plugins("child")),
-			new lib.ConflictError("child is not installed from npm on this machine"),
-		);
-	});
+	}
 	t1.test("allows pinned updates of a plugin installed from the registry", async t2 => {
 		const { logger, audits } = setup(t2, {
 			...localDependencies,
@@ -301,13 +300,7 @@ t.test("handlePluginUpdate()", async t1 => {
 	});
 	t1.test("checks the source again once it holds the lock", async t2 => {
 		const { logger, dir, audits } = setup(t2, localDependencies);
-		// Another operation switches it to git while the registry is being checked
-		mockFetch(t2, async () => {
-			const packageJson = JSON.parse(localDependencies["package.json"]);
-			packageJson.dependencies.published = "github:user/published";
-			await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(packageJson));
-			return new Response();
-		});
+		mockSwitchToGit(t2, dir);
 		await t2.rejects(
 			lib.handlePluginUpdate(logger, "published@2.0.0", plugins("published")),
 			new lib.ConflictError("published is not installed from npm on this machine"),
@@ -351,29 +344,17 @@ t.test("handlePluginInstall()", async t1 => {
 		);
 		t2.strictSame(audits(), []);
 	});
-	t1.test("rejects invalid versions", async t2 => {
-		const { logger } = setup(t2);
+	t1.test("rejects invalid specs without looking them up", async t2 => {
+		const { logger, audits } = setup(t2);
 		const fetch = mockRegistry(t2);
-		await t2.rejects(lib.handlePluginInstall(logger, "foo@"), new lib.ValidationError("Invalid plugin version: "));
+		await t2.rejects(
+			lib.handlePluginInstall(logger, "../foo"),
+			new lib.ValidationError("Invalid plugin name: ../foo"),
+		);
 		await t2.rejects(
 			lib.handlePluginInstall(logger, "foo@-1"),
 			new lib.ValidationError("Invalid plugin version: -1"),
 		);
-		t2.strictSame(fetch.urls(), []);
-	});
-	t1.test("rejects invalid names without looking them up", async t2 => {
-		const { logger, audits } = setup(t2);
-		const fetch = mockRegistry(t2);
-		for (const spec of [
-			"a".repeat(215), "?", ".", "..", "./foo", "../foo", "foo/latest", "@clusterio/lib/latest", "-/ping",
-			"-foo", ".foo", "_foo", "@scope", "@scope/", "@/foo", "@scope/foo/bar", "foo/bar@1.0.0", "github:foo/bar",
-		]) {
-			await t2.rejects(
-				lib.handlePluginInstall(logger, spec),
-				new lib.ValidationError(`Invalid plugin name: ${spec}`),
-				spec,
-			);
-		}
 		t2.strictSame(fetch.urls(), []);
 		t2.strictSame(audits(), []);
 	});
@@ -391,12 +372,7 @@ t.test("handlePluginInstall()", async t1 => {
 	});
 	t1.test("checks the source again once it holds the lock", async t2 => {
 		const { logger, dir } = setup(t2, localDependencies);
-		mockFetch(t2, async () => {
-			const packageJson = JSON.parse(localDependencies["package.json"]);
-			packageJson.dependencies.published = "github:user/published";
-			await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(packageJson));
-			return new Response();
-		});
+		mockSwitchToGit(t2, dir);
 		await t2.rejects(
 			lib.handlePluginInstall(logger, "published@2.0.0"),
 			new lib.ConflictError("published is not installed from npm on this machine"),

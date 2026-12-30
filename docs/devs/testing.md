@@ -162,6 +162,8 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 - Links: `addr` is `lib.Address.fromShorthand`.
   `recordedConnector` and `recordedLink` put a recorder on the other end of a connector or link, `recordedLink` also returns its `log` and `receive(message)`.
   `linkPair`, `JsonVirtualConnector`, `TestWebSocketConnector`, `TestClientConnector` and `MockSocket` connect links without a network, `nextMessage` waits for a message.
+- Exchange strings: `exchangeStrings` holds map exchange strings from Factorio 1.1 to 2.1.18, `default_v1_1` with the default settings and the others with changed ones.
+- Versions: `sourceVersion(version)` types a string as a mod version.
 - Users: `permissionRecorder(denied)` makes a user that records permission checks and denies one permission, `controlRequest(name, data)` makes the request message a permission check gets.
 - Plugins: `registerPlugin(plugin)` adds a plugin's config fields and registers its messages, skipping those already registered.
   `pluginInfo(name)` makes plugin info for code that takes it, `pluginPackage(name)` makes a plugin package for `t.testdir`.

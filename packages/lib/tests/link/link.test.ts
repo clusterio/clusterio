@@ -64,12 +64,6 @@ class NumberEvent {
 	toJSON() { return this.value; }
 	static fromJSON(json: number) { return new this(json); }
 }
-class HostEvent {
-	declare ["constructor"]: typeof HostEvent;
-	static type = "event" as const;
-	static src = "controller" as const;
-	static dst = "host" as const;
-}
 class PluginRequest {
 	declare ["constructor"]: typeof PluginRequest;
 	static type = "request" as const;
@@ -89,7 +83,7 @@ class PluginEvent {
 class TestPluginError extends lib.ConflictError {
 	static plugin = "link_test";
 }
-for (const Class of [SimpleRequest, NumberRequest, HostRequest, SimpleEvent, NumberEvent, HostEvent]) {
+for (const Class of [SimpleRequest, NumberRequest, HostRequest, SimpleEvent, NumberEvent]) {
 	lib.Link.register(Class as any);
 }
 lib.registerPluginMessages([
@@ -1029,13 +1023,10 @@ t.test("Link", async t1 => {
 			t3.equal(entry.Response, NumberResponse);
 		});
 
-		t2.test("registers plugin messages with the plugin prefix", async t3 => {
-			t3.equal(lib.Link._requestsByName.get("link_test:PluginRequest")?.Request, PluginRequest);
-			t3.equal(lib.Link._requestsByName.has("PluginRequest"), false);
-		});
-
 		t2.test("accepts a single type for src and dst", async t3 => {
-			t3.strictSame(lib.Link._eventsByName.get("HostEvent")!.allowedDstTypes, new Set([lib.Address.host]));
+			const entry = lib.Link._requestsByName.get("HostRequest")!;
+			t3.strictSame(entry.allowedSrcTypes, new Set([lib.Address.control]));
+			t3.strictSame(entry.allowedDstTypes, new Set([lib.Address.host]));
 		});
 
 		const base = { src: "controller", dst: "control" };

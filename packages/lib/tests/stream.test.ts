@@ -104,12 +104,9 @@ t.test("ReverseLineSplitter", async t1 => {
 		t2.test("gives an empty line for a lone line feed", async t3 => {
 			t3.strictSame(split(lib.ReverseLineSplitter, "\n"), [""]);
 		});
-		t2.test("gives an empty line for a lone CRLF like LineSplitter", async t3 => {
-			t3.strictSame(split(lib.ReverseLineSplitter, "\r\n"), split(lib.LineSplitter, "\r\n"));
-		});
 	});
 	t1.test("gives the same lines as LineSplitter in reverse", async t2 => {
-		const inputs = ["a\nb\nc", "a\r\n\r\nb\n", "\n\n", "a\r\nb\r\n", "\n\r\nx", "x\n\r\n"];
+		const inputs = ["\r\n", "a\nb\nc", "a\r\n\r\nb\n", "\n\n", "a\r\nb\r\n", "\n\r\nx", "x\n\r\n"];
 		for (const input of inputs) {
 			t2.strictSame(
 				split(lib.ReverseLineSplitter, input),

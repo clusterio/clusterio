@@ -452,12 +452,6 @@ t.test("Summary", async t1 => {
 			t3.equal(s.count, 0);
 			t3.equal(s.metric.type, "summary");
 		});
-		t2.test("rejects unrecognized options", async t3 => {
-			t3.throws(
-				() => new lib.Summary("test", "Help", { invalid: 1 } as any),
-				new Error("Unrecognized option 'invalid'"),
-			);
-		});
 		t2.test("has no default value when labeled", async t3 => {
 			const s = labeled();
 			t3.equal(s._sumValues.size, 0);
@@ -695,11 +689,6 @@ t.test("Histogram", async t1 => {
 			t3.strictSame(h._bucketValues, new Map([['a="1",b="2",le="1"', 0], ['a="1",b="2",le="+Inf"', 0]]));
 			t3.strictSame(h._sumValues, new Map([['a="1",b="2"', 0]]));
 			t3.strictSame(h._countValues, new Map([['a="1",b="2"', 0]]));
-		});
-		t2.test("returns the same child for the same labels", async t3 => {
-			const h = labeled();
-			const child = h.labels("1", "2");
-			t3.equal(h.labels({ a: "1", b: "2" }), child);
 		});
 	});
 

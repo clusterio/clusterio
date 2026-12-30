@@ -6,6 +6,7 @@
 export * from "./calls.js";
 export * from "./clock.js";
 export * from "./events.js";
+export * as exchangeStrings from "./exchange_strings.js";
 export * from "./files.js";
 export * from "./handlers.js";
 export * from "./json_serialisable.js";

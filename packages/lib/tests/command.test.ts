@@ -194,59 +194,39 @@ t.test("CommandTree", async t1 => {
 	});
 });
 
-t.test("resolveHost()", async t1 => {
-	t1.test("resolves an integer like string as an id", async t2 => {
-		t2.equal(await lib.resolveHost(controlLink(), "11"), 11);
+const resolvers = [
+	{ resolve: lib.resolveHost, kind: "host", name: "Test Host", id: 11, numericName: "22", numericNameId: 12 },
+	{
+		resolve: lib.resolveInstance, kind: "instance", name: "Test Instance", id: 57,
+		numericName: "10", numericNameId: 58,
+	},
+	{ resolve: lib.resolveModPack, kind: "mod pack", name: "Test Pack", id: 3, numericName: "7", numericNameId: 4 },
+];
+for (const { resolve, kind, name, id, numericName, numericNameId } of resolvers) {
+	t.test(`${resolve.name}()`, async t1 => {
+		t1.test("resolves an integer like string as an id", async t2 => {
+			t2.equal(await resolve(controlLink(), String(id)), id);
+		});
+		t1.test(`resolves a ${kind} name`, async t2 => {
+			t2.equal(await resolve(controlLink(), name), id);
+		});
+		t1.test(`resolves an integer like name if no ${kind} has that id`, async t2 => {
+			t2.equal(await resolve(controlLink(), numericName), numericNameId);
+		});
+		t1.test("prefers the id over an integer like name", async t2 => {
+			t2.equal(await resolve(controlLink(), String(numericNameId)), numericNameId);
+		});
+		t1.test(`rejects an unknown ${kind}`, async t2 => {
+			for (const unknown of ["invalid", "123"]) {
+				await t2.rejects(
+					resolve(controlLink(), unknown), new lib.CommandError(`No ${kind} named ${unknown}`), unknown
+				);
+			}
+		});
 	});
-	t1.test("resolves a host name", async t2 => {
-		t2.equal(await lib.resolveHost(controlLink(), "Test Host"), 11);
-	});
-	t1.test("resolves an integer like name if no host has that id", async t2 => {
-		t2.equal(await lib.resolveHost(controlLink(), "22"), 12);
-	});
-	t1.test("prefers the id over an integer like name", async t2 => {
-		t2.equal(await lib.resolveHost(controlLink(), "12"), 12);
-	});
-	t1.test("rejects an unknown host", async t2 => {
-		await t2.rejects(lib.resolveHost(controlLink(), "invalid"), new lib.CommandError("No host named invalid"));
-		await t2.rejects(lib.resolveHost(controlLink(), "123"), new lib.CommandError("No host named 123"));
-	});
-});
-
-t.test("resolveInstance()", async t1 => {
-	t1.test("resolves an integer like string as an id", async t2 => {
-		t2.equal(await lib.resolveInstance(controlLink(), "57"), 57);
-	});
-	t1.test("resolves an instance name", async t2 => {
-		t2.equal(await lib.resolveInstance(controlLink(), "Test Instance"), 57);
-	});
-	t1.test("resolves an integer like name if no instance has that id", async t2 => {
-		t2.equal(await lib.resolveInstance(controlLink(), "10"), 58);
-	});
-	t1.test("prefers the id over an integer like name", async t2 => {
-		t2.equal(await lib.resolveInstance(controlLink(), "58"), 58);
-	});
-	t1.test("rejects an unknown instance", async t2 => {
-		await t2.rejects(
-			lib.resolveInstance(controlLink(), "invalid"),
-			new lib.CommandError("No instance named invalid")
-		);
-	});
-});
+}
 
 t.test("resolveModPack()", async t1 => {
-	t1.test("resolves an integer like string as an id", async t2 => {
-		t2.equal(await lib.resolveModPack(controlLink(), "3"), 3);
-	});
-	t1.test("resolves a mod pack name", async t2 => {
-		t2.equal(await lib.resolveModPack(controlLink(), "Test Pack"), 3);
-	});
-	t1.test("resolves an integer like name if no mod pack has that id", async t2 => {
-		t2.equal(await lib.resolveModPack(controlLink(), "7"), 4);
-	});
-	t1.test("prefers the id over an integer like name", async t2 => {
-		t2.equal(await lib.resolveModPack(controlLink(), "4"), 4);
-	});
 	t1.test("resolves negative ids", async t2 => {
 		const { link, peer } = linkPair(control, controller);
 		const modPack = new lib.ModPack();
@@ -254,17 +234,12 @@ t.test("resolveModPack()", async t1 => {
 		peer.handle(lib.ModPackListRequest, async () => [modPack]);
 		t2.equal(await lib.resolveModPack(link, "-2"), -2);
 	});
-	t1.test("rejects an unknown mod pack", async t2 => {
-		await t2.rejects(
-			lib.resolveModPack(controlLink(), "invalid"),
-			new lib.CommandError("No mod pack named invalid")
-		);
-	});
 });
 
 t.test("retrieveRole()", async t1 => {
 	t1.test("retrieves a role by id", async t2 => {
 		const role = await lib.retrieveRole(controlLink(), "28");
+		t2.type(role, lib.Role);
 		t2.equal(role.id, 28);
 		t2.equal(role.name, "Test Role");
 	});
@@ -273,9 +248,6 @@ t.test("retrieveRole()", async t1 => {
 	});
 	t1.test("retrieves a role by an integer like name if no role has that id", async t2 => {
 		t2.equal((await lib.retrieveRole(controlLink(), "77")).id, 29);
-	});
-	t1.test("returns a Role instance", async t2 => {
-		t2.type(await lib.retrieveRole(controlLink(), "28"), lib.Role);
 	});
 	t1.test("rejects an unknown role", async t2 => {
 		await t2.rejects(

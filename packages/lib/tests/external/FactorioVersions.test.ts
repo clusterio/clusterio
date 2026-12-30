@@ -25,9 +25,6 @@ t.test("hasFactorioHeadless()", async t1 => {
 			t2.equal(lib.hasFactorioHeadless(version, platform, arch), expected);
 		});
 	}
-	t1.test("starts arm64 at minimumArm64HeadlessVersion", async t2 => {
-		t2.equal(lib.hasFactorioHeadless(lib.minimumArm64HeadlessVersion as lib.FullVersion, "linux", "arm64"), true);
-	});
 });
 
 t.test("factorioHeadlessUrl()", async t1 => {

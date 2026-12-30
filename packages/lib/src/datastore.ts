@@ -1,11 +1,9 @@
-import path from "path";
 import fs from "node:fs/promises";
 import { EventEmitter } from "events";
 
 import { atomicOverwriteFile } from "./file_ops.js";
 import { SubscribableValue } from "./subscriptions.js";
 import type { Logger } from "./logging.js";
-import { ControllerConfig } from "./config/index.js";
 
 type DatastoreKey = string | number;
 type DatastoreValue = string | number | boolean | object;
@@ -167,11 +165,6 @@ export abstract class Datastore<
 		protected data = new Map<K, V>(),
 	) {
 		super();
-	}
-
-	// Get the file path based on the controller config
-	static getFilePath(config: ControllerConfig, file: string) {
-		return path.resolve(config.get("controller.database_directory"), file);
 	}
 
 	// Save the datastore to the provider

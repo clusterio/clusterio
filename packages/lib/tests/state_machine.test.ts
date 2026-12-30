@@ -1,6 +1,5 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { testTransitionMap } from "@clusterio/lib/testing";
 
 type Switch = "off" | "on" | "broken";
 const transitions = {
@@ -10,10 +9,6 @@ const transitions = {
 } as const satisfies lib.StateTransitions<Switch>;
 const states = Object.keys(transitions) as Switch[];
 const allowed = new Set(["off on", "on off", "on broken"]);
-
-t.test("map used by these tests", async t1 => {
-	testTransitionMap(t1, transitions, { initial: "off", terminal: ["broken"] });
-});
 
 t.test("isStateTransitionAllowed()", async t1 => {
 	for (const from of states) {

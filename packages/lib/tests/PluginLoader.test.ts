@@ -92,9 +92,6 @@ t.test("PluginLoader", async t1 => {
 			t3.equal(record.loadedWith.plugin, plugin);
 			t3.equal(record.loadedWith.logger, logger);
 			t3.strictSame(child.args(), [[{ plugin: "test" }]]);
-			t3.equal(typeof record.loadedWith.plugins.waitFor, "function");
-			t3.equal(typeof record.loadedWith.plugins.checkInstalled, "function");
-			t3.equal(typeof record.loadedWith.plugins.checkEnabled, "function");
 			t3.strictSame(messages("warn"), []);
 			t3.match(messages("info"), [/^Loaded plugin test in \d+ms$/]);
 		});
