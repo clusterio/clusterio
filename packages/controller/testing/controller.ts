@@ -181,7 +181,6 @@ export async function setupControllerPlugin(t: Test, options: SetupControllerPlu
 	const plugin = await options.entrypoint({
 		controller,
 		logger: log.logger,
-		metrics: {},
 		plugin: info,
 		plugins: {} as lib.PluginRegistry,
 	});

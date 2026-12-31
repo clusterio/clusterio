@@ -4,9 +4,7 @@ import path from "path";
 import pidusage from "pidusage";
 import semver from "semver";
 import setBlocking from "set-blocking";
-import stream from "stream";
 import { fileURLToPath } from "node:url";
-import util from "util";
 
 // internal libraries
 import * as lib from "@clusterio/lib";
@@ -111,7 +109,7 @@ export async function _discoverInstances(logger: lib.Logger, instancesDir: strin
 	const instances = new Map<number, UnloadedInstance>();
 	for (let entry of await fs.readdir(instancesDir, { withFileTypes: true })) {
 		if (entry.isDirectory()) {
-			let instanceConfig = new lib.InstanceConfig("host", Host.instanceConfigWarning);
+			let instanceConfig: lib.InstanceConfig;
 			const instancePath = path.join(instancesDir, entry.name);
 			const configPath = path.join(instancePath, "instance.json");
 
@@ -364,7 +362,6 @@ export default class Host extends lib.Link {
 	banlist = new Map<string, string>();
 	whitelist = new Set<string>();
 
-	serverVersion = "unknown";
 	serverPlugins = new Map<string, string>();
 
 	_startup = true;
@@ -427,7 +424,6 @@ export default class Host extends lib.Link {
 		});
 
 		this.connector.on("hello", data => {
-			this.serverVersion = data.version;
 			this.serverPlugins = new Map(Object.entries(data.plugins));
 		});
 

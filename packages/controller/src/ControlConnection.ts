@@ -31,7 +31,6 @@ function factorioUserNames(users: lib.UserBulkImportRequest["users"]) {
  * @alias module:controller/src/ControlConnection
  */
 export default class ControlConnection extends BaseConnection {
-	private _version: string;
 	logTransport: lib.LinkTransport | null = null;
 	logSubscriptions: lib.LogFilter & { hostIds: number[], instanceIds: number[] } = {
 		all: false,
@@ -41,18 +40,14 @@ export default class ControlConnection extends BaseConnection {
 	};
 
 	ws_dumper: ((...args: any[]) => void) | null = null;
-	declare connector: WsServerConnector;
 
 	constructor(
-		registerData: { version: string },
 		connector: WsServerConnector,
 		controller: Controller,
 		public user: Readonly<User>, // The user making this connection.
 		public id: number
 	) {
 		super(connector, controller);
-
-		this._version = registerData.version;
 
 		// A resume installs a fresh socket, so re-apply the ignore flag or the
 		// dumper's own frames get echoed back into it and recurse forever.
@@ -663,7 +658,6 @@ export default class ControlConnection extends BaseConnection {
 		}
 		for (let result of results.values()) {
 			result.versions.sort((a, b) => b.integerVersion - a.integerVersion);
-			result.versions.map(e => e.toJSON());
 		}
 		let resultList = [...results.values()];
 

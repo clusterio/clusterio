@@ -42,7 +42,7 @@ function info(name: string, entrypoint?: string, extra: Record<string, any> = {}
 	});
 }
 
-function setup(t1: any) {
+function setup() {
 	const { logger, messages } = recordingLogger();
 	const record: Record<string, any> = {};
 	function load(pluginInfos: Info[], options: Partial<lib.PluginLoadOptions<object, Info>> = {}) {
@@ -69,7 +69,7 @@ function pluginError(name: string, message: string) {
 t.test("PluginLoader", async t1 => {
 	t1.test("load()", async t2 => {
 		t2.test("loads plugins without the entrypoint as undefined", async t3 => {
-			const { load, messages, record } = setup(t3);
+			const { load, messages, record } = setup();
 			const plugin = info("test");
 			const { loaded, failed } = await load([plugin]);
 			t3.strictSame([...loaded], [[plugin, undefined]]);
@@ -78,13 +78,13 @@ t.test("PluginLoader", async t1 => {
 			t3.strictSame(messages("info"), []);
 		});
 		t2.test("loads nothing for an empty list", async t3 => {
-			const { load } = setup(t3);
+			const { load } = setup();
 			const { loaded, failed } = await load([]);
 			t3.equal(loaded.size, 0);
 			t3.equal(failed.size, 0);
 		});
 		t2.test("calls the default export with the load context", async t3 => {
-			const { loadOne, logger, messages, record } = setup(t3);
+			const { loadOne, logger, messages, record } = setup();
 			const child = t3.capture(logger, "child", () => logger);
 			const plugin = info("test", "function.js");
 			t3.strictSame(await loadOne(plugin), { api: true });
@@ -96,11 +96,11 @@ t.test("PluginLoader", async t1 => {
 			t3.match(messages("info"), [/^Loaded plugin test in \d+ms$/]);
 		});
 		t2.test("returns what a synchronous default export returns", async t3 => {
-			const { loadOne } = setup(t3);
+			const { loadOne } = setup();
 			t3.equal(await loadOne(info("test", "sync_function.js")), 42);
 		});
 		t2.test("builds the context per plugin when given a function", async t3 => {
-			const { load, record } = setup(t3);
+			const { load, record } = setup();
 			const seen: string[] = [];
 			await load([info("a", "function.js"), info("b")], {
 				context: (p: Info) => { seen.push(p.name); return { record, name: p.name }; },
@@ -109,7 +109,7 @@ t.test("PluginLoader", async t1 => {
 			t3.strictSame(seen, ["a"], "not built for plugins without the entrypoint");
 		});
 		t2.test("loads the entrypoint for the given type", async t3 => {
-			const { load, record, messages } = setup(t3);
+			const { load, record, messages } = setup();
 			const plugin = info("test", undefined, { hostEntrypoint: "function.js" });
 			const { loaded } = await load([plugin], { type: "host" });
 			t3.strictSame(loaded.get(plugin), { api: true });
@@ -117,14 +117,14 @@ t.test("PluginLoader", async t1 => {
 			t3.match(messages("info"), [/^Loaded plugin test in \d+ms$/]);
 		});
 		t2.test("does not log loading migrations", async t3 => {
-			const { load, messages } = setup(t3);
+			const { load, messages } = setup();
 			const plugin = info("test", undefined, { migrationEntrypoint: "function.js" });
 			const { loaded } = await load([plugin], { type: "migration" });
 			t3.strictSame(loaded.get(plugin), { api: true });
 			t3.strictSame(messages("info"), []);
 		});
 		t2.test("throws if no default function is exported", async t3 => {
-			const { loadOne } = setup(t3);
+			const { loadOne } = setup();
 			for (const entrypoint of ["empty.js", "default_object.js", "class.js"]) {
 				await t3.rejects(
 					loadOne(info("test", entrypoint)),
@@ -134,7 +134,7 @@ t.test("PluginLoader", async t1 => {
 			}
 		});
 		t2.test("wraps import errors", async t3 => {
-			const { loadOne } = setup(t3);
+			const { loadOne } = setup();
 			const err: any = await loadOne(info("test", "syntax_error.js")).catch(e => e);
 			t3.ok(err instanceof lib.PluginError);
 			t3.equal(err.pluginName, "test");
@@ -144,14 +144,14 @@ t.test("PluginLoader", async t1 => {
 			t3.equal(missing.original.code, "ERR_MODULE_NOT_FOUND");
 		});
 		t2.test("does not wrap installation errors", async t3 => {
-			const { loadOne } = setup(t3);
+			const { loadOne } = setup();
 			await t3.rejects(
 				loadOne(info("test", "installation_error.js")),
 				new lib.InstallationError("missing dependency"),
 			);
 		});
 		t2.test("finishes loading the rest before throwing the first error in list order", async t3 => {
-			const { load, record } = setup(t3);
+			const { load, record } = setup();
 			const ok = info("ok", "function.js");
 			await t3.rejects(
 				load([info("a", "throwing.js", { delay: 10 }), info("b", "throwing.js"), ok]),
@@ -160,7 +160,7 @@ t.test("PluginLoader", async t1 => {
 			t3.equal(record.loadedWith.plugin, ok);
 		});
 		t2.test("returns failures with continueOnError", async t3 => {
-			const { load } = setup(t3);
+			const { load } = setup();
 			const a = info("a", "throwing.js");
 			const ok = info("ok", "function.js");
 			const none = info("none");
@@ -173,14 +173,14 @@ t.test("PluginLoader", async t1 => {
 
 	t1.test("plugins.waitFor()", async t2 => {
 		t2.test("resolves to what a plugin later in the list returned", async t3 => {
-			const { load, messages } = setup(t3);
+			const { load, messages } = setup();
 			const { loaded } = await load([info("a", "waiting.js", { waitFor: "b" }), info("b", "waiting.js")]);
 			const b = { name: "b", got: undefined };
 			t3.strictSame([...loaded.values()], [{ name: "a", got: b }, b]);
 			t3.strictSame(messages("warn"), []);
 		});
 		t2.test("resolves every waiter for the same plugin", async t3 => {
-			const { load } = setup(t3);
+			const { load } = setup();
 			const { loaded } = await load([
 				info("a", "waiting.js", { waitFor: "c" }),
 				info("b", "waiting.js", { waitFor: "c" }),
@@ -190,13 +190,13 @@ t.test("PluginLoader", async t1 => {
 			t3.strictSame([...loaded.values()], [{ name: "a", got: c }, { name: "b", got: c }, c]);
 		});
 		t2.test("resolves to undefined for a plugin without the entrypoint", async t3 => {
-			const { load, messages } = setup(t3);
+			const { load, messages } = setup();
 			const { loaded } = await load([info("a", "waiting.js", { waitFor: "b" }), info("b")]);
 			t3.strictSame([...loaded.values()], [{ name: "a", got: undefined }, undefined]);
 			t3.strictSame(messages("warn"), [], "a plugin without the entrypoint counts as loaded");
 		});
 		t2.test("resolves after loading finished", async t3 => {
-			const { load, record, messages } = setup(t3);
+			const { load, record, messages } = setup();
 			await load([info("test", "function.js"), info("b", "waiting.js")]);
 			const { plugins } = record.loadedWith;
 			t3.strictSame(await plugins.waitFor("b"), { name: "b", got: undefined });
@@ -204,7 +204,7 @@ t.test("PluginLoader", async t1 => {
 			t3.strictSame(messages("warn"), ["Plugin test waited for plugin missing which is not loaded"]);
 		});
 		t2.test("resolves undefined with a warning for a plugin not in the load list", async t3 => {
-			const { load, messages } = setup(t3);
+			const { load, messages } = setup();
 			const installed = [info("off", "function.js")];
 			const waiting = info("a", "waiting.js", { waitFor: "off", timeoutMs: 60_000 });
 			const { loaded } = await load([waiting], { installed });
@@ -212,14 +212,14 @@ t.test("PluginLoader", async t1 => {
 			t3.strictSame(messages("warn"), ["Plugin a waited for plugin off which is not loaded"]);
 		});
 		t2.test("resolves undefined with a warning if the plugin failed", async t3 => {
-			const { load, messages } = setup(t3);
+			const { load, messages } = setup();
 			const waiting = info("a", "waiting.js", { waitFor: "b", timeoutMs: 60_000 });
 			const { loaded } = await load([waiting, info("b", "throwing.js")], { continueOnError: true });
 			t3.strictSame(loaded.get(waiting), { name: "a", got: undefined });
 			t3.strictSame(messages("warn"), ["Plugin a waited for plugin b which is not loaded"]);
 		});
 		t2.test("breaks a wait cycle with the timeout", async t3 => {
-			const { load, messages } = setup(t3);
+			const { load, messages } = setup();
 			const { loaded } = await load([
 				info("a", "waiting.js", { waitFor: "b", timeoutMs: 10 }),
 				info("b", "waiting.js", { waitFor: "a", timeoutMs: 60_000 }),
@@ -229,7 +229,7 @@ t.test("PluginLoader", async t1 => {
 			t3.strictSame(messages("warn"), ["Plugin a timed out after 10ms waiting for plugin b"]);
 		});
 		t2.test("keeps other waiters when one times out", async t3 => {
-			const { load, messages } = setup(t3);
+			const { load, messages } = setup();
 			const { loaded } = await load([
 				info("a", "waiting.js", { waitFor: "c", timeoutMs: 5 }),
 				info("b", "waiting.js", { waitFor: "c", timeoutMs: 60_000 }),
@@ -242,7 +242,7 @@ t.test("PluginLoader", async t1 => {
 			]);
 		});
 		t2.test("defaults to a 30 second timeout", async t3 => {
-			const { load } = setup(t3);
+			const { load } = setup();
 			const clock = mockClock(t3);
 			// A cycle so a waits on b whichever plugin loads first
 			const loading = load([
@@ -258,7 +258,7 @@ t.test("PluginLoader", async t1 => {
 
 	t1.test("plugins.checkInstalled()", async t2 => {
 		t2.test("checks the installed list", async t3 => {
-			const { load, record } = setup(t3);
+			const { load, record } = setup();
 			const plugin = info("test", "function.js");
 			await load([plugin], { installed: [plugin, info("off")] });
 			const { plugins } = record.loadedWith;
@@ -270,7 +270,7 @@ t.test("PluginLoader", async t1 => {
 
 	t1.test("plugins.checkEnabled()", async t2 => {
 		t2.test("checks the load list", async t3 => {
-			const { load, record } = setup(t3);
+			const { load, record } = setup();
 			const plugin = info("test", "function.js");
 			await load([plugin], { installed: [plugin, info("off")] });
 			const { plugins } = record.loadedWith;

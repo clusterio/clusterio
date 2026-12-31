@@ -1,6 +1,5 @@
 import path from "node:path";
 import t from "tap";
-import * as lib from "@clusterio/lib";
 import { noFactorio, setupCluster, waitForValue, type TestInstance } from "../testing/index.ts";
 
 /** Get a value from the data the module keeps in the save */

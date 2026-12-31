@@ -186,7 +186,7 @@ t.test("installPackage()", async t1 => {
 
 t.test("packageOperationRunning()", async t1 => {
 	t1.test("returns false when nothing is running", async t2 => {
-		const { logger } = setup(t2);
+		setup(t2);
 		t2.equal(await lib.packageOperationRunning(), false);
 	});
 	t1.test("returns true while an operation runs in this process", async t2 => {
@@ -199,11 +199,11 @@ t.test("packageOperationRunning()", async t1 => {
 		t2.equal(await lib.packageOperationRunning(), false);
 	});
 	t1.test("returns true while another process holds the lock", async t2 => {
-		const { logger } = setup(t2, { [lockName]: otherContent });
+		setup(t2, { [lockName]: otherContent });
 		t2.equal(await lib.packageOperationRunning(), true);
 	});
 	t1.test("returns false for a lock left by an exited process", async t2 => {
-		const { logger } = setup(t2, { [lockName]: exitedContent });
+		setup(t2, { [lockName]: exitedContent });
 		t2.equal(await lib.packageOperationRunning(), false);
 	});
 });

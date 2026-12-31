@@ -32,7 +32,6 @@ export type MockClockOptions = {
 	timers?: boolean,
 };
 
-export type MockClock = ReturnType<typeof mockClock>;
 
 /**
  * Replace Date.now and the global timer functions with a clock advanced

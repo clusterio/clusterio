@@ -199,151 +199,6 @@ async function validateNotRoot(args) {
 	}
 }
 
-async function migrateRename(args) {
-	function rename(string) {
-		return string.replace(/master/g, "controller").replace(/slave/g, "host");
-	}
-
-	function renameConfig(config) {
-		for (let group of config["groups"]) {
-			group["name"] = rename(group["name"]);
-			group["fields"] = Object.fromEntries(
-				Object.entries(group["fields"]).map(([k, v]) => [rename(k), v])
-			);
-		}
-		return config;
-	}
-
-	async function migrateConfig(source, destination) {
-		if (await pathExists(source) && !await pathExists(destination)) {
-			await atomicOverwriteFile(destination, JSON.stringify(
-				renameConfig(JSON.parse(await fs.readFile(source))), null, "\t"
-			), { mode: 0o600 });
-			logger.info(`Migrated ${source} to ${destination}`);
-		}
-	}
-
-	await migrateConfig("config-master.json", "config-controller.json");
-	await migrateConfig("config-slave.json", "config-host.json");
-
-	let instancesFile = path.join("database", "instances.json");
-	if (await pathExists(instancesFile)) {
-		await atomicOverwriteFile(instancesFile, JSON.stringify(
-			JSON.parse(await fs.readFile(instancesFile)).map(renameConfig), null, "\t"
-		));
-		logger.info(`Migrated ${instancesFile}`);
-	}
-
-	let usersFile = path.join("database", "users.json");
-	if (await pathExists(usersFile)) {
-		let users = JSON.parse(await fs.readFile(usersFile));
-		for (let role of users["roles"]) {
-			role["permissions"] = role["permissions"].map(rename);
-		}
-		await atomicOverwriteFile(usersFile, JSON.stringify(users, null, "\t"));
-		logger.info(`Migrated ${usersFile}`);
-	}
-
-	function renameLogLine(info) {
-		return Object.fromEntries(
-			Object.entries(info).map(([k, v]) => [rename(k), v])
-		);
-	}
-
-	async function migrateLog(inputFile, outputFile) {
-		let inputLines = (await fs.readFile(inputFile, "utf8")).split(/\r?\n/);
-		if (inputLines.at(-1) === "") {
-			inputLines.pop();
-		}
-		let lines = inputLines.map(line => {
-			try {
-				return JSON.stringify(renameLogLine(JSON.parse(line)));
-			} catch (err) {
-				if (!(err instanceof SyntaxError)) {
-					throw err;
-				}
-				logger.warn(`Invalid log line: ${line}`);
-				return line;
-			}
-		});
-		await atomicOverwriteFile(outputFile, lines.map(line => `${line}\n`).join(""));
-	}
-
-	async function migrateLogsDir(inputLogs, outputLogs) {
-		if (await pathExists(inputLogs)) {
-			logger.info(`Migrating ${inputLogs} to ${outputLogs}`);
-			for (let logFile of await fs.readdir(inputLogs)) {
-				if (!logFile.endsWith(".log")) {
-					continue;
-				}
-				let inputFile = path.join(inputLogs, logFile);
-				let outputFile = path.join(outputLogs, rename(logFile));
-				if (!await pathExists(outputFile)) {
-					await migrateLog(inputFile, outputFile);
-					logger.verbose(`Migrated ${inputFile} to ${outputFile}`);
-				}
-			}
-		}
-	}
-
-	await migrateLogsDir(path.join("logs", "master"), path.join("logs", "controller"));
-	await migrateLogsDir(path.join("logs", "slave"), path.join("logs", "host"));
-	if (
-		await pathExists(path.join("logs", "cluster"))
-		&& !await pathExists(path.join("logs", "cluster-prerename"))
-	) {
-		await fs.rename(path.join("logs", "cluster"), path.join("logs", "cluster-prerename"));
-		await migrateLogsDir(path.join("logs", "cluster-prerename"), path.join("logs", "cluster"));
-	}
-
-	if (
-		await pathExists("sharedMods")
-		&& !await pathExists("mods")
-	) {
-		logger.info("Moving sharedMods/ to mods/");
-		await fs.rename("sharedMods", "mods");
-	}
-
-	if (!args.dev) {
-		let pkg = JSON.parse(await fs.readFile("package.json"));
-		if (pkg.dependencies) {
-			let convert = ["@clusterio/master", "@clusterio/slave"];
-			let uninstall = convert.filter(c => pkg.dependencies[c] !== undefined);
-			let install = uninstall.map(rename);
-			if (uninstall.length) {
-				logger.info(`Replacing ${uninstall.join(" and ")}`);
-				await execFile(`npm${scriptExt}`, ["install", ...install]);
-				await execFile(`npm${scriptExt}`, ["uninstall", ...uninstall]);
-			}
-		}
-		logger.info("Updating packages");
-		await execFile(`npm${scriptExt}`, ["update"]);
-	}
-
-	const hasRunMaster = await pathExists("run-master.sh") || await pathExists("run-master.cmd");
-	const hasRunSlave = await pathExists("run-slave.sh") || await pathExists("run-slave.cmd");
-	if (hasRunMaster || hasRunSlave) {
-		logger.info("Writing run scripts");
-		let mode = "standalone";
-		if (!hasRunSlave) { mode = "controller"; }
-		if (!hasRunMaster) { mode = "host"; }
-		await writeScripts(mode, "");
-	}
-
-	logger.info(
-		"Migration complete, you may now delete the following left over files and directories (if present):" +
-		"\n- config-master.json" +
-		"\n- config-slave.json" +
-		"\n- logs/master" +
-		"\n- logs/slave" +
-		"\n- logs/cluster-prerename" +
-		"\n- systemd/clusteriomaster.service" +
-		"\n- systemd/clusterioslave.service" +
-		"\n- run-master.sh / run-master.cmd" +
-		"\n- run-slave.sh / run-slave.cmd"
-	);
-}
-
 async function installClusterio(mode, plugins) {
 	try {
 		await fs.writeFile("package.json", JSON.stringify({
@@ -694,9 +549,6 @@ export async function main(argv) {
 			nargs: 1, describe: "Operating mode to install",
 			choices: ["standalone", "controller", "host", "ctl", "plugins", "plugin-template"],
 		})
-		.option("migrate-rename", {
-			nargs: 0, describe: "Migrate from before slave/master rename", default: false, type: "boolean",
-		})
 		.option("admin", {
 			nargs: 1, describe: "Admin account name [standalone/controller]", type: "string",
 		})
@@ -753,11 +605,6 @@ export async function main(argv) {
 	if (!dev) {
 		await validateInstallDir();
 		await validateNotRoot(args);
-	}
-
-	if (args.migrateRename) {
-		await migrateRename(args);
-		return;
 	}
 
 	let answers = await promptMissingArgs(args);

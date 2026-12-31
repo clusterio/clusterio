@@ -1505,28 +1505,6 @@ export class Histogram extends LabeledCollector<HistogramChild> {
 	}
 
 	/**
-	 * Helper function for generating linear bucket series
-	 *
-	 * Creates an array of numbers suitable for using as buckets to a
-	 * histogram.  The array returned contains `count` numbers starting at
-	 * `start` and with each subsequent number being equal to the previous
-	 * one plus `width`.
-	 *
-	 * @param start - Number to start buckets at.
-	 * @param width - Distance between ecah bucket.
-	 * @param count - Number of buckets.
-	 * @returns array of buckets.
-	 */
-	static linear(start: number, width: number, count: number) {
-		let buckets: number[] = [];
-		for (let i = 0; i < count; i++) {
-			buckets.push(start);
-			start += width;
-		}
-		return buckets;
-	}
-
-	/**
 	 * Helper function for generating exponential bucket series
 	 *
 	 * Creates an array of numbers suitable for using as buckets to a

@@ -36,10 +36,10 @@ async function addModFiles(args, info, modName, zip) {
 	zip.addBuffer(Buffer.from(JSON.stringify(info, null, "\t")), path.posix.join(modName, "info.json"));
 }
 
-async function buildMod(args, info, modName) {
+async function buildMod(args, info) {
 	if (args.build) {
 		await fs.mkdir(args.outputDir, { recursive: true });
-		modName = args.modName ?? `${info.name}_${info.version}`;
+		const modName = args.modName ?? `${info.name}_${info.version}`;
 
 		if (args.pack) {
 			let modPath = path.join(args.outputDir, `${modName}.zip`);

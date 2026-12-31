@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import t, { type Test } from "tap";
-import * as lib from "@clusterio/lib";
 import { addInstance, setupControllerPlugin } from "@clusterio/controller/testing";
 import { addr, mockClock, readJson } from "@clusterio/lib/testing";
 import controllerEntrypoint, { queueChanges } from "../dist/node/controller.js";

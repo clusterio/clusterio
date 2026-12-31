@@ -135,7 +135,7 @@ t.test("WsServer", async t1 => {
 
 	t1.test("handleUpgrade()", async t2 => {
 		t2.test("sends hello with the controller version and loaded plugins", async t3 => {
-			const { controller, wsServer } = setup(t3);
+			const { controller } = setup(t3);
 			controller.loadedPlugins.add({ name: "test_plugin", version: "1.2.3" } as any);
 			const { url } = await serveController(t3, controller);
 			const { client, hello } = await connect(url);

@@ -127,7 +127,7 @@ export default class InstanceManager {
 			}
 			this.records.set(instance);
 			this._notifyConfigFieldChanged(instance, field, curr, prev);
-			this._updateInheritors(instance, field, curr);
+			this._updateInheritors(instance, field);
 		});
 	}
 
@@ -358,7 +358,7 @@ export default class InstanceManager {
 	}
 
 	/** Copy a changed value from a template to the instances inheriting it */
-	private _updateInheritors(template: InstanceRecord, field: string, value: unknown): void {
+	private _updateInheritors(template: InstanceRecord, field: string): void {
 		if (!lib.InstanceConfig.isInheritable(field)) {
 			return;
 		}

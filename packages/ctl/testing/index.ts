@@ -12,20 +12,13 @@ import { registerCommands } from "../src/commands.js";
 import { CommandOutput, type OutputFormat } from "../src/command_ops.js";
 import { CtlHooks, type CtlPluginContext } from "../src/CtlHooks.js";
 
-export type CtlPluginEntry = {
-	/** Plugin info, the plugin export of the plugin's index */
-	plugin: lib.PluginDeclaration,
-	/** The plugin's ctl entrypoint */
-	entrypoint: (context: CtlPluginContext) => unknown,
-};
-
 export type SetupCtlOptions = {
 	/** Output format of commands run without --output, defaults to human */
 	format?: OutputFormat,
-	/** Plugins to load the ctl entrypoints of */
-	plugins?: CtlPluginEntry[],
 	/** Ctl config fields to set */
 	config?: Partial<lib.CtlConfigFields>,
+	/** Hooks the commands are collected from, defaults to hooks with nothing attached */
+	hooks?: CtlHooks,
 };
 
 /**
@@ -35,19 +28,14 @@ export type SetupCtlOptions = {
  * Messages the commands send are intercepted and console.log is captured.
  *
  * @param t - Test the commands belong to.
- * @param options - Output format, plugins and config.
+ * @param options - Output format, config and hooks.
  * @returns the root command tree, the control, its sendTo interceptor and
  *     log, run() to run a command line, command() to look up a command and
  *     printed() for the lines printed.
  */
 export async function setupCtl(t: Test, options: SetupCtlOptions = {}) {
 	const format = options.format ?? "human";
-	const hooks = new CtlHooks(nullLogger());
-	for (const { plugin, entrypoint } of options.plugins ?? []) {
-		const info = plugin as lib.PluginNodeEnvInfo;
-		registerPlugin(info);
-		await entrypoint({ hooks, logger: nullLogger(), plugin: info, plugins: {} as lib.PluginRegistry });
-	}
+	const hooks = options.hooks ?? new CtlHooks(nullLogger());
 	const root = await registerCommands(hooks, createParser());
 
 	const log = recordingLogger();
@@ -93,24 +81,30 @@ export async function setupCtl(t: Test, options: SetupCtlOptions = {}) {
 	return { root, hooks, control, sendTo, log, command, run, printed };
 }
 
-export type SetupCtlPluginOptions = CtlPluginEntry & {
-	/** Output format of the commands, defaults to human */
-	format?: OutputFormat,
+export type SetupCtlPluginOptions = SetupCtlOptions & {
+	/** Plugin info, the plugin export of the plugin's index */
+	plugin: lib.PluginDeclaration,
+	/** The plugin's ctl entrypoint */
+	entrypoint: (context: CtlPluginContext) => unknown,
 };
 
 /**
- * setupCtl with one plugin loaded, and a run() that takes parsed arguments.
+ * Ctl from setupCtl with one plugin loaded from its entrypoint.
+ *
+ * The plugin logs to a recording logger.
  *
  * @param t - Test the commands belong to.
- * @param options - Plugin, entrypoint and output format.
- * @returns the same as setupCtl, with run() taking the path of a command
- *     and its parsed arguments.
+ * @param options - Plugin, entrypoint and setupCtl options.
+ * @returns what setupCtl returns, with the plugin's log as `log`.
  */
-export async function setupCtlPlugin(t: Test, { plugin, entrypoint, format }: SetupCtlPluginOptions) {
-	const ctl = await setupCtl(t, { format, plugins: [{ plugin, entrypoint }] });
-	/** Run the command at path with parsed arguments */
-	async function run(path: string, args: Record<string, unknown> = {}) {
-		await (ctl.command(path) as lib.Command).run(args, ctl.control);
-	}
-	return { ...ctl, run };
+export async function setupCtlPlugin(t: Test, options: SetupCtlPluginOptions) {
+	const info = options.plugin as lib.PluginNodeEnvInfo;
+	registerPlugin(info);
+	const hooks = options.hooks ?? new CtlHooks(nullLogger());
+	const log = recordingLogger();
+	const plugin = await options.entrypoint({
+		hooks, logger: log.logger, plugin: info, plugins: {} as lib.PluginRegistry,
+	});
+	const made = await setupCtl(t, { ...options, hooks });
+	return { ...made, plugin, log };
 }

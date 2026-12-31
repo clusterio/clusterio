@@ -101,7 +101,8 @@ Don't call anything fake.
 
 Helpers that build something for a test are named by what they return:
 
-- `setup` builds the real object, wires interceptors into it and returns them alongside it: `setupHost`, `setupInstance`, `setupController`, `setupCtl`, `setupInstancePlugin`.
+- `setup` builds the real object, wires interceptors into it and returns them alongside it: `setupHost`, `setupInstance`, `setupController`, `setupCtl`.
+  Each of `setupInstance`, `setupController` and `setupCtl` has a variant that also loads a plugin, such as `setupInstancePlugin`.
 - `test` registers subtests on `t` and returns nothing to work with: `testJsonSerialisable`, `testTransitionMap`.
 - `mock` returns a stand-in instead of the real thing: `mockHost` is a plain object typed as a `Host`.
 
@@ -110,7 +111,7 @@ Helpers that only build a value without taking `t` can use `make`, such as `make
 
 #### Plugins
 
-A plugin test loads the plugin's entrypoint into a real controller or instance:
+A plugin test loads the plugin's entrypoint into a real controller, instance or ctl:
 
 ```ts
 import t from "tap";
@@ -137,8 +138,9 @@ t.test("instance forwards items", async t1 => {
 });
 ```
 
-Both register the plugin's config fields and messages, intercept `sendTo` and give the plugin a recording logger as `log`.
-`handle(message, src?, dst?)` calls the handler the plugin registered for the message, after passing the message and the response through JSON and their schemas, as a link would.
+`setupControllerPlugin`, `setupInstancePlugin` and `setupCtlPlugin` take the options of `setupController`, `setupInstance` and `setupCtl` along with `plugin` and `entrypoint`, and return the same as those with a few additions.
+They register the plugin's config fields and messages, intercept `sendTo` and give the plugin a recording logger as `log`.
+For controllers and instances `handle(message, src?, dst?)` calls the handler the plugin registered for the message, after passing the message and the response through JSON and their schemas, as a link would.
 `setupControllerPlugin` puts the database in a test dir, takes `setup` to add instances or users before the entrypoint runs, and sends from instance 1 by default.
 `setupInstancePlugin` makes a running instance with `setupInstance`, intercepts `sendRcon` and adds `ipc(name, data)` to emit the plugin's IPC events.
 
@@ -209,10 +211,10 @@ Both register the plugin's config fields and messages, intercept `sendTo` and gi
 
 #### From ctl
 
-- `setupCtl(t, { format, plugins, config })` makes a real `Ctl` with every built-in command and intercepts what the commands send to the controller as `sendTo`.
+- `setupCtl(t, { format, config })` makes a real `Ctl` with every built-in command and intercepts what the commands send to the controller as `sendTo`.
   `run("instance list --templates")` parses and runs a command line, pass an array when an argument has spaces in it.
   `printed()` lists the lines printed and `log` records what was logged.
-- `setupCtlPlugin(t, { plugin, entrypoint })` loads a plugin's ctl entrypoint and returns the same as `setupCtl`, except that `run("plugin command", args)` takes parsed arguments.
+- `setupCtlPlugin(t, { plugin, entrypoint })`, see above.
 
 #### From web_ui
 

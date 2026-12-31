@@ -881,27 +881,6 @@ export class InstanceStatusChangedEvent {
 	}
 }
 
-export class InstanceDetailsChangedEvent {
-	declare ["constructor"]: typeof InstanceDetailsChangedEvent;
-	static type = "event" as const;
-	static src = "instance" as const;
-	static dst = "controller" as const;
-
-	constructor(
-		public details: InstanceDetails,
-	) { }
-
-	static jsonSchema = InstanceDetails.jsonSchema;
-
-	static fromJSON(json: Static<typeof this.jsonSchema>) {
-		return new this(InstanceDetails.fromJSON(json));
-	}
-
-	toJSON() {
-		return this.details;
-	}
-}
-
 export class InstanceBanlistUpdateEvent {
 	declare ["constructor"]: typeof InstanceBanlistUpdateEvent;
 	static type = "event" as const;

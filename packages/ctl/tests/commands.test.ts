@@ -1,6 +1,6 @@
 import t from "tap";
 import * as lib from "@clusterio/lib";
-import { setupCtl } from "@clusterio/ctl/testing";
+import { setupCtl, setupCtlPlugin } from "@clusterio/ctl/testing";
 
 t.test("registerCommands()", async t1 => {
 	t1.test("adds the built-in commands", async t2 => {
@@ -13,16 +13,14 @@ t.test("registerCommands()", async t1 => {
 
 	t1.test("adds the commands of plugins", async t2 => {
 		const ran: unknown[] = [];
-		const { run } = await setupCtl(t2, {
-			plugins: [{
-				plugin: { name: "test_plugin", title: "Test" },
-				entrypoint: ({ hooks }) => {
-					hooks.addCommands.attach("test_plugin", root => root.add(new lib.Command({
-						definition: ["greet <name>", "Greet"],
-						handler: async args => { ran.push(args.name); },
-					})));
-				},
-			}],
+		const { run } = await setupCtlPlugin(t2, {
+			plugin: { name: "test_plugin", title: "Test" },
+			entrypoint: ({ hooks }) => {
+				hooks.addCommands.attach("test_plugin", root => root.add(new lib.Command({
+					definition: ["greet <name>", "Greet"],
+					handler: async args => { ran.push(args.name); },
+				})));
+			},
 		});
 		await run(["greet", "a b"]);
 		t2.strictSame(ran, ["a b"]);

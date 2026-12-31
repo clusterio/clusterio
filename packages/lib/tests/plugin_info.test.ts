@@ -141,19 +141,6 @@ t.test("loadPluginInfos()", async t1 => {
 		const [info] = await lib.loadPluginInfos(nullLogger(), new Map([["valid", path.join(dir, "valid")]]));
 		t2.strictSame(info.requiredMods, ["base >= 2.0.0", "clusterio_lib"]);
 	});
-	t1.test("ignores plugins from before alpha 14", async t2 => {
-		const dir = inTestdir(t2, {
-			old: pluginPackage("old", {}, "old", "{ messages: { foo: {} } }"),
-			current: pluginPackage("current", {}, "current", "{ messages: [] }"),
-		});
-		const logs = recordingLogger();
-		const list = new Map([["old", path.join(dir, "old")], ["current", path.join(dir, "current")]]);
-		const infos = await lib.loadPluginInfos(logs.logger, list);
-		t2.strictSame(infos.map(info => info.name), ["current"]);
-		t2.strictSame(logs.messages("warn"), ["Ignoring incompatible pre alpha.14 plugin old"]);
-		t2.equal(list.size, 2, "stays in the plugin list");
-	});
-
 	// npm installed plugins are listed by name and resolved from lib, a relative spec stands in for the name
 	t1.test("sets npmPackage when loaded by its package name", async t2 => {
 		const dir = inTestdir(t2, { "package.json": "{}", plugin: {} });
