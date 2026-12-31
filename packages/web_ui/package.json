@@ -22,7 +22,6 @@
 		"access": "public"
 	},
 
-	"browser": "src/index.ts",
 	"files": [
 		"dist/browser",
 		"global.d.ts",
@@ -41,7 +40,6 @@
 		"./vite.mjs": "./vite.mjs",
 		"./package.json": "./package.json"
 	},
-	"main": "dist/browser/src/index.js",
 	"scripts": {
 		"prepare": "tsc --build",
 		"test": "echo \"Error: no test specified\" && exit 1"
@@ -90,7 +88,6 @@
 		"react": "catalog:",
 		"react-dom": "catalog:",
 		"react-markdown": "catalog:",
-		"react-router": "catalog:",
 		"react-router-dom": "catalog:",
 		"semver": "catalog:",
 		"stream-browserify": "^3.0.0",

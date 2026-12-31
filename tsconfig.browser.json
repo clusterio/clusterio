@@ -3,7 +3,6 @@
 	"compilerOptions": {
 		"lib": ["dom", "es2024"],
 		"module": "es2022",
-		"moduleResolution": "bundler",
 		"target": "es2024",
 		"jsx": "react-jsx",
 		"noEmitOnError": true,

@@ -19,7 +19,6 @@ async function requestModReleases(mod) {
 		return cache;
 	}
 
-	// eslint-disable-next-line no-console
 	console.log(`Requesting current releases of ${mod}`);
 
 	const response = await fetch(`https://mods.factorio.com/api/mods/${mod}`);
@@ -36,7 +35,6 @@ async function requestModReleases(mod) {
  * Upload a mod to the mod portal
  */
 export async function uploadModRelease(file, name) {
-	// eslint-disable-next-line no-console
 	console.log(`Uploading new release ${file}`);
 	if (DRY) {
 		return;
@@ -92,7 +90,6 @@ export async function publishMods(dir) {
 			// Upload in version order so the newest variant is published last.
 			await uploadModRelease(path.join(dir, file), name);
 		} else {
-			// eslint-disable-next-line no-console
 			console.log(`Skipped ${file}`);
 		}
 	}
@@ -117,8 +114,7 @@ async function main() {
 					describe: "Path to packed mods to publish",
 					normalize: true,
 					type: "string",
-				})
-				.demandOption("mods-dir", "A path to the mods dir must be specified");
+				});
 		}, async argv => {
 			DRY = argv.dry;
 			await publishMods(argv.modsDir);

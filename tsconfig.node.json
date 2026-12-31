@@ -4,9 +4,7 @@
 		"lib": ["es2024", "es2025.collection"],
 		"types": ["node"],
 		"module": "nodenext",
-		"moduleResolution": "node16",
 		"target": "es2022",
-		"forceConsistentCasingInFileNames": true,
 		"outDir": "${configDir}/dist/node",
 	},
 }

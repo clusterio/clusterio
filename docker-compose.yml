@@ -1,9 +1,0 @@
-version: '3'
-
-services:
-  controller:
-    build: .
-    command: npx clusteriocontroller run
-  host:
-    build: .
-    command: npx clusteriohost run

@@ -21,8 +21,6 @@ t.test("research_sync", { skip: noFactorio }, async t1 => {
 	});
 	async function createRunning(name: string) {
 		const instance = await createInstance(name);
-		// Research in progress is sent every 79 ticks, the game has to run without players
-		await ctl(`instance config set-prop ${name} factorio.settings auto_pause false`);
 		await ctl(`instance start ${name}`);
 		return instance;
 	}

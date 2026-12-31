@@ -110,7 +110,7 @@ export async function copyPluginTemplates(pluginName, templates) {
 		files.set("tsconfig.json", path.join(templatePath, "tsconfig.json"));
 		files.set("tsconfig.node.json", path.join(templatePath, "tsconfig.node.json"));
 		files.set("tsconfig.base.json", path.join(templatePath, "tsconfig.base.json"));
-		if (webBuild) {
+		if (templates.includes("web")) {
 			files.set("tsconfig.browser.json", path.join(templatePath, "tsconfig.browser.json"));
 		}
 	}
@@ -121,8 +121,6 @@ export async function copyPluginTemplates(pluginName, templates) {
 		files.set("vite.config.js", path.join(commonPath, "vite.config.js"));
 		if (templates.includes("web")) {
 			files.set(`web/index.${ext}x`, path.join(templatePath, `web/plugin.${ext}x`));
-		} else {
-			files.set(`web/index.${ext}x`, path.join(templatePath, `web/no_plugin.${ext}x`));
 		}
 	}
 

@@ -11,12 +11,10 @@
 		"./src/external/*.ts",
 		"./src/browser_polyfills.ts",
 		"./src/check_singleton_import.ts",
-		"./src/datastore.ts",
 		"./src/errors.ts",
 		"./src/export.ts",
 		"./src/factorio/exchange_string.ts",
 		"./src/helpers.ts",
-		"./src/hash.ts",
 		"./src/ini.ts",
 		"./src/is_deep_strict_equal.browser.ts",
 		"./src/zlib_sync.browser.ts",
@@ -31,14 +29,9 @@
 		"./src/schema.ts",
 		"./src/state_machine.ts",
 		"./src/subscriptions.ts",
-		"./src/zip_ops.ts",
 		"./src/file_ops.ts",
 		"./src/ExponentialBackoff.ts",
 		"./src/RateLimiter.ts",
-		"./src/TypedEventEmitter.ts",
 		"./src/ValueCache.ts",
 	],
-	"compilerOptions": {
-		"rootDir": ".",
-	}
 }

@@ -3,7 +3,6 @@ packages:
   - plugins/*
   - external_plugins/*
   - external_plugins/*/*
-  - test/
 
 catalog:
   '@ant-design/cssinjs': ^1.23.0
@@ -53,6 +52,3 @@ autoInstallPeers: false
 linkWorkspacePackages: true
 
 shellEmulator: true
-
-allowBuilds:
-  '@swc/core': false

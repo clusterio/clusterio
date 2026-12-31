@@ -35,7 +35,6 @@ export type CreateInstanceOptions = {
 
 /** Host joined to a test cluster */
 export type TestHost = {
-	name: string,
 	id: number,
 	/** Directory it runs in */
 	dir: string,
@@ -55,9 +54,6 @@ export type TestInstance = {
 	/** Send data to the host over IPC, as send_json in the clusterio module does */
 	sendJson(channel: string, data: object): Promise<void>,
 };
-
-/** Cluster returned by setupCluster */
-export type TestCluster = Awaited<ReturnType<typeof setupCluster>>;
 
 async function pluginAdd(bin: "controller" | "host", cwd: string, plugins: string[]) {
 	for (const plugin of plugins) {
@@ -169,7 +165,7 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 			new lib.HostPairingApproveRequest(requests.find(request => request.name === name)!.code)
 		);
 		await host.waitForLine(/Started host/);
-		return { name, id, dir: hostDir, env, process: host };
+		return { id, dir: hostDir, env, process: host };
 	}
 	/** Add another host to the cluster and start it */
 	async function startHost(name: string, config: Record<string, string> = {}, env?: Record<string, string>) {
@@ -232,7 +228,7 @@ export async function setupCluster(t: Test, options: SetupClusterOptions = {}) {
 	}
 
 	return {
-		dir, controllerDir, url, control, host,
+		controllerDir, url, control, host,
 		ctl, execController, execCtl, startHost, joinHost, restartHost, createInstance, instanceStatus, signToken,
 		/** Wait for an instance to get to a status */
 		waitForStatus: (t1: Test, instance: TestInstance, status: lib.InstanceStatus) => (

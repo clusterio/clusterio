@@ -22,11 +22,10 @@
  *
  * Usage:
  *   node scripts/version-compat-test.js --controller local --host published
- *   node scripts/version-compat-test.js --controller published --host local --published-version 2.0.0-alpha.27
+ *   node scripts/version-compat-test.js --controller published --host local --published-version 2.1.2
  *
  * The repository must be built (pnpm run build) before running with a local side.
  */
-"use strict";
 import child_process from "node:child_process";
 import events from "node:events";
 import fs from "node:fs/promises";
@@ -61,6 +60,10 @@ function parseArgs() {
 			process.exit(1);
 		}
 	}
+	if (options.controller === "local" && options.host === "local") {
+		console.error("One of --controller and --host must be published");
+		process.exit(1);
+	}
 	return options;
 }
 
@@ -90,7 +93,7 @@ async function run(name, pkgDir, cliArgs, cwd) {
 	}
 }
 
-function spawnDaemon(name, pkgDir, cliArgs, cwd, readyRegex, timeoutMs = 120e3) {
+function spawnDaemon(name, pkgDir, cliArgs, cwd, readyRegex) {
 	console.log(`| ${name} ${cliArgs.join(" ")}`);
 	return new Promise((resolve, reject) => {
 		const proc = child_process.spawn(process.execPath, [pkgDir, ...cliArgs], { cwd });
@@ -98,7 +101,7 @@ function spawnDaemon(name, pkgDir, cliArgs, cwd, readyRegex, timeoutMs = 120e3) 
 		let ready = false;
 		const timeout = setTimeout(() => {
 			reject(new Error(`Timed out waiting for ${name} to log ${readyRegex}`));
-		}, timeoutMs);
+		}, 120e3);
 		function watch(stream) {
 			readline.createInterface({ input: stream }).on("line", line => {
 				console.log(`${name}: ${line}`);
@@ -282,8 +285,8 @@ async function checkMessageCompat(publishedVersion, knownBreaks) {
 	}
 }
 
-async function pollCtl(ctl, cliArgs, expectRegex, description, timeoutMs = 30e3) {
-	const deadline = Date.now() + timeoutMs;
+async function pollCtl(ctl, cliArgs, expectRegex, description) {
+	const deadline = Date.now() + 30e3;
 	for (;;) {
 		const result = await run("ctl", ctl, cliArgs, controllerDir);
 		if (expectRegex.test(result.stdout)) {
@@ -296,14 +299,7 @@ async function pollCtl(ctl, cliArgs, expectRegex, description, timeoutMs = 30e3)
 	}
 }
 
-/**
- * Pair the host with the running controller and write its config
- *
- * The pairing API is probed instead of checking which side is local, as releases that support
- * pairing no longer have ctl host create-config to fall back on.
- *
- * @returns true if the host was paired, false if the controller predates host pairing.
- */
+/** Pair the host with the running controller and write its config */
 async function pairHostWithController() {
 	// Written by bootstrap create-ctl-config, holds the admin token which approves the host directly.
 	const ctlConfig = JSON.parse(await fs.readFile(path.join(controllerDir, "config-ctl.json"), "utf8"));
@@ -315,10 +311,6 @@ async function pairHostWithController() {
 		headers: { "Content-Type": "application/json", "Authorization": `Bearer ${ctlConfig["ctl.controller_token"]}` },
 		body: JSON.stringify({ name: "host" }),
 	});
-	if (response.status === 404) {
-		console.log("| controller does not support host pairing");
-		return false;
-	}
 	if (response.status !== 200) {
 		throw new Error(`Pairing host failed with ${response.status}: ${await response.text()}`);
 	}
@@ -335,7 +327,6 @@ async function pairHostWithController() {
 	await fs.writeFile(
 		path.join(hostDir, "config-host.json"), JSON.stringify(hostConfig, null, "\t"), { flag: "wx", mode: 0o600 }
 	);
-	return true;
 }
 
 async function main() {
@@ -344,19 +335,16 @@ async function main() {
 
 	await fs.rm(workDir, { force: true, recursive: true, maxRetries: 10 });
 	await fs.mkdir(controllerDir, { recursive: true });
-	await fs.mkdir(hostDir, { recursive: true });
 	await fs.mkdir(path.join(hostDir, "factorio"), { recursive: true });
 
 	const published = [];
 	if (options.controller === "published") { published.push("controller", "ctl"); }
 	if (options.host === "published") { published.push("host"); }
-	if (published.length) {
-		await fs.mkdir(publishedDir, { recursive: true });
-		await fs.writeFile(path.join(publishedDir, "package.json"), JSON.stringify({ private: true }));
-		const specs = published.map(pkg => `@clusterio/${pkg}@${options["published-version"]}`);
-		console.log(`| npm install ${specs.join(" ")}`);
-		await execFile("npm", ["install", "--no-audit", "--no-fund", ...specs], { cwd: publishedDir });
-	}
+	await fs.mkdir(publishedDir, { recursive: true });
+	await fs.writeFile(path.join(publishedDir, "package.json"), JSON.stringify({ private: true }));
+	const specs = published.map(pkg => `@clusterio/${pkg}@${options["published-version"]}`);
+	console.log(`| npm install ${specs.join(" ")}`);
+	await execFile("npm", ["install", "--no-audit", "--no-fund", ...specs], { cwd: publishedDir });
 
 	const publishedLib = JSON.parse(await fs.readFile(
 		path.join(publishedDir, "node_modules", "@clusterio", "lib", "package.json"), "utf8"
@@ -383,11 +371,7 @@ async function main() {
 	console.log(`Testing controller ${await packageVersion("controller", options.controller)} `
 		+ `with host ${await packageVersion("host", options.host)}`);
 
-	try {
-		await run("controller", controller, ["config", "create"], controllerDir);
-	} catch {
-		// Ignore failure on previous version where config create does not exist and is not needed.
-	}
+	await run("controller", controller, ["config", "create"], controllerDir);
 	await run("controller", controller, ["config", "set", "controller.http_port", String(httpPort)], controllerDir);
 	await run("controller", controller, ["bootstrap", "create-admin", "test"], controllerDir);
 	await run("controller", controller, ["bootstrap", "create-ctl-config", "test"], controllerDir);
@@ -396,12 +380,7 @@ async function main() {
 	);
 
 	try {
-		if (!await pairHostWithController()) {
-			await run("ctl", ctl, [
-				"host", "create-config", "--id", "1", "--name", "host", "--generate-token",
-				"--output", path.join(hostDir, "config-host.json"),
-			], controllerDir);
-		}
+		await pairHostWithController();
 
 		// Started host is only logged after the connection to the controller is established.
 		const hostProc = await spawnDaemon("host", host, ["run"], hostDir, /Started host/);

@@ -44,7 +44,7 @@ jobs:
             js:
               - '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}'
               - '!.github/**'
-              - '!**/{webpack,babel,rollup,vite,jest}.config.*'
+              - '!**/vite.config.*'
             lua:
               - '{*.lua,**/*.lua,.emmyrc.json}'
               - '!.github/**'
@@ -56,7 +56,7 @@ jobs:
               - '!tests/file/**'
               - '!packages/create/templates/**'
               - '!.github/**'
-              - '!**/{eslint,webpack,babel,rollup,vite,jest}.config.*'
+              - '!**/vite.config.*'
       - name: Select linters
         id: lint
         env:
@@ -111,7 +111,7 @@ jobs:
             git show "$BASE:$file" > "$before"
             git show "$HEAD_SHA:$file" > "$after"
             # Difftastic ignores ALL comments; retain compiler/bundler/coverage directives.
-            if grep -Eq '@ts-|@jsx|@internal|<reference\b|<amd-|sourceMappingURL|sourceURL|webpack|vite|[#@]__|/\*!|(istanbul|c8|v8)[[:space:]]+ignore' "$before" "$after"; then
+            if grep -Eq '@ts-|@jsx|@internal|<reference\b|<amd-|sourceMappingURL|sourceURL|vite|[#@]__|/\*!|(istanbul|c8|v8)[[:space:]]+ignore' "$before" "$after"; then
               exit 0
             fi
             case "$file" in
