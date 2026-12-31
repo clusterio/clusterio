@@ -1,4 +1,3 @@
-import React from "react";
 import { Select } from "antd";
 
 import { useModPacks } from "../model/mod_pack";

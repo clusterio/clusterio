@@ -136,11 +136,6 @@ t.test("components/UsersTable", async t1 => {
 		await chooseOption(screen.getByRole("combobox"), "10 / page");
 		t2.equal(location(), "/users?user.size=10");
 	});
-	t1.test("shows every user without pagination", async t2 => {
-		await setupTable(t2, { pagination: false });
-		t2.equal(names().length, 4);
-		t2.notOk(screen.queryByText("4 Users"));
-	});
 
 	t1.test("opens a user when their row is clicked", async t2 => {
 		const { location } = await setupTable(t2);

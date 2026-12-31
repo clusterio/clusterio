@@ -2,12 +2,8 @@ body {
 	margin: 0;
 }
 
-[data-theme="compact"] p, p {
+p {
 	margin: 0;
-}
-
-.row-links{
-	cursor: pointer;
 }
 
 /* Make a table link-cell's link fill the cell width, so the whole column

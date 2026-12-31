@@ -21,7 +21,7 @@ function setGlobal(name: string, value: unknown) {
 
 for (const name of Object.getOwnPropertyNames(window)) {
 	if (replaced.has(name) || !(name in globalThis)) {
-		setGlobal(name, (window as any)[name]);
+		setGlobal(name, window[name]);
 	}
 }
 

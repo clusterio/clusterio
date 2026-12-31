@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import { useContext, useState } from "react";
 import { Button, Form, Input, Modal } from "antd";
 
 import * as lib from "@clusterio/lib";

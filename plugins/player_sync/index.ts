@@ -113,7 +113,6 @@ export const plugin: lib.PluginDeclaration = {
 		messages.UploadRequest,
 		messages.DownloadRequest,
 		messages.PrefetchEvent,
-		messages.DatabaseStatsRequest,
 		messages.ListPlayersRequest,
 		messages.GetPlayerDataRequest,
 		messages.SetPlayerDataRequest,

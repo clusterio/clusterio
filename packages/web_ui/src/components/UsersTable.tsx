@@ -23,8 +23,8 @@ export interface UsersTableProps {
 	instanceId?: number;
 	/** Show only players that are currently online, works with instanceId to show online of a particular instance */
 	onlyOnline?: boolean;
-	/** Ant Design pagination prop. Pass `false` to disable pagination. */
-	pagination?: false | TablePaginationConfig;
+	/** Ant Design pagination prop */
+	pagination?: TablePaginationConfig;
 	/** Ant Design size prop */
 	size?: "small" | "middle" | "large";
 }
@@ -38,7 +38,7 @@ export default function UsersTable(
 		namespace: "user",
 		defaultSortKey: "name",
 		// Default to 50 per page when the caller does not specify a pagination config.
-		pagination: pagination === false ? false : (pagination ?? { defaultPageSize: 50 }),
+		pagination: pagination ?? { defaultPageSize: 50 },
 		filterCodecs: { name: userFilterCodec },
 	});
 	const rowNav = useRowNavigation();
@@ -184,13 +184,8 @@ export default function UsersTable(
 		pageSizeOptions: ["10", "20", "50", "100", "200"],
 		showTotal: (total: number) => `${total} Users`,
 	};
-	let tablePagination: false | object;
-	if (pagination === false) {
-		tablePagination = false;
-	} else {
-		// Controlled current/pageSize from the URL win over the caller's display props.
-		tablePagination = { ...displayPagination, ...pagination, ...tableState.pagination };
-	}
+	// Controlled current/pageSize from the URL win over the caller's display props.
+	const tablePagination = { ...displayPagination, ...pagination, ...tableState.pagination };
 
 	return (
 		<Table

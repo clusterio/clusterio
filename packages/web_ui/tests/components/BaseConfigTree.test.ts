@@ -212,7 +212,7 @@ t.test("components/BaseConfigTree", async t1 => {
 	t1.test("applying", async t2 => {
 		t2.test("sends the changed fields", async t3 => {
 			const calls: string[] = [];
-			const { applied, button, change, click, input, page } = await setupTree(t3, {}, {
+			const { applied, button, change, click, input } = await setupTree(t3, {}, {
 				onApply: () => calls.push("onApply"),
 			});
 			t3.equal(button("Apply").disabled, true);

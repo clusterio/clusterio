@@ -58,7 +58,7 @@ t.test("NeuralDole", async t1 => {
 		});
 	});
 	t1.test("divider()", async t2 => {
-		const request = { name: "a", quality: "normal", count: 10, instanceId: 7, instanceName: "seven" };
+		const request = { name: "a", quality: "normal", count: 10, instanceId: 7 };
 		t2.test("removes the dose from storage and records the request", async t3 => {
 			const items = database({ a: { normal: 100 } });
 			const dole = new NeuralDole({ items });
@@ -66,7 +66,7 @@ t.test("NeuralDole", async t1 => {
 			t3.equal(dole.divider({ ...request }), 10);
 			t3.equal(items.getItemCount("a", "normal"), 90);
 			t3.strictSame(dole.stats.anormal[0], { req: 10, given: 10 });
-			t3.equal(dole.lastRequest.a_normal_7_seven, 10);
+			t3.equal(dole.lastRequest.a_normal_7, 10);
 			t3.equal(dole.carry["a normal 7"], 0.5);
 			t3.type(dole.debt["a normal 7"], "number");
 		});
@@ -83,7 +83,7 @@ t.test("NeuralDole", async t1 => {
 t.test("doleDivider()", async t1 => {
 	t1.test("serves a stocked request and lowers the division factor", async t2 => {
 		const items = database({ "dole-stocked": { normal: 100 } });
-		const object = { name: "dole-stocked", quality: "normal", count: 10, instanceId: 1, instanceName: "one" };
+		const object = { name: "dole-stocked", quality: "normal", count: 10, instanceId: 1 };
 		t2.equal(doleDivider({ object, items, logItemTransfers: false, logger: recordingLogger().logger }), 10);
 		t2.equal(items.getItemCount("dole-stocked", "normal"), 90);
 		t2.equal(gaugeValue("clusterio_subspace_storage_dole_factor_gauge", "dole-stocked", "normal"), 0);
@@ -92,7 +92,7 @@ t.test("doleDivider()", async t1 => {
 		const items = database({ "dole-short": { normal: 5 } });
 		const factors = [];
 		for (let i = 0; i < 9; i++) {
-			const object = { name: "dole-short", quality: "normal", count: 1000, instanceId: 1, instanceName: "one" };
+			const object = { name: "dole-short", quality: "normal", count: 1000, instanceId: 1 };
 			t2.equal(doleDivider({ object, items, logItemTransfers: false, logger: recordingLogger().logger }), 0);
 			factors.push(gaugeValue("clusterio_subspace_storage_dole_factor_gauge", "dole-short", "normal"));
 		}
@@ -103,7 +103,7 @@ t.test("doleDivider()", async t1 => {
 		const items = database({ "dole-recover": { normal: 5 } });
 		const { logger } = recordingLogger();
 		const request = (count: number) => doleDivider({
-			object: { name: "dole-recover", quality: "normal", count, instanceId: 1, instanceName: "one" },
+			object: { name: "dole-recover", quality: "normal", count, instanceId: 1 },
 			items,
 			logItemTransfers: false,
 			logger,
@@ -117,7 +117,7 @@ t.test("doleDivider()", async t1 => {
 		const items = database({ "dole-log": { normal: 3 } });
 		const { logger, messages } = recordingLogger();
 		const request = (count: unknown) => doleDivider({
-			object: { name: "dole-log", quality: "normal", count: count as number, instanceId: 1, instanceName: "one" },
+			object: { name: "dole-log", quality: "normal", count: count as number, instanceId: 1 },
 			items,
 			logItemTransfers: true,
 			logger,

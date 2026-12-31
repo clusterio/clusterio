@@ -817,7 +817,7 @@ t.test("components/ModPackViewPage", async t1 => {
 			const { emit, fetch, queryByText } = await setupPack(t3);
 			const slow = Promise.withResolvers<Response>();
 			for (const [version, response] of [slow.promise, jsonResponse(settings("new"))].entries()) {
-				fetch.respond = () => response as any;
+				fetch.respond = () => response;
 				await emit(new lib.ModPackUpdatesEvent([
 					makePack({ assets: { settings: `settings.${version}.json` }, updatedAtMs: version + 1 }),
 				]));

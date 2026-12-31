@@ -15,12 +15,12 @@ const system = new lib.SystemInfo(
 
 t.test("components/system_metrics", async t1 => {
 	const cases: [Component: ComponentType<{ system?: lib.SystemInfo }>, shown: string][] = [
-		[MetricCpuRatio as any, "44%"],
-		[MetricCpuUsed as any, "1.8 / 4"],
-		[MetricMemoryRatio as any, "75%"],
-		[MetricMemoryUsed as any, "3.00 GiB / 4.00 GiB"],
-		[MetricDiskRatio as any, "25%"],
-		[MetricDiskUsed as any, "2.50 GB / 10.0 GB"],
+		[MetricCpuRatio, "44%"],
+		[MetricCpuUsed, "1.8 / 4"],
+		[MetricMemoryRatio, "75%"],
+		[MetricMemoryUsed, "3.00 GiB / 4.00 GiB"],
+		[MetricDiskRatio, "25%"],
+		[MetricDiskUsed, "2.50 GB / 10.0 GB"],
 	];
 	for (const [Component, shown] of cases) {
 		t1.test(`${Component.name} shows ${shown}, or N/A without metrics`, async t2 => {
@@ -32,7 +32,7 @@ t.test("components/system_metrics", async t1 => {
 		});
 	}
 	t1.test("RestartRequired shows an icon only if a restart is required", async t2 => {
-		const Component = RestartRequired as ComponentType<{ system?: lib.SystemInfo }>;
+		const Component = RestartRequired;
 		const { getByRole } = await setupPage(t2, Component, { system });
 		t2.ok(getByRole("img", { name: "reload" }));
 		for (const other of [undefined, { ...system, restartRequired: false } as lib.SystemInfo]) {
@@ -42,7 +42,7 @@ t.test("components/system_metrics", async t1 => {
 		}
 	});
 	t1.test("MetricRelativeDate shows the two largest units since the time", async t2 => {
-		const Component = MetricRelativeDate as ComponentType<{ timeMs?: number, compact?: boolean }>;
+		const Component = MetricRelativeDate;
 		const clock = mockClock(t2, Date.UTC(2026, 5, 1), { timers: false });
 		const [second, minute, hour, day, week] = [1000, 60e3, 3600e3, 86400e3, 7 * 86400e3];
 		const ages: [ms: number, shown: string][] = [

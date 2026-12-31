@@ -16,7 +16,7 @@ async function instanceName(ctl: Ctl, instanceId: number | undefined) {
 	try {
 		let instance = await ctl.send(new lib.InstanceDetailsGetRequest(instanceId));
 		return `${instance.name} (${instanceId})`;
-	} catch (err) {
+	} catch {
 		// Viewing player data does not require core.instance.get
 		return String(instanceId);
 	}

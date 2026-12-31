@@ -175,41 +175,37 @@ export default async function(context: ControllerPluginContext) {
 					itemsRemoved.push(new Item(item.name, toRemove, quality));
 				}
 			}
-		} else {
-			let instance = controller.instances.get(instanceId);
-			let instanceName = instance ? instance.config.get("instance.name") : "unknown";
 
-			// use fancy neural net to calculate a "fair" dole division rate.
-			if (method === "neural_dole") {
-				for (let item of request.items) {
-					const quality = item.quality || "normal";
-					let count = neuralDole.divider(
-						{ name: item.name, quality, count: item.count, instanceId, instanceName }
-					);
-					if (count > 0) {
-						itemsRemoved.push(new Item(item.name, count, quality));
-					}
+		// use fancy neural net to calculate a "fair" dole division rate.
+		} else if (method === "neural_dole") {
+			for (let item of request.items) {
+				const quality = item.quality || "normal";
+				let count = neuralDole.divider(
+					{ name: item.name, quality, count: item.count, instanceId }
+				);
+				if (count > 0) {
+					itemsRemoved.push(new Item(item.name, count, quality));
 				}
-
-			// Use dole division. Makes it really slow to drain out the last little bit.
-			} else if (method === "dole") {
-				for (let item of request.items) {
-					const quality = item.quality || "normal";
-					let count = dole.doleDivider({
-						object: { name: item.name, quality, count: item.count, instanceId, instanceName },
-						items,
-						logItemTransfers: controller.config.get("subspace_storage.log_item_transfers"),
-						logger,
-					});
-					if (count > 0) {
-						itemsRemoved.push(new Item(item.name, count, quality));
-					}
-				}
-
-			// Should not be possible
-			} else {
-				throw Error(`Unknown division_method ${method}`);
 			}
+
+		// Use dole division. Makes it really slow to drain out the last little bit.
+		} else if (method === "dole") {
+			for (let item of request.items) {
+				const quality = item.quality || "normal";
+				let count = dole.doleDivider({
+					object: { name: item.name, quality, count: item.count, instanceId },
+					items,
+					logItemTransfers: controller.config.get("subspace_storage.log_item_transfers"),
+					logger,
+				});
+				if (count > 0) {
+					itemsRemoved.push(new Item(item.name, count, quality));
+				}
+			}
+
+		// Should not be possible
+		} else {
+			throw Error(`Unknown division_method ${method}`);
 		}
 
 		if (itemsRemoved.length) {

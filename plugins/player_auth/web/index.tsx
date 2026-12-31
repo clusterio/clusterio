@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { notifyErrorHandler, type WebPluginContext } from "@clusterio/web_ui";
-import { Alert, Button, Form, Input, Modal, Space, Spin, Typography } from "antd";
+import { Button, Form, Input, Modal, Space, Spin, Typography } from "antd";
 
 import type { PlayerAuthServer } from "../messages.js";
 import "./style.css";
@@ -18,7 +18,7 @@ function LoginForm(props: LoginFormProps) {
 	let [playerCodeError, setPlayerCodeError] = useState<string | null>(null);
 	let [verifyCode, setVerifyCode] = useState<string | undefined>();
 	let [verifyToken, setVerifyToken] = useState<string | null>(null);
-	const [connectServer, setConnectServer] = useState<{ name: string, address: string } | null>(null);
+	const [connectServer, setConnectServer] = useState<PlayerAuthServer | null>(null);
 	const codeStarted = useRef(false);
 
 	useEffect(() => {
@@ -156,15 +156,13 @@ function LoginForm(props: LoginFormProps) {
 			</Space>
 		</Modal>
 		<Paragraph>Login using your Factorio account is a 3 step process:</Paragraph>
-		<style>
-		</style>
 		<ol className="factorio-login-steps">
 			<li>
 				<Paragraph>
 					Start Factorio, join one of the following multiplayer servers
 					and type <Text keyboard>/web-login</Text> into the chat:
 				</Paragraph>
-				<div style={{ maxHeight: 160, overflowY: "auto", paddingLeft: 16, padding: "8px 0" }}>
+				<div style={{ maxHeight: 160, overflowY: "auto", padding: "8px 0" }}>
 					<ul style={{ margin: 0, paddingLeft: 16 }}>
 						{servers.map((server, index) => (
 							<li key={index} style={{ marginBottom: 6 }}>
@@ -184,12 +182,7 @@ function LoginForm(props: LoginFormProps) {
 									{server.address && (
 										<Button
 											size="small"
-											onClick={() => {
-												setConnectServer({
-													name: server.name,
-													address: server.address!,
-												});
-											}}
+											onClick={() => setConnectServer(server)}
 										>
 											Connect
 										</Button>
@@ -258,8 +251,7 @@ function LoginForm(props: LoginFormProps) {
 
 
 export default async function loadWebPlugin(context: WebPluginContext) {
-	const { control, logger, plugin } = context;
-	logger.info("Player Auth init");
+	const { control, plugin } = context;
 	control.hooks.loginForms.attach(plugin.name, () => [{
 		name: "player_auth.factorio",
 		title: "Factorio",

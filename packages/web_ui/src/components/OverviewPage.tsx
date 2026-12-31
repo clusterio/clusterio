@@ -1,4 +1,3 @@
-import React from "react";
 import { Row, Col, Card, Statistic, Progress, Button } from "antd";
 import { LineChartOutlined } from "@ant-design/icons";
 

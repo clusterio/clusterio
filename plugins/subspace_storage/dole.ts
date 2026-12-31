@@ -78,7 +78,7 @@ export class NeuralDole {
 	}
 
 	divider(
-		object: { name: string, quality: string, count: number, instanceId: number, instanceName: string }
+		object: { name: string, quality: string, count: number, instanceId: number }
 	): number {
 		let magicData = doleNN.dose(
 			object.count, // numReq
@@ -86,7 +86,7 @@ export class NeuralDole {
 			this.itemsLastTick.get(object.name+object.quality) || 0,
 			this.dole[object.name+object.quality],
 			this.carry[`${object.name} ${object.quality} ${object.instanceId}`] || 0,
-			this.lastRequest[`${object.name}_${object.quality}_${object.instanceId}_${object.instanceName}`] || 0,
+			this.lastRequest[`${object.name}_${object.quality}_${object.instanceId}`] || 0,
 			this.getRequestStats(object.name, object.quality, 5),
 			this.debt[`${object.name} ${object.quality} ${object.instanceId}`] || 0
 		);
@@ -94,7 +94,7 @@ export class NeuralDole {
 			this.stats[object.name+object.quality][0].req += Number(object.count);
 			this.stats[object.name+object.quality][0].given += Number(magicData[0]);
 		}
-		this.lastRequest[`${object.name}_${object.quality}_${object.instanceId}_${object.instanceName}`] = object.count;
+		this.lastRequest[`${object.name}_${object.quality}_${object.instanceId}`] = object.count;
 		// 0. Number of items to give in that dose
 		// 1. New dole for item X
 		// 2. New carry for item X instance Y
@@ -121,7 +121,7 @@ export function doleDivider(
 		logItemTransfers,
 		logger,
 	} :{
-		object: { name: string, quality: string, count: number, instanceId: number, instanceName: string },
+		object: { name: string, quality: string, count: number, instanceId: number },
 		items: lib.ItemDatabase,
 		logItemTransfers: boolean,
 		logger: lib.Logger,

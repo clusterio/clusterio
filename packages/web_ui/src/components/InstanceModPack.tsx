@@ -1,4 +1,3 @@
-import React from "react";
 import { Space, Tag, Tooltip } from "antd";
 
 import Link from "./Link";

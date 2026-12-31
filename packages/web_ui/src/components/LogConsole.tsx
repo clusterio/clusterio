@@ -1,4 +1,4 @@
-import React, { useEffect, useContext, useRef, useState, ReactElement } from "react";
+import { useEffect, useContext, useRef, useState, ReactElement } from "react";
 import { Select, Typography } from "antd";
 
 import * as lib from "@clusterio/lib";

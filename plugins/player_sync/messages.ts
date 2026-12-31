@@ -371,38 +371,6 @@ export class DownloadRequest {
 	}
 }
 
-export class DatabaseStatsResponse {
-	constructor(
-		public databaseSize: number,
-		public databaseEntries: number,
-		public largestEntry: { name: string, size: number },
-	) {
-	}
-
-	static jsonSchema = Type.Object({
-		"databaseSize": Type.Integer(),
-		"databaseEntries": Type.Integer(),
-		"largestEntry": Type.Object({
-			"name": Type.String(),
-			"size": Type.Number(),
-		}),
-	});
-
-	static fromJSON(json: Static<typeof DatabaseStatsResponse.jsonSchema>): DatabaseStatsResponse {
-		return new this(json.databaseSize, json.databaseEntries, json.largestEntry);
-	}
-}
-
-export class DatabaseStatsRequest {
-	declare ["constructor"]: typeof DatabaseStatsRequest;
-	static type = "request" as const;
-	static src = "control" as const;
-	static dst = "controller" as const;
-	static plugin = "player_sync" as const;
-	static permission = "player_sync.inventory.view" as const;
-	static Response = DatabaseStatsResponse;
-}
-
 export class PlayerEntry {
 	constructor(
 		public name: string,

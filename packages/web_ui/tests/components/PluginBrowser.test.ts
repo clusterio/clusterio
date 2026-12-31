@@ -3,7 +3,7 @@ import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { captureConsole } from "@clusterio/lib/testing";
 import {
-	type SetupPluginClusterOptions, chooseOption, fireEvent, makePlugin, screen, setupPage, setupPluginCluster,
+	type SetupPluginClusterOptions, chooseOption, fireEvent, makePlugin, setupPage, setupPluginCluster,
 	settlePage, tableRows, waitForNotifications,
 } from "@clusterio/web_ui/testing";
 import { PluginBrowserButton } from "../../dist/browser/src/components/PluginBrowser.js";

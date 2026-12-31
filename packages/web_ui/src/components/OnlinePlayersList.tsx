@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Collapse, ConfigProvider } from "antd";
 
 import { useUsers } from "../model/user";
@@ -26,12 +26,7 @@ export default function OnlinePlayersList({ instanceId }: OnlinePlayersListProps
 			label: `Online Players (${onlineCount})`,
 			styles: { body: { padding: 0 } },
 			children: <ConfigProvider theme={{ components: { Table: { headerBorderRadius: 0 } } }}>
-				<UsersTable instanceId={instanceId} onlyOnline size="small" pagination={{
-					defaultPageSize: 10,
-					showSizeChanger: true,
-					pageSizeOptions: ["10", "20", "50", "100", "200"],
-					showTotal: (total: number) => `${total} Users`,
-				}} />
+				<UsersTable instanceId={instanceId} onlyOnline size="small" pagination={{ defaultPageSize: 10 }} />
 			</ConfigProvider>,
 		}]}
 	/>;

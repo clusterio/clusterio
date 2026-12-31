@@ -1,5 +1,3 @@
-import React from "react";
-
 import * as lib from "@clusterio/lib";
 import { Progress, Tooltip } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";

@@ -1,6 +1,6 @@
 import type { Control } from "../util/websocket";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { BrowserRouter } from "react-router-dom";
 
 import ErrorBoundary from "./ErrorBoundary";

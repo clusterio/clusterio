@@ -56,7 +56,7 @@ t.test("components/PluginInstall", async t1 => {
 			t3.test("ignores responses arriving after permission was lost", async t4 => {
 				const control = setupPluginCluster(t4, { hosts: { alpha: {} } });
 				const response = Promise.withResolvers<void>();
-				const denied = { "controller.allow_plugin_install": false, "host.allow_plugin_install": false } as any;
+				const denied = { "controller.allow_plugin_install": false, "host.allow_plugin_install": false };
 				control.sendTo
 					.reply(lib.ControllerConfigGetRequest, () => response.promise.then(() => denied))
 					.reply(lib.HostConfigGetRequest, () => response.promise.then(() => denied));

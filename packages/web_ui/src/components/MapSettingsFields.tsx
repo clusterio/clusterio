@@ -1,4 +1,3 @@
-import React from "react";
 import { Button, Form, FormInstance, Input } from "antd";
 
 import * as lib from "@clusterio/lib";

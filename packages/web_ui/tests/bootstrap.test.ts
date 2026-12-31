@@ -51,7 +51,6 @@ async function setupBootstrap(t1: Test, plugins: Record<string, Plugin>) {
 	return {
 		/** Lines logged at a level */
 		messages: (level: string) => logged.map(([, ...args]) => args.join(" ")).filter(line => line.includes(level)),
-		logged,
 		async start() {
 			await bootstrap();
 			await waitFor(() => { screen.getByRole("button", { name: "Log in" }); });

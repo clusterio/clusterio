@@ -51,7 +51,7 @@ function setupConnection(t1: Test) {
 	}
 	t1.teardown(() => { connector.stopHeartbeat(); });
 	return {
-		control, connector, log, clock, connect, drop, resume, close, receive, handle: messageHandler(control),
+		control, connector, log, connect, drop, resume, close, receive, handle: messageHandler(control),
 		socket: () => socket,
 		sent: (Class: { name: string }) => (
 			socket.sentJson().filter(message => message.name === Class.name).map(message => message.data)
