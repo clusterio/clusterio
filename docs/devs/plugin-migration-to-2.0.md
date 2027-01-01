@@ -218,8 +218,7 @@ The class properties are on the context object passed to the entrypoint:
 - `this.info` is `context.plugin`.
 - `this.logger` is `context.logger`.
 - `this.controller`, `this.host`, `this.instance` and `this.control` are `context.controller`, `context.host`, `context.instance` and `context.control`.
-- `this.metrics` on controller plugins has no replacement.
-  The controller measures every HTTP request itself, so remove calls to `endpointHitCounter`.
+- `this.metrics` on controller plugins is `context.metrics`.
 - `this.package` on web plugins is `context.package`.
 
 The helper methods of the base classes have the following replacements:
