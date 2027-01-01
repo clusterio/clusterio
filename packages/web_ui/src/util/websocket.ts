@@ -12,12 +12,6 @@ function rolesHavePermission(roles: lib.AccountRole[] | null, permission: lib.Pe
 }
 
 type accountHandler = (account: lib.AccountDetails) => void;
-type hostHandler = (hostDetails: lib.HostDetails) => void;
-type instanceHandler = (instanceDetails: lib.InstanceDetails) => void;
-type saveListHandler = (saveListEvent: lib.SaveDetails) => void;
-type modPackHandler = (modPack: lib.ModPack) => void;
-type modInfoHandler = (modInfo: lib.ModInfo) => void;
-type userHandler = (rawUser: lib.UserDetails) => void;
 type logHandler = (info: lib.LogEntry) => void;
 
 /**

@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import { useContext, useState } from "react";
 import {
 	message, Button, Checkbox, Form, Input, Modal,
 	Popconfirm, Select, Space, Table, Tooltip, Typography, Upload,
@@ -24,22 +24,24 @@ import UploadDragger from "./UploadDragger";
 import { useZipUpload } from "./UploadProgress";
 
 
-type ModalProps = {
+type SaveNameModalProps = {
 	disabled: boolean;
 	save: lib.SaveDetails;
-	instanceId: number;
+	action: "Rename" | "Duplicate";
+	onSubmit: (newName: string) => Promise<unknown>;
+	/** Title of the notification shown when the request fails */
+	errorTitle: string;
 };
 
-function RenameModal(props: ModalProps) {
-	let control = useContext(ControlContext);
+function SaveNameModal(props: SaveNameModalProps) {
 	let [open, setOpen] = useState(false);
 	let [form] = Form.useForm();
 
 	return <>
-		<Button disabled={props.disabled} onClick={() => setOpen(true)}>Rename</Button>
+		<Button disabled={props.disabled} onClick={() => setOpen(true)}>{props.action}</Button>
 		<Modal
-			title="Rename save"
-			okText="Rename"
+			title={`${props.action} save`}
+			okText={props.action}
 			open={open}
 			onOk={() => form.submit()}
 			onCancel={() => setOpen(false)}
@@ -49,51 +51,10 @@ function RenameModal(props: ModalProps) {
 				layout="vertical"
 				initialValues={{ newName: props.save.name }}
 				onFinish={values => {
-					control.send(
-						new lib.InstanceRenameSaveRequest(props.instanceId, props.save.name, values.newName)
-					).then(() => {
+					props.onSubmit(values.newName).then(() => {
 						setOpen(false);
 						form.resetFields();
-					}).catch(notifyErrorHandler("Error renaming save"));
-				}}
-			>
-				<Form.Item
-					name="newName"
-					label="New name"
-					rules={[{ required: true, message: "New name is required" }]}
-				>
-					<Input autoFocus />
-				</Form.Item>
-			</Form>
-		</Modal>
-	</>;
-}
-
-function DuplicateModal(props: ModalProps) {
-	let control = useContext(ControlContext);
-	let [open, setOpen] = useState(false);
-	let [form] = Form.useForm();
-
-	return <>
-		<Button disabled={props.disabled} onClick={() => setOpen(true)}>Duplicate</Button>
-		<Modal
-			title="Duplicate save"
-			okText="Duplicate"
-			open={open}
-			onOk={() => form.submit()}
-			onCancel={() => setOpen(false)}
-		>
-			<Form
-				form={form}
-				layout="vertical"
-				initialValues={{ newName: props.save.name }}
-				onFinish={values => {
-					control.send(
-						new lib.InstanceCopySaveRequest(props.instanceId, props.save.name, values.newName)
-					).then(() => {
-						setOpen(false);
-						form.resetFields();
-					}).catch(notifyErrorHandler("Error duplicating save"));
+					}).catch(notifyErrorHandler(props.errorTitle));
 				}}
 			>
 				<Form.Item
@@ -385,11 +346,17 @@ export default function SavesList(props: { instance: lib.InstanceDetails }) {
 							);
 						}}
 					>Load</Button>}
-					{account.hasPermission("core.instance.save.rename") && <RenameModal
-						disabled={hostOffline} instanceId={props.instance.id!} save={save}
+					{account.hasPermission("core.instance.save.rename") && <SaveNameModal
+						disabled={hostOffline} save={save} action="Rename" errorTitle="Error renaming save"
+						onSubmit={newName => control.send(
+							new lib.InstanceRenameSaveRequest(props.instance.id!, save.name, newName)
+						)}
 					/>}
-					{account.hasPermission("core.instance.save.copy") && <DuplicateModal
-						disabled={hostOffline} instanceId={props.instance.id!} save={save}
+					{account.hasPermission("core.instance.save.copy") && <SaveNameModal
+						disabled={hostOffline} save={save} action="Duplicate" errorTitle="Error duplicating save"
+						onSubmit={newName => control.send(
+							new lib.InstanceCopySaveRequest(props.instance.id!, save.name, newName)
+						)}
 					/>}
 					{account.hasPermission("core.instance.save.download") && <Button
 						disabled={hostOffline}

@@ -8,7 +8,7 @@ t.test("components/InstanceRcon", async t1 => {
 	t1.test("sends commands and shows the result", async t2 => {
 		// jsdom has no animations
 		const animation = { currentTime: 500 };
-		t2.intercept(window.Element.prototype, "getAnimations" as any, { value: () => [animation] });
+		t2.intercept(window.Element.prototype, "getAnimations", { value: () => [animation] });
 		const { getByPlaceholderText, getByText, queryByText, getByRole, sendTo } = await setupPage(
 			t2, InstanceRcon, { id: 7, disabled: false },
 		);

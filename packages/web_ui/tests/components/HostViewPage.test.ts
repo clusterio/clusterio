@@ -32,7 +32,7 @@ function setupHost(t1: Test, options: {
 		],
 	});
 	control.sendTo.reply(lib.HostConfigGetRequest, {});
-	control.sendTo.reply(lib.LogQueryRequest, { log: [] } as any);
+	control.sendTo.reply(lib.LogQueryRequest, { log: [] });
 	return setupPage(t1, HostViewPage, {}, { path: "/hosts/1/view", route: "/hosts/:id/view", control });
 }
 const button = (name: string | RegExp) => screen.getByRole("button", { name });

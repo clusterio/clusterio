@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import {
 	Button, Card, ColorPicker, Checkbox, ConfigProvider, Descriptions, Form, Input, Pagination,
-	Popconfirm, Table, Tag, Typography, Select, Skeleton, Space, Switch, Modal, Tooltip,
+	Popconfirm, Table, Typography, Select, Space, Modal, Tooltip,
 	TablePaginationConfig, Alert, notification, FormProps, Collapse, Upload,
 } from "antd";
 import type { UploadChangeParam } from "antd/es/upload";
@@ -76,7 +76,6 @@ type ModResult = {
 
 type SearchModsTableProps = {
 	modPack: lib.ModPack;
-	changes: ModChange[];
 	onChange: (change: ModChange) => void;
 };
 function SearchModsTable(props: SearchModsTableProps) {
@@ -105,7 +104,7 @@ function SearchModsTable(props: SearchModsTableProps) {
 				return;
 			}
 			setModResults(response.results);
-			setModResultSelectedVersion(new Map(response.results.map(({ name, versions }) => [name, 0])));
+			setModResultSelectedVersion(new Map(response.results.map(({ name }) => [name, 0])));
 			setModResultCount(response.resultCount);
 		}).catch(notifyErrorHandler("Error searching for mods"));
 
@@ -259,7 +258,6 @@ type DownloadDependenciesProps = {
 	disabled?: boolean;
 	checkForUpdates?: boolean;
 	modPack: lib.ModPack;
-	mods: lib.ModRecord[];
 	onChange: (change: ModChange) => void;
 	builtInModNames: string[];
 };
@@ -734,7 +732,6 @@ function ModsTable(props: ModsTableProps) {
 				>Fix Issues</Button>
 				{account.hasAllPermission("core.mod.search_portal", "core.mod.download_from_portal")
 					&& <DownloadDependenciesButton
-						mods={mods}
 						modPack={props.modPack}
 						onChange={props.onChange}
 						builtInModNames={props.builtInModNames}
@@ -745,7 +742,6 @@ function ModsTable(props: ModsTableProps) {
 					/>}
 				{account.hasAllPermission("core.mod.search_portal", "core.mod.download_from_portal")
 					&& <DownloadDependenciesButton
-						mods={mods}
 						modPack={props.modPack}
 						onChange={props.onChange}
 						builtInModNames={props.builtInModNames}
@@ -761,7 +757,7 @@ function ModsTable(props: ModsTableProps) {
 			extra={<Button type="text" icon={<CloseOutlined />} onClick={() => setShowAddMods(false)} />}
 			style={{ marginBottom: 8 }}
 		>
-			<SearchModsTable modPack={props.modPack} changes={props.changes} onChange={props.onChange} />
+			<SearchModsTable modPack={props.modPack} onChange={props.onChange} />
 		</Card>}
 		{uploadList}
 		<UploadDragger {...uploadProps} multiple onChange={onUpload} canUpload={canUpload}>
@@ -773,7 +769,7 @@ function ModsTable(props: ModsTableProps) {
 					getCheckboxProps(mod) {
 						return { disabled: deletedMods.has(mod.name) };
 					},
-					onChange(selectedRowKeys, selectedRows) {
+					onChange(selectedRowKeys) {
 						function setEnabled(modNames: string[], enabled: boolean) {
 							for (let name of modNames) {
 								props.onChange({

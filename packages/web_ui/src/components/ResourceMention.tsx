@@ -1,5 +1,3 @@
-import React from "react";
-
 import Link from "./Link";
 import { useHost } from "../model/host";
 import { useInstance } from "../model/instance";

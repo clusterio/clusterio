@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import { useContext, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
 	Button, Descriptions, Dropdown, Flex, MenuProps, Modal, Segmented, Space, Tag, Tooltip,
@@ -295,7 +295,6 @@ export default function InstanceViewPage() {
 	const [maxLevel, setMaxLevel] = useState<keyof typeof lib.levels>("server");
 	const [actionsOnly, setActionsOnly] = useLocalStorage(consoleActionsOnlyKey, true);
 
-	let navigate = useNavigate();
 
 	let account = useAccount();
 	let [instance, synced, error] = useInstance(instanceId);

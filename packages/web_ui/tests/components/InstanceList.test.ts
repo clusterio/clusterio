@@ -89,7 +89,7 @@ t.test("components/InstanceList", async t1 => {
 	});
 	t1.test("copies the public address", async t2 => {
 		const copied: string[] = [];
-		t2.intercept(navigator, "clipboard" as any, { value: {
+		t2.intercept(navigator, "clipboard", { value: {
 			writeText: async (text: string) => { copied.push(text); },
 		} });
 		const { getByText, findByText, location } = await setupList(t2);
@@ -99,7 +99,7 @@ t.test("components/InstanceList", async t1 => {
 		t2.equal(location(), "/", "does not open the instance");
 	});
 	t1.test("tells when the browser blocks copying", async t2 => {
-		t2.intercept(navigator, "clipboard" as any, { value: undefined });
+		t2.intercept(navigator, "clipboard", { value: undefined });
 		const { getByText, findByText, queryByText } = await setupList(t2);
 		fireEvent.click(within(getByText("zeta.example:34197")).getByRole("button"));
 		t2.ok(await findByText("Unable to copy to clipboard"));

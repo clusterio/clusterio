@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Alert, Button, Descriptions, Drawer, Input, Popconfirm, Space, Table, Typography, Upload } from "antd";
 import type { ColumnType } from "antd/es/table";
 import { DeleteOutlined, SearchOutlined } from "@ant-design/icons";
@@ -10,7 +10,7 @@ import {
 	useTableQueryState, useColumnSearch, resolveLocalisedString, saveJson, type WebPluginContext,
 } from "@clusterio/web_ui";
 import {
-	DatabaseStatsRequest, DatabaseStatsResponse, DeletePlayerDataRequest, ForceReleaseRequest,
+	DeletePlayerDataRequest, ForceReleaseRequest,
 	GetPlayerDataRequest, GetPlayerDataResponse, IpcPlayerData, ListPlayersRequest, PlayerEntry,
 	SetPlayerDataRequest,
 } from "../messages.js";
@@ -300,20 +300,18 @@ function PlayerDetails(props: PlayerProps) {
 function InventoryPage() {
 	const control = useContext(ControlContext);
 	const instanceName = useInstanceName();
-	const [statsData, setStatsData] = useState<DatabaseStatsResponse>();
-	const [players, setPlayers] = useState<PlayerEntry[]>([]);
+	const [players, setPlayers] = useState<PlayerEntry[]>();
 	const [selected, setSelected] = useState<string>();
 
 	const tableState = useTableQueryState<PlayerEntry>({
 		namespace: "inventory", defaultSortKey: "name", pagination: { defaultPageSize: 50 },
 	});
 	const nameSearch = useColumnSearch<PlayerEntry>(tableState, "name", player => player.name, "Search");
-	const forces = [...new Set(players.flatMap(player => (player.force === undefined ? [] : [player.force])))];
+	const forces = [...new Set(players?.flatMap(player => (player.force === undefined ? [] : [player.force])))];
+	// Players without stored data are listed while an instance has them locked
+	const storedSizes = players?.flatMap(player => (player.size === undefined ? [] : [player.size]));
 
 	const reload = useCallback(() => {
-		control.send(new DatabaseStatsRequest()).then(setStatsData).catch(
-			notifyErrorHandler("Error loading player sync statistics")
-		);
 		control.send(new ListPlayersRequest()).then(setPlayers).catch(
 			notifyErrorHandler("Error loading player list")
 		);
@@ -322,9 +320,11 @@ function InventoryPage() {
 
 	return <PageLayout nav={[{ name: "Player sync" }]}>
 		<PageHeader title="Player sync" />
-		{statsData && <Descriptions bordered size="small" column={2} style={{ marginBottom: 16 }}>
-			<Descriptions.Item label="Database size">{lib.formatBytes(statsData.databaseSize)}</Descriptions.Item>
-			<Descriptions.Item label="Database entries">{statsData.databaseEntries}</Descriptions.Item>
+		{storedSizes && <Descriptions bordered size="small" column={2} style={{ marginBottom: 16 }}>
+			<Descriptions.Item label="Database size">{
+				lib.formatBytes(storedSizes.reduce((sum, size) => sum + size, 0))
+			}</Descriptions.Item>
+			<Descriptions.Item label="Database entries">{storedSizes.length}</Descriptions.Item>
 		</Descriptions>}
 		<Table
 			columns={[
@@ -341,7 +341,6 @@ function InventoryPage() {
 					title: "Force",
 					key: "force",
 					filters: forces.sort(strcmp).map(force => ({ text: force, value: force })),
-					filterMultiple: true,
 					filteredValue: tableState.filteredValue("force"),
 					onFilter: (value, player) => player.force === value,
 					sorter: (a, b) => strcmp(a.force ?? "", b.force ?? ""),

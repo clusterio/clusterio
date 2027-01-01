@@ -108,7 +108,7 @@ t.test("components/App", async t1 => {
 	});
 	t1.test("stops listening to the connector when unmounted", async t2 => {
 		const { connector, unmount } = await setupApp(t2);
-		const count = () => ["connect", "close", "error", "hello"].map(event => connector.listenerCount(event as any));
+		const count = () => ["connect", "close", "error", "hello"].map(event => connector.listenerCount(event));
 		const before = count();
 		unmount();
 		t2.strictSame(count(), before.map(listeners => listeners - 1));

@@ -63,17 +63,13 @@ async function setup(t1: Test, options: {
 t.test("database", async t1 => {
 	t1.test("starts empty without a database file", async t2 => {
 		const { handle } = await setup(t2);
-		t2.strictSame(
-			await handle(new msg.DatabaseStatsRequest()),
-			new msg.DatabaseStatsResponse(0, 0, { name: "-", size: 0 }),
-		);
+		t2.strictSame(await handle(new msg.ListPlayersRequest()), []);
 	});
 	t1.test("moves inventories.json to player_sync.json", async t2 => { // Alpha 28
 		const stored = playerData("test", 1);
 		const { handle, dir, log } = await setup(t2, { files: { "inventories.json": [["test", stored]] } });
-		const stats = await handle(new msg.DatabaseStatsRequest());
-		t2.equal(stats.databaseEntries, 1);
-		t2.equal(stats.largestEntry.name, "test");
+		const players = await handle(new msg.ListPlayersRequest());
+		t2.strictSame(players.map(({ name }: msg.PlayerEntry) => name), ["test"]);
 		await t2.rejects(fs.access(path.join(dir, "inventories.json")), { code: "ENOENT" });
 		await fs.access(path.join(dir, "player_sync.json"));
 		t2.match(log.messages("info"), [/^Moved .*inventories\.json to .*player_sync\.json$/]);
@@ -83,9 +79,8 @@ t.test("database", async t1 => {
 			"inventories.json": [["old", playerData("old", 1)]],
 			"player_sync.json": [["new", playerData("new", 1)]],
 		} });
-		const stats = await handle(new msg.DatabaseStatsRequest());
-		t2.equal(stats.databaseEntries, 1);
-		t2.equal(stats.largestEntry.name, "new");
+		const players = await handle(new msg.ListPlayersRequest());
+		t2.strictSame(players.map(({ name }: msg.PlayerEntry) => name), ["new"]);
 	});
 	t1.test("throws when the legacy file can't be moved", async t2 => {
 		const dir = t2.testdir({ "inventories.json": "[]" });
@@ -101,12 +96,11 @@ t.test("database", async t1 => {
 	t1.test("throws on a corrupt database", async t2 => {
 		await t2.rejects(setup(t2, { files: { "player_sync.json": "[" } }), SyntaxError);
 	});
-	t1.test("only loads entries marked deleted: true as tombstones", async t2 => {
-		// Imports from before the marker was reserved could store deleted: false
+	t1.test("loads entries marked deleted as tombstones", async t2 => {
 		const data = playerData("stored", 4, { epoch: 1 });
 		const { get } = await setup(t2, { files: {
 			"player_sync.json": [
-				["stored", { ...data, deleted: false }],
+				["stored", data],
 				["gone", { generation: 2, epoch: 1, deleted: true }],
 			],
 		} });
@@ -407,21 +401,6 @@ t.test("DownloadRequest", async t1 => {
 			"instance 1 downloaded test without an acquisition",
 			"instance 1 downloaded test while another instance has acquired it",
 		]);
-	});
-});
-
-t.test("DatabaseStatsRequest", async t1 => {
-	t1.test("reports the total and the largest entry", async t2 => {
-		const { upload, handle } = await setup(t2);
-		const small = playerData("small", 1);
-		const large = playerData("large", 1, { tag: "x".repeat(100) });
-		await upload(1, small);
-		await upload(1, large);
-		const size = (data: object) => JSON.stringify(data).length;
-		t2.strictSame(
-			await handle(new msg.DatabaseStatsRequest()),
-			new msg.DatabaseStatsResponse(size(small) + size(large), 2, { name: "large", size: size(large) }),
-		);
 	});
 });
 

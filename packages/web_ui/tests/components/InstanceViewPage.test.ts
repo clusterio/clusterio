@@ -41,7 +41,7 @@ async function setupInstance(t1: Test, options: Options = {}) {
 		],
 	});
 	control.sendTo.reply(lib.InstanceConfigGetRequest, {});
-	control.sendTo.reply(lib.LogQueryRequest, { log: [] } as any);
+	control.sendTo.reply(lib.LogQueryRequest, { log: [] });
 	if (options.pageActions) {
 		control.control.pageActions = { InstanceViewPage: new Map([["my_plugin", options.pageActions]]) };
 	}
@@ -103,7 +103,7 @@ t.test("components/InstanceViewPage", async t1 => {
 		});
 		t2.test("copies the public address", async t3 => {
 			const copied: string[] = [];
-			t3.intercept(navigator, "clipboard" as any, { value: {
+			t3.intercept(navigator, "clipboard", { value: {
 				writeText: async (text: string) => { copied.push(text); },
 			} });
 			const { findByText, getByText } = await setupInstance(t3, { permissions: [] });
@@ -112,7 +112,7 @@ t.test("components/InstanceViewPage", async t1 => {
 			t3.strictSame(copied, ["alpha.example:34197"]);
 		});
 		t2.test("tells when the browser blocks copying", async t3 => {
-			t3.intercept(navigator, "clipboard" as any, { value: undefined });
+			t3.intercept(navigator, "clipboard", { value: undefined });
 			const { getByText, queryByText } = await setupInstance(t3, { permissions: [] });
 			fireEvent.click(within(getByText("Public address").closest("tr")!).getByRole("button"));
 			t3.match(await waitForNotifications(), ["Unable to copy to clipboard"]);
@@ -160,7 +160,7 @@ t.test("components/InstanceViewPage", async t1 => {
 			});
 			sendTo.reply(lib.LogQueryRequest, { log: [
 				{ level: "info", message: "bookkeeping", timestamp: "2026-01-01T00:00:00.000Z" },
-			] } as any);
+			] });
 			fireEvent.click(getByLabelText("Instance"));
 			await settlePage();
 			t3.ok(getByText(/bookkeeping/));

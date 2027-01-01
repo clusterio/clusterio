@@ -42,12 +42,10 @@ async function loadDatabase(config: lib.ControllerConfig, logger: lib.Logger) {
 	let playerDatastore = new Map<string, IpcPlayerData>();
 	let tombstones = new Map<string, Tombstone>();
 	for (let [name, entry] of entries) {
-		if ("deleted" in entry && entry.deleted === true) {
+		if ("deleted" in entry) {
 			tombstones.set(name, entry);
 		} else {
-			// Imports used to keep the marker
-			delete (entry as any).deleted;
-			playerDatastore.set(name, entry as IpcPlayerData);
+			playerDatastore.set(name, entry);
 		}
 	}
 	return { playerDatastore, tombstones };
@@ -273,23 +271,6 @@ export default async function(context: ControllerPluginContext) {
 
 		logger.verbose(`Sending player data for ${playerName} to ${instanceName}`);
 		return new msg.DownloadRequest.Response(playerDatastore.get(playerName) || null);
-	});
-
-	controller.handle(msg.DatabaseStatsRequest, async () => {
-		let entries = Array.from(playerDatastore.keys())
-			.map(name => ({
-				name,
-				length: JSON.stringify(playerDatastore.get(name)).length,
-			}))
-			.sort((a, b) => b.length - a.length);
-		return new msg.DatabaseStatsRequest.Response(
-			entries.map(x => x.length).reduce((acc, val) => acc + val, 0),
-			entries.length,
-			{
-				name: entries[0] && entries[0].name || "-",
-				size: entries[0] && entries[0].length || 0,
-			},
-		);
 	});
 
 	controller.handle(msg.ListPlayersRequest, async () => {

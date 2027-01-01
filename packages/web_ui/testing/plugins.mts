@@ -72,11 +72,11 @@ export function setupPluginCluster(t: Test, options: SetupPluginClusterOptions =
 		.reply(lib.ControllerConfigGetRequest, {
 			"controller.allow_plugin_install": controller.allowInstall ?? true,
 			"controller.allow_plugin_updates": controller.allowUpdate ?? true,
-		} as any)
+		})
 		.reply(lib.HostConfigGetRequest, (_, dst) => ({
 			"host.allow_plugin_install": machineAt(dst).allowInstall ?? true,
 			"host.allow_plugin_updates": machineAt(dst).allowUpdate ?? true,
-		} as any))
+		}))
 		.reply(lib.PluginListRequest, (_, dst) => machineAt(dst).plugins ?? [])
 		.reply(lib.PluginLatestVersionsRequest, new lib.PluginLatestVersionsRequest.Response(latest))
 		.reply(lib.PluginInstallRequest, undefined)

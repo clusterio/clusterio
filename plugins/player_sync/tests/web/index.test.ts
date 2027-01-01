@@ -7,7 +7,7 @@ import {
 } from "@clusterio/web_ui/testing";
 import { plugin } from "../../dist/browser/index.js";
 import {
-	DatabaseStatsRequest, DatabaseStatsResponse, DeletePlayerDataRequest, ForceReleaseRequest, GetPlayerDataRequest,
+	DeletePlayerDataRequest, ForceReleaseRequest, GetPlayerDataRequest,
 	GetPlayerDataResponse, type IpcPlayerData, ListPlayersRequest, PlayerEntry, SetPlayerDataRequest,
 	SetPlayerDataResponse,
 } from "../../dist/browser/messages.js";
@@ -33,7 +33,6 @@ async function setupPlayers(
 ) {
 	const control = await setupWebPlugin(t1, { plugin, entrypoint, updates, ...options });
 	const { sendTo, page } = control;
-	sendTo.reply(DatabaseStatsRequest, new DatabaseStatsResponse(2560, 3, { name: "bob", size: 2048 }));
 	sendTo.reply(ListPlayersRequest, players);
 	sendTo.reply(GetPlayerDataRequest, response);
 	return { ...await setupPage(t1, page("/inventory"), {}, { control, path: "/inventory" }), sendTo };
@@ -95,7 +94,7 @@ t.test("web", async t1 => {
 				["dave", "-", "-", "Nauvis"],
 			]);
 			t3.equal(described("Database size"), lib.formatBytes(2560));
-			t3.equal(described("Database entries"), "3");
+			t3.equal(described("Database entries"), "2");
 		});
 		for (const [column, sorted] of [
 			["Name", ["dave", "carol", "bob", "alice"]],
@@ -132,12 +131,9 @@ t.test("web", async t1 => {
 		t2.test("shows errors from loading", async t3 => {
 			captureConsole(t3);
 			const control = await setupWebPlugin(t3, { plugin, entrypoint, updates });
-			control.sendTo.reply(DatabaseStatsRequest, () => { throw new Error("No statistics"); });
 			control.sendTo.reply(ListPlayersRequest, () => { throw new Error("No list"); });
 			await setupPage(t3, control.page("/inventory"), {}, { control });
-			t3.strictSame((await waitForNotifications(2)).sort(), [
-				"Error loading player list\nNo list", "Error loading player sync statistics\nNo statistics",
-			]);
+			t3.strictSame(await waitForNotifications(1), ["Error loading player list\nNo list"]);
 		});
 	});
 

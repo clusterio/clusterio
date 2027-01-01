@@ -1,5 +1,3 @@
-import React, { ReactElement } from "react";
-
 import { PluginPage, UserAccount } from "./plugin";
 
 import OverviewPage from "./components/OverviewPage";
@@ -106,7 +104,4 @@ export const pages: PluginPage[] = [
 		path: "/error",
 		content: <ErrorPage throw error={new Error("Example Error Message")} />,
 	},
-];
-
-export const sidebarPages = [
 ];

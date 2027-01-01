@@ -3,7 +3,7 @@ import * as messages from "./messages.js";
 
 declare module "@clusterio/lib" {
 	export interface ControllerConfigFields {
-		"subspace_storage.division_method": "simple" | "dole" | "neural_dole";
+		"subspace_storage.division_method": "simple" | "dole";
 		"subspace_storage.log_item_transfers": boolean;
 	}
 	export interface InstanceConfigFields {
@@ -29,13 +29,14 @@ export const plugin: lib.PluginDeclaration = {
 		},
 	},
 
+	migrationEntrypoint: "dist/node/migrations.js",
 	controllerEntrypoint: "dist/node/controller.js",
 	controllerConfigFields: {
 		"subspace_storage.division_method": {
 			title: "Division Method",
 			description: "Method for dividing resource requests between instances.",
 			type: "string",
-			enum: ["simple", "dole", "neural_dole"],
+			enum: ["simple", "dole"],
 			initialValue: "simple",
 		},
 		"subspace_storage.log_item_transfers": {

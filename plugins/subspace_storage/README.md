@@ -21,10 +21,9 @@ Instances with the plugin loaded refuse to start without it. Set `subspace_stora
 ### subspace_storage.division_method
 
 How to divide items between instances when there isn't enough in storage to give everyone what they ask for.
-One of `simple`, `dole` or `neural_dole`.
+Either `simple` or `dole`.
 With `simple` requests are served in full on a first come first served basis until the storage runs out.
 With `dole` a per item division factor is kept that halves the amount handed out each time a request can't be met and slowly recovers when requests succeed, which spreads the remaining items between instances at the cost of draining the last of an item slowly.
-`neural_dole` does the same with a small neural network estimating a fair share from the recent request history.
 
 Defaults to `simple`.
 

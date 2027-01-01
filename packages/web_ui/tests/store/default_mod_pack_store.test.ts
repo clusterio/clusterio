@@ -22,7 +22,7 @@ function setupStore(t1: Test) {
 		t1.teardown(unsubscribe);
 		return unsubscribe;
 	}
-	return { clock, control, sendTo, updates, subscribe };
+	return { clock, sendTo, updates, subscribe };
 }
 
 t.test("store/default_mod_pack_store", async t1 => {

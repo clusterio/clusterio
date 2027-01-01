@@ -1,5 +1,4 @@
 import { Tag } from "antd";
-import React from "react";
 
 import {
 	QuestionCircleOutlined, ClockCircleOutlined, StopOutlined, LoadingOutlined,

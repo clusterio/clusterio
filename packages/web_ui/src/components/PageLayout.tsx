@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { Layout, Breadcrumb } from "antd";
 import Link from "./Link";
 

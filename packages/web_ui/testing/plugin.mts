@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import type { Test } from "tap";
 import * as lib from "@clusterio/lib";
 import { registerPlugin } from "@clusterio/lib/testing";
-import type { ExtensionComponents, WebPluginContext } from "../src/plugin.js";
+import type { WebPluginContext } from "../src/plugin.js";
 import { pageActionsFromHooks } from "../src/util/plugin_actions.js";
 import { type SetupControlOptions, setupControl } from "./control.mjs";
 
@@ -26,7 +26,7 @@ export type SetupWebPluginOptions = SetupControlOptions & {
  *     components and page actions the plugin provides.
  */
 export async function setupWebPlugin(t: Test, options: SetupWebPluginOptions) {
-	const info = { ...options.plugin, enabled: true } as lib.PluginWebEnvInfo;
+	const info = { ...options.plugin, enabled: true };
 	registerPlugin(info);
 	const permissions = info.permissions?.filter(({ name }) => !lib.permissions.has(name));
 	lib.registerPluginPermissions([{ ...info, permissions }]);
@@ -52,7 +52,7 @@ export async function setupWebPlugin(t: Test, options: SetupWebPluginOptions) {
 		(await hooks.extensionComponents.collect()).flatMap(Object.entries).map(
 			([slot, Component]) => [slot, new Map([[info.name, Component]])]
 		)
-	) as Partial<ExtensionComponents>;
+	);
 	control.pageActions = await pageActionsFromHooks(hooks);
 
 	/** Component rendering the plugin's page at path */
