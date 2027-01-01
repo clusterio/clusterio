@@ -767,12 +767,15 @@ t.test("FactorioServer", async t1 => {
 			});
 			t3.same([...server._whitelist], ["b", "c"]);
 			await write(["b", "c", "d"]);
-			await waitFor(() => changes.length);
-			t3.same(changes.filter(([added, removed]) => (added as string[]).length || (removed as string[]).length), [
-				[["d"], []],
-			]);
+			// The watcher may see one write as several changes, some of them empty
+			const players = () => changes.filter(change => change.flat().length);
+			await waitFor(() => players().length);
+			t3.same(players(), [[["d"], []]]);
 			await server.ignoreWhitelistChanges(() => fs.writeFile(server.writePath("server-whitelist.json"), "{}"));
-			t3.match(errors(), [/^Unable to read whitelist after changing it:\nError: Unexpected whitelist format/]);
+			// It may also read the file in the middle of a write, which logs another error
+			t3.match(errors().filter(line => line.startsWith("Unable to read whitelist after changing it:")), [
+				/\nError: Unexpected whitelist format/,
+			]);
 		});
 		t2.test("changes the whitelist when it is not watched", async t3 => {
 			const server = setupServer(t3);
