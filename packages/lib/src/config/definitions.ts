@@ -950,7 +950,7 @@ function validateFieldNames(
 	pluginName: string,
 	fields: Record<string, classes.FieldDefinition>,
 ) {
-	for (const [name, field] of Object.entries(fields)) {
+	for (const name of Object.keys(fields)) {
 		if (!name.startsWith(`${pluginName}.`)) {
 			throw new Error(
 				`Expected name of config field '${name}' for ${pluginName} to start with '${pluginName}.'`

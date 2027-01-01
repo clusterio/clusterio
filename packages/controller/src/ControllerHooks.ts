@@ -6,7 +6,6 @@ import * as lib from "@clusterio/lib";
 
 export type ControllerPluginContext = lib.PluginLoadContext<{
 	controller: Controller;
-	metrics: any;
 }>;
 
 /**

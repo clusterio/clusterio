@@ -54,7 +54,7 @@ async function gatherMetrics(controller: Controller) {
 
 	let requests: Promise<InstanceType<typeof lib.HostMetricsRequest["Response"]> | null>[] = [];
 	let timeoutMs = controller.config.get("controller.metrics_timeout") * 1000;
-	for (let [hostId, hostConnection] of controller.wsServer.hostConnections) {
+	for (let hostConnection of controller.wsServer.hostConnections.values()) {
 		if (!hostConnection.connected) {
 			continue;
 		}

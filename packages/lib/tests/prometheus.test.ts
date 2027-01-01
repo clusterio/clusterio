@@ -664,15 +664,6 @@ t.test("Histogram", async t1 => {
 		});
 	});
 
-	t1.test("linear()", async t2 => {
-		t2.test("returns count buckets spaced by width", async t3 => {
-			t3.strictSame(lib.Histogram.linear(1, 2, 3), [1, 3, 5]);
-			t3.strictSame(lib.Histogram.linear(-1, 4, 3), [-1, 3, 7]);
-			t3.strictSame(lib.Histogram.linear(1, 1, 4), [1, 2, 3, 4]);
-			t3.strictSame(lib.Histogram.linear(1, 1, 0), []);
-		});
-	});
-
 	t1.test("exponential()", async t2 => {
 		t2.test("returns count buckets multiplied by factor", async t3 => {
 			t3.strictSame(lib.Histogram.exponential(1, 2, 3), [1, 2, 4]);

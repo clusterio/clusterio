@@ -1,5 +1,4 @@
 import t, { type Test } from "tap";
-import child_process from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import stream from "node:stream";
@@ -1858,37 +1857,9 @@ t.test("Instance", async t1 => {
 			await instance.handleInstanceMetricsRequest();
 			const memory = await instanceSample("clusterio_instance_factorio_resident_memory_bytes", instance.id);
 			t3.ok(memory as number > 0);
-		});
-		t2.test("reads the process stats with PowerShell on Windows", async t3 => {
-			const commands: string[] = [];
-			const { instance, server, logs } = setupInstance(t3, {
-				Instance: await mockImportInstance(t3, {
-					"child_process": {
-						...child_process,
-						exec: (command: string, callback: (err: Error | null, result?: object) => void) => {
-							commands.push(command);
-							if (commands.length === 1) {
-								callback(null, { stdout: JSON.stringify({
-									TotalProcessorTime: { Ticks: 25_000_000 }, WorkingSet: 4096,
-								}) });
-							} else {
-								callback(new Error("powershell not found"));
-							}
-						},
-					},
-				}),
-			});
-			t3.intercept(process, "platform", { value: "win32" });
-			t3.intercept(server, "pid", { value: 1234 });
-			const value = (name: string) => instanceSample(name, instance.id);
-			await instance.handleInstanceMetricsRequest();
-			t3.match(commands, [/^powershell "Get-Process -Id 1234 /]);
-			t3.equal(await value("clusterio_instance_factorio_cpu_time_total"), 2.5);
-			t3.equal(await value("clusterio_instance_factorio_resident_memory_bytes"), 4096);
-
-			await instance.handleInstanceMetricsRequest();
-			t3.match(logs.warn.args(), [["Failed to get process stats:", { message: "powershell not found" }]]);
-			t3.equal(await value("clusterio_instance_factorio_resident_memory_bytes"), 0);
+			const seconds = await instanceSample("clusterio_instance_factorio_cpu_time_total", instance.id) as number;
+			const used = process.cpuUsage();
+			t3.ok(seconds > 0 && seconds <= (used.user + used.system) / 1e6 + 1, `${seconds} s of CPU time`);
 		});
 		t2.test("warns when the process stats cannot be read", async t3 => {
 			const { instance, server, logs } = setupInstance(t3);

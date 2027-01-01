@@ -1,5 +1,4 @@
 import type Controller from "./Controller.js";
-import type BaseConnection from "./BaseConnection.js";
 
 import * as lib from "@clusterio/lib";
 import HostConnection from "./HostConnection.js";

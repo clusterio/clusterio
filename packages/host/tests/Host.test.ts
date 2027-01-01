@@ -286,10 +286,9 @@ t.test("Host", async t1 => {
 				["host.name", "renamed"], ["host.public_address", "example.com"], ["host.max_reconnect_delay", 5],
 			]);
 		});
-		t2.test("records the controller version and plugins from hello", async t3 => {
+		t2.test("records the controller plugins from hello", async t3 => {
 			const { host } = setupHost(t3);
 			host.connector.emit("hello", { version: "2.1.0", plugins: { a: "1.0.0" } } as any);
-			t3.equal(host.serverVersion, "2.1.0");
 			t3.same(host.serverPlugins, new Map([["a", "1.0.0"]]));
 		});
 

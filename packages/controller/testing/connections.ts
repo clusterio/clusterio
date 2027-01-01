@@ -98,7 +98,7 @@ export function controllerPeer(dst: lib.Address) {
 export function connectControl(controller: Controller, id: number, user?: User) {
 	const peerEnd = controllerPeer(addr({ controlId: id }));
 	const connection = new ControlConnection(
-		{ version: "2.0.0" }, peerEnd.connector as unknown as WsServerConnector, controller,
+		peerEnd.connector as unknown as WsServerConnector, controller,
 		user ?? controller.users.getByName("Tester") ?? addUser(controller, "Tester"), id,
 	);
 	controller.wsServer.controlConnections.set(id, connection);

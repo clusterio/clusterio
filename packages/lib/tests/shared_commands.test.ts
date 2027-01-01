@@ -225,7 +225,7 @@ t.test("handlePluginCommand()", async t1 => {
 		});
 
 		t2.test("fails when npm exits with an error", async t3 => {
-			const dir = await setup(t3, { "package.json": installPackageJson }, "fail");
+			await setup(t3, { "package.json": installPackageJson }, "fail");
 			const { logger, messages } = recordingLogger();
 			const pluginList = new Map();
 			await pluginCommand(logger, pluginList, "install", "some-package");
@@ -283,7 +283,7 @@ t.test("handlePluginCommand()", async t1 => {
 		});
 
 		t2.test("matches package specs by name when npm changes nothing", async t3 => {
-			const dir = await setup(t3, {
+			await setup(t3, {
 				"package.json": installPackageJson,
 				"archive.tgz": "not a directory",
 				"nameless": { "package.json": JSON.stringify({ version: "1.0.0" }) },
@@ -309,7 +309,7 @@ t.test("handlePluginCommand()", async t1 => {
 		});
 
 		t2.test("rejects when a local spec has an invalid package.json", async t3 => {
-			const dir = await setup(t3, {
+			await setup(t3, {
 				"package.json": installPackageJson,
 				"broken": { "package.json": "{ invalid" },
 			}, "noop");

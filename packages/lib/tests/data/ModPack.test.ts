@@ -4,7 +4,7 @@ import zlib from "node:zlib";
 import * as lib from "@clusterio/lib";
 import { modInfo, modRecord, nullLogger, recordingLogger, sourceVersion } from "@clusterio/lib/testing";
 
-const { ModPack, ModInfo } = lib;
+const { ModPack } = lib;
 
 function packString(json: unknown) {
 	return zlib.deflateSync(typeof json === "string" ? json : JSON.stringify(json)).toString("base64");

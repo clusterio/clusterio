@@ -103,7 +103,6 @@ export const dataClasses: (RequestClass<unknown, unknown> | EventClass<unknown>)
 	instance.InstanceUnassignInternalRequest,
 	instance.InstanceInitialisedEvent,
 	instance.InstanceStatusChangedEvent,
-	instance.InstanceDetailsChangedEvent,
 	instance.InstanceBanlistUpdateEvent,
 	instance.InstanceAdminlistUpdateEvent,
 	instance.InstanceWhitelistUpdateEvent,

@@ -68,10 +68,8 @@ async function setup(t1: Test, options: SetupOptions = {}) {
 class RawRequest {
 	request: http.ClientRequest;
 	status?: number;
-	headers?: http.IncomingHttpHeaders;
 	body = "";
 	ended = false;
-	responseError = false;
 	closed: Promise<void>;
 	responded: Promise<void>;
 
@@ -82,11 +80,10 @@ class RawRequest {
 		this.responded = new Promise(resolve => {
 			this.request.on("response", response => {
 				this.status = response.statusCode;
-				this.headers = response.headers;
 				response.setEncoding("utf8");
 				response.on("data", chunk => { this.body += chunk; });
 				response.on("end", () => { this.ended = true; });
-				response.on("error", () => { this.responseError = true; });
+				response.on("error", () => {});
 				resolve();
 			});
 		});
@@ -919,7 +916,7 @@ t.test("PUT /api/upload-export", async t1 => {
 		t2.equal(controller.modPacks.get(1).exportManifest, undefined);
 	});
 	t1.test("does not read the body of an upload it refuses", async t2 => {
-		const { url, sockets } = await setupExport(t2);
+		const { url } = await setupExport(t2);
 		fastDrain(t2);
 		const request = new RawRequest(`${url}/api/upload-export?mod_pack_id=1`, {
 			headers: { "Content-Type": "application/zip", "Content-Length": 256 * 1024 * 1024 },
@@ -999,7 +996,7 @@ t.test("/api/stream/:id", async t1 => {
 		t2.equal(controller.app.locals.streams.has(stream.id), false);
 	});
 	t1.test("responds with 500 to a sender if the stream times out and stops reading it", async t2 => {
-		const { controller, url, sockets } = await setup(t2);
+		const { controller, url } = await setup(t2);
 		fastDrain(t2);
 		controller.config.set("controller.proxy_stream_timeout", 0.05);
 		const stream = await routes.createProxyStream(controller.app);
@@ -1218,7 +1215,7 @@ t.test("guardRequest()", async t1 => {
 		t2.match(log.messages("warn")[0], /^Closing (PUT|GET) \/api\/stream\/[0-9a-f]+, it moved 0 bytes/);
 	});
 	t1.test("closes an answered upload that keeps sending", async t2 => {
-		const { url, sockets } = await setup(t2);
+		const { url } = await setup(t2);
 		const delays = fastDrain(t2);
 		const request = new RawRequest(`${url}/api/stream/01020304`, {
 			headers: { "Content-Length": 256 * 1024 * 1024 },
@@ -1425,7 +1422,7 @@ t.test("POST /api/upload-save", async t1 => {
 		t2.equal(controller.app.locals.streams.size, 0);
 	});
 	t1.test("does not read the body of a refused upload", async t2 => {
-		const { controller, url, adminToken, sockets } = await setup(t2);
+		const { controller, url, adminToken } = await setup(t2);
 		fastDrain(t2);
 		interceptCalls(t2, controller, "sendToHostByInstanceId").error = new Error("Something went wrong");
 		const cases: [string, Record<string, string>, string, number][] = [
@@ -1591,7 +1588,7 @@ t.test("POST /api/upload-mod", async t1 => {
 		t2.match(logged[1], /^Error uploading mod: /);
 	});
 	t1.test("does not read the body of a refused upload", async t2 => {
-		const { url, adminToken, sockets } = await setup(t2);
+		const { url, adminToken } = await setup(t2);
 		fastDrain(t2);
 		const cases: [string, Record<string, string>, string, number, string][] = [
 			["?filename=mod_1.0.0.txt", { "Content-Type": "application/zip" }, "", 400, "filename must end with .zip"],
@@ -1600,7 +1597,7 @@ t.test("POST /api/upload-mod", async t1 => {
 				multipartPrefix("test", {}, "mod_1.0.0.zip", "text/plain"), 400, "invalid file Content-Type",
 			],
 		];
-		for (const [index, [query, headers, prefix, status, error]] of cases.entries()) {
+		for (const [query, headers, prefix, status, error] of cases) {
 			const request = new RawRequest(`${url}/api/upload-mod${query}`, {
 				method: "POST",
 				headers: { ...headers, "X-Access-Token": adminToken, "Content-Length": 256 * 1024 * 1024 },

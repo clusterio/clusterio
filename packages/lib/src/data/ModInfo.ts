@@ -4,7 +4,7 @@ import * as libSchema from "../schema.js";
 import { ModRecord } from "./ModPack.js";
 
 import {
-	MajorMinorVersion, MajorMinorVersionSchema, normaliseMajorMinorVersion, integerMajorMinorVersion,
+	MajorMinorVersion, normaliseMajorMinorVersion, integerMajorMinorVersion,
 	SourceVersion, SourceVersionSchema, isSourceVersion, normaliseSourceVersion, integerSourceVersion,
 	ModVersionEquality,
 } from "./version.js";

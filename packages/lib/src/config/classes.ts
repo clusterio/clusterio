@@ -15,16 +15,7 @@ import type { SyncHook } from "../SyncHook.js";
 const ConfigLocation = StringEnum(["controller", "host", "control"]);
 export type ConfigLocation = Static<typeof ConfigLocation>;
 
-const OldConfigGroupSchema = Type.Object({
-	"name": Type.String(),
-	"fields": Type.Record(Type.String(), Type.Unknown()),
-});
-type OldConfigGroupSchema = Static<typeof OldConfigGroupSchema>;
-
-const OldConfigSchema = Type.Object({
-	"groups": Type.Array(OldConfigGroupSchema),
-});
-export type OldConfigSchema = Static<typeof OldConfigSchema>;
+type OldConfigGroup = { name: string, fields: Record<string, unknown> };
 
 export const ConfigSchema = Type.Record(Type.String(), Type.Union([
 	Type.Null(),
@@ -511,7 +502,7 @@ export class Config<
 		// migrate: Pre alpha 14 config format
 		if (typeof json === "object" && json !== null && json.groups instanceof Array) {
 			json = Object.fromEntries(
-				(json.groups as unknown as OldConfigGroupSchema[]).flatMap(
+				(json.groups as unknown as OldConfigGroup[]).flatMap(
 					group => Object.entries(group.fields).map(
 						([name, value]) => [`${group.name}.${name}`, value as FieldValue]
 					),
