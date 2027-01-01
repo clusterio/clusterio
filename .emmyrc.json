@@ -35,7 +35,6 @@
     "$comment-disable": "Same set as ExpCluster, these are editor level hints rather than ci checks",
     "$comment-unnecessary-if": "Disabled by the config fmtk generates for itself, the api union types make it unreliable",
     "diagnostics": {
-        "globals": [ "__DebugAdapter", "__Profiler" ],
         "disable": [
             "assign-type-mismatch",
             "param-type-mismatch",

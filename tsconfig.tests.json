@@ -4,9 +4,7 @@
 	"extends": "./tsconfig.node.json",
 	"compilerOptions": {
 		"composite": false,
-		"declaration": false,
 		"declarationMap": false,
-		"incremental": false,
 		"noEmit": true,
 		"allowImportingTsExtensions": true,
 		"erasableSyntaxOnly": true,

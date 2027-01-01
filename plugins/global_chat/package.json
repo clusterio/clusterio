@@ -27,8 +27,7 @@
 	"files": [
 		"*.ts",
 		"dist/node",
-		"dist/web",
-		"web"
+		"dist/web"
 	],
 	"main": "dist/node/index.js",
 	"scripts": {
@@ -64,7 +63,6 @@
 		"@clusterio/ctl": "workspace:^",
 		"@clusterio/lib": "workspace:^",
 		"@types/node": "catalog:",
-		"@types/react": "catalog:",
 		"tap": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:"

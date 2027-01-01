@@ -133,23 +133,9 @@ On ARM64 (aarch64) Linux this only works for Factorio 2.1.18 and later, which is
 Older versions have to be installed manually, for example the x64 build run through an emulator.
 
 
-**Ubuntu with Docker**
+**Docker**
 
-The Docker support for Clusterio is currently broken.
-If you need it open an issue about it.
-
-<!--
-Clusterio has *very* limited support for using docker.
-
-    sudo docker build -t clusterio --no-cache --force-rm clusterio
-
-	sudo docker run --name controller -e MODE=controller -p 1234:8080 -d -it --restart=unless-stopped danielvestol/clusterio
-
-	sudo docker run --name host -e MODE=host -e INSTANCE=world1 -v /srv/clusterio/instances:/clusterio/instances -p 1235:34167 -it --restart=unless-stopped danielvestol/clusterio
-
-The -v flag is used to specify the instance directory.
-Your instances (save files etc) will be stored there.
--->
+Images for the controller and hosts are maintained in [clusterio-docker](https://github.com/clusterio/clusterio-docker), see its README for how to set them up.
 
 ### Windows setup
 

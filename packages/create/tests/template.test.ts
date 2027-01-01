@@ -28,10 +28,12 @@ async function checkFiles(tt: Test, dir: string, templates: string[]) {
 
 	const ext = has("js") ? "js" : "ts";
 	const webBuild = has("controller") || has("web") || !has("no_config") && has("instance");
+	tt.equal(await exists(path.join(dir, "vite.config.js")), webBuild);
 	tt.equal(await exists(path.join(dir, `messages.${ext}`)), has("controller"));
 	tt.equal(await exists(path.join(dir, `instance.${ext}`)), has("instance") || has("module"));
 	tt.equal(await exists(path.join(dir, "module/globals.lua")), has("module") && has("instance"));
-	tt.equal(await exists(path.join(dir, `web/index.${ext}x`)), webBuild);
+	tt.equal(await exists(path.join(dir, `web/index.${ext}x`)), has("web"));
+	tt.equal(await exists(path.join(dir, "tsconfig.browser.json")), has("web") && !has("js"));
 	tt.ok(await exists(path.join(dir, `tests/index.test.${ext}`)), "has a sample test");
 }
 

@@ -131,5 +131,5 @@ export async function spawnBin(bin: Bin, args: string | string[], waitFor: RegEx
 	}
 
 	await waitForLine(waitFor);
-	return { child, exited, lines, waitForLine, stop };
+	return { child, waitForLine, stop };
 }

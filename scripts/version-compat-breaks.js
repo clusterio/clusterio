@@ -17,7 +17,6 @@
  * with connect skips starting the cluster.  Entries for other versions are
  * ignored.  See CONTRIBUTING.md for when to add an entry.
  */
-"use strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 

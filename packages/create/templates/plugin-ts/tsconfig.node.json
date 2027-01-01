@@ -4,9 +4,7 @@
 		"lib": ["es2023"],
 		"types": ["node"],
 		"module": "node16",
-		"moduleResolution": "node16",
 		"target": "es2022",
-		"forceConsistentCasingInFileNames": true,
 		"outDir": "${configDir}/dist/node"
 	},
 	"include": ["./**/*.ts"],

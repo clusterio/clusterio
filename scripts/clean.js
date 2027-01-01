@@ -62,7 +62,7 @@ async function removeBuildArtifacts() {
  */
 async function removeTestArtifacts() {
 	const artifacts = [
-		".nyc_output", ".tap", "coverage", "temp", "static",
+		".tap", "temp", "static",
 	];
 
 	await Promise.all(artifacts.map(artifact => tryRemove(path.resolve(artifact))));
@@ -75,7 +75,7 @@ async function removeExecutionArtifacts() {
 	const artifacts = [
 		"database", "instances", "logs", "mods",
 		"config-ctl.json", "config-controller.json", "config-host.json",
-		"FactorioAdminToken.txt", "plugin-list.json",
+		"plugin-list.json",
 	];
 
 	await Promise.all(artifacts.map(artifact => tryRemove(path.resolve(artifact))));
@@ -109,7 +109,6 @@ async function main() {
 			DRY = argv.dry;
 			removeBuildArtifacts();
 		})
-		.demandCommand(1, "A command must be specified")
 		.strict()
 		.parse();
 }

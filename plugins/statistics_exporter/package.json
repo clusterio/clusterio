@@ -28,8 +28,7 @@
 		"*.ts",
 		"dist/node",
 		"dist/web",
-		"module",
-		"web"
+		"module"
 	],
 	"main": "dist/node/index.js",
 	"scripts": {
@@ -48,9 +47,6 @@
 		"@clusterio/lib": "workspace:^"
 	},
 	"peerDependenciesMeta": {
-		"@clusterio/controller": {
-			"optional": true
-		},
 		"@clusterio/host": {
 			"optional": true
 		}
@@ -60,7 +56,6 @@
 		"@clusterio/host": "workspace:^",
 		"@clusterio/lib": "workspace:^",
 		"@types/node": "catalog:",
-		"@types/react": "catalog:",
 		"tap": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:"

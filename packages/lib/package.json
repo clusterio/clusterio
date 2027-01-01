@@ -109,7 +109,6 @@
 		"@types/ws": "catalog:",
 		"@types/yargs": "catalog:",
 		"@types/yauzl": "catalog:",
-		"@types/yazl": "catalog:",
 		"tap": "catalog:",
 		"typescript": "catalog:"
 	}
