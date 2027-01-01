@@ -11,7 +11,7 @@ import {
 
 type Options = {
 	dir?: string,
-	method?: "simple" | "dole" | "neural_dole",
+	method?: "simple" | "dole",
 	log?: boolean,
 };
 
@@ -186,36 +186,11 @@ t.test("RemoveRequest", async t1 => {
 		});
 		t2.strictSame(await remove(items(["dole-b", 10]), addr({ instanceId: 99 })), items(["dole-b", 10, "normal"]));
 	});
-	t1.test("neural_dole gives what the network allows", async t2 => {
-		const { clock, remove, storage } = await setup(t2, { dir: dir(t2), method: "neural_dole" });
-		clock.advance(1000);
-		t2.strictSame(await remove(items(["a", 10, ""], ["missing", 10, "rare"])), items(["a", 10, "normal"]));
-		t2.strictSame(await storage(), items(["a", 40, "normal"], ["a", 5, "rare"]));
-	});
-	t1.test("neural_dole serves unknown instances", async t2 => {
-		const { clock, remove } = await setup(t2, { dir: dir(t2), method: "neural_dole" });
-		clock.advance(1000);
-		t2.strictSame(await remove(items(["a", 10]), addr({ instanceId: 99 })), items(["a", 10, "normal"]));
-	});
 	t1.test("throws for an unknown division method", async t2 => {
 		const { config, remove } = await setup(t2, { dir: dir(t2) });
 		const get = config.get.bind(config);
 		interceptCalls(t2, config, "get", name => (name === "subspace_storage.division_method" ? "bogus" : get(name)));
 		await t2.rejects(remove(items(["a", 10])), new Error("Unknown division_method bogus"));
-	});
-});
-
-t.test("neural dole interval", async t1 => {
-	t1.test("runs the network every second only with neural_dole", async t2 => {
-		const dir = t2.testdir({ "items.json": JSON.stringify({ "nn-tick": { normal: 5 } }) });
-		const simple = await setup(t2, { dir });
-		t2.strictSame(simple.clock.delays(), [1000]);
-		simple.clock.advance(1000);
-		const gauge = findCollector("clusterio_subspace_storage_nn_dole_gauge");
-		t2.notOk(gauge._children.has("resource=\"nn-tick\",quality=\"normal\""));
-		const neural = await setup(t2, { dir, method: "neural_dole" });
-		neural.clock.advance(1000);
-		t2.equal(metric("clusterio_subspace_storage_nn_dole_gauge", { resource: "nn-tick", quality: "normal" }), 1);
 	});
 });
 
@@ -226,14 +201,13 @@ t.test("metrics hook sets the inventory gauge", async t1 => {
 	t1.equal(metric("clusterio_subspace_storage_controller_inventory", { resource: "gauge-a", quality: "rare" }), 2);
 });
 
-t.test("shutdown stops the rate limiter and interval", async t1 => {
+t.test("shutdown stops the rate limiter", async t1 => {
 	const { clock, controller, place, updates } = await setup(t1);
 	await place(items(["a", 1]));
 	await place(items(["a", 1]));
 	await controller.hooks.shutdown.invoke();
 	clock.advance(1000);
 	t1.equal(updates().length, 1);
-	t1.strictSame(clock.intervals(), []);
 });
 
 t.test("save hook", async t1 => {

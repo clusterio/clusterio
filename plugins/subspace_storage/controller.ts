@@ -124,13 +124,6 @@ export default async function(context: ControllerPluginContext) {
 		storageDirty = true;
 	}
 
-	const neuralDole = new dole.NeuralDole({ items });
-	const doleMagicId = setInterval(() => {
-		if (controller.config.get("subspace_storage.division_method") === "neural_dole") {
-			neuralDole.doMagic();
-		}
-	}, 1000);
-
 	routes.addApiRoutes(controller.app, items);
 
 	controller.handle(GetStorageRequest, async () => {
@@ -176,24 +169,12 @@ export default async function(context: ControllerPluginContext) {
 				}
 			}
 
-		// use fancy neural net to calculate a "fair" dole division rate.
-		} else if (method === "neural_dole") {
-			for (let item of request.items) {
-				const quality = item.quality || "normal";
-				let count = neuralDole.divider(
-					{ name: item.name, quality, count: item.count, instanceId }
-				);
-				if (count > 0) {
-					itemsRemoved.push(new Item(item.name, count, quality));
-				}
-			}
-
 		// Use dole division. Makes it really slow to drain out the last little bit.
 		} else if (method === "dole") {
 			for (let item of request.items) {
 				const quality = item.quality || "normal";
 				let count = dole.doleDivider({
-					object: { name: item.name, quality, count: item.count, instanceId },
+					object: { name: item.name, quality, count: item.count },
 					items,
 					logItemTransfers: controller.config.get("subspace_storage.log_item_transfers"),
 					logger,
@@ -251,7 +232,6 @@ export default async function(context: ControllerPluginContext) {
 
 	controller.hooks.shutdown.attach(plugin.name, async () => {
 		itemUpdateRateLimiter.cancel();
-		clearInterval(doleMagicId);
 	});
 
 	controller.hooks.save.attach(plugin.name, async () => {
