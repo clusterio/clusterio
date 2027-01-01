@@ -270,7 +270,7 @@ ${err.stack}`
 		let heartbeatInterval = this.controller.config.get("controller.heartbeat_interval");
 		let maxSendBufferSize = this.controller.config.get("controller.max_send_buffer_size") * 1024 * 1024;
 		let connector = new WsServerConnector(
-			this.logger, dst, sessionId, sessionTimeout, heartbeatInterval, maxSendBufferSize
+			this.logger, dst, sessionTimeout, heartbeatInterval, maxSendBufferSize
 		);
 		this.activeConnectors.set(sessionId, connector);
 		connector.on("close", () => {
@@ -381,7 +381,7 @@ ${err.stack}`
 		connector.on("close", () => {
 			this.controlConnections.delete(id);
 		});
-		let connection = new ControlConnection(data, connector, this.controller, user, id);
+		let connection = new ControlConnection(connector, this.controller, user, id);
 		this.controlConnections.set(id, connection);
 		let account = new lib.AccountDetails(
 			user.name,

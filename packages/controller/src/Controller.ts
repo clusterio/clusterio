@@ -15,14 +15,13 @@ import https from "https";
 import path from "path";
 import semver from "semver";
 import stream from "stream";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import * as lib from "@clusterio/lib";
 import { Summary, Gauge } from "@clusterio/lib";
 
 import HttpCloser from "./HttpCloser.js";
 import InstanceRecord from "./InstanceRecord.js";
-import * as metrics from "./metrics.js";
 import * as routes from "./routes.js";
 import User from "./User.js";
 import UserRecord from "./UserRecord.js";
@@ -1638,7 +1637,7 @@ export default class Controller {
 
 		const { loaded } = await lib.PluginLoader.load({
 			type: "controller",
-			context: { metrics, controller: this },
+			context: { controller: this },
 			logger: this.logger,
 			installed: this.pluginInfos,
 			load: toLoad,

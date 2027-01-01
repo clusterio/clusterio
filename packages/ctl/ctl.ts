@@ -4,9 +4,7 @@
  * Command line interface for controlling a Clusterio cluster
  * @module ctl/ctl
  */
-import fs from "node:fs/promises";
 import yargs, { type Argv } from "yargs";
-import path from "path";
 import packageConfig from "@clusterio/ctl/package.json" with { type: "json" };
 import { strict as assert } from "assert";
 
@@ -120,14 +118,13 @@ export async function loadPlugins(logger: lib.Logger, pluginList: Map<string, st
 	lib.registerPluginPermissions(pluginInfos);
 	lib.addPluginConfigFields(pluginInfos);
 
-	const { loaded } = await lib.PluginLoader.load({
+	await lib.PluginLoader.load({
 		type: "ctl",
 		context: { hooks },
 		logger,
 		installed: pluginInfos,
 		load: pluginInfos.filter(pluginInfo => pluginInfo.ctlEntrypoint),
 	});
-	return new Set(loaded.keys());
 }
 
 interface CtlArguments {

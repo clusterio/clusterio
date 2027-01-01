@@ -11,7 +11,7 @@ import {
 
 function setupConnector(t1: Test, maxSendBufferSize?: number) {
 	const clock = mockClock(t1);
-	const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 7, 60, 15, maxSendBufferSize);
+	const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 60, 15, maxSendBufferSize);
 	const emits = t1.capture(connector, "emit", connector.emit);
 	const emitted = () => emits.calls.map(call => call.args[0]);
 	return { connector, clock, emits, emitted };
@@ -46,7 +46,7 @@ t.test("wsServerConnectorStateTransitions", async t1 => {
 t.test("WsServerConnector", async t1 => {
 	t1.test("constructor", async t2 => {
 		t2.test("connects the controller to the destination", async t3 => {
-			const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 1, 60, 15);
+			const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 60, 15);
 			t3.same(connector.src, addr("controller"));
 			t3.same(connector.dst, addr({ hostId: 1 }));
 			t3.equal(connector.maxSendBufferSize, 0);
@@ -54,7 +54,7 @@ t.test("WsServerConnector", async t1 => {
 			t3.equal(connector.hasSession, false);
 		});
 		t2.test("sets the send buffer limit", async t3 => {
-			const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 1, 60, 15, 1024);
+			const connector = new WsServerConnector(nullLogger(), addr({ hostId: 1 }), 60, 15, 1024);
 			t3.equal(connector.maxSendBufferSize, 1024);
 		});
 	});
@@ -92,14 +92,13 @@ t.test("WsServerConnector", async t1 => {
 			const { connector } = setupConnector(t3);
 			t3.throws(() => connector._attachSocketHandlers(), new Error("this._socket is null"));
 		});
-		t2.test("logs open, ping and pong", async t3 => {
+		t2.test("logs ping and pong", async t3 => {
 			const { connector, socket } = readyConnector(t3);
 			const verbose = t3.capture(connector.logger, "verbose");
-			socket.emit("open");
 			socket.emit("ping", "a");
 			socket.emit("pong", "b");
 			t3.same(verbose.calls.map(c => c.args[0]), [
-				"Connector | Open", "Connector | Ping (data: a)", "Connector | Pong (data: b)",
+				"Connector | Ping (data: a)", "Connector | Pong (data: b)",
 			]);
 		});
 		t2.test("emits messages received while connected", async t3 => {

@@ -10,10 +10,7 @@ export default class InstanceRecord {
 		public factorioVersion?: lib.TargetVersion,
 		public startedAtMs = 0,
 		public updatedAtMs = 0,
-	) {
-		this.config = config;
-		this.status = status;
-	}
+	) { }
 
 	get id(): number {
 		return this.config.get("instance.id");

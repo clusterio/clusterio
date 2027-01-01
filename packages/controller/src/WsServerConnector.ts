@@ -1,7 +1,6 @@
 import { type WebSocket } from "ws";
 
 import events from "events";
-import assert from "assert/strict";
 
 import * as lib from "@clusterio/lib";
 
@@ -31,7 +30,6 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 	constructor(
 		logger: lib.Logger,
 		dst: lib.Address,
-		private _sessionId: number,
 		private _sessionTimeout: number,
 		public _heartbeatInterval: number,
 		maxSendBufferSize = 0,
@@ -158,9 +156,6 @@ export default class WsServerConnector extends lib.WebSocketBaseConnector<WsServ
 			}
 		});
 
-		this._socket.on("open", () => {
-			this.logger.verbose("Connector | Open");
-		});
 		this._socket.on("ping", (data: string) => {
 			this.logger.verbose(`Connector | Ping (data: ${data})`);
 		});

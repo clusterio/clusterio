@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
 import os from "os";
-import util from "util";
 import { Gauge } from "./prometheus.js";
 import { PluginDetails, SystemInfo } from "./data/index.js";
 

@@ -4,8 +4,8 @@
  * Clusterio host
  *
  * Connects to the controller and hosts Factorio servers that can
- * communicate with the cluster.  It is remotely controlled by {@link
- * module:controller/controller}.
+ * communicate with the cluster.  It is remotely controlled by the
+ * controller.
  *
  * @module host/host
  * @author Danielv123, Hornwitser

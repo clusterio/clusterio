@@ -45,7 +45,6 @@ The installer runs without prompts when all the questions for the mode are answe
 | `--plugin-template <template...>`, `--plugin-name <name>` | plugin-template | Templates to use and name of the new plugin. |
 | `--log-level <level>` | all | Log level to print, defaults to info. |
 | `--allow-install-as-root` | all | Linux only, allow installing as root (not recommended). |
-| `--migrate-rename` | | Migrate an installation from before the slave/master rename. |
 
 Options for the `controller` and `host` modes also work in the `standalone` mode, except for `--controller-url` as the host connects to the controller on the same computer.
 `--host-name` defaults to `local` in the `standalone` mode.

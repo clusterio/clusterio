@@ -2,9 +2,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import t, { type Test } from "tap";
 import * as lib from "@clusterio/lib";
-import { setupCtl } from "@clusterio/ctl/testing";
+import { setupCtlPlugin } from "@clusterio/ctl/testing";
 import ctlEntrypoint from "../dist/node/ctl.js";
-import { plugin as info } from "../dist/node/index.js";
+import { plugin } from "../dist/node/index.js";
 import * as msg from "../dist/node/messages.js";
 
 function playerData(name: string, generation: number, extra: object = {}) {
@@ -20,7 +20,7 @@ const storedData = playerData("alice", 2, {
  * recorded. run() returns the lines printed so far.
  */
 async function setup(t1: Test, format: "human" | "json" = "human") {
-	const loaded = await setupCtl(t1, { plugins: [{ plugin: info, entrypoint: ctlEntrypoint }], format });
+	const loaded = await setupCtlPlugin(t1, { plugin, entrypoint: ctlEntrypoint, format });
 	const { sendTo, printed } = loaded;
 	sendTo.reply(lib.InstanceDetailsGetRequest, request => (
 		new lib.InstanceDetails("Test", request.instanceId, undefined, undefined, "running", undefined)

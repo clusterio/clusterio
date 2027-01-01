@@ -135,7 +135,7 @@ function setupRouting(t1: Test): Record<Name, Party> {
 		const address = addr({ controlId: id });
 		const [controllerSide, controlSide] = lib.VirtualConnector.makePair(addr("controller"), address);
 		controller.wsServer.controlConnections.set(id, new ControlConnection(
-			new lib.RegisterControlData("", "2.0.0"), controllerSide as any, controller, user, id,
+			controllerSide as any, controller, user, id,
 		));
 		const control = new lib.Link(nullLogger(), controlSide);
 		return {

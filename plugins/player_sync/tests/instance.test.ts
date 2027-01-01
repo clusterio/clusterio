@@ -35,7 +35,7 @@ const chunkArg = "'((?:[^'\\\\]|\\\\.)*)'";
 
 /** Running instance with the plugin loaded */
 async function setup(t1: Test, configure?: (config: lib.InstanceConfig) => void) {
-	const loaded = await setupInstancePlugin(t1, {
+	return await setupInstancePlugin(t1, {
 		plugin,
 		entrypoint: instanceEntrypoint,
 		configure: config => {
@@ -43,7 +43,6 @@ async function setup(t1: Test, configure?: (config: lib.InstanceConfig) => void)
 			configure?.(config);
 		},
 	});
-	return loaded;
 }
 
 t.test("recipeNotificationDelta()", async t1 => {

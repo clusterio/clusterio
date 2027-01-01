@@ -248,11 +248,7 @@ export default class ModPack {
 	static fromJSON(json: Static<typeof ModPack.jsonSchema>) {
 		const modPack = new this();
 
-		if (json.id) {
-			modPack.id = json.id;
-		} else {
-			modPack.id = Math.random() * 2**31 | 0;
-		}
+		if (json.id) { modPack.id = json.id; }
 		if (json.name) { modPack.name = json.name; }
 		if (json.description) { modPack.description = json.description; }
 		if (json.factorio_version) { modPack.factorioVersion = json.factorio_version; }

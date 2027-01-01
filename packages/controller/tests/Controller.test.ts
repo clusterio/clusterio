@@ -1,4 +1,3 @@
-import events from "node:events";
 import fs from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
@@ -11,7 +10,7 @@ import Controller, {
 	controllerStateTransitions as transitions,
 } from "../dist/node/src/Controller.js";
 import {
-	addHost, addHostConnection, addInstance, setupController, type SetupControllerOptions,
+	addHostConnection, addInstance, setupController, type SetupControllerOptions,
 } from "@clusterio/controller/testing";
 import {
 	assertTransitionPath, captureEvents, findCollector, interceptCalls, jsonResponse, keepExitCode, listen,
