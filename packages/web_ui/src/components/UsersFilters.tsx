@@ -14,6 +14,12 @@ export interface UserFilter {
 	banned?: boolean;
 }
 
+const statusFilters = [
+	["admin", "Admin"],
+	["whitelisted", "Whitelist"],
+	["banned", "Banned"],
+] as const;
+
 function encodeFilter(value: UserFilter): string {
 	return JSON.stringify(value);
 }
@@ -62,18 +68,6 @@ export const userFilterCodec: FilterCodec = {
 		set("banned", filter.banned === undefined ? undefined : String(filter.banned));
 	},
 };
-
-function triStateToSegmented(value?: boolean) {
-	if (value === true) { return "yes"; }
-	if (value === false) { return "no"; }
-	return "any";
-}
-
-function segmentedToTriState(value: string): boolean | undefined {
-	if (value === "yes") { return true; }
-	if (value === "no") { return false; }
-	return undefined;
-}
 
 function matchesTriState(value: boolean, filter?: boolean) {
 	return filter === undefined || value === filter;
@@ -159,49 +153,21 @@ export function useUserFilter(
 						onChange={(e) => update({ search: e.target.value !== "" ? e.target.value : undefined })}
 					/>
 
-					{withStatus &&<>
-						<Space size={8} align="center">
+					{withStatus && statusFilters.map(([field, label]) => (
+						<Space key={field} size={8} align="center">
 							<Segmented
 								size="small"
-								value={triStateToSegmented(filter.admin)}
-								onChange={value => update({ admin: segmentedToTriState(value) })}
+								value={String(filter[field] ?? "any")}
+								onChange={value => update({ [field]: triFromParam(value) })}
 								options={[
-									{ icon: <CloseOutlined />, value: "no", className: "seg-no" },
+									{ icon: <CloseOutlined />, value: "false", className: "seg-no" },
 									{ icon: <MinusOutlined />, value: "any" },
-									{ icon: <CheckOutlined />, value: "yes", className: "seg-yes" },
+									{ icon: <CheckOutlined />, value: "true", className: "seg-yes" },
 								]}
 							/>
-							<Text>Admin</Text>
+							<Text>{label}</Text>
 						</Space>
-
-						<Space size={8} align="center">
-							<Segmented
-								size="small"
-								value={triStateToSegmented(filter.whitelisted)}
-								onChange={value => update({ whitelisted: segmentedToTriState(value) })}
-								options={[
-									{ icon: <CloseOutlined />, value: "no", className: "seg-no" },
-									{ icon: <MinusOutlined />, value: "any" },
-									{ icon: <CheckOutlined />, value: "yes", className: "seg-yes" },
-								]}
-							/>
-							<Text>Whitelist</Text>
-						</Space>
-
-						<Space size={8} align="center">
-							<Segmented
-								size="small"
-								value={triStateToSegmented(filter.banned)}
-								onChange={value => update({ banned: segmentedToTriState(value) })}
-								options={[
-									{ icon: <CloseOutlined />, value: "no", className: "seg-no" },
-									{ icon: <MinusOutlined />, value: "any" },
-									{ icon: <CheckOutlined />, value: "yes", className: "seg-yes" },
-								]}
-							/>
-							<Text>Banned</Text>
-						</Space>
-					</>}
+					))}
 				</Space>
 			</div>
 		);
