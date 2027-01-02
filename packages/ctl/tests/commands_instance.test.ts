@@ -6,7 +6,7 @@ import {
 	addr, exchangeStrings, inTestdir, interceptCalls, jsonResponse, mockFetch, serveHttp,
 } from "@clusterio/lib/testing";
 import { setupCtl, type SetupCtlOptions } from "@clusterio/ctl/testing";
-import { setupCluster, testCommands } from "./cluster.ts";
+import { setupCluster, testCommands, type Sent } from "./cluster.ts";
 
 function makeInstance(id: number, name: string, status: lib.InstanceStatus = "stopped", excludeFromStartAll = false) {
 	return new lib.InstanceDetails(
@@ -107,17 +107,24 @@ t.test("instance stop-all", async t1 => {
 });
 
 const dst = { instanceId: 1 };
-const followLog = ["controller", new lib.LogSetSubscriptionsRequest(false, false, [], [1])] as const;
+const followLog: Sent = ["controller", new lib.LogSetSubscriptionsRequest(false, false, [], [1])];
 
 t.test("instance", async t1 => {
 	testCommands(t1, {
 		"instance assign one beta": [["controller", new lib.InstanceAssignRequest(1, 20)]],
 		"instance assign one": [["controller", new lib.InstanceAssignRequest(1)]],
-		"instance export-data one": [[...followLog], [dst, new lib.InstanceExportDataRequest()]],
+		"instance export-data one": [followLog, [dst, new lib.InstanceExportDataRequest()]],
 		"instance save-game one": [[dst, new lib.InstanceSaveGameRequest()]],
-		"instance extract-players one": [[...followLog], [dst, new lib.InstanceExtractPlayersRequest()]],
-		"instance stop one": [[...followLog], [dst, new lib.InstanceStopRequest()]],
-		"instance kill one": [[...followLog], [dst, new lib.InstanceKillRequest()]],
+		"instance extract-players one": [followLog, [dst, new lib.InstanceExtractPlayersRequest()]],
+		"instance start one": [followLog, [dst, new lib.InstanceStartRequest()]],
+		"instance start one --save a.zip": [followLog, [dst, new lib.InstanceStartRequest("a.zip")]],
+		"instance restart one": [followLog, [dst, new lib.InstanceRestartRequest()]],
+		"instance restart one --save a.zip": [followLog, [dst, new lib.InstanceRestartRequest("a.zip")]],
+		"instance load-scenario one base/freeplay": [
+			followLog, [dst, new lib.InstanceLoadScenarioRequest("base/freeplay")],
+		],
+		"instance stop one": [followLog, [dst, new lib.InstanceStopRequest()]],
+		"instance kill one": [followLog, [dst, new lib.InstanceKillRequest()]],
 		"instance delete one": [["controller", new lib.InstanceDeleteRequest(1)]],
 		"instance config inherit one factorio.settings": [
 			["controller", new lib.InstanceConfigInheritFieldRequest(1, "factorio.settings")],
@@ -140,17 +147,7 @@ t.test("instance", async t1 => {
 	});
 });
 
-t.test("instance start, restart and load-scenario", async t1 => {
-	const commands: [line: string, message: lib.Request<unknown, unknown>][] = [
-		["instance start one", new lib.InstanceStartRequest()],
-		["instance start one --save a.zip", new lib.InstanceStartRequest("a.zip")],
-		["instance restart one", new lib.InstanceRestartRequest()],
-		["instance restart one --save a.zip", new lib.InstanceRestartRequest("a.zip")],
-		["instance load-scenario one base/freeplay", new lib.InstanceLoadScenarioRequest("base/freeplay")],
-	];
-	for (const [line, message] of commands) {
-		testCommands(t1, { [line]: [[...followLog], [dst, message]] });
-	}
+t.test("instance --keep-open", async t1 => {
 	for (const line of ["start one", "restart one", "load-scenario one base/freeplay"]) {
 		t1.test(`${line} --keep-open keeps the connection open`, async t2 => {
 			const { run, accept, control } = await setupCluster(t2);
@@ -255,9 +252,9 @@ t.test("map settings of save create and load-scenario", async t1 => {
 
 	t1.test("save create defaults to world.zip", async t2 => {
 		testCommands(t2, {
-			"instance save create one": [[...followLog], [dst, new lib.InstanceCreateSaveRequest("world.zip")]],
+			"instance save create one": [followLog, [dst, new lib.InstanceCreateSaveRequest("world.zip")]],
 			"instance save create one a.zip --seed 5": [
-				[...followLog], [dst, new lib.InstanceCreateSaveRequest("a.zip", 5)],
+				followLog, [dst, new lib.InstanceCreateSaveRequest("a.zip", 5)],
 			],
 		});
 	});

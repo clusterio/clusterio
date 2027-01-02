@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Readable } from "node:stream";
 import * as lib from "@clusterio/lib";
+import { HostConnector } from "../dist/node/host.js";
 import Host, { _discoverInstances } from "../dist/node/src/Host.js";
 import Instance from "../dist/node/src/Instance.js";
 import type InstanceConnection from "../dist/node/src/InstanceConnection.js";
@@ -252,7 +253,6 @@ t.test("Host", async t1 => {
 			await fs.mkdir(modsDir);
 			await fs.writeFile(path.join(modsDir, "a_1.0.0.zip"), await modZip("a", "1.0.0"));
 			const config = new lib.HostConfig("host", { "host.mods_directory": modsDir });
-			const { HostConnector } = await import("../dist/node/host.js");
 			const connector = new HostConnector(nullLogger(), config, []);
 			const host = await Host.fromConfig(nullLogger(), config, [], connector, true);
 			t3.equal(host.canRestart, true);
@@ -263,7 +263,6 @@ t.test("Host", async t1 => {
 		t2.test("creates a missing mods directory", async t3 => {
 			const modsDir = path.join(t3.testdir(), "nested", "mods");
 			const config = new lib.HostConfig("host", { "host.mods_directory": modsDir });
-			const { HostConnector } = await import("../dist/node/host.js");
 			const host = await Host.fromConfig(nullLogger(), config, [], new HostConnector(nullLogger(), config, []));
 			t3.same([...host.modStore.files.keys()], []);
 			await fs.access(modsDir);
@@ -446,8 +445,8 @@ t.test("Host", async t1 => {
 			class PluginEvent { static plugin = "taph"; }
 			const pluginEvent = new PluginEvent() as any;
 			const coreEvent = new lib.InstanceAdminlistUpdateEvent("admin", true);
-			await host.broadcastEventToInstance(pluginEvent);
-			await host.broadcastEventToInstance(coreEvent);
+			host.broadcastEventToInstance(pluginEvent);
+			host.broadcastEventToInstance(coreEvent);
 			t3.same(sends7.args(), [[coreEvent]]);
 			t3.same(sends8.args(), [[pluginEvent], [coreEvent]]);
 		});
@@ -464,7 +463,7 @@ t.test("Host", async t1 => {
 
 	t1.test("handleHostRestartRequest()", async t2 => {
 		/** Host which can restart, with process.exitCode restored after the test */
-		async function restartable(tt: Test) {
+		function setupRestartable(tt: Test) {
 			const made = setupHost(tt);
 			inTestdir(tt);
 			made.host.canRestart = true;
@@ -474,13 +473,13 @@ t.test("Host", async t1 => {
 			return { ...made, shutdowns };
 		}
 		t2.test("exits with code 1 for the process monitor to restart it", async t3 => {
-			const { host, shutdowns } = await restartable(t3);
+			const { host, shutdowns } = setupRestartable(t3);
 			await host.handleHostRestartRequest();
 			t3.equal(process.exitCode, 1);
 			t3.equal(shutdowns().length, 1);
 		});
 		t2.test("rejects without a process monitor", async t3 => {
-			const { host, shutdowns } = await restartable(t3);
+			const { host, shutdowns } = setupRestartable(t3);
 			host.canRestart = false;
 			await t3.rejects(host.handleHostRestartRequest(), new lib.ConflictError(
 				"Cannot restart, host does not have a process monitor to restart it."
@@ -488,7 +487,7 @@ t.test("Host", async t1 => {
 			t3.equal(shutdowns().length, 0);
 		});
 		t2.test("rejects while a plugin install or update is running", async t3 => {
-			const { host, shutdowns } = await restartable(t3);
+			const { host, shutdowns } = setupRestartable(t3);
 			// Held by another live process
 			await fs.writeFile("npm-operation.lock", `${process.ppid}\n`);
 			await t3.rejects(host.handleHostRestartRequest(), new lib.ConflictError(
@@ -497,7 +496,7 @@ t.test("Host", async t1 => {
 			t3.equal(shutdowns().length, 0);
 		});
 		t2.test("rejects restarting into an older version", async t3 => {
-			const { host, shutdowns } = await restartable(t3);
+			const { host, shutdowns } = setupRestartable(t3);
 			host.config.set("host.version", "999.0.0");
 			await t3.rejects(host.handleHostRestartRequest(), new lib.ConflictError(
 				`Cannot restart host with installed Clusterio version ${hostVersion} because it is older than ` +
@@ -620,7 +619,7 @@ t.test("Host", async t1 => {
 			host.adminlist = new Set(admins);
 			host.banlist = new Map(bans);
 			host.whitelist = new Set(whitelisted);
-			const broadcasts = tt.capture(host, "broadcastEventToInstance", async () => {});
+			const broadcasts = tt.capture(host, "broadcastEventToInstance", () => {});
 			return { host, broadcasts: () => broadcasts.args().map(([event]) => event) };
 		}
 		function sync(host: Host, admins: string[], bans: [string, string][], whitelisted: string[]) {

@@ -557,7 +557,7 @@ export default class Host extends lib.Link {
 		return candidateDir;
 	}
 
-	async broadcastEventToInstance<T>(event: lib.Event<T>) {
+	broadcastEventToInstance<T>(event: lib.Event<T>) {
 		for (let instanceConnection of this.instanceConnections.values()) {
 			if (event.constructor.plugin && !instanceConnection.plugins.has(event.constructor.plugin)) {
 				continue;

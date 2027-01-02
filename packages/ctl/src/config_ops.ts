@@ -11,25 +11,18 @@ export async function getEditor(argsEditor: string) {
 	return argsEditor || process.env.EDITOR || process.env.VISUAL || undefined;
 }
 
-export async function configToKeyVal(data: string) {
-	let final: Record<string, string> = {};
-	let splitData = data.split(/\r?\n/);
-	// split on newlines
-	let filtered = splitData.filter((value) => value[0] !== "#").filter((a) => a);
-	// the last filter removes empty elements left by the first. Not done on one line due to readability.
-	for (let index in filtered) {
-		if (index in filtered) {
-			// split on the first = only, values may contain = themselves
-			let split = filtered[index].indexOf("=");
-			if (split === -1) {
-				// no value given, it's a empty field and therefor null
-				final[filtered[index].trim()] = "";
-				continue;
-			}
-			final[filtered[index].slice(0, split).trim()] = filtered[index].slice(split + 1).trim();
+/** Parse `name = value` lines, skipping empty lines and # comments */
+export function configToKeyVal(data: string) {
+	const fields: Record<string, string> = {};
+	for (const line of data.split(/\r?\n/)) {
+		if (!line || line.startsWith("#")) {
+			continue;
 		}
+		// Values may contain = themselves. A line without one is a field without a value.
+		const [name, ...value] = line.split("=");
+		fields[name.trim()] = value.join("=").trim();
 	}
-	return final;
+	return fields;
 }
 
 export function serializedConfigToString(
@@ -108,9 +101,9 @@ export async function editConfig(
 		}
 	}
 
-	const original = await configToKeyVal(serialized);
+	const original = configToKeyVal(serialized);
 	let failed = 0;
-	for (const [field, value] of Object.entries(await configToKeyVal(edited))) {
+	for (const [field, value] of Object.entries(configToKeyVal(edited))) {
 		// Setting an unchanged field stops it from inheriting from the template of the instance
 		if (value === original[field]) {
 			continue;

@@ -12,7 +12,7 @@ t.test("configToKeyVal()", async t1 => {
 				"player_sync.load_plugin = false",
 				"",
 			].join(newline);
-			t2.strictSame(await configToKeyVal(data), {
+			t2.strictSame(configToKeyVal(data), {
 				"instance.name": "Example",
 				"player_sync.load_plugin": "false",
 			});
@@ -20,7 +20,7 @@ t.test("configToKeyVal()", async t1 => {
 	});
 
 	t1.test("keeps = inside values", async t2 => {
-		t2.strictSame(await configToKeyVal('a = {"b":"c=d"}\nempty =\nmissing\n'), {
+		t2.strictSame(configToKeyVal('a = {"b":"c=d"}\nempty =\nmissing\n'), {
 			"a": '{"b":"c=d"}',
 			"empty": "",
 			"missing": "",
@@ -52,7 +52,7 @@ t.test("serializedConfigToString()", async t1 => {
 	t1.test("round trips object values through configToKeyVal", async t2 => {
 		const settings = { name: "a=b", tags: ["x"] };
 		const output = serializedConfigToString({ ...serialized, "factorio.settings": settings }, lib.InstanceConfig);
-		const parsed = await configToKeyVal(output);
+		const parsed = configToKeyVal(output);
 		t2.strictSame(JSON.parse(parsed["factorio.settings"]), settings);
 	});
 });

@@ -7,6 +7,7 @@ import path from "node:path";
 import nodeFs from "node:fs";
 import nodeStream from "node:stream";
 import { pipeline } from "node:stream/promises";
+import type express from "express";
 import * as lib from "@clusterio/lib";
 import * as controllerPackage from "@clusterio/controller";
 import {
@@ -464,6 +465,18 @@ t.test("GET /metrics", async t1 => {
 			t2.ok(response.headers.get("content-type")!.startsWith(lib.expositionContentType));
 			t2.match(await response.text(), /^# HELP /m);
 		}
+	});
+	t1.test("passes an error to the error handler of the app", async t2 => {
+		const { controller, url, adminToken } = await setup(t2);
+		controller.app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+			res.status(500).send(err.message);
+		});
+		const failed = Promise.reject(new Error("no metrics"));
+		failed.catch(() => {});
+		controller.app.locals.pendingMetrics = failed;
+		const response = await fetch(`${url}/metrics`, { headers: { "X-Access-Token": adminToken } });
+		t2.equal(response.status, 500);
+		t2.equal(await response.text(), "no metrics");
 	});
 	t1.test("includes metrics from plugins", async t2 => {
 		const { controller, url, adminToken } = await setup(t2);
