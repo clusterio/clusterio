@@ -1,7 +1,5 @@
 //%if controller
 import * as lib from "@clusterio/lib";
-//%endif
-//%if controller
 import {
 	AnnouncementListRequest, AnnouncementShownEvent, AnnouncementUpdatesEvent,
 } from "./messages.js";
