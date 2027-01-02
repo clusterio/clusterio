@@ -101,25 +101,12 @@ async function execFile(cmd, args) {
 	});
 }
 
-async function execController(args) {
+// Run the command line interface of an installed component, name is controller, host or ctl.
+async function execCli(name, args) {
 	if (dev) {
-		return await execFile("node", [path.join(import.meta.dirname, "..", "controller"), ...args]);
+		return await execFile("node", [path.join(import.meta.dirname, "..", name), ...args]);
 	}
-	return await execFile(path.join("node_modules", ".bin", `clusteriocontroller${scriptExt}`), args);
-}
-
-async function execHost(args) {
-	if (dev) {
-		return await execFile("node", [path.join(import.meta.dirname, "..", "host"), ...args]);
-	}
-	return await execFile(path.join("node_modules", ".bin", `clusteriohost${scriptExt}`), args);
-}
-
-async function execCtl(args) {
-	if (dev) {
-		return await execFile("node", [path.join(import.meta.dirname, "..", "ctl"), ...args]);
-	}
-	return await execFile(path.join("node_modules", ".bin", `clusterioctl${scriptExt}`), args);
+	return await execFile(path.join("node_modules", ".bin", `clusterio${name}${scriptExt}`), args);
 }
 
 // Same characters as the controller refuses in host names.
@@ -161,9 +148,9 @@ function normaliseControllerUrl(value) {
 }
 
 // Remote updates, plugin updates and plugin installs are allowed or denied together.
-async function setRemoteUpdates(exec, component, allow) {
+async function setRemoteUpdates(component, allow) {
 	for (let field of ["allow_remote_updates", "allow_plugin_updates", "allow_plugin_install"]) {
-		await exec(["config", "set", `${component}.${field}`, allow]);
+		await execCli(component, ["config", "set", `${component}.${field}`, allow]);
 	}
 }
 
@@ -186,7 +173,7 @@ async function validateInstallDir() {
 	}
 }
 
-async function validateNotRoot(args) {
+function validateNotRoot(args) {
 	if (args.allowInstallAsRoot) {
 		return;
 	}
@@ -243,112 +230,80 @@ async function groupIdToName(gid) {
 	}
 }
 
+async function writeWindowsScript(name, caCert) {
+	const caCertLine = caCert ? `set "NODE_EXTRA_CA_CERTS=${caCert}"\n` : "";
+	await atomicOverwriteFile(
+		`run-${name}.cmd`,
+		`\
+@echo off
+set "NODE_OPTIONS=--enable-source-maps %NODE_OPTIONS%"
+${caCertLine}:restart
+call .\\node_modules\\.bin\\clusterio${name}.cmd run --can-restart
+if %errorlevel% equ 0 exit /b
+if %errorlevel% equ 8 exit /b 8
+goto restart
+`
+	);
+}
+
+async function writeShellScript(name, caCert) {
+	const caCertLine = caCert ? `export "NODE_EXTRA_CA_CERTS=${caCert}"\n` : "";
+	await atomicOverwriteFile(
+		`run-${name}.sh`,
+		`\
+#!/bin/bash
+export "NODE_OPTIONS=--enable-source-maps $NODE_OPTIONS"
+${caCertLine}while true; do
+	./node_modules/.bin/clusterio${name} run --can-restart
+	code=$?
+	if [[ $code -eq 0 || $code -eq 8 ]]; then exit $code; fi
+done
+`,
+		{ mode: 0o755 },
+	);
+}
+
+async function writeSystemdUnit(name, title, caCert) {
+	const caCertLine = caCert ? `Environment=NODE_EXTRA_CA_CERTS=${caCert}\n` : "";
+	await atomicOverwriteFile(
+		`systemd/clusterio${name}.service`,
+		`\
+[Unit]
+Description=Clusterio ${title}
+
+[Service]
+User=${os.userInfo().username}
+Group=${await groupIdToName(os.userInfo().gid)}
+WorkingDirectory=${process.cwd()}
+KillMode=mixed
+KillSignal=SIGINT
+Environment=NODE_OPTIONS=--enable-source-maps
+${caCertLine}ExecStart=${process.cwd()}/node_modules/.bin/clusterio${name} run --log-level=warn --can-restart
+Restart=on-failure
+RestartPreventExitStatus=8
+
+[Install]
+WantedBy=multi-user.target
+`
+	);
+}
+
+async function writeComponentScripts(name, title, caCert) {
+	if (process.platform === "win32") {
+		await writeWindowsScript(name, caCert);
+	} else {
+		await writeShellScript(name, caCert);
+		await writeSystemdUnit(name, title, caCert);
+	}
+}
+
 async function writeScripts(mode, selfSignedCert) {
 	if (["standalone", "controller"].includes(mode)) {
-		if (process.platform === "win32") {
-			await atomicOverwriteFile(
-				"run-controller.cmd",
-				`\
-@echo off
-set "NODE_OPTIONS=--enable-source-maps %NODE_OPTIONS%"
-:restart
-call .\\node_modules\\.bin\\clusteriocontroller.cmd run --can-restart
-if %errorlevel% equ 0 exit /b
-if %errorlevel% equ 8 exit /b 8
-goto restart
-`
-			);
-		} else {
-			await atomicOverwriteFile(
-				"run-controller.sh",
-				`\
-#!/bin/bash
-export "NODE_OPTIONS=--enable-source-maps $NODE_OPTIONS"
-while true; do
-	./node_modules/.bin/clusteriocontroller run --can-restart
-	code=$?
-	if [[ $code -eq 0 || $code -eq 8 ]]; then exit $code; fi
-done
-`,
-				{ mode: 0o755 },
-			);
-			await atomicOverwriteFile(
-				"systemd/clusteriocontroller.service",
-				`\
-[Unit]
-Description=Clusterio Controller
-
-[Service]
-User=${os.userInfo().username}
-Group=${await groupIdToName(os.userInfo().gid)}
-WorkingDirectory=${process.cwd()}
-KillMode=mixed
-KillSignal=SIGINT
-Environment=NODE_OPTIONS=--enable-source-maps
-ExecStart=${process.cwd()}/node_modules/.bin/clusteriocontroller run --log-level=warn --can-restart
-Restart=on-failure
-RestartPreventExitStatus=8
-
-[Install]
-WantedBy=multi-user.target
-`
-			);
-		}
+		await writeComponentScripts("controller", "Controller");
 	}
-
 	if (["standalone", "host"].includes(mode)) {
-		if (process.platform === "win32") {
-			let extraCaCertsLine = selfSignedCert ? `set "NODE_EXTRA_CA_CERTS=${selfSignedCert}"\n` : "";
-			await atomicOverwriteFile(
-				"run-host.cmd",
-				`\
-@echo off
-set "NODE_OPTIONS=--enable-source-maps %NODE_OPTIONS%"
-${extraCaCertsLine}:restart
-call .\\node_modules\\.bin\\clusteriohost.cmd run --can-restart
-if %errorlevel% equ 0 exit /b
-if %errorlevel% equ 8 exit /b 8
-goto restart
-`
-			);
-		} else {
-			let extraCaCertsLine = selfSignedCert ? `export "NODE_EXTRA_CA_CERTS=${selfSignedCert}"\n` : "";
-			await atomicOverwriteFile(
-				"run-host.sh",
-				`\
-#!/bin/bash
-export "NODE_OPTIONS=--enable-source-maps $NODE_OPTIONS"
-${extraCaCertsLine}while true; do
-	./node_modules/.bin/clusteriohost run --can-restart
-	code=$?
-	if [[ $code -eq 0 || $code -eq 8 ]]; then exit $code; fi
-done
-`,
-				{ mode: 0o755 },
-			);
-			extraCaCertsLine = selfSignedCert ? `Environment=NODE_EXTRA_CA_CERTS=${selfSignedCert}\n` : "";
-			await atomicOverwriteFile(
-				"systemd/clusteriohost.service",
-				`\
-[Unit]
-Description=Clusterio Host
-
-[Service]
-User=${os.userInfo().username}
-Group=${await groupIdToName(os.userInfo().gid)}
-WorkingDirectory=${process.cwd()}
-KillMode=mixed
-KillSignal=SIGINT
-Environment=NODE_OPTIONS=--enable-source-maps
-${extraCaCertsLine}ExecStart=${process.cwd()}/node_modules/.bin/clusteriohost run --log-level=warn --can-restart
-Restart=on-failure
-RestartPreventExitStatus=8
-
-[Install]
-WantedBy=multi-user.target
-`
-			);
-		}
+		// Only the host connects to the controller, so only it needs to trust the certificate
+		await writeComponentScripts("host", "Host", selfSignedCert);
 	}
 }
 
@@ -604,7 +559,7 @@ export async function main(argv) {
 
 	if (!dev) {
 		await validateInstallDir();
-		await validateNotRoot(args);
+		validateNotRoot(args);
 	}
 
 	let answers = await promptMissingArgs(args);
@@ -622,31 +577,27 @@ export async function main(argv) {
 	let adminToken = null;
 	if (["standalone", "controller"].includes(answers.mode)) {
 		logger.info("Setting up controller");
-		await execController(["config", "create"]);
-		await execController(["bootstrap", "create-admin", answers.admin]);
-		await execController(["config", "set", "controller.http_port", answers.httpPort]);
-		await setRemoteUpdates(execController, "controller", answers.remoteNpm);
-		let result = await execController(["bootstrap", "generate-user-token", answers.admin]);
+		await execCli("controller", ["config", "create"]);
+		await execCli("controller", ["bootstrap", "create-admin", answers.admin]);
+		await execCli("controller", ["config", "set", "controller.http_port", answers.httpPort]);
+		await setRemoteUpdates("controller", answers.remoteNpm);
+		let result = await execCli("controller", ["bootstrap", "generate-user-token", answers.admin]);
 		adminToken = result.stdout.split("\n").slice(-2)[0];
 	}
 
 	if (["standalone", "host"].includes(answers.mode)) {
 		logger.info("Setting up host");
-		await execHost(["config", "create"]);
-	}
-
-	if (answers.mode === "standalone") {
-		// Default to localhost on correct port for host in standalone mode
-		answers.controllerUrl = `http://localhost:${answers.httpPort}/`;
-	}
-
-	if (["standalone", "host"].includes(answers.mode)) {
+		await execCli("host", ["config", "create"]);
+		if (answers.mode === "standalone") {
+			// Default to localhost on correct port for host in standalone mode
+			answers.controllerUrl = `http://localhost:${answers.httpPort}/`;
+		}
 		// The host requests to join the cluster when it is started.
-		await execHost(["config", "set", "host.name", answers.hostName]);
-		await execHost(["config", "set", "host.controller_url", answers.controllerUrl]);
-		await execHost(["config", "set", "host.public_address", answers.publicAddress]);
-		await execHost(["config", "set", "host.factorio_directory", answers.factorioDir]);
-		await setRemoteUpdates(execHost, "host", answers.remoteNpm);
+		await execCli("host", ["config", "set", "host.name", answers.hostName]);
+		await execCli("host", ["config", "set", "host.controller_url", answers.controllerUrl]);
+		await execCli("host", ["config", "set", "host.public_address", answers.publicAddress]);
+		await execCli("host", ["config", "set", "host.factorio_directory", answers.factorioDir]);
+		await setRemoteUpdates("host", answers.remoteNpm);
 	}
 
 	if (!dev && ["standalone", "controller", "host"].includes(answers.mode)) {
@@ -655,9 +606,9 @@ export async function main(argv) {
 	}
 
 	if (answers.mode === "ctl") {
-		await execCtl(["config", "create"]);
-		await execCtl(["config", "set", "ctl.controller_url", answers.controllerUrl]);
-		await execCtl(["config", "set", "ctl.controller_token", answers.controllerToken]);
+		await execCli("ctl", ["config", "create"]);
+		await execCli("ctl", ["config", "set", "ctl.controller_url", answers.controllerUrl]);
+		await execCli("ctl", ["config", "set", "ctl.controller_token", answers.controllerToken]);
 	}
 
 	/* eslint-disable no-console */
