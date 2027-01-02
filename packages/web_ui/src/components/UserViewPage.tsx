@@ -87,11 +87,13 @@ export default function UserViewPage() {
 		setBanReasonEdit(prev => (prev === user.banReason ? undefined : prev));
 	}, [user, roles, rolesSynced]);
 
-	useEffect(() => {
+	function revertChanges() {
 		setRolesEdit(undefined);
 		setBannedEdit(undefined);
 		setBanReasonEdit(undefined);
-	}, [userName]);
+	}
+
+	useEffect(revertChanges, [userName]);
 
 	let nav = [{ name: "Users", path: "/users" }, { name: userName }];
 	if (!user) {
@@ -103,12 +105,6 @@ export default function UserViewPage() {
 	const banReason = banned ? banReasonEdit ?? user.banReason : "";
 	const rolesChanged = rolesEdit !== undefined && !sameIds(rolesEdit, user.roleIds);
 	const banChanged = banned !== user.isBanned || banned && banReason !== user.banReason;
-
-	function revertChanges() {
-		setRolesEdit(undefined);
-		setBannedEdit(undefined);
-		setBanReasonEdit(undefined);
-	}
 
 	async function applyChanges() {
 		if (rolesChanged) {

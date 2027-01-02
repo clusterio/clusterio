@@ -254,6 +254,15 @@ function SearchModsTable(props: SearchModsTableProps) {
 	</>;
 }
 
+function emptyModErrors() {
+	return {
+		notFound: new Array<string>(), // Mods which were not found on the mod portal, can include builtins
+		incompatible: new Array<string>(), // Mods which are required, but are marked incompatible by another
+		unsatisfiable: new Array<string>(), // Mods which can not have their version range satisfied
+		invalidDependency: new Array<string>(), // Mods with invalid dependency specs
+	};
+}
+
 type DownloadDependenciesProps = {
 	disabled?: boolean;
 	checkForUpdates?: boolean;
@@ -276,21 +285,7 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 	const toAdd = mods.filter(mod => props.modPack.mods.get(mod.name)?.version !== mod.version);
 	const listed = mods.filter(mod => missing.includes(mod) || toAdd.includes(mod));
 
-	const [modErrors, setModErrors] = useState({
-		notFound: new Array<string>(), // Mods which were not found on the mod portal, can include builtins
-		incompatible: new Array<string>(), // Mods which are required, but are marked incompatible by another
-		unsatisfiable: new Array<string>(), // Mods which can not have their version range satisfied
-		invalidDependency: new Array<string>(), // Mods with invalid dependency specs
-	});
-
-	function resetModErrors() {
-		setModErrors({
-			notFound: [],
-			incompatible: [],
-			unsatisfiable: [],
-			invalidDependency: [],
-		});
-	}
+	const [modErrors, setModErrors] = useState(emptyModErrors);
 
 	// Resolve dependencies of the enabled mods when the modal opens or the version changes
 	useEffect(() => {
@@ -298,7 +293,7 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 			// Clear if closed
 			setMods([]);
 			setMissing([]);
-			resetModErrors();
+			setModErrors(emptyModErrors());
 			return;
 		}
 
@@ -311,16 +306,10 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 		).then(response => {
 			if (canceled) { return; }
 
-			const newModErrors = [...response.errors.entries()]
-				.reduce<typeof modErrors>((acc, [modName, modError]) => {
-					acc[modError].push(modName);
-					return acc;
-				}, {
-					notFound: [],
-					incompatible: [],
-					unsatisfiable: [],
-					invalidDependency: [],
-				});
+			const newModErrors = emptyModErrors();
+			for (const [modName, modError] of response.errors) {
+				newModErrors[modError].push(modName);
+			}
 
 			setModErrors(newModErrors);
 			setMods(response.dependencies);
@@ -332,7 +321,7 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 			setError(err);
 			setMods([]);
 			setMissing([]);
-			resetModErrors();
+			setModErrors(emptyModErrors());
 			setLoading(false);
 		});
 
@@ -405,15 +394,11 @@ function DownloadDependenciesButton(props: DownloadDependenciesProps) {
 	}
 
 	return <>
-		{props.checkForUpdates && <Button
+		<Button
 			disabled={props.disabled}
-			icon={<CloudSyncOutlined />}
+			icon={props.checkForUpdates ? <CloudSyncOutlined /> : <CloudDownloadOutlined />}
 			onClick={() => { setOpen(true); }}
-		>Check for Updates</Button> || <Button
-			disabled={props.disabled}
-			icon={<CloudDownloadOutlined />}
-			onClick={() => { setOpen(true); }}
-		>Download Dependencies</Button>}
+		>{props.checkForUpdates ? "Check for Updates" : "Download Dependencies"}</Button>
 		<Modal
 			title={props.checkForUpdates ? "Download Updates" : "Download Dependencies"}
 			open={open}
@@ -603,18 +588,17 @@ function ModsTable(props: ModsTableProps) {
 		/>;
 	}
 
-	async function fixDependencyIssues(mod: lib.ModRecord) {
-		if (!mod.info) {
-			throw new Error("Mod record has no info"); // Should be unreachable
-		}
-		if (mod.info.factorioVersion === "0.12") {
+	/** Returns true if an issue could not be fixed */
+	function fixDependencyIssues(mod: lib.ModRecord) {
+		const modInfo = mod.info!; // Only mods with info get a warning
+		if (modInfo.factorioVersion === "0.12") {
 			throw new Error("Factorio version 0.12 not supported by mod portal");
 		}
 
 		let hasFailure = false;
 		const enabledMods = mods.filter(m => m.enabled);
 		const modInfoArray = [...modInfos.values()];
-		for (const dependency of mod.info.dependencies) {
+		for (const dependency of modInfo.dependencies) {
 			const reason = dependency.checkUnsatisfiedReason(enabledMods);
 			if (reason === undefined) {
 				continue; // No issues for this dependency
@@ -642,7 +626,7 @@ function ModsTable(props: ModsTableProps) {
 
 			// Find a suitable version to add
 			const candidate = modInfoArray
-				.filter(info => (info.name === dependency.name && info.factorioVersion === mod.info!.factorioVersion
+				.filter(info => (info.name === dependency.name && info.factorioVersion === modInfo.factorioVersion
 					&& (!dependency.version || dependency.version.testVersion(info.version))
 				))
 				.reduce<lib.ModInfo | undefined>((max, cur) => (
@@ -669,11 +653,14 @@ function ModsTable(props: ModsTableProps) {
 	}
 
 	function fixIssues(modsToFix: lib.ModRecord[]) {
-		Promise.all(modsToFix.map(fixDependencyIssues)).then(failures => {
-			if (failures.some(failed => failed)) {
+		try {
+			const failures = modsToFix.map(fixDependencyIssues);
+			if (failures.includes(true)) {
 				notify("Failed to automatically fix all issues", "warning");
 			}
-		}).catch(notifyErrorHandler("Error fixing issues"));
+		} catch (err: any) {
+			notifyErrorHandler("Error fixing issues")(err);
+		}
 	}
 
 	function actions(mod: lib.ModRecord) {

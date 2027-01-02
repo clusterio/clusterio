@@ -154,7 +154,11 @@ function isPending(machine: MachinePlugin) {
 	return machine.running !== machine.afterRestart;
 }
 
+/** Shows nothing when the count is zero */
 function CountLine(props: { label: string, count: number, type?: "warning" | "secondary" }) {
+	if (props.count === 0) {
+		return null;
+	}
 	return <div><Text type={props.type}>{props.label} {props.count}</Text></div>;
 }
 
@@ -182,18 +186,16 @@ export function PluginVersions(props: { status: PluginStatus, latest?: string })
 				</Text>
 			</div>;
 		})}
-		{count(isPending) > 0 && <CountLine label="Restart pending on" count={count(isPending)} />}
-		{count(machine => machine.state === "disabled") > 0 && <CountLine
-			label="Disabled on" count={count(machine => machine.state === "disabled")} type="secondary"
-		/>}
-		{count(machine => machine.state === "noEntrypoint") > 0 && <CountLine
+		<CountLine label="Restart pending on" count={count(isPending)} />
+		<CountLine label="Disabled on" count={count(machine => machine.state === "disabled")} type="secondary" />
+		<CountLine
 			label="No entrypoint on" count={count(machine => machine.state === "noEntrypoint")} type="secondary"
-		/>}
-		{count(machine => machine.state === "nameTaken") > 0 && <CountLine
+		/>
+		<CountLine
 			label="From another package on" count={count(machine => machine.state === "nameTaken")} type="secondary"
-		/>}
-		{missing > 0 && <CountLine label="Not installed on" count={missing} type="warning" />}
-		{unknown.length > 0 && <CountLine label="Plugins not reported by" count={unknown.length} type="warning" />}
+		/>
+		<CountLine label="Not installed on" count={missing} type="warning" />
+		<CountLine label="Plugins not reported by" count={unknown.length} type="warning" />
 	</>;
 }
 

@@ -93,6 +93,7 @@ export default function InstanceList(props: InstanceListProps) {
 		{
 			title: "Assigned Host",
 			key: "assignedHost",
+			hidden: props.hideAssignedHost,
 			className: "table-link-cell",
 			render: (_, instance) => <Space>
 				{instance.assignedHost !== undefined && <Link
@@ -179,10 +180,6 @@ export default function InstanceList(props: InstanceListProps) {
 			align: "right",
 			width: 100,
 		});
-	}
-
-	if (props.hideAssignedHost) {
-		columns.splice(1, 1);
 	}
 
 	return <Table

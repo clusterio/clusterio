@@ -8,16 +8,9 @@ class DefaultModPackStore {
 	callbacks: (() => void)[] = [];
 
 	fetchDefaultModPack(control: Control) {
-		control.send(new ModPackGetDefaultRequest()).then(modPack => {
+		control.send(new ModPackGetDefaultRequest()).catch(() => undefined).then(modPack => {
 			if (!isDeepStrictEqual(this.modPack, modPack)) {
 				this.modPack = modPack;
-				for (const callback of this.callbacks) {
-					callback();
-				}
-			}
-		}).catch(() => {
-			if (this.modPack !== undefined) {
-				this.modPack = undefined;
 				for (const callback of this.callbacks) {
 					callback();
 				}

@@ -23,7 +23,7 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 	const account = useAccount();
 	const control = useContext(ControlContext);
 	const [switching, setSwitching] = useState<boolean>(false);
-	const [popconfirm, setPopconfirm] = useState<string | null>(null);
+	const [confirmingKill, setConfirmingKill] = useState(false);
 
 	const { instance, onFinish, extraActions, ...buttonProps } = props;
 	const instanceId = instance.id;
@@ -40,6 +40,12 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 		}
 	}
 
+	function send(request: lib.Request<unknown, void>, errorMessage: string) {
+		control.sendTo({ instanceId }, request)
+			.catch(notifyErrorHandler(errorMessage))
+			.finally(actionFinish);
+	}
+
 	const actions: VariableDropdownButtonProps["actions"] = [];
 
 	if (account.hasPermission("core.instance.start") && showStart) {
@@ -48,12 +54,7 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 			label: "Start",
 			onClick: () => {
 				setSwitching(true);
-				control.sendTo(
-					{ instanceId },
-					new lib.InstanceStartRequest(undefined),
-				).catch(
-					notifyErrorHandler("Error starting instance")
-				).finally(actionFinish);
+				send(new lib.InstanceStartRequest(undefined), "Error starting instance");
 			},
 		});
 
@@ -65,12 +66,7 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 			disabled: instanceStatus === "stopped",
 			onClick: () => {
 				setSwitching(true);
-				control.sendTo(
-					{ instanceId },
-					new lib.InstanceStopRequest(),
-				).catch(
-					notifyErrorHandler("Error stopping instance")
-				).finally(actionFinish);
+				send(new lib.InstanceStopRequest(), "Error stopping instance");
 			},
 		});
 	}
@@ -82,12 +78,7 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 			disabled: instanceStatus !== "running",
 			onClick: () => {
 				setSwitching(true);
-				control.sendTo(
-					{ instanceId },
-					new lib.InstanceRestartRequest(undefined),
-				).catch(
-					notifyErrorHandler("Error restarting instance")
-				).finally(actionFinish);
+				send(new lib.InstanceRestartRequest(undefined), "Error restarting instance");
 			},
 		});
 	}
@@ -100,7 +91,7 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 			label: "Kill",
 			danger: true,
 			disabled: instanceStatus === "stopped",
-			onClick: () => setPopconfirm("kill"),
+			onClick: () => setConfirmingKill(true),
 		});
 	}
 
@@ -120,19 +111,14 @@ export default function InstanceControlButton(props: InstanceControlButtonProps)
 				Killing this instance may leave your save and player data corrupted.
 				Are you sure you want to kill the instance?
 			</>}
-			open={popconfirm === "kill"}
+			open={confirmingKill}
 			placement="bottomRight"
 			okText="Kill"
 			okButtonProps={{ danger: true }}
-			onCancel={() => setPopconfirm(null)}
+			onCancel={() => setConfirmingKill(false)}
 			onConfirm={() => {
-				control.sendTo(
-					{ instanceId },
-					new lib.InstanceKillRequest(),
-				).catch(
-					notifyErrorHandler("Error killing instance")
-				).finally(actionFinish);
-				setPopconfirm(null);
+				send(new lib.InstanceKillRequest(), "Error killing instance");
+				setConfirmingKill(false);
 			}}
 		>
 			{/* Used to position the popup under the button */}

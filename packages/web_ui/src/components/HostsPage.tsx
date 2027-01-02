@@ -4,6 +4,7 @@ import {
 	Badge, Button, Descriptions, Flex, Input, Modal, Result, Space, Spin, Switch, Table, Tooltip, Typography,
 } from "antd";
 import { ExclamationCircleOutlined, CopyOutlined, PlusOutlined } from "@ant-design/icons";
+import type { ColumnType } from "antd/es/table/interface";
 
 import * as lib from "@clusterio/lib";
 
@@ -261,6 +262,13 @@ function CopyButton({ text, message }: { text: string, message: string }) {
 	</Button>;
 }
 
+function ColumnSwitch(props: { label: string, checked: boolean, onChange: (checked: boolean) => void }) {
+	return <label style={{ width: "14em", display: "flex", justifyContent: "space-between", marginRight: 16 }}>
+		{props.label}:
+		<Switch checked={props.checked} onChange={props.onChange} />
+	</label>;
+}
+
 export default function HostsPage() {
 	let account = useAccount();
 	let [hosts] = useHosts();
@@ -283,6 +291,22 @@ export default function HostsPage() {
 			return next;
 		}, { replace: true });
 	}
+
+	const metricColumns = ([
+		{ title: "CPU%", key: "cpuPct", field: "cpuRatio", Metric: MetricCpuRatio, hidden: !showRatios },
+		{ title: "Cores", key: "cores", field: "cpuUsed", Metric: MetricCpuUsed, hidden: !showNumbers },
+		{ title: "Mem%", key: "memPct", field: "memoryRatio", Metric: MetricMemoryRatio, hidden: !showRatios },
+		{ title: "Memory", key: "memory", field: "memoryUsed", Metric: MetricMemoryUsed, hidden: !showNumbers },
+		{ title: "Disk%", key: "diskPct", field: "diskRatio", Metric: MetricDiskRatio, hidden: !showRatios },
+		{ title: "Disk", key: "disk", field: "diskUsed", Metric: MetricDiskUsed, hidden: !showNumbers },
+	] as const).map(({ title, key, field, Metric, hidden }): ColumnType<lib.HostDetails> => ({
+		title,
+		key,
+		sorter: (a, b) => (systems.get(a.id)?.[field] ?? 0) - (systems.get(b.id)?.[field] ?? 0),
+		sortOrder: tableState.sortOrder(key),
+		render: (_, host) => <Metric system={systems.get(host.id)} />,
+		hidden,
+	}));
 
 	return <PageLayout nav={[{ name: "Hosts" }]}>
 		{approveCode !== null && <ApproveHostModal code={approveCode} onClose={closeApprove} />}
@@ -313,62 +337,7 @@ export default function HostsPage() {
 					render: (_, host) => systems.get(host.id)?.cpuModel,
 					hidden: !showCpuModel,
 				},
-				{
-					title: "CPU%",
-					key: "cpuPct",
-					sorter: (a, b) => (systems.get(a.id)?.cpuRatio ?? 0) - (systems.get(b.id)?.cpuRatio ?? 0),
-					sortOrder: tableState.sortOrder("cpuPct"),
-					render: (_, host) => <MetricCpuRatio system={systems.get(host.id)} />,
-					hidden: !showRatios,
-				},
-				{
-					title: "Cores",
-					key: "cores",
-					sorter: (a, b) => (
-						(systems.get(a.id)?.cpuUsed ?? 0) - (systems.get(b.id)?.cpuUsed ?? 0)
-					),
-					sortOrder: tableState.sortOrder("cores"),
-					render: (_, host) => <MetricCpuUsed system={systems.get(host.id)} />,
-					hidden: !showNumbers,
-				},
-				{
-					title: "Mem%",
-					key: "memPct",
-					sorter: (a, b) => (
-						(systems.get(a.id)?.memoryRatio ?? 0) - (systems.get(b.id)?.memoryRatio ?? 0)
-					),
-					sortOrder: tableState.sortOrder("memPct"),
-					render: (_, host) => <MetricMemoryRatio system={systems.get(host.id)} />,
-					hidden: !showRatios,
-				},
-				{
-					title: "Memory",
-					key: "memory",
-					sorter: (a, b) => (
-						(systems.get(a.id)?.memoryUsed ?? 0) - (systems.get(b.id)?.memoryUsed ?? 0)
-					),
-					sortOrder: tableState.sortOrder("memory"),
-					render: (_, host) => <MetricMemoryUsed system={systems.get(host.id)} />,
-					hidden: !showNumbers,
-				},
-				{
-					title: "Disk%",
-					key: "diskPct",
-					sorter: (a, b) => (systems.get(a.id)?.diskRatio ?? 0) - (systems.get(b.id)?.diskRatio ?? 0),
-					sortOrder: tableState.sortOrder("diskPct"),
-					render: (_, host) => <MetricDiskRatio system={systems.get(host.id)} />,
-					hidden: !showRatios,
-				},
-				{
-					title: "Disk",
-					key: "disk",
-					sorter: (a, b) => (
-						(systems.get(a.id)?.diskUsed ?? 0) - (systems.get(b.id)?.diskUsed ?? 0)
-					),
-					sortOrder: tableState.sortOrder("disk"),
-					render: (_, host) => <MetricDiskUsed system={systems.get(host.id)} />,
-					hidden: !showNumbers,
-				},
+				...metricColumns,
 				{
 					title: "Version",
 					dataIndex: "version",
@@ -405,18 +374,9 @@ export default function HostsPage() {
 			onRow={record => rowNav(`/hosts/${record.id}/view`)}
 		/>
 		<Flex wrap="wrap" style={{ margin: "16px 0 0 0" }} gap="small">
-			<label style={{ width: "14em", display: "flex", justifyContent: "space-between", marginRight: 16 }}>
-				Show metric ratios:
-				<Switch checked={showRatios} onChange={checked => { setShowRatios(checked); }} />
-			</label>
-			<label style={{ width: "14em", display: "flex", justifyContent: "space-between", marginRight: 16 }}>
-				Show metric numbers:
-				<Switch checked={showNumbers} onChange={checked => { setShowNumbers(checked); }} />
-			</label>
-			<label style={{ width: "14em", display: "flex", justifyContent: "space-between", marginRight: 16 }}>
-				Show CPU model:
-				<Switch checked={showCpuModel} onChange={checked => { setShowCpuModel(checked); }} />
-			</label>
+			<ColumnSwitch label="Show metric ratios" checked={showRatios} onChange={setShowRatios} />
+			<ColumnSwitch label="Show metric numbers" checked={showNumbers} onChange={setShowNumbers} />
+			<ColumnSwitch label="Show CPU model" checked={showCpuModel} onChange={setShowCpuModel} />
 		</Flex>
 		<PluginExtra component="HostsPage" />
 	</PageLayout>;
