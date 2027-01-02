@@ -33,8 +33,7 @@ function readUInt8(state: MapReaderState) {
 }
 
 function readBool(state: MapReaderState) {
-	let value = readUInt8(state) !== 0;
-	return value;
+	return readUInt8(state) !== 0;
 }
 
 function readInt16(state: MapReaderState) {
@@ -77,11 +76,7 @@ function readString(state: MapReaderState) {
 }
 
 function readOptional<T>(state: MapReaderState, readValue: (s: MapReaderState) => T) {
-	let load = readUInt8(state) !== 0;
-	if (!load) {
-		return null;
-	}
-	return readValue(state);
+	return readBool(state) ? readValue(state) : null;
 }
 
 function readArray<T>(state: MapReaderState, readItem: (s: MapReaderState) => T) {
@@ -89,8 +84,7 @@ function readArray<T>(state: MapReaderState, readItem: (s: MapReaderState) => T)
 
 	let array: T[] = [];
 	for (let i = 0; i < size; i++) {
-		let item = readItem(state);
-		array.push(item);
+		array.push(readItem(state));
 	}
 
 	return array;
@@ -189,7 +183,12 @@ function readTerritorySettings(state: MapReaderState) {
 }
 
 function readMapGenSettings(state: MapReaderState) {
-	return state.versionAtLeast(2, 0) ? {
+	const isV2 = state.versionAtLeast(2, 0);
+	return {
+		...isV2 ? {} : {
+			terrain_segmentation: readFloat(state), // removed v2.0
+			water: readFloat(state), // removed v2.0
+		},
 		autoplace_controls: Object.fromEntries(readDict(state, readString, readFrequencySizeRichness)),
 		autoplace_settings: Object.fromEntries(readDict(state, readString, readAutoplaceSetting)),
 		default_enable_all_autoplace_controls: readBool(state),
@@ -199,26 +198,15 @@ function readMapGenSettings(state: MapReaderState) {
 		area_to_generate_at_start: readBoundingBox(state),
 		starting_area: readFloat(state),
 		peaceful_mode: readBool(state),
-		no_enemies_mode: readBool(state), // v2
+		...isV2 ? {
+			no_enemies_mode: readBool(state), // v2.0
+		} : {},
 		starting_points: readArray(state, readMapPosition),
 		property_expression_names: Object.fromEntries(readDict(state, readString, readString)),
 		cliff_settings: readCliffSettings(state),
-		territory_settings: readOptional(state, readTerritorySettings), // v2
-	} : {
-		terrain_segmentation: readFloat(state), // v1
-		water: readFloat(state), // v1
-		autoplace_controls: Object.fromEntries(readDict(state, readString, readFrequencySizeRichness)),
-		autoplace_settings: Object.fromEntries(readDict(state, readString, readAutoplaceSetting)),
-		default_enable_all_autoplace_controls: readBool(state),
-		seed: readUInt32(state),
-		width: readUInt32(state),
-		height: readUInt32(state),
-		area_to_generate_at_start: readBoundingBox(state),
-		starting_area: readFloat(state),
-		peaceful_mode: readBool(state),
-		starting_points: readArray(state, readMapPosition),
-		property_expression_names: Object.fromEntries(readDict(state, readString, readString)),
-		cliff_settings: readCliffSettings(state),
+		...isV2 ? {
+			territory_settings: readOptional(state, readTerritorySettings), // v2.0
+		} : {},
 	};
 }
 
@@ -267,10 +255,12 @@ function readEnemyEvolution(state: MapReaderState) {
 }
 
 function readEnemyExpansion(state: MapReaderState) {
-	return state.versionAtLeast(2, 1) ? {
+	return {
 		enabled: readOptional(state, readBool),
 		max_expansion_distance: readOptional(state, readUInt32),
-		min_expansion_distance: readOptional(state, readUInt32), // v2.1
+		...state.versionAtLeast(2, 1) ? {
+			min_expansion_distance: readOptional(state, readUInt32), // v2.1
+		} : {},
 		friendly_base_influence_radius: readOptional(state, readUInt32),
 		enemy_building_influence_radius: readOptional(state, readUInt32),
 		building_coefficient: readOptional(state, readDouble),
@@ -280,26 +270,14 @@ function readEnemyExpansion(state: MapReaderState) {
 		max_colliding_tiles_coefficient: readOptional(state, readDouble),
 		settler_group_min_size: readOptional(state, readUInt32),
 		settler_group_max_size: readOptional(state, readUInt32),
-		evolution_group_size_factor: readOptional(state, readDouble), // v2.1
+		...state.versionAtLeast(2, 1) ? {
+			evolution_group_size_factor: readOptional(state, readDouble), // v2.1
+		} : {},
 		min_expansion_cooldown: readOptional(state, readUInt32),
 		max_expansion_cooldown: readOptional(state, readUInt32),
 		...state.versionAtLeast(2, 1, 13) ? {
 			build_base_unit_dispatch_cooldown: readOptional(state, readUInt32), // v2.1.13
 		} : {},
-	} : {
-		enabled: readOptional(state, readBool),
-		max_expansion_distance: readOptional(state, readUInt32),
-		friendly_base_influence_radius: readOptional(state, readUInt32),
-		enemy_building_influence_radius: readOptional(state, readUInt32),
-		building_coefficient: readOptional(state, readDouble),
-		other_base_coefficient: readOptional(state, readDouble),
-		neighbouring_chunk_coefficient: readOptional(state, readDouble),
-		neighbouring_base_chunk_coefficient: readOptional(state, readDouble),
-		max_colliding_tiles_coefficient: readOptional(state, readDouble),
-		settler_group_min_size: readOptional(state, readUInt32),
-		settler_group_max_size: readOptional(state, readUInt32),
-		min_expansion_cooldown: readOptional(state, readUInt32),
-		max_expansion_cooldown: readOptional(state, readUInt32),
 	};
 }
 
@@ -379,40 +357,20 @@ function readAsteroids(state: MapReaderState) {
 }
 
 function readMapSettings(state: MapReaderState) {
-	if (state.versionAtLeast(2, 1)) {
-		return {
-			pollution: readPollution(state),
-			// steering removed v2.1
-			enemy_evolution: readEnemyEvolution(state),
-			enemy_expansion: readEnemyExpansion(state),
-			unit_group: readUnitGroup(state),
-			path_finder: readPathFinder(state),
-			max_failed_behavior_count: readUInt32(state),
-			difficulty_settings: readDifficultySettings(state),
-			asteroids: readAsteroids(state), // v2
-		};
-	} else if (state.versionAtLeast(2, 0)) {
-		return {
-			pollution: readPollution(state),
-			steering: readSteering(state),
-			enemy_evolution: readEnemyEvolution(state),
-			enemy_expansion: readEnemyExpansion(state),
-			unit_group: readUnitGroup(state),
-			path_finder: readPathFinder(state),
-			max_failed_behavior_count: readUInt32(state),
-			difficulty_settings: readDifficultySettings(state),
-			asteroids: readAsteroids(state), // v2
-		};
-	}
 	return {
 		pollution: readPollution(state),
-		steering: readSteering(state),
+		...state.versionAtLeast(2, 1) ? {} : {
+			steering: readSteering(state), // removed v2.1
+		},
 		enemy_evolution: readEnemyEvolution(state),
 		enemy_expansion: readEnemyExpansion(state),
 		unit_group: readUnitGroup(state),
 		path_finder: readPathFinder(state),
 		max_failed_behavior_count: readUInt32(state),
 		difficulty_settings: readDifficultySettings(state),
+		...state.versionAtLeast(2, 0) ? {
+			asteroids: readAsteroids(state), // v2.0
+		} : {},
 	};
 }
 
@@ -463,10 +421,9 @@ export function readMapExchangeString(exchangeString: string) {
 	}
 
 	let state = new MapReaderState(buf);
-	const version = readVersion(state);
-	state.version = version;
+	state.version = readVersion(state);
 	const data: MapExchangeData = {
-		version: version,
+		version: state.version,
 		unknown: readUInt8(state),
 		map_gen_settings: readMapGenSettings(state),
 		map_settings: readMapSettings(state),
