@@ -111,13 +111,23 @@ local function open_dialog(player, url, code)
 		name = "player_auth_verify_code_button",
 		type = "button",
 		style = "green_button",
-		sprite = "utility/check_mark",
 		caption = "Log in",
 	}
 	verify_code_button.style.minimal_width = 80
 
 	frame.force_auto_center()
 	player.opened = frame
+end
+
+--- Reports over RCON when there is no such player
+--- @param player_name string
+--- @return LuaPlayer?
+local function find_player(player_name)
+	local player = game.get_player(player_name)
+	if not player then
+		rcon.print("Player " .. player_name .. " does not exist")
+	end
+	return player
 end
 
 function auth.add_commands()
@@ -150,9 +160,8 @@ function auth.add_commands()
 				end
 
 				local player_name, url, code = table.unpack(args)
-				local player = game.get_player(player_name)
+				local player = find_player(player_name)
 				if not player then
-					rcon.print("Player " .. player_name .. " does not exist")
 					return
 				end
 
@@ -160,9 +169,8 @@ function auth.add_commands()
 
 			elseif command == "code_set" then
 				local player_name = args[1]
-				local player = game.get_player(player_name)
+				local player = find_player(player_name)
 				if not player then
-					rcon.print("Player " .. player_name .. " does not exist")
 					return
 				end
 
@@ -172,9 +180,8 @@ function auth.add_commands()
 
 			elseif command == "error" then
 				local player_name = table.remove(args, 1)
-				local player = game.get_player(player_name)
+				local player = find_player(player_name)
 				if not player then
-					rcon.print("Player " .. player_name .. " does not exist")
 					return
 				end
 
