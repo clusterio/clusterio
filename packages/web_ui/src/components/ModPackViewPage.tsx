@@ -119,8 +119,8 @@ function SearchModsTable(props: SearchModsTableProps) {
 	}
 
 	function modResultsTableChanged(
-		pagination: TablePaginationConfig,
-		filters: Record<string, FilterValue | null>,
+		_pagination: TablePaginationConfig,
+		_filters: Record<string, FilterValue | null>,
 		sorter: SorterResult<ModResult>|SorterResult<ModResult>[],
 		extra: TableCurrentDataSource<ModResult>,
 	) {
@@ -968,7 +968,7 @@ const SettingsTableField = memo((props: SettingsTableFieldProps) => {
 				initialValue={props.initialValue}
 				valuePropName={isBoolean ? "checked" : "value"}
 				rules={[...isNumber ? [{
-					validator(rule: any, value: any) {
+					validator(_rule: any, value: any) {
 						if (Number.isNaN(Number(value))) {
 							return Promise.reject(new Error("Must be a number"));
 						}

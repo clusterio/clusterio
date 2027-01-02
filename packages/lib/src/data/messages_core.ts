@@ -457,7 +457,7 @@ export class MessageInvalidate extends Message {
 		"type": Type.Literal("invalidate"),
 	});
 
-	static fromJSON(json: Static<typeof this.jsonSchema>) {
+	static fromJSON(_json: Static<typeof this.jsonSchema>) {
 		return new this();
 	}
 }

@@ -22,7 +22,7 @@ export default class InstanceConnection extends lib.Link {
 		this.plugins = new Map(Object.entries(event.plugins));
 	}
 
-	async snoopInstanceStatusChangedEvent(event: lib.InstanceStatusChangedEvent) {
+	async snoopInstanceStatusChangedEvent() {
 		if (this.instance.status === "stopped") {
 			this.host.instanceConnections.delete(this.instance.id);
 		}

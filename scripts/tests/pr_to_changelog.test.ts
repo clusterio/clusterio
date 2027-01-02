@@ -21,7 +21,7 @@ t.test("scripts/pr_to_changelog", async t1 => {
 			["and skips other branches", [release("1.2.0", "1.x"), older], "v2.1.2"],
 		] as const) {
 			t2.test(name, async t3 => {
-				const fetched = mockFetch(t3, (url, init) => {
+				const fetched = mockFetch(t3, (url) => {
 					if (url.endsWith("/releases")) {
 						return jsonResponse(releases);
 					}

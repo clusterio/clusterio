@@ -5,7 +5,7 @@ import { parseExchangeString, print } from "./command_ops.js";
 export const debugCommands = new lib.CommandTree({ name: "debug", description: "Debugging utilities" });
 debugCommands.add(new lib.Command({
 	definition: ["dump-ws", "Dump WebSocket messages sent and received by controller"],
-	handler: async function(args: object, ctl: Ctl) {
+	handler: async function(_args: object, ctl: Ctl) {
 		await ctl.send(new lib.DebugDumpWsRequest());
 		ctl.keepOpen = true;
 		ctl.output.streamingLog = true;

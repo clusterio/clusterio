@@ -280,7 +280,7 @@ t.test("pairing.ts", async t1 => {
 		t2.test("does not cancel when aborted before a request was made", async t3 => {
 			const { stub, pair } = await setup(t3);
 			const abort = new AbortController();
-			stub.handler = entry => {
+			stub.handler = () => {
 				abort.abort();
 				return new Promise<Reply>(() => {});
 			};

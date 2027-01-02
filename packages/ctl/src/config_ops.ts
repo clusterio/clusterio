@@ -169,7 +169,7 @@ export async function readPropValue(args: { value?: string, stdin?: boolean }) {
 }
 
 /** Print config fields as `name value` lines, or as an object in json mode */
-export function printConfig(ctl: Ctl, config: lib.ConfigSchema, note = (name: string) => "") {
+export function printConfig(ctl: Ctl, config: lib.ConfigSchema, note = (_name: string) => "") {
 	ctl.output.result(config, () => {
 		for (let [name, value] of Object.entries(config)) {
 			// Shown as an (inherited) note on each field by instance config list instead

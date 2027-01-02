@@ -1188,7 +1188,7 @@ export default class ControlConnection extends BaseConnection {
 		this._controller.config.restartRequired = true;
 	}
 
-	async handleControllerUpdateRequest(request: lib.ControllerUpdateRequest) {
+	async handleControllerUpdateRequest() {
 		if (!this._controller.config.get("controller.allow_remote_updates")) {
 			throw new lib.ForbiddenError("Remote updates are disabled on this machine");
 		}
@@ -1216,7 +1216,7 @@ export default class ControlConnection extends BaseConnection {
 		}
 	}
 
-	async handleUpdateAllRequest(request: lib.UpdateAllRequest) {
+	async handleUpdateAllRequest() {
 		if (!this._controller.config.get("controller.allow_remote_updates")) {
 			throw new lib.ForbiddenError("Remote updates are disabled on this machine");
 		}
@@ -1239,11 +1239,11 @@ export default class ControlConnection extends BaseConnection {
 		));
 	}
 
-	async handlePluginListRequest(request: lib.PluginListRequest) {
+	async handlePluginListRequest() {
 		return await this._controller.listPlugins();
 	}
 
-	async handleDebugDumpWsRequest(request: lib.DebugDumpWsRequest) {
+	async handleDebugDumpWsRequest() {
 		if (this.ws_dumper) {
 			return; // Already dumping
 		}

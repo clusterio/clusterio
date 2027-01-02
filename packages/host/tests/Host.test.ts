@@ -1462,14 +1462,14 @@ t.test("Host", async t1 => {
 		t2.test("updates the host package", async t3 => {
 			const { host, log } = setupHost(t3);
 			inTestdir(t3);
-			await host.handleHostUpdateRequest(new lib.HostUpdateRequest());
+			await host.handleHostUpdateRequest();
 			t3.same(log.messages("audit"), ["RCE | npm update --save @clusterio/host"]);
 		});
 		t2.test("rejects when remote updates are disabled", async t3 => {
 			const { host } = setupHost(t3);
 			host.config.set("host.allow_remote_updates", false);
 			await t3.rejects(
-				host.handleHostUpdateRequest(new lib.HostUpdateRequest()),
+				host.handleHostUpdateRequest(),
 				new lib.ForbiddenError("Remote updates are disabled on this machine"),
 			);
 		});
@@ -1530,14 +1530,14 @@ t.test("Host", async t1 => {
 			const { host, log } = setupHost(t3);
 			inTestdir(t3);
 			host.pluginInfos = [{ ...hostPlugin, npmPackage: "taph-plugin" } as lib.PluginNodeEnvInfo];
-			await host.handleUpdateAllRequest(new lib.UpdateAllRequest());
+			await host.handleUpdateAllRequest();
 			t3.same(log.messages("audit"), ["RCE | npm update --save @clusterio/host taph-plugin"]);
 		});
 		t2.test("rejects when remote updates are disabled", async t3 => {
 			const { host } = setupHost(t3);
 			host.config.set("host.allow_remote_updates", false);
 			await t3.rejects(
-				host.handleUpdateAllRequest(new lib.UpdateAllRequest()),
+				host.handleUpdateAllRequest(),
 				new lib.ForbiddenError("Remote updates are disabled on this machine"),
 			);
 		});
@@ -1545,7 +1545,7 @@ t.test("Host", async t1 => {
 			const { host } = setupHost(t3);
 			host.config.set("host.allow_plugin_updates", false);
 			await t3.rejects(
-				host.handleUpdateAllRequest(new lib.UpdateAllRequest()),
+				host.handleUpdateAllRequest(),
 				new lib.ForbiddenError("Plugin updates are disabled on this machine"),
 			);
 		});
@@ -1557,7 +1557,7 @@ t.test("Host", async t1 => {
 			host.pluginInfos = [hostPlugin, disabledPlugin, controllerPlugin];
 			host.config.set(pluginField("taph_disabled.load_plugin"), false as never);
 			await host.loadPlugins();
-			const plugins = await host.handlePluginListRequest(new lib.PluginListRequest());
+			const plugins = await host.handlePluginListRequest();
 			t3.same(
 				plugins.map(plugin => [plugin.name, plugin.state]),
 				[["taph_host", "loaded"], ["taph_disabled", "disabled"], ["taph_controller", "noEntrypoint"]],

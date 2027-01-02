@@ -29,7 +29,7 @@ export default async function loadControllerPlugin(context: ControllerPluginCont
 		}
 	}, 60e3).unref();
 
-	controller.app.get("/api/player_auth/servers", (req: Request, res: Response) => {
+	controller.app.get("/api/player_auth/servers", (_req: Request, res: Response) => {
 		const servers: PlayerAuthServer[] = [];
 
 		for (const instance of controller.instances.values()) {

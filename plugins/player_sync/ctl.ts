@@ -27,7 +27,7 @@ const playerSyncCommands = new lib.CommandTree({
 });
 playerSyncCommands.add(new lib.Command({
 	definition: [["list", "l"], "List player data stored on the controller"],
-	handler: async function(args: object, ctl: Ctl) {
+	handler: async function(_args: object, ctl: Ctl) {
 		let players = await ctl.send(new msg.ListPlayersRequest());
 		players.sort((a, b) => a.name.localeCompare(b.name));
 		if (!ctl.output.human) {

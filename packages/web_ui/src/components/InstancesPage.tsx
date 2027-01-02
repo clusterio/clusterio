@@ -357,7 +357,7 @@ export default function InstancesPage() {
 			extra={<Space>
 				{account.hasPermission("core.instance.create") && <CreateInstanceButton instances={instances}/>}
 				{account.hasPermission("core.instance.start")
-					&& <Button onClick={e => instances.forEach(instance => {
+					&& <Button onClick={() => instances.forEach(instance => {
 						if (instance.status === "stopped" && !instance.excludeFromStartAll) {
 							control.sendTo(
 								{ instanceId: instance.id },
@@ -369,7 +369,7 @@ export default function InstancesPage() {
 						Start all
 					</Button>}
 				{account.hasPermission("core.instance.stop")
-					&& <Button onClick={e => instances.forEach(instance => {
+					&& <Button onClick={() => instances.forEach(instance => {
 						if (["starting", "running"].includes(instance.status)) {
 							control.sendTo(
 								{ instanceId: instance.id },

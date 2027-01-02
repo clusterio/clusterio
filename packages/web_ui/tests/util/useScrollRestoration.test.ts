@@ -55,7 +55,7 @@ t.test("util/useScrollRestoration", async t1 => {
 		});
 	});
 	t1.test("saveScrollPositions()", async t2 => {
-		t2.test("ignores storage errors", async t3 => {
+		t2.test("ignores storage errors", async () => {
 			saveScrollPositions({ setItem() { throw new Error("QuotaExceededError"); } }, new Map([["a", 1]]));
 		});
 	});

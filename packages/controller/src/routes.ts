@@ -203,7 +203,7 @@ function validateUserToken(req: Request, res: Response, next: any) {
 
 /** Answers with 403 if the user from validateUserToken lacks the permission */
 function requirePermission(permission: lib.PermissionName) {
-	return (req: Request, res: Response, next: any) => {
+	return (_req: Request, res: Response, next: any) => {
 		try {
 			res.locals.user.checkPermission(permission);
 		} catch (err: any) {
@@ -785,7 +785,7 @@ async function receiveZipUpload(
 		parser.on("field", (name, value) => {
 			fields.set(name, value);
 		});
-		parser.on("file", (name, stream, { filename, mimeType }) => {
+		parser.on("file", (_name, stream, { filename, mimeType }) => {
 			// The handler may be done with the stream by the time it fails.
 			stream.on("error", () => {});
 			if (failed) {
@@ -926,7 +926,7 @@ export function addRouteHandlers(
 	app.get("/api/plugins", getPlugins);
 	app.get("/api/cluster-name", getClusterName);
 	// Set before parsing so errors from the body parser and token check are not cached either.
-	const noStore = (req: Request, res: Response, next: any) => {
+	const noStore = (_req: Request, res: Response, next: any) => {
 		res.set("Cache-Control", "no-store");
 		next();
 	};
@@ -934,7 +934,7 @@ export function addRouteHandlers(
 	app.post("/api/host-pairing", noStore, pairingJson, createHostPairing);
 	app.post("/api/host-pairing/poll", noStore, pairingJson, pollHostPairing);
 	app.post("/api/host-pairing/cancel", noStore, pairingJson, cancelHostPairing);
-	app.get("/api/host-pairing/check", noStore, validateHostToken, (req: Request, res: Response) => {
+	app.get("/api/host-pairing/check", noStore, validateHostToken, (_req: Request, res: Response) => {
 		res.json({ valid: true });
 	});
 	app.put("/api/upload-export",

@@ -15,7 +15,7 @@ const commands = new CommandTree({
 
 commands.add(new Command({
 	definition: ["list", "List announcements"],
-	handler: async function(args, ctl) {
+	handler: async function(_args, ctl) {
 		const announcements = await ctl.send(new AnnouncementListRequest());
 		ctl.output.table(announcements, ({ id, text, shown }) => ({ id, text, shown }));
 	},
@@ -44,7 +44,7 @@ commands.add(new Command({
 
 commands.add(new Command({
 	definition: ["instances", "List instance names"],
-	handler: async function(args, ctl) {
+	handler: async function(_args, ctl) {
 		const instances = await ctl.send(new InstanceDetailsListRequest());
 		ctl.output.table(instances, ({ id, name }) => ({ id, name }));
 	},

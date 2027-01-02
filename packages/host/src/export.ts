@@ -176,7 +176,6 @@ async function loadIcon(
 	files: ExportFiles,
 	iconPath: string,
 	iconSize: number,
-	iconMipmaps: number,
 	iconCache: IconCache,
 ) {
 	let icon = iconCache.get(iconPath);
@@ -202,7 +201,7 @@ async function loadSimpleIcon(
 	size: number,
 	iconCache: IconCache,
 ): Promise<Image | null> {
-	let icon = await loadIcon(server, modVersions, files, item.icon, item.icon_size ?? 64, 0, iconCache);
+	let icon = await loadIcon(server, modVersions, files, item.icon, item.icon_size ?? 64, iconCache);
 	if (icon) {
 		let iconScale = size / (item.icon_size ?? 64);
 		if (iconScale !== 1) {
@@ -244,9 +243,7 @@ async function loadLayeredIcon(
 
 	for (let layer of item.icons) {
 		let layerSize = (layer.icon_size || item.icon_size) ?? 64;
-		let iconLayer = await loadIcon(
-			server, modVersions, files, layer.icon, layerSize, layer.icon_mipmaps || 0, iconCache,
-		);
+		let iconLayer = await loadIcon(server, modVersions, files, layer.icon, layerSize, iconCache);
 
 		// A partial icon would be wrong, skip it like a missing simple icon
 		if (!iconLayer) {

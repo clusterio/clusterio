@@ -51,7 +51,7 @@ export default class HttpCloser {
 		});
 	}
 
-	_addRequest(request: http.IncomingMessage, response: http.ServerResponse) {
+	_addRequest(_request: http.IncomingMessage, response: http.ServerResponse) {
 		this._responses.add(response);
 		response.once("close", () => this._responses.delete(response));
 		response.once("finish", () => this._responses.delete(response));

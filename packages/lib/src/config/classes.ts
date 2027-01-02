@@ -669,7 +669,7 @@ export class Config<
 	}
 
 	/** Override to use another default than initialValue for a field */
-	protected _defaultValue(name: string, def: FieldDefinition): unknown {
+	protected _defaultValue(_name: string, def: FieldDefinition): unknown {
 		return typeof def.initialValue === "function" ? def.initialValue(this) : defaultValue(def);
 	}
 

@@ -314,7 +314,7 @@ t.test("clusterioctl", async t1 => {
 	});
 	t1.test("exits with 1 if it can't connect to the controller", async t2 => {
 		// Closes every connection made to it
-		const port = await listen(t2, http.createServer((req, res) => { res.destroy(); }));
+		const port = await listen(t2, http.createServer((_req, res) => { res.destroy(); }));
 		t2.testdir({ "config-ctl.json": JSON.stringify({
 			"ctl.controller_url": `http://127.0.0.1:${port}/`,
 			"ctl.controller_token": "token",
