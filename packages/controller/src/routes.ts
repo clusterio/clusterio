@@ -598,7 +598,7 @@ function guardRequest(checkIntervalMs: number, burstAllowanceBytes: number) {
 	};
 }
 
-async function putStream(req: Request<{ id: string }>, res: Response) {
+function putStream(req: Request<{ id: string }>, res: Response) {
 	const stream = req.app.locals.streams.get(req.params.id);
 	if (!stream || stream.source) {
 		res.sendStatus(404);
@@ -649,7 +649,7 @@ function startStream(res: Response, stream: ProxyStream) {
 	clearTimeout(stream.timeout);
 }
 
-async function getStream(req: Request<{ id: string }>, res: Response) {
+function getStream(req: Request<{ id: string }>, res: Response) {
 	const stream = req.app.locals.streams.get(req.params.id);
 	if (!stream || stream.flowing) {
 		res.sendStatus(404);
@@ -921,7 +921,7 @@ export function addRouteHandlers(
 	app.get("/metrics",
 		validateUserToken,
 		requirePermission("core.controller.metrics"),
-		(req:Request, res:Response, next:any) => getMetrics(req, res).catch(next)
+		getMetrics
 	);
 	app.get("/api/plugins", getPlugins);
 	app.get("/api/cluster-name", getClusterName);
@@ -937,25 +937,18 @@ export function addRouteHandlers(
 	app.get("/api/host-pairing/check", noStore, validateHostToken, (req: Request, res: Response) => {
 		res.json({ valid: true });
 	});
-	app.put("/api/upload-export",
-		validateHostToken,
-		(req:Request, res:Response, next:any) => uploadExport(req, res).catch(next)
-	);
-	app.put("/api/stream/:id",
-		(req:Request<{ id: string }>, res:Response, next:any) => putStream(req, res).catch(next)
-	);
-	app.get("/api/stream/:id",
-		(req:Request<{ id: string }>, res:Response, next:any) => getStream(req, res).catch(next)
-	);
+	app.put("/api/upload-export", validateHostToken, uploadExport);
+	app.put("/api/stream/:id", putStream);
+	app.get("/api/stream/:id", getStream);
 	app.post("/api/upload-save",
 		validateUserToken,
 		requirePermission("core.instance.save.upload"),
-		(req:Request, res:Response, next:any) => uploadSave(req, res).catch(next)
+		uploadSave
 	);
 	app.post("/api/upload-mod",
 		validateUserToken,
 		requirePermission("core.mod.upload"),
-		(req:Request, res:Response, next:any) => uploadMod(req, res).catch(next)
+		uploadMod
 	);
 }
 
