@@ -24,6 +24,13 @@ function factorioUserNames(users: lib.UserBulkImportRequest["users"]) {
 	return users.map(user => (typeof user === "string" ? user : user.username));
 }
 
+/** User property each Factorio user list sets */
+const userListProps = {
+	admins: "isAdmin",
+	bans: "isBanned",
+	whitelist: "isWhitelisted",
+} as const;
+
 /**
  * Represents the connection to a control link
  *
@@ -1023,27 +1030,15 @@ export default class ControlConnection extends BaseConnection {
 					updated.set(user.id, user);
 				}
 			}
-		} else if (request.importType === "bans") {
-			// Bans have extra logic to handle ban reason
-			const users = request.users as (string | { username: string, reason: string })[];
-			const expected = new Set(
-				users.map(u => (typeof u === "string" ? u.toLowerCase() : u.username.toLowerCase()))
-			);
-			for (const user of this._controller.users.valuesMutable()) {
-				if (user.isBanned && !expected.has(user.id)) {
-					user.isBanned = false;
-					user.banReason = "";
-					updated.set(user.id, user);
-				}
-			}
 		} else {
-			// Whitelist and admin have the same logic
-			const users = factorioUserNames(request.users);
-			const expected = new Set(users.map(u => u.toLowerCase()));
-			const prop = request.importType === "admins" ? "isAdmin" : "isWhitelisted";
+			const expected = new Set(factorioUserNames(request.users).map(u => u.toLowerCase()));
+			const prop = userListProps[request.importType];
 			for (const user of this._controller.users.valuesMutable()) {
 				if (user[prop] && !expected.has(user.id)) {
 					user[prop] = false;
+					if (prop === "isBanned") {
+						user.banReason = "";
+					}
 					updated.set(user.id, user);
 				}
 			}
@@ -1092,26 +1087,18 @@ export default class ControlConnection extends BaseConnection {
 			// Bans have extra logic to handle ban reason
 			const users = request.users as (string | { username: string, reason: string })[];
 			for (const user of users) {
-				if (typeof user === "string") {
-					const cUser = getUserOrCreate(user);
-					if (!cUser.isBanned) {
-						cUser.isBanned = true;
-						cUser.banReason = "";
-						updated.set(cUser.id, cUser);
-					}
-				} else {
-					const cUser = getUserOrCreate(user.username);
-					if (!cUser.isBanned) {
-						cUser.isBanned = true;
-						cUser.banReason = user.reason;
-						updated.set(cUser.id, cUser);
-					}
+				const { username, reason } = typeof user === "string" ? { username: user, reason: "" } : user;
+				const cUser = getUserOrCreate(username);
+				if (!cUser.isBanned) {
+					cUser.isBanned = true;
+					cUser.banReason = reason;
+					updated.set(cUser.id, cUser);
 				}
 			}
 		} else {
 			// Whitelist and admin have the same logic
 			const users = factorioUserNames(request.users);
-			const prop = request.importType === "admins" ? "isAdmin" : "isWhitelisted";
+			const prop = userListProps[request.importType];
 			for (const user of users) {
 				const cUser = getUserOrCreate(user);
 				if (!cUser[prop]) {
@@ -1163,7 +1150,7 @@ export default class ControlConnection extends BaseConnection {
 			const usersToSend = [] as Array<string | { username: string, reason: string }>;
 			for (const user of this._controller.users.values()) {
 				if (user.isBanned) {
-					if (user.banReason && user.banReason !== "") {
+					if (user.banReason) {
 						usersToSend.push({ username: user.name, reason: user.banReason });
 					} else {
 						usersToSend.push(user.name);
@@ -1175,7 +1162,7 @@ export default class ControlConnection extends BaseConnection {
 
 		// This is a whitelist or admins export
 		const usersToSend = [] as string[];
-		const prop = request.exportType === "admins" ? "isAdmin" : "isWhitelisted";
+		const prop = userListProps[request.exportType];
 		for (const user of this._controller.users.values()) {
 			if (user[prop]) {
 				usersToSend.push(user.name);
