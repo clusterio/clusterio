@@ -251,23 +251,16 @@ If you have copied these files over to `/etc/systemd/system/` then you can start
 
 ## Setting up remote hosts
 
-Run the installer as described in the installation section and choose "Host only" as the operating mode to install, it'll ask for a name for the host and a controller URL.
-The URL is the same as what is needed to connect to the web interface.
-Then start the host, the first time it starts it prints a code and waits for the host to be approved:
+Run the installer as described in the installation section on the computer for the host and choose "Host only" as the operating mode.
+It asks for a name for the host and a controller URL, which is the same as what is needed to connect to the web interface.
 
-    Waiting for approval of "my-host" with code ABC-DEF, open this link to approve it:
-    https://example.com/hosts?approve=ABC-DEF
-    Or run: npx clusterioctl host approve ABC-DEF
-
-Open the link to approve it in the web interface, where you can also change its name, or click Add host on the Hosts page and approve the request with the same code, or run `npx clusterioctl host approve <code>`.
-The host then saves its connection details and starts up, it should show up in the Hosts list and be available for assigning and running instances on.
+Then start the host.
+The first time it starts it prints a code and a link for approving it, open the link and click Approve.
 Only approve a request if its code matches the one shown by the host, approving gives the host full access to the cluster.
 Approving requires the `core.host.approve` permission, which the Cluster Admin role has.
-If you have that permission you can skip the wait by starting the host with `npx clusteriohost run --user-token <token>` and your own authentication token, it is only used to approve the host and is not saved.
+Once approved the host shows up in the Hosts list and instances can be assigned to it.
 
-To remove a host from the cluster, click Revoke host access on the page for the host in the web interface, or run `npx clusterioctl host revoke <host>`.
-This disconnects the host, its instances become unassigned and its saved connection details stop working.
-To add the computer back to the cluster start the host again, it asks for approval again.
+See [Setting up a host](packages/create/README.md#setting-up-a-host) for the steps in detail, approving a host from the command line, removing a host and moving it to another controller.
 
 
 ## Setting up clusterioctl
@@ -301,20 +294,6 @@ According to [this link](https://askubuntu.com/questions/839520/open-port-443-fo
 
 ### Port forwarding doesn't work on the controller when running under WSL
 
-If you follow the ubuntu guide on WSL (Windows Subsystem for Linux, Bash on Ubuntu on Windows specifically), you will find that the website works on localhost and on your local ip, but not on the global ip.
-This is also true when you correctly port-forwarded the correct ports.
-Even when routing this server through nginx in WSL, the issue persists.
-Then, on a hunch, I tried to run nginx from windows itself and found that this DID work.
-It came to me that the only usage difference between the 2 versions of nginx is that I got a Windows Firewall popup.
-
-TLDR: the tested fix is:
-
-- open your windows firewall and go to advanced settings
-
-- click on inbound rules and click on new rule...
-
-- select port and click next >
-
-- select TCP and select specific local ports and type in the ports that you want to open (comma separated) and click next > 3 times
-
-- give the rule a name (like 'web server' or something), give it a description (optionally) and click finish
+The web interface works on localhost and on your local IP, but not on the public IP even though the port is forwarded.
+This happens when Windows Firewall blocks the connection.
+Open the advanced settings of Windows Firewall and add an inbound rule that allows the TCP port of the controller, 8080 by default.

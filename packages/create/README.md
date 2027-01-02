@@ -66,8 +66,8 @@ A new host has to be approved before it can join the cluster:
 
 3.  Open the link to approve the request in the web interface, where its name can be changed first.
     It can also be approved under Add host on the Hosts page, or with `npx clusterioctl host approve ABC-DEF`.
-    Only approve a request if its code matches the one shown by the host.
-    Approving requires the `core.host.approve` permission.
+    Only approve a request if its code matches the one shown by the host, approving gives the host full access to the cluster.
+    Approving requires the `core.host.approve` permission, which the Cluster Admin role has.
 
 4.  The host saves `host.id`, `host.name` and `host.controller_token` to `config-host.json` and starts up.
     Later starts connect to the cluster straight away.
@@ -82,7 +82,8 @@ The token is only used for approving the host and is not saved.
 If the controller uses a self-signed certificate pass it with `--self-signed-cert <path>`, see [setting up TLS](https://github.com/clusterio/clusterio/blob/master/docs/setting-up-tls.md#creating-and-using-a-self-signed-certificate).
 The installer adds it to the run scripts.
 
-When a host is revoked in the web interface or with `npx clusterioctl host revoke <host>` its token stops working and a running host shuts down.
+To remove a host from the cluster, click Revoke host access on the page for the host in the web interface, or run `npx clusterioctl host revoke <host>`.
+Its token stops working, its instances become unassigned and a running host shuts down.
 Starting it again requests to join the cluster again, and the host gets a new id once approved.
 
 To move a host to another controller, change `host.controller_url` with `npx clusteriohost config set host.controller_url <url>`.
