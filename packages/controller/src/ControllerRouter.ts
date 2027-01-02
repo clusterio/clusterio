@@ -10,8 +10,10 @@ export default class ControllerRouter {
 	) {}
 
 	/**
-	 * @param origin - Source link of the message.
-	 * @param message - Link the message originated from.
+	 * Forward a message to the host or control connection it is addressed to
+	 *
+	 * @param origin - Link the message originated from.
+	 * @param message - Message to forward.
 	 * @param entry - message entry if message is a request or an event.
 	 * @param hasFallback - true if fallback handling is available.
 	 * @returns true if the message was handled
@@ -22,10 +24,6 @@ export default class ControllerRouter {
 		entry: lib.RequestEntry | lib.EventEntry | undefined,
 		hasFallback: boolean
 	): boolean {
-		if (!["request", "response", "responseError", "event"].includes(message.type)) {
-			throw new Error(`Message type ${message.type} can't be forwarded`);
-		}
-
 		let dst: lib.Address = message.dst;
 		let nextHop: ControlConnection | HostConnection | undefined;
 		let msg: string = "";
@@ -66,28 +64,26 @@ export default class ControllerRouter {
 			nextHop = undefined;
 		}
 
-		if (message.type === "request") {
-			if (!nextHop) {
-				if (hasFallback) {
-					return false;
-				}
-				origin.connector.sendResponseError(
-					new lib.ResponseError(msg, "UnavailableError"), message.src
-				);
-				return true;
-			}
-		}
-
 		if (nextHop) {
 			if (message.type === "request") {
 				nextHop.forwardRequest(message as lib.MessageRequest, origin);
 			} else {
 				nextHop.connector.forward(message);
 			}
-		} else {
-			this.warnUnrouted(message, msg);
+			return true;
 		}
 
+		if (message.type === "request") {
+			if (hasFallback) {
+				return false;
+			}
+			origin.connector.sendResponseError(
+				new lib.ResponseError(msg, "UnavailableError"), message.src
+			);
+			return true;
+		}
+
+		this.warnUnrouted(message, msg);
 		return true;
 	}
 

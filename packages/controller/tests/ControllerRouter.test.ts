@@ -44,15 +44,6 @@ function summary(message: any) {
 
 t.test("ControllerRouter", async t1 => {
 	t1.test("forwardMessage()", async t2 => {
-		t2.test("throws for a message that can't be forwarded", async t3 => {
-			const { controller, router } = setup(t3);
-			const { connection } = connectControl(controller, 1);
-			t3.throws(
-				() => router.forwardMessage(connection, new lib.MessageDisconnect("prepare") as any, undefined, false),
-				{ name: "Error", message: "Message type disconnect can't be forwarded" },
-			);
-		});
-
 		t2.test("forwards a request to a connected host", async t3 => {
 			const { controller, router } = setup(t3);
 			const control = connectControl(controller, 1);

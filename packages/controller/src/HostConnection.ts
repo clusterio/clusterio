@@ -77,31 +77,12 @@ export default class HostConnection extends BaseConnection {
 	}
 
 	validateIngress(message: lib.MessageRoutable) {
-		let origin = this.connector.dst;
-		switch (message.src.type) {
-			case lib.Address.control:
-			case lib.Address.controller:
-				throw new lib.InvalidMessage(`Received message with invalid src ${message.src} from ${origin}`);
-
-			case lib.Address.host:
-				if (message.src.id !== origin.id) {
-					throw new lib.InvalidMessage(
-						`Received message with invalid src ${message.src} from ${origin}`
-					);
-				}
-				break;
-
-			case lib.Address.instance:
-				let instance = this._controller.instances.get(message.src.id);
-				if (!instance || instance.config.get("instance.assigned_host") !== this.id) {
-					throw new lib.InvalidMessage(
-						`Received message with invalid src ${message.src} from ${origin}`
-					);
-				}
-				break;
-
-			default:
-				throw new Error("Should be unreachable");
+		const { src } = message;
+		const origin = this.connector.dst;
+		const valid = src.type === lib.Address.host && src.id === origin.id
+			|| src.type === lib.Address.instance && this._assignedInstance(src.id) !== undefined;
+		if (!valid) {
+			throw new lib.InvalidMessage(`Received message with invalid src ${src} from ${origin}`);
 		}
 	}
 

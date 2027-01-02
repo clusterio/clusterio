@@ -164,6 +164,7 @@ t.test("HostConnection", async t1 => {
 			["an instance that does not exist", addr({ instanceId: 3 }), "[Address instance:3]"],
 			["a control connection", addr({ controlId: 1 }), "[Address control:1]"],
 			["the controller", addr("controller"), "[Address controller:0]"],
+			["a broadcast address", addr("allHosts"), String(addr("allHosts"))],
 		];
 		for (const [name, src, shown] of rejected) {
 			t2.test(`rejects messages from ${name}`, async t3 => {
@@ -175,13 +176,6 @@ t.test("HostConnection", async t1 => {
 				);
 			});
 		}
-		t2.test("throws on an address type that cannot reach it", async t3 => {
-			const { connection } = setup(t3);
-			t3.throws(
-				() => connection.validateIngress(message(new lib.Address(lib.Address.broadcast, lib.Address.host))),
-				new Error("Should be unreachable"),
-			);
-		});
 		t2.test("answers a request with a spoofed src with an error", async t3 => {
 			const { host } = setup(t3);
 			host.connector.src = addr({ hostId: 11 });
