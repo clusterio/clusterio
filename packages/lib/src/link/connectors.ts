@@ -666,27 +666,18 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
 			}
 
 			this._socket = null;
-			if (this._state === "connected") {
-				this.stopHeartbeat();
-				if (this._closing) {
-					this._reset();
-					this.emit("close");
+			this.stopHeartbeat();
+			if (this._closing) {
+				this._close();
 
-				} else {
-					this._setState("resuming");
-					this._startedResumingMs = Date.now();
-					this.reconnect();
-					this.emit("drop");
-				}
+			} else if (this._state === "connected") {
+				this._setState("resuming");
+				this._startedResumingMs = Date.now();
+				this.reconnect();
+				this.emit("drop");
 
 			} else {
-				// eslint-disable-next-line no-lonely-if
-				if (this._closing) {
-					this._close();
-
-				} else {
-					this.reconnect();
-				}
+				this.reconnect();
 			}
 
 			// Log must be sent after state change is complete
@@ -814,13 +805,7 @@ export abstract class WebSocketClientConnector extends WebSocketBaseConnector<We
  * @extends events.EventEmitter
  */
 export class VirtualConnector extends BaseConnector {
-	other: VirtualConnector;
-
-	constructor(src: libData.Address, dst: libData.Address) {
-		super(src, dst);
-
-		this.other = this;
-	}
+	other: VirtualConnector = this;
 
 	/**
 	 * Create a pair of virtual connector hooked into each other

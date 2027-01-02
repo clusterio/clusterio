@@ -282,31 +282,25 @@ export class Link {
 				throw new libErrors.InvalidMessage("Message src may not be broadcast");
 			}
 			this.validateIngress(message);
+
+			if (message instanceof libData.MessageRequest) {
+				let entry = Link._requestsByName.get(message.name);
+				if (!entry) {
+					throw new libErrors.InvalidMessage(`Unrecognized request ${message.name}`);
+				}
+				if (!entry.allowedSrcTypes.has(message.src.type)) {
+					throw new libErrors.InvalidMessage(`Source ${message.src} is not allowed for ${message.name}`);
+				}
+				if (!entry.allowedDstTypes.has(message.dst.type)) {
+					throw new libErrors.InvalidMessage(`Destination ${message.dst} is not allowed for ${message.name}`);
+				}
+				return entry;
+			}
 		} catch (err: any) {
 			if (message.type === "request") {
 				this.connector.sendResponseError(Link.errorToResponse(err, false), message.src);
 			}
 			throw err;
-		}
-
-		if (message instanceof libData.MessageRequest) {
-			let entry = Link._requestsByName.get(message.name);
-			if (!entry) {
-				let err = new libErrors.InvalidMessage(`Unrecognized request ${message.name}`);
-				this.connector.sendResponseError(Link.errorToResponse(err, false), message.src);
-				throw err;
-			}
-			if (!entry.allowedSrcTypes.has(message.src.type)) {
-				let err = new libErrors.InvalidMessage(`Source ${message.src} is not allowed for ${message.name}`);
-				this.connector.sendResponseError(Link.errorToResponse(err, false), message.src);
-				throw err;
-			}
-			if (!entry.allowedDstTypes.has(message.dst.type)) {
-				let err = new libErrors.InvalidMessage(`Destination ${message.dst} is not allowed for ${message.name}`);
-				this.connector.sendResponseError(Link.errorToResponse(err, false), message.src);
-				throw err;
-			}
-			return entry;
 		}
 
 		if (message instanceof libData.MessageEvent) {
@@ -317,15 +311,10 @@ export class Link {
 			if (!entry.allowedSrcTypes.has(message.src.type)) {
 				throw new libErrors.InvalidMessage(`Source ${message.src} is not allowed for ${message.name}`);
 			}
-			if (message.dst.type === libData.Address.broadcast) {
-				if (!entry.allowedDstTypes.has(message.dst.id)) {
-					throw new libErrors.InvalidMessage(`Destination ${message.dst} is not allowed for ${message.name}`);
-				}
-			} else {
-				// eslint-disable-next-line no-lonely-if
-				if (!entry.allowedDstTypes.has(message.dst.type)) {
-					throw new libErrors.InvalidMessage(`Destination ${message.dst} is not allowed for ${message.name}`);
-				}
+			// The id of a broadcast address is the type of address it targets
+			const dstType = message.dst.type === libData.Address.broadcast ? message.dst.id : message.dst.type;
+			if (!entry.allowedDstTypes.has(dstType)) {
+				throw new libErrors.InvalidMessage(`Destination ${message.dst} is not allowed for ${message.name}`);
 			}
 			return entry;
 		}
@@ -385,15 +374,11 @@ export class Link {
 			return;
 		}
 
-		let response: any;
+		let response: Promise<any>;
 		try {
-			response = handler(entry.requestFromJSON(message.data), message.src, message.dst);
+			response = Promise.resolve(handler(entry.requestFromJSON(message.data), message.src, message.dst));
 		} catch (err: any) {
 			response = Promise.reject(err);
-		}
-
-		if (!(response instanceof Promise)) {
-			response = Promise.resolve(response);
 		}
 
 		response.then(
