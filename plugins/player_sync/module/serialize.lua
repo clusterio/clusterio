@@ -14,6 +14,13 @@ local recipe_notifications_api = compat.version_ge("2.0.67")
 local v2_0_quick_bar_api = compat.version_ge("2.0.0")
 local v2_1_quick_bar_api = compat.version_ge("2.1.0")
 
+--- In 2.0 a player in remote view keeps their physical controller, which is the one to sync
+--- @param player LuaPlayer
+--- @return defines.controllers
+local function physical_controller_type(player)
+	return v2_remote_controller and player.physical_controller_type or player.controller_type
+end
+
 function serialize.serialize_inventories(source, inventories)
 	local serialized = {}
 
@@ -202,9 +209,7 @@ function serialize.item_destinations(player)
 		for name, index in pairs(character_inventories) do
 			destinations[name] = character.get_inventory(index)
 		end
-	elseif player.controller_type == defines.controllers.god
-		or v2_remote_controller and player.physical_controller_type == defines.controllers.god
-	then
+	elseif physical_controller_type(player) == defines.controllers.god then
 		destinations.main = player.get_inventory(defines.inventory.god_main) --[[@as LuaInventory]]
 	end
 	return destinations
@@ -1207,14 +1212,9 @@ function serialize.serialize_player(player, failed_deserialization, components)
 	}
 
 	if sync_controller then
-		serialized.controller = controller_to_name[player.controller_type]
+		serialized.controller = controller_to_name[physical_controller_type(player)]
 		serialized.cheat_mode = player.cheat_mode
 		serialized.ticks_to_respawn = player.ticks_to_respawn
-
-		-- In 2.0 we want to sync the physical controller to ignore remote view
-		if v2_remote_controller then
-			serialized.controller = controller_to_name[player.physical_controller_type]
-		end
 	end
 
 	if syncs(components, "appearance") then
@@ -1255,10 +1255,7 @@ function serialize.serialize_player(player, failed_deserialization, components)
 	end
 
 	-- Serialize non-character inventories
-	if sync_inventories and (
-		player.controller_type == defines.controllers.god
-		or v2_remote_controller and player.physical_controller_type == defines.controllers.god
-	) then
+	if sync_inventories and physical_controller_type(player) == defines.controllers.god then
 		serialized.inventories = serialize.serialize_inventories(player, { main = defines.inventory.god_main })
 	end
 
@@ -1294,10 +1291,9 @@ end
 --- @param components SyncComponents
 --- @return LocalControllerState
 function serialize.serialize_local_controller(player, components)
-	local controller_type = v2_remote_controller and player.physical_controller_type or player.controller_type
 	--- @type LocalControllerState
 	local state = {
-		controller = controller_to_name[controller_type],
+		controller = controller_to_name[physical_controller_type(player)],
 		ticks_to_respawn = player.ticks_to_respawn,
 	}
 	if player.character then
@@ -1337,8 +1333,7 @@ function serialize.deserialize_player(player, serialized, components, local_cont
 		state = { controller = serialized.controller, ticks_to_respawn = serialized.ticks_to_respawn }
 	end
 
-	-- A player in remote view keeps their physical controller
-	local current_controller = v2_remote_controller and player.physical_controller_type or player.controller_type
+	local current_controller = physical_controller_type(player)
 	local target_controller = state and defines.controllers[state.controller]
 	local to_ghost = state and state.controller == "ghost"
 	local change_controller = state and (

@@ -104,10 +104,10 @@ t.test("copyTemplateFile()", async t1 => {
 	}
 	t1.test("warns and keeps a file that already exists", async t2 => {
 		const dir = t2.testdir({ "src.txt": "new", "dst.txt": "old" });
-		const output = captureConsole(t2, ["warn"]);
+		const output = captureConsole(t2, ["error"]);
 		await copyTemplateFile(path.join(dir, "src.txt"), path.join(dir, "dst.txt"), properties);
 		t2.equal(await fs.readFile(path.join(dir, "dst.txt"), "utf8"), "old");
-		t2.match(output, [["warn", /Could not create file .*dst\.txt because it already exists$/]]);
+		t2.match(output, [["error", /Could not create file .*dst\.txt because it already exists$/]]);
 	});
 	t1.test("throws other write errors", async t2 => {
 		const dir = t2.testdir({ "src.txt": "" });

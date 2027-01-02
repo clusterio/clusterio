@@ -24,6 +24,14 @@ local function is_in_cutscene(player)
 	return player.controller_type == defines.controllers.cutscene
 end
 
+-- Switches the player out of the map editor, returns false if they are still in it
+local function leave_editor(player)
+	if player.controller_type == defines.controllers.editor then
+		player.toggle_map_editor()
+	end
+	return player.controller_type ~= defines.controllers.editor
+end
+
 -- Remember the components a player's synced session uses, uploads are serialized with these
 local function start_sync(player_record, components)
 	player_record.sync = true
@@ -182,13 +190,8 @@ remote.add_interface("player_sync", {
 -- serialize the player for upload.
 function player_sync.serialize_player(player, player_record)
 	-- Editor mode is not supported.
-	if player.controller_type == defines.controllers.editor then
-		player.toggle_map_editor()
-	end
-
-	if player.controller_type == defines.controllers.editor then
+	if not leave_editor(player) then
 		error("Unable to switch out of editor mode")
-		return
 	end
 
 	-- mod-compat: Exit Space Exploration satellite view to restore the real character
@@ -224,13 +227,8 @@ end
 
 function player_sync.deserialize_player(player, finished_record)
 	-- Editor mode is not supported.
-	if player.controller_type == defines.controllers.editor then
-		player.toggle_map_editor()
-	end
-
-	if player.controller_type == defines.controllers.editor then
+	if not leave_editor(player) then
 		error("Unable to switch out of editor mode")
-		return
 	end
 
 	local script_data = get_script_data()
@@ -402,11 +400,7 @@ function player_sync.sync_player(acquire_response)
 	local player = assert(game.get_player(acquire_response.player_name))
 
 	-- Editor mode is not supported.
-	if player.controller_type == defines.controllers.editor then
-		player.toggle_map_editor()
-	end
-
-	if player.controller_type == defines.controllers.editor then
+	if not leave_editor(player) then
 		log("ERROR: Player sync failed, unable to switch " .. player.name .. " out of editor mode")
 		player.print("ERROR: Player sync failed, unable to switch out of editor mode")
 		return

@@ -16,19 +16,11 @@ export async function copyTemplateFile(src, dst, properties) {
 		return properties[property];
 	}
 
-	// Closure, Get the boolean conjunction of a set of properties
-	function propertyConjunction(props) {
-		for (const property of props) {
-			if (property.startsWith("!")) {
-				if (Boolean(getProperty(property.slice(1)))) {
-					return false;
-				}
-			} else if (!Boolean(getProperty(property))) {
-				return false;
-			}
-		}
-
-		return true;
+	// Closure, get the boolean value of a property, negated if it starts with !
+	function testProperty(property) {
+		return property.startsWith("!")
+			? !getProperty(property.slice(1))
+			: Boolean(getProperty(property));
 	}
 
 	// Process the the template file
@@ -41,21 +33,14 @@ export async function copyTemplateFile(src, dst, properties) {
 		.replace(/__([a-zA-Z][a-zA-Z0-9_]*?[a-zA-Z0-9]?)__/gm, (_, property) => getProperty(property))
 		// match preprocessor conditionals: //%if <CONDITION> [// COMMENT]\n <CONTENT> \n//%endif [COMMENT]\n
 		.replace(/^\/\/%if ([^\n\/]*)(?:\/\/.*?)?\n((?:.|\n)*?)\/\/%endif.*\n/gm, (_, condition, content) => {
-			let include = false;
-			const conjunctions = condition.split("|");
-			for (const conjunct of conjunctions) {
-				if (badChars.test(conjunct)) {
+			const include = condition.split("|").some(conjunction => {
+				if (badChars.test(conjunction)) {
 					throw new Error("Preprocessor condition can only contain logical operators " +
 						"such as & | or ! it can not have arithmetic, comparisons or parenthesis"
 					);
 				}
-
-				const property_names = conjunct.split("&").map(s => s.trim());
-				if (propertyConjunction(property_names)) {
-					include = true;
-					break;
-				}
-			}
+				return conjunction.split("&").every(property => testProperty(property.trim()));
+			});
 
 			return include ? content : "";
 		});
@@ -124,19 +109,16 @@ export async function copyPluginTemplates(pluginName, templates) {
 		}
 	}
 
-	// Files for the controller
+	// Entrypoints with a template of the same name
+	for (const name of ["controller", "host", "instance", "ctl"]) {
+		if (templates.includes(name)) {
+			files.set(`${name}.${ext}`, path.join(templatePath, `${name}.${ext}`));
+		}
+	}
+
+	// Messages are handled by the controller
 	if (templates.includes("controller")) {
-		files.set(`controller.${ext}`, path.join(templatePath, `controller.${ext}`));
-	}
-
-	// Files for hosts
-	if (templates.includes("host")) {
-		files.set(`host.${ext}`, path.join(templatePath, `host.${ext}`));
-	}
-
-	// Files for instances
-	if (templates.includes("instance")) {
-		files.set(`instance.${ext}`, path.join(templatePath, `instance.${ext}`));
+		files.set(`messages.${ext}`, path.join(templatePath, `messages.${ext}`));
 	}
 
 	// Files for lua modules
@@ -149,16 +131,6 @@ export async function copyPluginTemplates(pluginName, templates) {
 		} else {
 			files.set(`instance.${ext}`, path.join(templatePath, `instance_empty.${ext}`));
 		}
-	}
-
-	// Files for the control tool
-	if (templates.includes("ctl")) {
-		files.set(`ctl.${ext}`, path.join(templatePath, `ctl.${ext}`));
-	}
-
-	// Messages are handled by the controller
-	if (templates.includes("controller")) {
-		files.set(`messages.${ext}`, path.join(templatePath, `messages.${ext}`));
 	}
 
 	// Properties that will control the replacements in the templates

@@ -5,7 +5,7 @@ type Logging = typeof import("../logging.js");
 const loggingPath = "../logging.js";
 
 t.test("logger", async t1 => {
-	t1.test("prints fatal and error to stderr, warn to console.warn and the rest to stdout", async t2 => {
+	t1.test("prints fatal, error and warn to stderr and the rest to stdout", async t2 => {
 		const { logger, setLogLevel }: Logging = await t2.mockImport(loggingPath);
 		setLogLevel(6);
 		const output = captureConsole(t2);
@@ -16,7 +16,7 @@ t.test("logger", async t1 => {
 		logger.info("e");
 		logger.verbose("f");
 		t2.match(output.map(([method, ...args]) => `${method} ${args.join(" ")}`), [
-			/^error fatal a$/, /^error error b$/, /^warn warn c$/, /^log audit d$/, /^log info e$/, /^log verbose f$/,
+			/^error fatal a$/, /^error error b$/, /^error warn c$/, /^log audit d$/, /^log info e$/, /^log verbose f$/,
 		]);
 	});
 

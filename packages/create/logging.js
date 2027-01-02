@@ -29,10 +29,8 @@ for (let [name, level] of Object.entries(levels)) {
 			return;
 		}
 		const style = text => styleText(colors[name].split(" "), text);
-		if (["fatal", "error"].includes(name)) {
+		if (["fatal", "error", "warn"].includes(name)) {
 			console.error(`${style(name)} ${message}`);
-		} else if (["warn"].includes(name)) {
-			console.warn(`${style(name)} ${message}`);
 		} else {
 			console.log(`${style(name)} ${message}`);
 		}

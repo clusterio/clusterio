@@ -193,12 +193,7 @@ export default async function(context: ControllerPluginContext) {
 
 	controller.handle(msg.ReleaseRequest, async (request: msg.ReleaseRequest) => {
 		let { instanceId, playerName } = request;
-		let acquisitionRecord = acquiredPlayers.get(playerName);
-		if (!acquisitionRecord) {
-			return;
-		}
-
-		if (acquisitionRecord.instanceId === instanceId) {
+		if (acquiredPlayers.get(playerName)?.instanceId === instanceId) {
 			acquiredPlayers.delete(playerName);
 		}
 	});

@@ -158,35 +158,27 @@ export default async function(context: ControllerPluginContext) {
 		let instanceId = src.id;
 
 		let itemsRemoved = [];
-		if (method === "simple") {
-			for (let item of request.items) {
-				const quality = item.quality || "normal";
-				let count = items.getItemCount(item.name, quality);
-				let toRemove = Math.min(count, item.count);
-				if (toRemove > 0) {
-					items.removeItem(item.name, toRemove, quality);
-					itemsRemoved.push(new Item(item.name, toRemove, quality));
-				}
-			}
-
-		// Use dole division. Makes it really slow to drain out the last little bit.
-		} else if (method === "dole") {
-			for (let item of request.items) {
-				const quality = item.quality || "normal";
-				let count = dole.doleDivider({
+		for (let item of request.items) {
+			const quality = item.quality || "normal";
+			let count: number;
+			if (method === "dole") {
+				// Makes it really slow to drain out the last little bit.
+				count = dole.doleDivider({
 					object: { name: item.name, quality, count: item.count },
 					items,
 					logItemTransfers: controller.config.get("subspace_storage.log_item_transfers"),
 					logger,
 				});
+			} else {
+				count = Math.min(items.getItemCount(item.name, quality), item.count);
 				if (count > 0) {
-					itemsRemoved.push(new Item(item.name, count, quality));
+					items.removeItem(item.name, count, quality);
 				}
 			}
 
-		// Should not be possible
-		} else {
-			throw Error(`Unknown division_method ${method}`);
+			if (count > 0) {
+				itemsRemoved.push(new Item(item.name, count, quality));
+			}
 		}
 
 		if (itemsRemoved.length) {

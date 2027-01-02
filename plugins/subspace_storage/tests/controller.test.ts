@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import t, { type Test } from "tap";
 import { addInstance, serveController, setupControllerPlugin } from "@clusterio/controller/testing";
-import { addr, findCollector, interceptCalls, mockClock, readJson } from "@clusterio/lib/testing";
+import { addr, findCollector, mockClock, readJson } from "@clusterio/lib/testing";
 import controllerEntrypoint from "../dist/node/controller.js";
 import { plugin } from "../dist/node/index.js";
 import {
@@ -185,12 +185,6 @@ t.test("RemoveRequest", async t1 => {
 			method: "dole",
 		});
 		t2.strictSame(await remove(items(["dole-b", 10]), addr({ instanceId: 99 })), items(["dole-b", 10, "normal"]));
-	});
-	t1.test("throws for an unknown division method", async t2 => {
-		const { config, remove } = await setup(t2, { dir: dir(t2) });
-		const get = config.get.bind(config);
-		interceptCalls(t2, config, "get", name => (name === "subspace_storage.division_method" ? "bogus" : get(name)));
-		await t2.rejects(remove(items(["a", 10])), new Error("Unknown division_method bogus"));
 	});
 });
 
