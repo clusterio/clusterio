@@ -11,7 +11,7 @@ The prepare release script below adds its output to CHANGELOG.md, but changes to
 
 The statistics compare the last release tag with the checked out commit, run `git fetch upstream --tags` first if the tag is missing.
 
-If the script fails due to GitHub's 60/hour public access rate limit, you can set the `GH_TOKEN` environment variable to a fine-grained personal access token which has a much higher rate limits.
+If the script fails due to GitHub's 60/hour public access rate limit, you can set the `GH_TOKEN` environment variable to a fine-grained personal access token which has a much higher rate limit.
 
 ## Packages
 
@@ -65,4 +65,6 @@ or download the latest artifacts from the CI. When uploading the mods to the mod
 
 ## Release notes
 
-Release notes are expected to be published alongside new releases. We use the github releases system as well as posting in the #announcements channel on the discord. Major releases may warrant a ping.
+Post the release in the #announcements channel on Discord.
+Major releases may warrant a ping.
+The Publish workflow already creates the GitHub release.

@@ -25,10 +25,9 @@ Read our [past decisions](/docs/devs/decisions.md) for compatibility policies an
 - [Changelog](#changelog)
 - [Supported Node.js and Factorio Versions](#supported-nodejs-and-factorio-versions)
 - [Code Style](#code-style)
-    - [Naming Style](#naming-style)
-    - [Units](#units)
-    - [Indenting](#indenting)
-    - [Line Length](#line-length)
+    - [Naming](#naming)
+    - [Imports](#imports)
+    - [Formatting](#formatting)
     - [Markdown](#markdown)
 
 
@@ -274,7 +273,6 @@ Describe the break in the Breaking Changes section of the changelog.
 ### Editing your Feature Branch
 
 Until your feature branch is merged you can edit it as you see fit by using the rebase tool.
-If your feature branch has been merged however it's final and you will have to start a new feature branch and submit that in a new pull request.
 The base usage of rebase assuming you are checked out on your feature branch is the following command
 
     git rebase -i upstream/master
@@ -333,53 +331,31 @@ Check out all of our decisions for [node, factorio, and operation support](/docs
 
 ## Code Style
 
-The style of the code is a bit of a mixed bag at the moment.
-But there are at least a few things that have been agreed upon.
-See our [decisions document](/docs/devs/decisions.md) for justifications.
+This is a summary of the style used for new code.
+The [decisions document](/docs/devs/decisions.md#code-style-general) has the full rules and the reasons for them, and `pnpm lint` checks the formatting.
 
-### Naming style
+### Naming
 
-JavaScript variables in general uses camelCase.
-The exception is for classes/constructors which use PascalCase and variables destructured from over the wire objects.
+- JavaScript variables and functions use camelCase, classes use PascalCase.
+  Variables destructured from over the wire objects keep the name they have there.
+- Config fields and everything in Lua use lowercase_underscore.
+- Files use lowercase_underscore, or the PascalCase name of the class if they only export a single class.
+- Booleans start with a verb or end with "ed", like `canRestart` and `connected`.
+- Times and durations end with their unit, like `startTimeMs` and `autosaveIntervalSeconds`.
 
-Fields in configs uses lowercase_underscore.
 
-JavaScript files are named using lowercase_underscore for files that export multiple items.
-Files containing and exporting a single class should be named the same as the class in PascalCase.
+### Imports
 
 Use ESM imports, including `.js` extensions in TypeScript relative imports.
 For namespace imports within lib, use the `lib` prefix to distinguish generic module names, for example `import * as libFileOps from "./file_ops.js";`.
 Production consumers should import shared public APIs through `@clusterio/lib` rather than reaching into its internals.
 When adding public shared exports, check both `packages/lib/index.ts` and `packages/lib/browser.ts` and keep Node-only dependencies out of browser code.
 
-For lua code lowercase_underscore is used for everything.
 
-### Units
+### Formatting
 
-When naming variables whose unit is not a base SI unit like seconds or metres the unit used should be suffixed in the variable name:
-E.g.:
-
-    const startTimeMs = Date.now();
-    const endNs = process.hrtime();
-
-This makes it easier to spot different unit bases are being mixed in the code.
-
-
-### Strings
-
-JavaScript and Lua code should use double quoted strings (`"string"`) for all strings with the only exception that strings that contain double quotes may use single quotes (i.e., `'String with "quotes"'`).
-JavaScript template literals may also be used where appropriate.
-
-
-### Indenting
-
-JavaScript and Lua code should be indented with tabs.
-
-Other file types should prefer tabs for indents where reasonable with the exception of Markdown.
-
-
-### Line Length
-
+Indent with tabs, except in Markdown.
+Use double quotes for strings, unless the string contains double quotes.
 Lines are limited to 120 characters where tabs count as 4 characters.
 If the argument list for a function or expression for a compound statement gets very long break them out on their own line(s).
 For example:

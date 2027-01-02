@@ -58,9 +58,6 @@ This tells Clusterio that it should load both module_foo and module_bar by passi
 
 ### event_handler interface
 
-<sub>**Note:** At the time of writing the event_handler lib has been a part of Factorio since at least 0.17.4, and was moved from base to core in 0.17.63 but is still not documented anywhere.
-A brief description is provided here for this reason.</sub>
-
 The event_handler lib provides a simple interface for registering multiple callbacks to the same events without having to be concerned with callback chaining or overwriting callbacks defined elsewhere.
 It works by taking over the task of registering the actual callbacks with Factorio, providing its own interface for the rest of the code to use.
 
@@ -80,13 +77,11 @@ The following entries are recognized by `add_lib`, all of which are optional:
     Table mapping the nth tick number to a callback.
     For example the table `{ [30] = bar }` will call bar every 30th tick.
 - `add_remote_interface`:
-    Callback called before on_init/on_load callbacks<sup>[1]</sup>.
+    Callback called before on_init/on_load callbacks.
     It has no special meaning and receives no arguments but should be used for registering remote interfaces.
 - `add_commands`:
-    Callback called before on_init/on_load callbacks<sup>[1]</sup>.
+    Callback called before on_init/on_load callbacks.
     It has no special meaning and receives no arguments but should be used for registering commands.
-
-<sub>1: Before 0.17.69 these callbacks were called after on_init/on_load.</sub>
 
 The usual way to use `add_lib` is to define the table of events to register in a separate file and return it, then load it in control.lua via `require` before passing it to `add_lib`.
 For example a module could be defined as
@@ -106,15 +101,10 @@ return {
 }
 ```
 
-And then in control.lua the following used to load it with `add_lib`:
+And then loaded in control.lua with `event_handler.add_lib(require("example"))`.
 
-```lua
--- control.lua
-local event_handler = require("event_handler")
-event_handler.add_lib(require("example"))
-```
-
-Because the event_handler lib registers events itself you may not use `script.on_load` or `script.on_init` at all in your code and any usage of `script.on_configuration_changed`, `script.on_nth_tick` and/or `script.on_event` will cause the corresponding events registered with event_handler to break and should therefore not be used.
+Do not use `script.on_init`, `script.on_load`, `script.on_configuration_changed`, `script.on_event` or `script.on_nth_tick` in your code.
+The event_handler lib registers events through these itself, so using them replaces its handlers.
 
 There's also the `add_libraries` function exported by event_handler, which accepts a table and calls `add_lib` for each value in the table.
 
@@ -199,7 +189,6 @@ See [player_sync's state accessor](../../plugins/player_sync/module/get_script_d
 Use `on_load` only to restore local references and other operations permitted by Factorio's load lifecycle; do not create or migrate persistent state there.
 Perform state changes in startup or other events that permit them.
 Recovery mode skips normal Node plugin loading, so save data may still use an older plugin namespace when Lua handlers run.
-Test old and current saves, early events, repeated access, and save/load behavior on the relevant supported Factorio versions.
 
 
 ## Clusterio Lua API
@@ -227,7 +216,6 @@ end
 `script_data` selects the persistent state table, while the JSON helpers select the available runtime API.
 Access persistent state from the appropriate lifecycle callbacks, after initialisation or loading has made it available.
 The JSON helpers also work before runtime; other compatibility helpers may require `game` to be available.
-Legacy examples using `global` or `game.table_to_json` directly are version-specific.
 See [compat.lua](../../packages/host/modules/clusterio/compat.lua) and the [Factorio support policy](decisions.md#factorio) before introducing version checks.
 
 

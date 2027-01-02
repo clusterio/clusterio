@@ -2,7 +2,7 @@
 
 This guide covers the changes needed to bring a plugin written for 2.0.0-alpha.27 up to 2.0.0.
 If your plugin targets an older alpha, go through the Breaking Changes sections in the [changelog](/CHANGELOG.md) for the versions in between first.
-Plugins still on alpha 13 should start with the [alpha 14 guide](plugin-migration-to-alpha-14.md).
+Plugins still on alpha 13 should start with the [alpha 14 guide](https://github.com/clusterio/clusterio/blob/v2.1.2/docs/devs/plugin-migration-to-alpha-14.md).
 
 
 ## Versioning from 2.0
@@ -19,10 +19,7 @@ Clusterio's packages are now ES modules and plugins should be too.
 Add `"type": "module"` to the plugin's `package.json` and replace `require()` and `module.exports` with `import` and `export`.
 
 Keep `"clusterio-plugin"` in the package's `"keywords"` for automatic discovery, and keep `"main"` pointing to the plugin info module (or use the default `index.js`).
-An `"exports"` map is not required for ES modules.
-If you add one, expose `"./package.json": "./package.json"`; otherwise Clusterio cannot discover or load the plugin by its package name.
-Clusterio currently reads the implementation path from `"main"` rather than conditional exports.
-See [Plugin Structure](writing-plugins.md#plugin-structure) for a compatible package example.
+An `"exports"` map is not required for ES modules, see [Plugin Structure](writing-plugins.md#plugin-structure) for what it has to contain if you add one.
 
 Relative imports must include the full filename with the `.js` extension.
 This also applies in TypeScript, where you import `./messages.js` even though the source file is `messages.ts`.

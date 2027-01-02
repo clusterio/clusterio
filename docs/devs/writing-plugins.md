@@ -55,13 +55,11 @@ Note that it's important that the path starts with ./ or ../ (use .\ or ..\ on W
 
 For a plugin to be recognised by Clusterio it needs to export an entry named `plugin` from its main entrypoint.
 By default the main entrypoint is the `index.js` file, but this may be changed by setting the `"main"` entry to a different file in `package.json`.
-Keep this `"main"` entry when using a package `"exports"` map: Clusterio currently loads the plugin implementation from `"main"` (or `index.js`), rather than selecting a conditional export.
 
-If a plugin published on npm defines an `"exports"` map, it must also expose `"./package.json"`.
-Both automatic discovery and runtime loading resolve `<package-name>/package.json` to read the plugin's metadata.
-Packages that hide this file are currently skipped by discovery, and manually adding their package names to `plugin-list.json` does not make them loadable.
-The generated plugin templates omit `"exports"`, which leaves `package.json` accessible.
-For example, a plugin that needs an export map can use:
+A plugin does not need an `"exports"` map in its `package.json`.
+If you add one, keep `"main"`, as Clusterio loads the plugin from there and not from the map, and expose `"./package.json"`.
+If the map does not expose it Clusterio can not read the plugin's metadata, so the plugin is neither discovered nor loadable by adding its package name to `plugin-list.json`.
+For example:
 
 ```json
 {
@@ -801,9 +799,6 @@ I.e. the result of `fromJSON(JSON.parse(JSON.stringify(instance)))` should be a 
 Optional [JSON serialisable class](/docs/devs/json-serialisable-classes.md) that specifies the response to the request.
 Required properties are `jsonSchema` and `fromJSON`.
 
-Test JSON round trips, invalid payloads, allowed source/destination types, and authorization failures when changing messages.
-Keep registration, schemas, serialization, permissions, and handlers consistent.
-
 
 ## Sending Link Messages
 
@@ -834,15 +829,6 @@ export default async function({ controller }) {
 }
 ```
 
-The send and handle methods depend on `this`.
-Call them on their connection object, or explicitly bind them when passing a method as a value:
-
-```js
-const send = instance.sendTo.bind(instance);
-const response = await send("controller", new messages.Frobnicate({ verbosity: 2, special: false }));
-```
-
-Extracting an unbound method loses its receiver; storing a returned response does not.
 For classes with `static type = "request"` the send method is async and returns a promise that resolves to the response data received from the target it was sent to, or rejects with an error if the request failed.
 The destination can identify a particular control, host, or instance.
 The `allHosts`, `allControls`, and `allInstances` broadcast destinations are for events, not requests.
@@ -931,8 +917,7 @@ Keep application queues separate from messages already accepted into the connect
 The second connection event which is of lesser importance to respond to is the `drop` connection event served through `controllerConnectionEvent` for instance plugins and through `hostConnectionEvent` for controller plugins.
 This is raised when the connection between the controller and host in question is lost, most likely due to networking issues.
 When in the dropped state the host retries the connection and attempts to resume the retained session.
-Successful resumption replays unacknowledged buffered messages; expiry, invalidation, or buffer overflow can instead end the session.
-This is not an application-level exactly-once guarantee; stateful plugins need their own recovery and duplicate-handling strategy.
+Messages can be lost if the session can not be resumed, see [Connection flow](protocol.md#connection-flow).
 However while in the dropped state any requests and events sent gets queued up in memory until the connection is either re-established or the session times out.
 This means that if your plugin sends a lot of events or requests, they can end up being queued up in a buffer and sent out all at once the connection is re-estabished.
 To avoid this you should be throttling and/or stopping your requests/events after `drop` has been raised, and continue back as normal when `resume` is raised.

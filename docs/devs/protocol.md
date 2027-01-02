@@ -17,9 +17,8 @@ If the client has no previous session with the server it sends a `registerHost` 
 If the registration is valid, the server responds with a `ready` message containing the client's address, a session token, and session parameters.
 The connection has then left the handshake phase; otherwise the server closes it with a WebSocket close code indicating the kind of failure.
 
-Upon leaving the handshake phase both parties should start sending heartbeat messages with the sequence number of the last received message.
-Routable messages are stored in a send buffer until a heartbeat acknowledges an equal or higher sequence number, or the session ends.
-The heartbeat's top-level `seq` acknowledges receipt by the transport, not successful completion of a message handler.
+Upon leaving the handshake phase both parties start sending [heartbeats](#heartbeat-message), which acknowledge the messages received so far.
+Routable messages are stored in a send buffer until a heartbeat acknowledges them or the session ends.
 
 If the connection goes stale or is unexpectedly closed, the client can re-establish the same session by connecting again and sending a `resume` message after receiving `hello`.
 If the session resume is successful then the server will respond with a `continue` message and the connection is active again.
@@ -222,18 +221,15 @@ Sent by the controller to signal the connection has been established with a new 
 
 ### Heartbeat message
 
-Once connected as indicated by the `ready` and `continue` messages both sides of the connection starts sending heartbeats at the interval given in the `ready` and `continue` messages.
-The heartbeat should contain the `seq` of the last received message, and receiving a heartbeat with a given sequence number means that the other party of the link has received all messages up to that seq number.
-
-
 #### `heartbeat`
 
-Sent by both the controller and clients at the interval given in the continue/ready messages.
+Sent by both the controller and clients at the interval given in the `ready` and `continue` messages.
 
-- `seq: integer` (optional, top-level) - Last transport sequence number received over the link.
+- `seq: integer` (optional) - Last transport sequence number received over the link, omitted if none has been received.
 
-For example, `{"type":"heartbeat","seq":123}` acknowledges messages through sequence 123.
-Before receiving any messages, send `{"type":"heartbeat"}`; there is no `data.last_seq` field.
+For example, `{"type":"heartbeat","seq":123}` tells the other party that all messages up to and including sequence number 123 have arrived.
+It does not mean that their handlers have finished.
+
 
 ### Events
 
@@ -274,14 +270,14 @@ Plugins may define their own requests as well.
 
 #### `response` success
 
-- `seq: integer` - This response's transport sequence number, not the request's sequence number.
+- `seq: integer` - Transport sequence number of this response.
 - `src: Address` - Responding endpoint.
 - `dst: Address` - Requester's address, including the original request ID.
 - `data` (optional) - Payload defined by the request class's `Response` definition.
 
 #### `responseError`
 
-- `seq: integer` - This error response's transport sequence number.
+- `seq: integer` - Transport sequence number of this error response.
 - `src: Address` - Responding endpoint.
 - `dst: Address` - Requester's address, including the original request ID.
 - `data.message: string` - Human-readable error description.
@@ -307,7 +303,6 @@ Only after this process is done should the response be sent.
 The frame `{"type":"disconnect","data":"ready"}` signals that preparation is complete and the connection can be closed.
 When using `WebSocketBaseConnector.disconnect()`, the initiator must stop producing new work and await its own `Link.prepareDisconnect()` before calling `disconnect()`.
 The connector closes as soon as the peer sends `ready` or the timeout expires; it does not drain the initiator's pending requests itself.
-There is no error-response variant; the connector also has a timeout so an unresponsive peer cannot block shutdown indefinitely.
 
 
 ### Example handshake
