@@ -105,11 +105,7 @@ export class ItemDatabase {
 		checkName(name);
 		checkQuality(quality);
 
-		if (!this._items.get(name)?.[quality]) {
-			return 0;
-		}
-
-		return this._items.get(name)![quality];
+		return this._items.get(name)?.[quality] ?? 0;
 	}
 
 	/**
@@ -126,14 +122,9 @@ export class ItemDatabase {
 		checkCount(count);
 		checkQuality(quality);
 
-		if (!this._items.has(name)) {
-			this._items.set(name, { [quality]: count });
-			return;
-		}
-
-		// Nullish coalescing operator is used to avoid NaN when the quality is not present
-		let currentCount = this._items.get(name)![quality] ?? 0;
-		this._items.get(name)![quality] = currentCount + count;
+		const counts = this._items.get(name) ?? {};
+		counts[quality] = (counts[quality] ?? 0) + count;
+		this._items.set(name, counts);
 	};
 
 	/**

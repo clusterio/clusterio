@@ -6,7 +6,7 @@
  *
  * @example
  * ```ts
- * const rateLimiter = RateLimiter({
+ * const rateLimiter = new RateLimiter({
  *     action: () => { console.log("action"); },
  *     maxRate: 1,
  * });
@@ -37,15 +37,11 @@ export default class RateLimiter {
 	 *
 	 * The options passed may also be modified on the instance at runtime.
 	 *
-	 * @param options - Options for this rate limiter
-	 * @param options.maxRate -
-	 *     Maximum rate of activations per second.
-	 * @param options.action -
-	 *     Callback invoked at maste `maxRate` per second on activation.
+	 * @param options - Initial values for the fields of this rate limiter
 	 */
 	constructor(options: { maxRate?: number, action?: () => void } = {}) {
 		this.maxRate = options.maxRate || 1;
-		this.action = options.action || undefined;
+		this.action = options.action;
 	}
 
 	/**
@@ -65,24 +61,17 @@ export default class RateLimiter {
 				this._runTimeout = setTimeout(() => {
 					this._runTimeout = undefined;
 					this._lastRunMs = Date.now();
-					if (this.action) {
-						this.action();
-					}
+					this.action?.();
 				}, this._lastRunMs + 1000 / this.maxRate - now);
 			}
 			return false;
 		}
 
 		// We may end up activating before the timeout does.
-		if (this._runTimeout) {
-			clearTimeout(this._runTimeout);
-			this._runTimeout = undefined;
-		}
+		this.cancel();
 
 		this._lastRunMs = now;
-		if (this.action) {
-			this.action();
-		}
+		this.action?.();
 		return true;
 	}
 

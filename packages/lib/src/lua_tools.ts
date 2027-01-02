@@ -30,25 +30,13 @@ export function normalizeColor(color: FactorioColor) {
 		({ r, g, b, a } = color);
 	}
 
-	r ??= NaN;
-	g ??= NaN;
-	b ??= NaN;
-	a ??= NaN;
+	r ??= 0;
+	g ??= 0;
+	b ??= 0;
+	const scale = Math.max(r, g, b, a ?? 0) > 1 ? 255 : 1;
+	a ??= scale;
 
-	// Note NaN > 1 is false and NaN / 255 is NaN
-	if (r > 1 || g > 1 || b > 1 || a > 1) {
-		r /= 255;
-		g /= 255;
-		b /= 255;
-		a /= 255;
-	}
-
-	return {
-		r: Number.isNaN(r) ? 0 : r,
-		g: Number.isNaN(g) ? 0 : g,
-		b: Number.isNaN(b) ? 0 : b,
-		a: Number.isNaN(a) ? 1 : a,
-	};
+	return { r: r / scale, g: g / scale, b: b / scale, a: a / scale };
 }
 
 /**

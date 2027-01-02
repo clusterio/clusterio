@@ -83,9 +83,7 @@ export async function directorySize(directory: string) {
  * @returns Temporary file name
  */
 export async function getTempFile(prefix = "tmp.", suffix = "", tmpdir = "./") {
-	let fileName = path.join(prefix + crypto.randomBytes(16).toString("hex") + suffix);
-	let fullPath = path.join(tmpdir, fileName);
-	return fullPath;
+	return path.join(tmpdir, prefix + crypto.randomBytes(16).toString("hex") + suffix);
 }
 
 /**
