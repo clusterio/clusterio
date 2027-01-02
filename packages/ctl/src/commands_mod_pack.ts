@@ -55,7 +55,7 @@ function printModPack(modPack: lib.ModPack, mods: Map<string, lib.ModInfo>) {
 
 modPackCommands.add(new lib.Command({
 	definition: [["list", "l"], "List mod packs in the cluster"],
-	handler: async function(args: object, ctl: Ctl) {
+	handler: async function(_args: object, ctl: Ctl) {
 		let modPacks = await ctl.send(new lib.ModPackListRequest());
 		ctl.output.table(modPacks, modPack => pickFields(modPack, ["id", "name", "factorioVersion"]));
 	},

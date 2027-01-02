@@ -6,7 +6,7 @@ import { print } from "./command_ops.js";
 export const roleCommands = new lib.CommandTree({ name: "role", description: "Role management" });
 roleCommands.add(new lib.Command({
 	definition: [["list", "l"], "List roles in the cluster"],
-	handler: async function(args: object, ctl: Ctl) {
+	handler: async function(_args: object, ctl: Ctl) {
 		ctl.output.table(await ctl.send(new lib.RoleListRequest()));
 	},
 }));

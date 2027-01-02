@@ -11,7 +11,7 @@ export function addApiRoutes(app: Application, items: lib.ItemDatabase) {
 	 * @alias api/inventory
 	 * @returns {object[]} JSON [{name:"iron-plate", count:{normal:100}},{name:"copper-plate",count:{normal:5}}]
 	 */
-	app.get("/api/inventory", (req: Request, res: Response) => {
+	app.get("/api/inventory", (_req: Request, res: Response) => {
 		res.header("Access-Control-Allow-Origin", "*");
 		res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept");
 		let inventory = [];
@@ -30,7 +30,7 @@ export function addApiRoutes(app: Application, items: lib.ItemDatabase) {
 	 * @alias api/inventoryAsObject
 	 * @returns {object} JSON {"iron-plate":{"normal":100}, "copper-plate":{"normal":5}}
 	 */
-	app.get("/api/inventoryAsObject", (req: Request, res: Response) => {
+	app.get("/api/inventoryAsObject", (_req: Request, res: Response) => {
 		res.header("Access-Control-Allow-Origin", "*");
 		res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept");
 		res.type("json");

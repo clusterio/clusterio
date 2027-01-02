@@ -272,7 +272,7 @@ export class Link {
 	 * @param message - Message to check.
 	 * @throws {libErrors.InvalidMessage} if the message is invalid.
 	 */
-	validateIngress(message: MessageRoutable) { }
+	validateIngress(_message: MessageRoutable) { }
 
 	_validateMessage(
 		message: MessageRoutable
@@ -344,7 +344,7 @@ export class Link {
 	 * @param entry - Request or Event entry for this Message.
 	 * @throws {libErrors.PermissionError} if unauthorized.
 	 */
-	validatePermission(message: libData.MessageRequest | libData.MessageEvent, entry: RequestEntry | EventEntry) { }
+	validatePermission(_message: libData.MessageRequest | libData.MessageEvent, _entry: RequestEntry | EventEntry) { }
 
 	_routeMessage(message: MessageRoutable, entry?: RequestEntry | EventEntry) {
 		if (!this.router) {

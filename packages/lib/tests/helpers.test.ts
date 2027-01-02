@@ -370,7 +370,7 @@ t.test("formatBytes()", async t1 => {
 });
 
 t.test("checkControllerUrl()", async t1 => {
-	t1.test("accepts URLs that API paths can be appended to", async t2 => {
+	t1.test("accepts URLs that API paths can be appended to", async () => {
 		for (const url of ["http://localhost:8080/", "https://example.com/clusterio/", "https://example.com"]) {
 			lib.checkControllerUrl("ctl.controller_url", url);
 		}

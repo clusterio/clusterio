@@ -48,7 +48,7 @@ const controllerConfigCommands = new lib.CommandTree({
 
 controllerConfigCommands.add(new lib.Command({
 	definition: ["list", "List controller configuration"],
-	handler: async function(args: object, ctl: Ctl) {
+	handler: async function(_args: object, ctl: Ctl) {
 		printConfig(ctl, await ctl.send(new lib.ControllerConfigGetRequest()));
 	},
 }));
@@ -119,7 +119,7 @@ const controllerPluginCommands = new lib.CommandTree({
 });
 controllerPluginCommands.add(new lib.Command({
 	definition: ["list", "List plugins on controller"],
-	handler: async function(args: object, ctl: Ctl) {
+	handler: async function(_args: object, ctl: Ctl) {
 		let url = new URL(ctl.config.get("ctl.controller_url")!);
 		url.pathname += "api/plugins";
 		ctl.output.table(await readResponse<object[]>(await fetch(url)));

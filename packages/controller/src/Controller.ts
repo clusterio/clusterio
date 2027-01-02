@@ -494,7 +494,7 @@ export default class Controller {
 		await this.loadPlugins();
 
 		// Log all express errors from middleware or routes (app.use is missing the type overload)
-		this.app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction): void => {
+		this.app.use((err: Error, req: express.Request, res: express.Response, _next: express.NextFunction): void => {
 			const url = lib.redactUrl(req.originalUrl);
 			this.logger.log({
 				level: "error",

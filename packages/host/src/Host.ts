@@ -1093,8 +1093,8 @@ export default class Host extends lib.Link {
 	}
 
 	async fallbackInstanceSaveDetailsListRequest(
-		request: lib.InstanceSaveDetailsListRequest,
-		src: lib.Address,
+		_request: lib.InstanceSaveDetailsListRequest,
+		_src: lib.Address,
 		dst: lib.Address
 	) {
 		let instance = this.getRequestInstance(dst.id);
@@ -1273,7 +1273,7 @@ export default class Host extends lib.Link {
 		await fs.rm(instance.path, { recursive: true, maxRetries: 10 });
 	}
 
-	async handleHostUpdateRequest(request: lib.HostUpdateRequest) {
+	async handleHostUpdateRequest() {
 		if (!this.config.get("host.allow_remote_updates")) {
 			throw new lib.ForbiddenError("Remote updates are disabled on this machine");
 		}
@@ -1299,7 +1299,7 @@ export default class Host extends lib.Link {
 		}
 	}
 
-	async handleUpdateAllRequest(request: lib.UpdateAllRequest) {
+	async handleUpdateAllRequest() {
 		if (!this.config.get("host.allow_remote_updates")) {
 			throw new lib.ForbiddenError("Remote updates are disabled on this machine");
 		}
@@ -1309,7 +1309,7 @@ export default class Host extends lib.Link {
 		return await lib.handleUpdateAll(this.logger, "@clusterio/host", this.pluginInfos);
 	}
 
-	async handlePluginListRequest(request: lib.PluginListRequest) {
+	async handlePluginListRequest() {
 		return await this.listPlugins();
 	}
 

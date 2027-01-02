@@ -74,7 +74,7 @@ t.test("ControlConnection", async t1 => {
 			const { connection, connector } = setup(t3);
 			connector.emit("connect");
 			t3.equal(connector._socket.clusterio_ignore_dump, false);
-			await connection.handleDebugDumpWsRequest(new lib.DebugDumpWsRequest());
+			await connection.handleDebugDumpWsRequest();
 			for (const event of ["connect", "resume"]) {
 				const socket: Record<string, unknown> = {};
 				connector._socket = socket;
@@ -98,7 +98,7 @@ t.test("ControlConnection", async t1 => {
 		t2.test("removes the log transport and debug dump listener on close", async t3 => {
 			const { controller, connection, connector, transports } = setup(t3);
 			await connection.handleLogSetSubscriptionsRequest(new lib.LogSetSubscriptionsRequest(true));
-			await connection.handleDebugDumpWsRequest(new lib.DebugDumpWsRequest());
+			await connection.handleDebugDumpWsRequest();
 			t3.equal(transports.size, 1);
 			t3.equal(controller.debugEvents.listenerCount("message"), 1);
 			connector.emit("close");
@@ -1971,13 +1971,13 @@ t.test("ControlConnection", async t1 => {
 	t1.test("handleControllerUpdateRequest()", async t2 => {
 		t2.test("updates the controller package", async t3 => {
 			const { connection, audits } = setup(t3, { dir: inTestdir(t3) });
-			await connection.handleControllerUpdateRequest(new lib.ControllerUpdateRequest());
+			await connection.handleControllerUpdateRequest();
 			t3.same(audits(), ["RCE | npm update --save @clusterio/controller"]);
 		});
 		t2.test("rejects when remote updates are disabled", async t3 => {
 			const { connection, audits } = setup(t3, { config: { "controller.allow_remote_updates": false } });
 			await t3.rejects(
-				connection.handleControllerUpdateRequest(new lib.ControllerUpdateRequest()),
+				connection.handleControllerUpdateRequest(),
 				new lib.ForbiddenError("Remote updates are disabled on this machine"),
 			);
 			t3.same(audits(), []);
@@ -2047,7 +2047,7 @@ t.test("ControlConnection", async t1 => {
 			controller.pluginInfos = [
 				{ name: "p", npmPackage: "p", version: "1.0.0" }, { name: "local", version: "1.0.0" },
 			] as any;
-			await connection.handleUpdateAllRequest(new lib.UpdateAllRequest());
+			await connection.handleUpdateAllRequest();
 			t3.same(audits(), ["RCE | npm update --save @clusterio/controller p"]);
 		});
 		for (const [field, message] of [
@@ -2057,7 +2057,7 @@ t.test("ControlConnection", async t1 => {
 			t2.test(`rejects without ${field}`, async t3 => {
 				const { connection, audits } = setup(t3, { config: { [field]: false } });
 				await t3.rejects(
-					connection.handleUpdateAllRequest(new lib.UpdateAllRequest()),
+					connection.handleUpdateAllRequest(),
 					new lib.ForbiddenError(message),
 				);
 				t3.same(audits(), []);
@@ -2099,14 +2099,14 @@ t.test("ControlConnection", async t1 => {
 			const { controller, connection } = setup(t3);
 			const plugins = [{ name: "p" }];
 			interceptCalls(t3, controller, "listPlugins", () => plugins);
-			t3.equal(await connection.handlePluginListRequest(new lib.PluginListRequest()), plugins);
+			t3.equal(await connection.handlePluginListRequest(), plugins);
 		});
 	});
 
 	t1.test("handleDebugDumpWsRequest()", async t2 => {
 		t2.test("forwards debug messages while connected", async t3 => {
 			const { controller, connection, connector, received } = setup(t3);
-			await connection.handleDebugDumpWsRequest(new lib.DebugDumpWsRequest());
+			await connection.handleDebugDumpWsRequest();
 			t3.equal(connector._socket.clusterio_ignore_dump, true);
 			controller.debugEvents.emit("message", { direction: "in", content: "first" });
 			connector.connected = false;
@@ -2116,9 +2116,9 @@ t.test("ControlConnection", async t1 => {
 		});
 		t2.test("does nothing when already dumping", async t3 => {
 			const { controller, connection } = setup(t3);
-			await connection.handleDebugDumpWsRequest(new lib.DebugDumpWsRequest());
+			await connection.handleDebugDumpWsRequest();
 			const dumper = connection.ws_dumper;
-			await connection.handleDebugDumpWsRequest(new lib.DebugDumpWsRequest());
+			await connection.handleDebugDumpWsRequest();
 			t3.equal(connection.ws_dumper, dumper);
 			t3.equal(controller.debugEvents.listenerCount("message"), 1);
 		});

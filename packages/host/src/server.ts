@@ -31,7 +31,7 @@ function randomDynamicPort() {
 function unescapeChannel(channel: Buffer) {
 	return channel
 		.toString("utf-8")
-		.replace(/\\x([0-9a-f]{2})/g, (match, p1) => (
+		.replace(/\\x([0-9a-f]{2})/g, (_match, p1) => (
 			String.fromCharCode(parseInt(p1, 16))
 		))
 	;

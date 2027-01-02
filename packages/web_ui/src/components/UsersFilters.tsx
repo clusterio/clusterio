@@ -152,7 +152,7 @@ export function useUserFilter(
 						placeholder="Search username"
 						value={filter.search}
 						allowClear
-						onPressEnter={e => {
+						onPressEnter={() => {
 							close();
 							tableState.commitFilter(columnKey);
 						}}

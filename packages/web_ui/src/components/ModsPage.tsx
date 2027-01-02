@@ -65,7 +65,7 @@ function ImportModPackButton() {
 					rules={[
 						{ required: true },
 						{
-							async validator(rule, value) {
+							async validator(_rule, value) {
 								if (value) {
 									lib.ModPack.fromModPackString(value);
 								}
@@ -445,7 +445,7 @@ export default function ModsPage() {
 			{account.hasPermission("core.mod.delete")
 				&& <Popconfirm
 					title={`Delete ${mod.filename}?`}
-					onConfirm={event => {
+					onConfirm={() => {
 						control.send(
 							new lib.ModDeleteRequest(mod.name, mod.version)
 						).catch(notifyErrorHandler("Error deleting mod"));

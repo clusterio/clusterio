@@ -59,7 +59,7 @@ export function errorToJson(err: unknown) {
 }
 
 /** JSON.stringify replacer for Sets and Maps that have no toJSON method */
-function wireReplacer(key: string, value: unknown) {
+function wireReplacer(_key: string, value: unknown) {
 	if (value instanceof Set) {
 		return [...value];
 	}

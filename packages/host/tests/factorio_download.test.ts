@@ -228,7 +228,9 @@ t.test("checkForUpdates()", async t1 => {
 		t2.same(info(), ["A newer version of factorio is available (0.1.5), starting download..."]);
 	});
 	t1.test("logs when the download finishes", async t2 => {
-		const { checkForUpdates } = await importWithExecFile(t2, (_cmd, args, callback) => { callback(null, "", ""); });
+		const { checkForUpdates } = await importWithExecFile(t2, (_cmd, _args, callback) => {
+			callback(null, "", "");
+		});
 		const { logger, info } = setup(t2);
 		mockFetch(t2, () => new Response("archive"));
 		const dir = t2.testdir({});

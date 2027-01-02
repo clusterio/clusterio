@@ -258,7 +258,7 @@ function UserBulkActionImport({ setApplyAction, form, restore }: UserBulkActionP
 	const uploadProps: UploadProps = {
 		accept: ".json",
 		multiple: true,
-		beforeUpload: (file) => false,
+		beforeUpload: () => false,
 	};
 
 	return <>

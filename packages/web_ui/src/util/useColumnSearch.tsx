@@ -43,7 +43,7 @@ export default function useColumnSearch<T>(
 						setSelectedKeys(values);
 						tableState.setFilter(columnKey, values.length ? values : null);
 					}}
-					onPressEnter={e => {
+					onPressEnter={() => {
 						close();
 						tableState.commitFilter(columnKey);
 					}}

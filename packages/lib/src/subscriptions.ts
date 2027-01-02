@@ -595,11 +595,11 @@ export class EventSubscriber<E, S = null> {
 		}
 	}
 
-	protected getLastUpdatedTimeMs(event: E) {
+	protected getLastUpdatedTimeMs(_event: E) {
 		return Date.now();
 	}
 
-	protected processEvent(event: E) {
+	protected processEvent(_event: E) {
 		// Noop for EventSubscriber
 	}
 

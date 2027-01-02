@@ -28,11 +28,11 @@ export default function PageLayout(props: PageLayoutProps) {
 	return <>
 		<Breadcrumb
 			className="site-breadcrumb"
-			itemRender={(route, params, routes, paths) => (
+			itemRender={(route) => (
 				route.href ? <Link to={route.href}>{route.title}</Link> : route.title
 			)}
 			items={props.nav.map(
-				(part, index) => ({ href: part.path, title: part.name }))
+				(part) => ({ href: part.path, title: part.name }))
 			}
 		/>
 		<Content className="site-layout-content" >

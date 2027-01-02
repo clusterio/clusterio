@@ -36,7 +36,7 @@ hostCommands.add(new lib.Command({
 
 hostCommands.add(new lib.Command({
 	definition: [["list", "l"], "List hosts connected to the controller"],
-	handler: async function(args: object, ctl: Ctl) {
+	handler: async function(_args: object, ctl: Ctl) {
 		ctl.output.table(await ctl.send(new lib.HostListRequest()));
 	},
 }));
@@ -55,7 +55,7 @@ function formatAge(ms: number) {
 
 hostCommands.add(new lib.Command({
 	definition: ["pending", "List host installers waiting for approval"],
-	handler: async function(args: object, ctl: Ctl) {
+	handler: async function(_args: object, ctl: Ctl) {
 		let requests = await ctl.send(new lib.HostPairingListRequest());
 		ctl.output.result(requests, () => {
 			if (!requests.length) {

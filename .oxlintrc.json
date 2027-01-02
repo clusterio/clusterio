@@ -14,6 +14,14 @@
 		"node": true
 	},
 	"rules": {
+		"no-unused-vars": ["error", {
+			"args": "all",
+			"argsIgnorePattern": "^_",
+			"varsIgnorePattern": "^_",
+			"destructuredArrayIgnorePattern": "^_",
+			"caughtErrors": "none",
+			"ignoreRestSiblings": true
+		}],
 		"@stylistic/indent": [
 			"error",
 			"tab",
