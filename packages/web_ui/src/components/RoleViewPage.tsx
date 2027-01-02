@@ -22,9 +22,7 @@ import useResourceState from "../util/useResourceState";
 /** Group a permission belongs to, its name without the last part when it has more than two */
 function getGroupName(name: string) {
 	const parts = name.split(".");
-	return parts.length <= 2
-		? parts.slice(0, 2).join(".")
-		: parts.slice(0, parts.length - 1).join(".");
+	return parts.length <= 2 ? name : parts.slice(0, -1).join(".");
 }
 
 /** Converts a group name into Title Case, with . shown as / and _ as a space */
@@ -201,11 +199,14 @@ export default function RoleViewPage() {
 		});
 	}, [role, canUpdate, baselineState]);
 
-	useEffect(() => {
+	/** Revert any pending changes */
+	function revertChanges() {
 		setNameEdit(undefined);
 		setDescriptionEdit(undefined);
 		setPermissionEdits({});
-	}, [roleId]);
+	}
+
+	useEffect(revertChanges, [roleId]);
 
 	if (!role) {
 		const nav = [{ name: "Roles", path: "/roles" }, { name: String(roleId) }];
@@ -256,13 +257,6 @@ export default function RoleViewPage() {
 			}
 			return next;
 		});
-	}
-
-	/** Revert any pending changes */
-	function revertChanges() {
-		setNameEdit(undefined);
-		setDescriptionEdit(undefined);
-		setPermissionEdits({});
 	}
 
 	/** Applies all pending changes */
