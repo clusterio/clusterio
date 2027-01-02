@@ -141,18 +141,11 @@ userCommands.add(new lib.Command({
 				resolvedRoles.push(roleId);
 
 			} else {
-				let found = false;
-				for (let role of roles) {
-					if (role.name === roleName) {
-						resolvedRoles.push(role.id);
-						found = true;
-						break;
-					}
-				}
-
-				if (!found) {
+				const role = roles.find(r => r.name === roleName);
+				if (!role) {
 					throw new lib.CommandError(`No role named ${roleName}`);
 				}
+				resolvedRoles.push(role.id);
 			}
 		}
 
