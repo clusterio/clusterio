@@ -218,19 +218,12 @@ If `editor` is not given the `EDITOR` or `VISUAL` environment variable is used.
 
 ### Update Clusterio
 
+    ctl> controller update [--all] [--restart]
     ctl> host update <host> [--all] [--restart]
 
-Specify the host by name or ID.
-If remote updates are enabled on the host, this will attempt to update `@clusterio/host` on the machine. Add `--all` to also update all npm-installed plugins. Changes will not be applied until the host is restarted. If the `--restart` flag is provided, the host will automatically restart once the update is complete.
-
-Remote updates are enabled by default but can be disabled on a per-machine basis at the owner's discretion. For security reasons, this configuration setting cannot be changed remotely. To modify it, run the following command locally while the host is offline:
-
-    host> config set host.allow_remote_updates true/false
-
-The controller also supports remote updates, following the same logic. The corresponding commands are:
-
-    ctl> controller update [--all] [--restart]
-    controller> config set controller.allow_remote_updates true/false
+Updates `@clusterio/controller` or `@clusterio/host` on the machine, `--all` also updates all plugins installed from npm.
+The update is applied when the controller or host restarts, pass `--restart` to restart it once the update is complete.
+Remote updates have to be enabled on the machine, see [Enable/Disable Remote Updates and Installs](#enabledisable-remote-updates-and-installs).
 
 ### Mark restart required
 
@@ -357,7 +350,9 @@ List config values for an instance. `instance` is the instance whose config valu
 
     ctl> instance config set <instance> <field> [value] [--stdin]
 
-Set field in instance config. `instance` is instance to set. `field` is field to set. `value` is value to set in field. `--stdin` signals to read value from stdin.
+Sets a field in the instance config.
+If `value` is left out the field is cleared, `--stdin` reads the value from stdin instead.
+See [Instance Configuration](configuration.md#instance-configuration) for the available fields.
 
 #### Set config property of field
 
@@ -489,7 +484,7 @@ This is usually not required as user accounts are created automatically for play
 Promotes the user given to in-game admin on instances with the `sync_adminlist` option enabled.
 If the `--revoke` switch is used the user is removed from the adminlist.
 
-Since admin status is a part of the account data the account must exist for this to succeed, passing `--create` will create the account if it does not exist.
+Fails if the user does not have an account, pass `--create` to create it.
 
 **Note:** Being a server admin does not grant any access to manage the cluster.
 See [set-roles](#set-cluster-roles) for adding roles which grant access to managing the cluster.
@@ -502,7 +497,7 @@ See [set-roles](#set-cluster-roles) for adding roles which grant access to manag
 Add the user given to the whitelist on instances with the `sync_whitelist` option enabled.
 If the `--remove` switch is used the user is removed from the whitelist.
 
-Since whitelisted status is a part of the account data the account must exist for this to succeed, passing `--create` will create the account if it does not exist.
+Fails if the user does not have an account, pass `--create` to create it.
 
 
 ### Ban User
@@ -513,7 +508,7 @@ Ban user in-game from instances with the `sync_banlist` option enabled.
 Reason is a message that will be shown to the user when attempting to log in.
 If the `--pardon` switch is used it removes the ban.
 
-Since ban status is a part of the account data the account must exist for this to succeed, passing `--create` will create the account if it does not exist.
+Fails if the user does not have an account, pass `--create` to create it.
 
 Note: This bans the user from logging in to Factorio servers in the cluster, it does not revoke access to any cluster management they might have, see next section on setting roles for revoking that.
 
@@ -560,7 +555,7 @@ Defaults to exporting users.
 Replaces the roles the user has in the cluster with a new list of roles.
 Calling with an empty roles argument will remove all roles from the user.
 
-By default there's a role named Cluster Admin which grants access to everything and a role named Player which grants a limited read access to the cluster, see [the section on roles](#roles) for more information about setting up roles and permissions.
+See [Roles](#roles) for the default roles and how to set up your own.
 
 
 ### Revoke user token
@@ -787,8 +782,7 @@ See the [readme for @clusterio/ctl](/packages/ctl/README.md#plugin-command).
 The installer asks "Allow remote updates and plugin installs from the web interface?" and the answer sets `allow_remote_updates`, `allow_plugin_updates` and `allow_plugin_install` together on that machine, pass `--remote-npm` or `--no-remote-npm` to answer it from the command line.
 Remote updates allow ctl and the web UI to update Clusterio and plugins on machines within the cluster.
 Remote installs allow them to install any package from npm onto the machine, which is a risk of arbitrary code execution through malicious npm packages, so only allow them if you trust everyone with access to install plugins.
-In a config created without the installer remote updates are enabled and remote installs are disabled by default.
-See below for changing these settings after installing.
+See [Enable/Disable Remote Updates and Installs](#enabledisable-remote-updates-and-installs) for the defaults and for changing these settings after installing.
 
 ### List
 
@@ -843,19 +837,23 @@ Other installs and updates on the same machine or installation are rejected with
 A lock file left behind by a process that is no longer running is removed automatically.
 
 
-### Enable/Disable Updates
+### Enable/Disable Remote Updates and Installs
 
-    host> config set host.allow_plugin_updates true/false
-    controller> config set controller.allow_plugin_updates true/false
+Each machine decides what can be changed on it remotely with three config fields:
 
-Remote updates are enabled by default but can be disabled on a per-machine basis at the owner's discretion. For security reasons, this configuration setting cannot be changed remotely. To modify it, run the above commands locally while the remote is offline.
+| Field on the controller | Field on a host | Allows | Default |
+| --- | --- | --- | --- |
+| `controller.allow_remote_updates` | `host.allow_remote_updates` | Updating Clusterio | `true` |
+| `controller.allow_plugin_updates` | `host.allow_plugin_updates` | Updating installed plugins | `true` |
+| `controller.allow_plugin_install` | `host.allow_plugin_install` | Installing new plugins | `false` |
 
-### Enable/Disable Installs
+For security reasons these fields can not be changed remotely.
+Set them on the machine itself while the controller or host is stopped, for example:
 
-    host> config set host.allow_plugin_install true/false
-    controller> config set controller.allow_plugin_install true/false
+    npx clusteriocontroller config set controller.allow_plugin_install true
+    npx clusteriohost config set host.allow_plugin_install true
 
-Remote installs are disabled by default but can be enabled on a per-machine basis at the owner's discretion. For security reasons, this configuration setting cannot be changed remotely. To modify it, run the above commands locally while the remote is offline.
+The installer sets all three from one question, so the defaults only apply to a config created without it.
 
 
 ## Prometheus Metrics

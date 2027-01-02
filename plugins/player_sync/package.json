@@ -1,7 +1,7 @@
 {
 	"name": "@clusterio/plugin-player_sync",
 	"version": "2.1.2",
-	"description": "Clusterio plugin forwarding between Factorio servers",
+	"description": "Clusterio plugin carrying over player inventories and settings between servers",
 	"homepage": "https://github.com/clusterio/clusterio#readme",
 	"author": "Danielv <danielv@danielv.no>",
 	"license": "MIT",

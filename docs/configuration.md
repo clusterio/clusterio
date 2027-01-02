@@ -421,7 +421,7 @@ Defaults to "http://localhost:8080/".
 ### host.controller_token
 
 Access token used for authenticating with the controller.
-The host saves it together with host.id when it is approved, see [Setting up remote hosts](/README.md#setting-up-remote-hosts).
+The host saves it together with host.id when it is approved, see [Setting up a host](/packages/create/README.md#setting-up-a-host).
 The token only works while the host exists on the controller, if the host is revoked it asks to be approved again the next time it starts.
 Set it to `enter token here` to make the host ask to join again.
 The value can only be read and changed from the host itself.
@@ -891,7 +891,6 @@ Defaults to 60.
 Time in seconds clusterioctl waits for the connection to the controller before it gives up and exits with an error naming the URL.
 Without a limit, an unreachable or unresponsive controller makes it keep retrying without printing anything at the default log level.
 Set to 0 for no limit.
-It waits at most 2147483.647 seconds, about 24.8 days, larger values wait that long.
 If the DNS lookup of the controller has not returned when the time is up, the error is printed but the process only exits once the lookup gives up, as Node.js cannot stop it.
 If the WebSocket connection was established and the other side then stops answering, the process exits up to 2 seconds after the error.
 
