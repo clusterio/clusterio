@@ -47,16 +47,7 @@ t.test("inflateSync()", async t1 => {
 			});
 			for (const [inputName, data, code] of invalidInputs) {
 				t2.test(`throws a Z_ error on ${inputName}`, async t3 => {
-					let error: any;
-					try {
-						zlibSync.inflateSync(data);
-					} catch (err) {
-						error = err;
-					}
-					t3.type(error, Error);
-					// Callers in lib only check for the Z_ prefix.
-					t3.match(error?.code, /^Z_/);
-					t3.equal(error?.code, code, "same code as node:zlib");
+					t3.throws(() => zlibSync.inflateSync(data), { code });
 				});
 			}
 			t2.test("throws on a wrong Adler-32 checksum", async t3 => {
