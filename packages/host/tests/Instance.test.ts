@@ -354,7 +354,7 @@ t.test("Instance", async t1 => {
 	});
 
 	t1.test("_watchServerLogActions()", async t2 => {
-		async function watching(tt: Test) {
+		function setupWatching(tt: Test) {
 			const result = setupInstance(tt, { configure: setting("factorio.sync_banlist", "bidirectional") });
 			const clock = mockClock(tt);
 			result.instance._watchServerLogActions();
@@ -364,7 +364,7 @@ t.test("Instance", async t1 => {
 			return { ...result, clock, emit };
 		}
 		t2.test("records joins and the different kinds of leave", async t3 => {
-			const { instance, emit } = await watching(t3);
+			const { instance, emit } = setupWatching(t3);
 			for (const [action, reason] of [["LEAVE", "quit"], ["KICK", "kicked"], ["BAN", "banned"]]) {
 				emit("JOIN", "alice joined the game");
 				t3.ok(instance.playersOnline.has("alice"));
@@ -374,7 +374,7 @@ t.test("Instance", async t1 => {
 			}
 		});
 		t2.test("sends ban reasons and drops the unspecified reason", async t3 => {
-			const { events, emit } = await watching(t3);
+			const { events, emit } = setupWatching(t3);
 			emit("BAN", "alice was banned by <server>. Reason: griefing.");
 			emit("BAN", "bob was banned by <server>. Reason: unspecified.");
 			emit("BAN", "carol");
@@ -385,7 +385,7 @@ t.test("Instance", async t1 => {
 			]);
 		});
 		t2.test("sends unbans, promotes and demotes", async t3 => {
-			const { events, emit } = await watching(t3);
+			const { events, emit } = setupWatching(t3);
 			emit("UNBANNED", "alice was unbanned");
 			emit("PROMOTE", "bob was promoted");
 			emit("DEMOTE", "bob was demoted");
@@ -398,7 +398,7 @@ t.test("Instance", async t1 => {
 			]);
 		});
 		t2.test("ignores non-action output and actions without a name", async t3 => {
-			const { instance, server, sent, emit } = await watching(t3);
+			const { instance, server, sent, emit } = setupWatching(t3);
 			server.emit("output", { type: "generic", message: "alice joined" } as any, "");
 			emit("JOIN", " ");
 			emit("CHAT", "alice: hi");
@@ -406,7 +406,7 @@ t.test("Instance", async t1 => {
 			t3.same(sent, []);
 		});
 		t2.test("checks online players every minute and logs errors", async t3 => {
-			const { instance, server, clock, logs } = await watching(t3);
+			const { instance, server, clock, logs } = setupWatching(t3);
 			instance.playersOnline.add("alice");
 			interceptRcon(t3, server).error = new Error("no rcon");
 			clock.run(clock.intervals()[0]);
@@ -799,7 +799,7 @@ t.test("Instance", async t1 => {
 	});
 
 	t1.test("restart after crash", async t2 => {
-		async function crashing(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
+		function setupCrashing(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
 			const starts: number[] = [];
 			const startSaves: number[] = [];
 			const result = setupInstance(tt, {
@@ -822,7 +822,7 @@ t.test("Instance", async t1 => {
 			return { ...result, starts, startSaves, crash };
 		}
 		t2.test("restarts after 10 minutes of uptime until the attempts run out", async t3 => {
-			const { instance, starts, startSaves, crash, logs } = await crashing(t3);
+			const { instance, starts, startSaves, crash, logs } = setupCrashing(t3);
 			for (let i = 0; i < 4; i++) {
 				crash(11);
 			}
@@ -835,7 +835,7 @@ t.test("Instance", async t1 => {
 			t3.same(logs.error.args(), [["Instance test reached the limit of 3 crash restarts, not restarting it"]]);
 		});
 		t2.test("restarts without limit when attempts is 0", async t3 => {
-			const { starts, crash, logs } = await crashing(t3, setting("instance.crash_retry_attempts", 0));
+			const { starts, crash, logs } = setupCrashing(t3, setting("instance.crash_retry_attempts", 0));
 			for (let i = 0; i < 5; i++) {
 				crash(11);
 			}
@@ -843,22 +843,22 @@ t.test("Instance", async t1 => {
 			t3.equal(logs.warn.args()[0][0], "Restarting instance test after crash, attempt 1");
 		});
 		t2.test("does not restart a crash within 10 minutes of starting", async t3 => {
-			const { starts, crash, logs } = await crashing(t3);
+			const { starts, crash, logs } = setupCrashing(t3);
 			crash(9);
 			t3.same(starts, []);
 			t3.same(logs.error.args(), [["Instance test crashed within 10 minutes of starting, not restarting it"]]);
 		});
 		t2.test("does not restart when disabled, killed or the host shuts down", async t3 => {
-			const disabled = await crashing(t3, setting("instance.restart_after_crash", false));
+			const disabled = setupCrashing(t3, setting("instance.restart_after_crash", false));
 			disabled.crash(11);
 			t3.same(disabled.starts, []);
 
-			const shuttingDown = await crashing(t3);
+			const shuttingDown = setupCrashing(t3);
 			shuttingDown.host._shuttingDown = true;
 			shuttingDown.crash(11);
 			t3.same(shuttingDown.starts, []);
 
-			const killed = await crashing(t3);
+			const killed = setupCrashing(t3);
 			interceptCalls(t3, killed.server, "kill");
 			killed.instance.notifyStatus("running");
 			killed.instance._startedAtMs = 0;
@@ -867,7 +867,7 @@ t.test("Instance", async t1 => {
 			t3.same(killed.starts, []);
 		});
 		t2.test("logs restarts that fail", async t3 => {
-			const { instance, crash, logs, host } = await crashing(t3);
+			const { instance, crash, logs, host } = setupCrashing(t3);
 			(host as any)._connectInstance = async () => { throw new Error("cannot connect"); };
 			crash(11);
 			await settle();
@@ -875,7 +875,7 @@ t.test("Instance", async t1 => {
 			t3.equal(instance.status, "stopped");
 		});
 		t2.test("resets the attempts on a manual start", async t3 => {
-			const { instance, starts, crash } = await crashing(t3, setting("instance.crash_retry_attempts", 1));
+			const { instance, starts, crash } = setupCrashing(t3, setting("instance.crash_retry_attempts", 1));
 			interceptCalls(t3, instance, "_startSave");
 			crash(11);
 			await instance.handleInstanceStartRequest(new lib.InstanceStartRequest());
@@ -1089,7 +1089,7 @@ t.test("Instance", async t1 => {
 	});
 
 	t1.test("syncMods()", async t2 => {
-		async function syncing(tt: Test, pack: lib.ModPack, configure?: (config: lib.InstanceConfig) => void) {
+		async function setupSyncing(tt: Test, pack: lib.ModPack, configure?: (config: lib.InstanceConfig) => void) {
 			const fetched: unknown[] = [];
 			const modsDir = path.join(tt.testdirName, "host-mods");
 			const result = setupInstance(tt, {
@@ -1111,7 +1111,7 @@ t.test("Instance", async t1 => {
 		}
 		t2.test("links the mods of the default mod pack and writes the mod list and settings", async t3 => {
 			const pack = modPack({ mods: [{ name: "foo", enabled: true, version: "1.0.0" }] });
-			const { instance, dir, modsDir, fetched, sendTo } = await syncing(t3, pack);
+			const { instance, dir, modsDir, fetched, sendTo } = await setupSyncing(t3, pack);
 			await fs.mkdir(path.join(dir, "mods", "stray-dir"), { recursive: true });
 			await fs.writeFile(path.join(dir, "mods", "old_1.0.0.zip"), "old");
 			await fs.symlink("nowhere", path.join(dir, "mods", "broken.zip"));
@@ -1128,7 +1128,7 @@ t.test("Instance", async t1 => {
 			t3.same(await fs.readFile(path.join(dir, "mods", "mod-settings.dat")), pack.toModSettingsDat());
 		});
 		t2.test("warns about directories in the mods folder", async t3 => {
-			const { instance, dir, logs } = await syncing(t3, modPack());
+			const { instance, dir, logs } = await setupSyncing(t3, modPack());
 			await fs.mkdir(path.join(dir, "mods", "stray-dir"), { recursive: true });
 			await instance.syncMods();
 			t3.same(logs.warn.args(), [[
@@ -1137,18 +1137,18 @@ t.test("Instance", async t1 => {
 		});
 		t2.test("gets the configured mod pack", async t3 => {
 			const pack = modPack({ id: 12 });
-			const { instance, sendTo } = await syncing(t3, pack, setting("factorio.mod_pack_id", 12));
+			const { instance, sendTo } = await setupSyncing(t3, pack, setting("factorio.mod_pack_id", 12));
 			await instance.syncMods();
 			t3.strictSame(sendTo.messages(), [new lib.ModPackGetRequest(12)]);
 		});
 		t2.test("rejects a mod pack for a newer Factorio version", async t3 => {
-			const { instance } = await syncing(t3, modPack({ factorio_version: "2.1" }));
+			const { instance } = await setupSyncing(t3, modPack({ factorio_version: "2.1" }));
 			await t3.rejects(instance.syncMods(), new lib.ConflictError(
 				"Mod pack pack is for Factorio 2.1 which is newer than the Factorio 2.0.0 this instance runs"
 			));
 		});
 		t2.test("hard links mods on Windows and warns when linking fails", async t3 => {
-			const { instance, dir, modsDir, logs } = await syncing(t3, modPack());
+			const { instance, dir, modsDir, logs } = await setupSyncing(t3, modPack());
 			t3.intercept(process, "platform", { value: "win32" });
 			await instance.syncMods();
 			const linked = await fs.stat(path.join(dir, "mods", "foo_1.0.0.zip"));
@@ -1184,7 +1184,7 @@ t.test("Instance", async t1 => {
 			`Plugin foo requires ${unmet}. ` +
 			"Add the mods to the mod pack or set <plugin>.load_plugin to false for this instance."
 		);
-		async function setupPlugins(tt: Test) {
+		function setupPlugins(tt: Test) {
 			const result = setupInstance(tt);
 			result.instance.loadedPlugins = new Set([
 				{ name: "foo", requiredMods: ["foo_mod", "bar_mod >= 1.1.0", "bar_mod < 2.0.0"] },
@@ -1193,14 +1193,14 @@ t.test("Instance", async t1 => {
 			return result;
 		}
 		t2.test("accepts a mod pack with the required mods", async t3 => {
-			const { instance } = await setupPlugins(t3);
+			const { instance } = setupPlugins(t3);
 			instance.checkRequiredMods(modPack({ mods: [
 				{ name: "foo_mod", enabled: true, version: "1.0.0" },
 				{ name: "bar_mod", enabled: true, version: "1.1.0" },
 			] }));
 		});
 		t2.test("rejects missing, disabled and out of range mods", async t3 => {
-			const { instance } = await setupPlugins(t3);
+			const { instance } = setupPlugins(t3);
 			t3.throws(
 				() => instance.checkRequiredMods(modPack({
 					mods: [{ name: "bar_mod", enabled: true, version: "1.0.0" }],
@@ -1218,7 +1218,7 @@ t.test("Instance", async t1 => {
 	});
 
 	t1.test("prepare()", async t2 => {
-		async function preparing(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
+		async function setupPreparing(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
 			const result = setupInstance(tt, {
 				configure,
 				hostFields: {
@@ -1235,7 +1235,7 @@ t.test("Instance", async t1 => {
 			return { ...result, read };
 		}
 		t2.test("writes settings and the user lists and syncs mods", async t3 => {
-			const { instance, dir, read } = await preparing(t3);
+			const { instance, dir, read } = await setupPreparing(t3);
 			instance._expectedUserUpdates.push({ action: "BAN", name: "x", reason: "" });
 			await instance.prepare();
 			t3.match(await read("server-settings.json"), { username: "user", token: "tok" });
@@ -1248,7 +1248,7 @@ t.test("Instance", async t1 => {
 			t3.ok((await fs.readdir(path.join(dir, "mods"))).includes("mod-list.json"));
 		});
 		t2.test("writes no lists when syncing is disabled, but an empty whitelist", async t3 => {
-			const { instance, dir, read } = await preparing(t3, config => {
+			const { instance, dir, read } = await setupPreparing(t3, config => {
 				config.set("factorio.sync_adminlist", "disabled");
 				config.set("factorio.sync_banlist", "disabled");
 				config.set("factorio.sync_whitelist", "disabled");
@@ -1260,13 +1260,13 @@ t.test("Instance", async t1 => {
 			t3.same(await read("server-whitelist.json"), []);
 		});
 		t2.test("keeps an existing whitelist when syncing is disabled", async t3 => {
-			const { instance, dir, read } = await preparing(t3, setting("factorio.sync_whitelist", "disabled"));
+			const { instance, dir, read } = await setupPreparing(t3, setting("factorio.sync_whitelist", "disabled"));
 			await fs.writeFile(path.join(dir, "server-whitelist.json"), "[\"kept\"]");
 			await instance.prepare();
 			t3.same(await read("server-whitelist.json"), ["kept"]);
 		});
 		t2.test("throws other errors creating the whitelist", async t3 => {
-			const { instance, server, dir } = await preparing(
+			const { instance, server, dir } = await setupPreparing(
 				t3, setting("factorio.sync_whitelist", "disabled"),
 			);
 			t3.intercept(server, "writePath", {
@@ -1275,7 +1275,7 @@ t.test("Instance", async t1 => {
 			await t3.rejects(instance.prepare(), { code: "ENOENT" });
 		});
 		t2.test("rejects a mod pack missing mods required by plugins", async t3 => {
-			const { instance } = await preparing(t3);
+			const { instance } = await setupPreparing(t3);
 			instance.loadedPlugins = new Set([{ name: "foo", requiredMods: ["foo_mod"] }] as any);
 			await t3.rejects(instance.prepare(), { name: "ConflictError", message: /foo_mod \(missing\)/ });
 		});
@@ -1345,7 +1345,7 @@ t.test("Instance", async t1 => {
 	});
 
 	t1.test("start()", async t2 => {
-		async function setupStarting(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
+		function setupStarting(tt: Test, configure?: (config: lib.InstanceConfig) => void) {
 			const result = setupInstance(tt, { configure });
 			const clock = mockClock(tt);
 			const rcon = interceptRcon(tt, result.server);
@@ -1356,7 +1356,7 @@ t.test("Instance", async t1 => {
 		}
 		t2.test("starts the server with save patching and script commands", async t3 => {
 			const { instance, server, events, statuses, rcon, start, disableAchievements, clock } =
-				await setupStarting(t3);
+				setupStarting(t3);
 			const order: string[] = [];
 			instance.hooks.start.attach("test", () => { order.push(instance.status); });
 			instance._status = "starting";
@@ -1378,7 +1378,7 @@ t.test("Instance", async t1 => {
 			t3.same(statuses(), ["running", "stopped"]);
 		});
 		t2.test("rejects without reporting running when RCON fails to connect", async t3 => {
-			const { instance, waitForRcon, statuses } = await setupStarting(
+			const { instance, waitForRcon, statuses } = setupStarting(
 				t3, setting("factorio.enable_script_commands", false),
 			);
 			waitForRcon.error = new Error("RCON connection failed: refused");
@@ -1386,13 +1386,13 @@ t.test("Instance", async t1 => {
 			t3.same(statuses(), []);
 		});
 		t2.test("passes the host UDP port to the save", async t3 => {
-			const { instance, server, rcon } = await setupStarting(t3);
+			const { instance, server, rcon } = setupStarting(t3);
 			t3.intercept(server, "hostUdpPort", { value: 4321 });
 			await instance.start("a.zip");
 			t3.same(rcon.commands(), [`/sc clusterio_private.update_instance(${instance.id}, "test", 4321)`]);
 		});
 		t2.test("skips script commands when disabled", async t3 => {
-			const { instance, rcon, disableAchievements } = await setupStarting(
+			const { instance, rcon, disableAchievements } = setupStarting(
 				t3, setting("factorio.enable_script_commands", false),
 			);
 			await instance.start("a.zip");
@@ -1400,7 +1400,7 @@ t.test("Instance", async t1 => {
 			t3.same(rcon.commands(), []);
 		});
 		t2.test("watches log actions when save patching is disabled", async t3 => {
-			const { instance, clock } = await setupStarting(t3, setting("factorio.enable_save_patching", false));
+			const { instance, clock } = setupStarting(t3, setting("factorio.enable_save_patching", false));
 			await instance.start("a.zip");
 			t3.equal(clock.intervals().length, 1);
 			instance.notifyExit();
@@ -1489,7 +1489,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("handleInstanceLoadScenarioRequest()", async t2 => {
 		const request = new lib.InstanceLoadScenarioRequest("freeplay", 3, { a: 1 }, { b: 2 });
-		async function setupLoading(tt: Test) {
+		function setupLoading(tt: Test) {
 			const result = setupInstance(tt, { configure: setting("factorio.enable_save_patching", false) });
 			const calls: string[] = [];
 			interceptCalls(tt, result.instance, "prepare", async () => { calls.push("prepare"); });
@@ -1509,7 +1509,7 @@ t.test("Instance", async t1 => {
 			t3.equal(instance._host._crashRetryAttempts.has(instance.id), false);
 		});
 		t2.test("prepares and starts the scenario, then wipes credentials", async t3 => {
-			const { instance, calls } = await setupLoading(t3);
+			const { instance, calls } = setupLoading(t3);
 			t3.intercept(instance, "startScenario", {
 				value: async (...args: unknown[]) => { calls.push(`startScenario ${JSON.stringify(args)}`); },
 			});
@@ -1519,7 +1519,7 @@ t.test("Instance", async t1 => {
 			]);
 		});
 		t2.test("stops the instance when preparing fails", async t3 => {
-			const { instance, events, statuses, logs, calls } = await setupLoading(t3);
+			const { instance, events, statuses, logs, calls } = setupLoading(t3);
 			interceptCalls(t3, instance, "prepare").error = new Error("no mods");
 			instance.notifyStatus("starting");
 			await t3.rejects(instance.handleInstanceLoadScenarioRequest(request), new Error("no mods"));
@@ -1529,7 +1529,7 @@ t.test("Instance", async t1 => {
 			t3.same(calls, ["writeServerSettings false"]);
 		});
 		t2.test("stops the instance when the scenario fails to start", async t3 => {
-			const { instance, server, statuses, logs } = await setupLoading(t3);
+			const { instance, server, statuses, logs } = setupLoading(t3);
 			interceptCalls(t3, server, "startScenario").error = new Error("no scenario");
 			instance.notifyStatus("starting");
 			await t3.rejects(instance.handleInstanceLoadScenarioRequest(request), new Error("no scenario"));
@@ -1540,14 +1540,14 @@ t.test("Instance", async t1 => {
 
 	t1.test("handleInstanceCreateSaveRequest()", async t2 => {
 		const request = new lib.InstanceCreateSaveRequest("new.zip", 3, { a: 1 }, { b: 2 });
-		async function creating(tt: Test) {
+		function setupCreating(tt: Test) {
 			const result = setupInstance(tt);
 			interceptCalls(tt, result.instance, "writeServerSettings", async () => ({}));
 			interceptCalls(tt, result.instance, "syncMods");
 			return result;
 		}
 		t2.test("creates the save and reports stopped once Factorio exits", async t3 => {
-			const { instance, server, events, statuses, logs } = await creating(t3);
+			const { instance, server, events, statuses, logs } = setupCreating(t3);
 			const create = interceptCalls(t3, server, "create", async () => { server.emit("exit"); });
 			await instance.handleInstanceCreateSaveRequest(request);
 			t3.same(create.calls, [["new.zip", 3, { a: 1 }, { b: 2 }]]);
@@ -1556,7 +1556,7 @@ t.test("Instance", async t1 => {
 			t3.same(logs.info.args(), [["Creating save"], ["Successfully created save"]]);
 		});
 		t2.test("stops the instance when preparing fails", async t3 => {
-			const { instance, events, statuses, logs } = await creating(t3);
+			const { instance, events, statuses, logs } = setupCreating(t3);
 			interceptCalls(t3, instance, "syncMods").error = new Error("no mods");
 			await t3.rejects(instance.handleInstanceCreateSaveRequest(request), new Error("no mods"));
 			t3.same(statuses(), ["creating_save", "stopped"]);
@@ -1564,7 +1564,7 @@ t.test("Instance", async t1 => {
 			t3.equal(events(lib.InstanceSaveDetailsUpdatesEvent).length, 1);
 		});
 		t2.test("logs a failed create once Factorio exits", async t3 => {
-			const { instance, server, statuses, logs } = await creating(t3);
+			const { instance, server, statuses, logs } = setupCreating(t3);
 			t3.intercept(server, "create", {
 				value: async () => { server.emit("exit"); throw new Error("Factorio exited with status 1"); },
 			});
@@ -1575,7 +1575,7 @@ t.test("Instance", async t1 => {
 			t3.same(logs.error.args(), [["Error creating save new.zip: Factorio exited with status 1"]]);
 		});
 		t2.test("reports stopped when create fails before spawning Factorio", async t3 => {
-			const { instance, server, statuses } = await creating(t3);
+			const { instance, server, statuses } = setupCreating(t3);
 			interceptCalls(t3, server, "create").error = new lib.EnvironmentError("Unexpected error:\nEACCES");
 			await t3.rejects(
 				instance.handleInstanceCreateSaveRequest(request),
@@ -1639,7 +1639,7 @@ t.test("Instance", async t1 => {
 
 	t1.test("handleInstanceExportDataRequest()", async t2 => {
 		/** Instance whose exportData returns a stand-in zip, with fetch recorded */
-		async function exporting(tt: Test, response: Response) {
+		async function setupExporting(tt: Test, response: Response) {
 			const result = setupInstance(tt, {
 				Instance: await mockImportInstance(tt, {
 					// The package path resolves through a symlink and does not match
@@ -1669,7 +1669,7 @@ t.test("Instance", async t1 => {
 			return { ...result, fetch, bodies };
 		}
 		t2.test("uploads the export to the controller", async t3 => {
-			const { instance, statuses, fetch, bodies } = await exporting(t3, new Response("", { status: 200 }));
+			const { instance, statuses, fetch, bodies } = await setupExporting(t3, new Response("", { status: 200 }));
 			await instance.handleInstanceExportDataRequest();
 			t3.same(fetch.urls(), ["http://controller.invalid/base/api/upload-export?mod_pack_id=12"]);
 			t3.match(fetch.calls[0][1], {
@@ -1680,7 +1680,7 @@ t.test("Instance", async t1 => {
 			t3.same(statuses(), ["exporting_data", "stopped"]);
 		});
 		t2.test("rejects when the upload fails", async t3 => {
-			const { instance, statuses } = await exporting(
+			const { instance, statuses } = await setupExporting(
 				t3, new Response("bad export", { status: 400, statusText: "Bad Request" }),
 			);
 			await t3.rejects(
@@ -1749,7 +1749,7 @@ t.test("Instance", async t1 => {
 	});
 
 	t1.test("handleInstanceStopRequest()", async t2 => {
-		async function stoppable(tt: Test) {
+		function setupStoppable(tt: Test) {
 			const result = setupInstance(tt);
 			const calls: string[] = [];
 			result.server._state = "running";
@@ -1760,7 +1760,7 @@ t.test("Instance", async t1 => {
 			return { ...result, calls };
 		}
 		t2.test("stops once a start in progress finishes", async t3 => {
-			const { instance, calls } = await stoppable(t3);
+			const { instance, calls } = setupStoppable(t3);
 			instance.notifyStatus("starting");
 			const stopped = instance.handleInstanceStopRequest();
 			await settle();
@@ -1770,7 +1770,7 @@ t.test("Instance", async t1 => {
 			t3.same(calls, ["stop"]);
 		});
 		t2.test("does nothing if a start in progress fails", async t3 => {
-			const { instance, calls } = await stoppable(t3);
+			const { instance, calls } = setupStoppable(t3);
 			instance.notifyStatus("starting");
 			const stopped = instance.handleInstanceStopRequest();
 			await settle();
@@ -1779,7 +1779,7 @@ t.test("Instance", async t1 => {
 			t3.same(calls, []);
 		});
 		t2.test("does not kill the server when stopped while stopping", async t3 => {
-			const { instance, calls } = await stoppable(t3);
+			const { instance, calls } = setupStoppable(t3);
 			instance.notifyStatus("running");
 			const first = instance.handleInstanceStopRequest();
 			const second = instance.handleInstanceStopRequest();
