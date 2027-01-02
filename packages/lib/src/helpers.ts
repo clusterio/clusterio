@@ -458,15 +458,13 @@ function parseSearchWord(pos: number, input: string): [number, ParsedWord] {
 	if (input.charAt(pos) === '"') {
 		pos += 1;
 		let startPos = pos;
-		let endPos = pos;
 		while (pos < input.length && input.charAt(pos) !== '"') {
 			pos += 1;
-			endPos += 1;
 		}
+		value = input.slice(startPos, pos);
 		if (input.charAt(pos) === '"') {
 			pos += 1;
 		}
-		value = input.slice(startPos, endPos);
 	} else {
 		([pos, value] = parseSearchIdentifier(pos, input));
 	}
@@ -616,12 +614,10 @@ function isDigit(pos: number, input: string) {
 function parseNumber(pos: number, input: string): [number, number] {
 	// number = 1*('0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9')
 	let startPos = pos;
-	let endPos = pos;
 	while (pos < input.length && isDigit(pos, input)) {
 		pos += 1;
-		endPos += 1;
 	}
-	return [pos, Number.parseInt(input.slice(startPos, endPos), 10)];
+	return [pos, Number.parseInt(input.slice(startPos, pos), 10)];
 }
 
 function parseRange(pos: number, input: string, min: number, max: number): [number, Set<number>] {

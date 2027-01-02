@@ -109,7 +109,7 @@ async function findLocalPlugins(logger: Logger, pluginList: Map<string, string>)
 		"external_plugins",
 	];
 
-	let hasChanged = 0;
+	let hasChanged = false;
 	const ignoredFolders = new Set(["node_modules", ".git", "dist", "build", "disabled"]);
 	const maxDepth = 3;
 
@@ -142,7 +142,7 @@ async function findLocalPlugins(logger: Logger, pluginList: Map<string, string>)
 				if (isPluginPackageJson(await readPackageJson(pluginPath, false))) {
 					pluginList.set(pluginName, path.resolve(pluginPath));
 					logger.info(`Added ${pluginName} from ${pluginFolder}`);
-					hasChanged += 1;
+					hasChanged = true;
 					continue;
 				}
 
@@ -154,7 +154,7 @@ async function findLocalPlugins(logger: Logger, pluginList: Map<string, string>)
 		}
 	}
 
-	return hasChanged > 0;
+	return hasChanged;
 }
 
 type NpmPluginPackage = {
@@ -202,7 +202,7 @@ export async function discoverNpmPluginPackages(dependencies: Record<string, unk
 		visitedPackages.add(packageName);
 
 		const packageJson = await readPackageJson(packagePath, tolerant);
-		if (packageJson && isPluginPackageJson(packageJson)) {
+		if (isPluginPackageJson(packageJson)) {
 			plugins.push({ packageName, packageVersion, packagePath, packageJson });
 			for (const [dependencyName, dependencyVersion] of Object.entries(installedDependencies(packageJson))) {
 				pendingPackages.push({
@@ -258,7 +258,7 @@ async function findNpmPlugins(
 	}
 	const dependencies = installedDependencies(rootPackageJson);
 
-	let hasChanged = 0;
+	let hasChanged = false;
 	const { plugins, nonPluginRoots } = await discoverNpmPluginPackages(dependencies);
 	for (const { packageName, packageVersion, packagePath } of plugins) {
 		const pluginName = getPluginName(packagePath);
@@ -269,7 +269,7 @@ async function findNpmPlugins(
 		if (listedPath !== undefined && !await pluginPathExists(listedPath)) {
 			logger.warn(`${pluginName} at ${listedPath} no longer exists, using ${packageName}`);
 			pluginList.set(pluginName, packageName);
-			hasChanged += 1;
+			hasChanged = true;
 		} else if (pluginList.has(pluginName)) {
 			logger.warn(
 				`${pluginName} provided by ${packageName}@${packageVersion} is already in the plugin list, ` +
@@ -279,7 +279,7 @@ async function findNpmPlugins(
 		} else {
 			pluginList.set(pluginName, packageName);
 			logger.info(`Added ${pluginName} from node modules`);
-			hasChanged += 1;
+			hasChanged = true;
 		}
 	}
 	for (const { packageName, packageVersion } of nonPluginRoots) {
@@ -287,7 +287,7 @@ async function findNpmPlugins(
 			logger.warn(`${packageName}@${packageVersion} is not a clusterio-plugin`);
 		}
 	}
-	return hasChanged > 0;
+	return hasChanged;
 }
 
 /**
@@ -325,7 +325,7 @@ export async function loadPluginList({ logger, pluginListPath, findLocal = true,
 
 	// Optionally discover local plugins
 	if (findLocal) {
-		hasChanges = await findLocalPlugins(logger, pluginList) || hasChanges;
+		hasChanges = await findLocalPlugins(logger, pluginList);
 	}
 
 	// Discover NPM plugins

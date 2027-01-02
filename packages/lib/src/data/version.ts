@@ -276,10 +276,8 @@ export class ModVersionRange {
 	}
 
 	testVersion(version: PartialVersion | SourceVersion) {
-		if (isPartialVersion(version)) {
-			return this.testIntegerVersion(integerPartialVersion(version));
-		}
-		return this.testIntegerVersion(integerSourceVersion(version));
+		// Every partial version is also a valid source version
+		return this.testIntegerVersion(integerSourceVersion(version as SourceVersion));
 	}
 
 	combineVersion(other: ModVersionEquality) {
